@@ -153,3 +153,6 @@ def test_the_heat_map_s_rooms_are_the_drawn_ones(house):
     _set_up(house)
     assert sextant_wifi.link.room_at("F", 90, 50) == "Office"
     assert sextant_wifi.link.room_at("F", 102, 50) is None   # api.room_at would snap this onto the wall
+    ring = [(0.0, 0.0), (100.0, 0.0), (100.0, 100.0), (0.0, 0.0)]
+    for x, y in [(x, y) for x in (-5, 0, 50, 100, 105) for y in (0, 50, 100)]:   # walls and corners too
+        assert sextant_wifi.link._inside(x, y, ring) == sextant._point_in_ring(x, y, ring[:-1]), (x, y)

@@ -10,7 +10,7 @@ from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntr
 from homeassistant.exceptions import HomeAssistantError
 
 import sextant
-from sextant import api, group_vacuums, hooks, layout_check, storage, tuning_page, world, ws
+from sextant import api, group_vacuums, group_wifi, hooks, layout_check, storage, tuning_page, world, ws
 from sextant.const import ADDON_NAMES, ADDON_RADAR, ADDON_SECTIONS, ADDON_VACUUMS, ADDON_WIFI, FAMILY, GROUP_COMMANDS, GROUP_TAPS, SHARED_SECTIONS
 from conftest import make_hass
 from test_api import _Entries, _reloaded_api
@@ -599,3 +599,21 @@ def test_every_tap_of_a_group_may_be_an_add_on_s():
 def test_the_groups_add_ons_are_of_the_family():
     assert set(GROUPS) <= set(FAMILY) and set(sextant._GROUPS) == set(GROUPS) and set(ADDON_SECTIONS) <= set(GROUPS)
     assert "thing_ids" not in SHARED_SECTIONS and _reloaded_api().INTERFACE == 1
+
+
+def test_wifi_removed_while_the_core_is_starting_leaves_the_map_the_core_s(tmp_path, monkeypatch):
+    """Nobody listens yet, so no reload comes: the setup itself must read the map again, or it is never saved."""
+    hass = _full_hass(tmp_path, entry := _Entry())
+    wifi = [types.SimpleNamespace(entry_id=ADDON_WIFI, state=ConfigEntryState.LOADED)]
+    core = hass.config_entries.async_entries
+    hass.config_entries.async_entries = lambda domain: wifi if domain == ADDON_WIFI else core(domain)
+    monkeypatch.setattr(group_wifi, "_map_is_current", True)
+    start = sextant._start_engine
+
+    async def removed_meanwhile(hass):
+        await start(hass)
+        wifi.clear()
+
+    monkeypatch.setattr(sextant, "_start_engine", removed_meanwhile)
+    asyncio.run(sextant.async_setup_entry(hass, entry))
+    assert group_wifi._map_is_current and list(sextant._engine.hooks["presence"]) == ["wifi"]

@@ -1,7 +1,5 @@
 """The only module that reaches Sextant: hass.data["sextant"]["api"], fetched anew at every use, so a reload of
 Sextant's code never leaves this holding the old one."""
-from shapely.geometry import Point
-
 
 # What the api must have for this add-on to run.
 NEEDS = ("tuning", "sections", "layout_version", "state", "device_trackers", "tap", "edit_sections", "register_hook",
@@ -35,8 +33,21 @@ def floors() -> list:
 
 def room_at(floor, x, y):
     """The first room drawn there, else None: stricter than api.room_at, which also takes a point just outside a wall."""
-    at = Point(x, y)
-    return next((name for name, polygon, no_go in api().room_polygons(floor) if not no_go and polygon.contains(at)), None)
+    return next((name for name, polygon, no_go in api().room_polygons(floor) if not no_go
+                 and any(_inside(x, y, part.exterior.coords) for part in getattr(polygon, "geoms", [polygon]))), None)
+
+
+def _inside(x, y, ring) -> bool:
+    """Sextant's own ray cast (_point_in_ring), so a cell on a wall keeps the room it had."""
+    inside = False
+    n = len(ring)
+    for i in range(n):
+        x1, y1 = ring[i]
+        x2, y2 = ring[(i + 1) % n]
+        if (y1 > y) != (y2 > y):
+            if x <= x1 + (y - y1) * (x2 - x1) / (y2 - y1):
+                inside = not inside
+    return inside
 
 
 def layout_version():
