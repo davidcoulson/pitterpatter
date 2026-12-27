@@ -45,7 +45,7 @@ GROUP_NAMES = {
     },
     "wifi": {
         "__init__.py": {
-            "TUNING", "attach", "begin", "load_heat", "save_heat", "_unifi_clients", "_wifi_floor_factor", "_wifi_for", "_wifi_heat",
+            "TUNING", "attach", "begin", "load_heat", "save_heat", "_unifi_clients", "_wifi_for", "_wifi_heat",
             "_wifi_heat_cycle", "_wifi_now", "_wifi_store",
         },
         "ws.py": {"_unifi_access_points", "_wifi_now", "_wifi_store", "wifi_field", "wifi_field_squares", "wifi_heat_report"},
@@ -82,7 +82,7 @@ MOVED = {
         "UNIFI_CLIENT_FIELDS", "WIFI_AP_CACHE_S", "WIFI_FIELD_EVERY_S", "WIFI_HEAT_EVERY_S", "WIFI_HEAT_FIX_S",
         "WIFI_HEAT_SEEN_S", "_access_point_devices", "_assigned_macs", "_device_count", "_unifi_access_points",
         "_unifi_clients", "_unifi_records", "_unifi_trackers", "_wifi_access_points", "_wifi_access_points_uncached",
-        "_wifi_ap_cache", "_wifi_cycle", "_wifi_field_cache", "_wifi_floor_factor", "_wifi_floor_moved", "_wifi_for",
+        "_wifi_ap_cache", "_wifi_cycle", "_wifi_field_cache", "_wifi_floor_factors", "_wifi_floor_moved", "_wifi_for",
         "_wifi_heat", "_wifi_heat_cycle", "_wifi_heat_tick", "_wifi_now", "_wifi_reading", "_wifi_store", "begin", "load_heat",
         "save_heat", "wifi_field", "wifi_field_squares", "wifi_heat_report",
     },
@@ -146,7 +146,7 @@ def test_a_group_reads_the_settings_it_declares(path):
 def test_every_group_is_attached_at_import():
     """No setup has run here: a cycle that finds a group missing would sweep the settings of its things."""
     attached = {kind: list(owners) for kind, owners in sextant._engine.hooks.items()}
-    assert attached == {"things": ["vacuums"], "adjust_fix": ["radar"], "forget": ["radar"], "floor_moved": ["radar", "wifi"]}
+    assert attached == {"things": ["vacuums"], "adjust_fix": ["radar"], "forget": ["radar"], "floor_moved": ["radar", "wifi"], "floor_factors": ["wifi"]}
     assert {owner for owners in attached.values() for owner in owners} == {_name(path) for path in GROUPS}
 
 

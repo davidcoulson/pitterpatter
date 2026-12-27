@@ -290,7 +290,7 @@ def test_a_watch_gives_no_floor_hint_only_a_phone_does(monkeypatch):
     for entity, name, want in (("device_tracker.watch_2", "Watch", 1.0), ("device_tracker.iphone_3", "iPhone", 0.5)):
         monkeypatch.setattr(group_wifi, "_wifi_now", {"by_person": {"person.m": {"entity": entity, "odds": odds}},
                                              "candidates": {entity: {"name": name}}})
-        assert group_wifi._wifi_floor_factor("w", layout, "Upstairs") == want
+        assert group_wifi._wifi_floor_factors("w", layout, ["Upstairs"]).get("Upstairs", 1.0) == want
     assert wifi.is_watch("device_tracker.x", "Michelle's Apple Watch") and not wifi.is_watch("device_tracker.iphone")
 
 
@@ -302,8 +302,8 @@ def test_a_watch_listed_first_falls_through_to_the_phone(monkeypatch):
             "aps": {"garage": {"floor": "Ground"}, "hall": {"floor": "Upstairs"}},
             "by_person": {"person.m": {"entity": "device_tracker.watch_2", "odds": {"Ground": 1.0}}}}
     monkeypatch.setattr(group_wifi, "_wifi_now", view)
-    assert group_wifi._wifi_floor_factor("w", layout, "Upstairs") == 1.0   # the phone's hall access point
-    assert group_wifi._wifi_floor_factor("w", layout, "Ground") == 0.5
+    assert group_wifi._wifi_floor_factors("w", layout, ["Upstairs", "Ground"]) == {"Upstairs": 1.0, "Ground": 0.5}   # the phone's hall access point
+    assert group_wifi._wifi_floor_factors("w", {**layout, "thing_classes": {"w": "cat"}}, ["Ground"]) == {}
 
 
 def test_the_runtime_file_keeps_its_wifi_key(tmp_path, monkeypatch):

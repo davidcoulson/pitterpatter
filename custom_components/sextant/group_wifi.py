@@ -496,20 +496,20 @@ def _wifi_floor_moved(floor):
         del cells[k]
 
 
-def _wifi_floor_factor(entity, layout, floor_name):
-    """The Wi-Fi hint's multiplier on one floor's election score for one thing:
+def _wifi_floor_factors(entity, layout, floors):
+    """{floor: the Wi-Fi hint's multiplier on its election score} for one thing:
     the access point the owner's phone or watch is joined to, through its
     footprint, for the owner's phones and watches only (wifi_floor_weight)."""
     weight = _core()._tuning(layout, "wifi_floor_weight")
     if weight <= 0 or not _wifi_now:
-        return 1.0
+        return {}
     owner = (layout.get("thing_owners") or {}).get(entity)
     cls = (layout.get("thing_classes") or {}).get(entity)
     if not owner or cls not in ("phone", "watch"):
-        return 1.0
+        return {}
     wifi = (_wifi_now.get("by_person") or {}).get(owner)
     if not wifi or not wifi.get("odds"):
-        return 1.0
+        return {}
     # A watch keeps the access point it joined, however far away: Michelle's
     # stayed on the garage one with her upstairs. Only a phone's says the floor.
     names = {e: c.get("name") for e, c in (_wifi_now.get("candidates") or {}).items()}
@@ -519,9 +519,10 @@ def _wifi_floor_factor(entity, layout, floor_name):
                    if wifi_mod.is_watch(a["entity"], names.get(a["entity"]))}
         wifi = _wifi_for(owner, _wifi_now, skip=watches)
         if not wifi or not wifi.get("odds"):
-            return 1.0
-    return wifi_mod.floor_factor(wifi["odds"], floor_name, weight)
+            return {}
+    return {floor: wifi_mod.floor_factor(wifi["odds"], floor, weight) for floor in floors}
 
 
 def attach(hooks) -> None:
     hooks_mod.add(hooks, "floor_moved", "wifi", _wifi_floor_moved)
+    hooks_mod.add(hooks, "floor_factors", "wifi", _wifi_floor_factors)
