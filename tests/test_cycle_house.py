@@ -1,5 +1,6 @@
 """Real engine passes with a recording open, read back from the files."""
 import asyncio
+import copy
 import json
 from collections import Counter
 
@@ -107,3 +108,66 @@ def test_a_floor_plan_that_cannot_be_read_costs_nobody_their_sensors(tmp_path, m
         await sextant._cycle_once(hass)
     asyncio.run(live())
     assert pruned == []
+
+
+def test_a_layout_s_floor_frames_and_room_pairs_are_made_once_and_never_of_an_older_layout(tmp_path, monkeypatch):
+    """The cycle's things have a copy each of the layout it began with, and a save does not wait for them."""
+    solve, publish = sextant.registration.solve, sextant._publish_presence
+    solved, pairs, save_at = [], [], []
+
+    def up_scale(layout):
+        return next(floor["scale"] for floor in layout["floor"] if floor["name"] == "Up")
+
+    def solving(layout):
+        solved.append(up_scale(layout))
+        answer = solve(layout)
+        if save_at:
+            save(save_at.pop())
+        return answer
+
+    def publishing(state, hass, layout):
+        pairs.append(sextant._room_pairs(hass, layout, "F"))
+        return publish(state, hass, layout)
+
+    def save(scale):
+        edited = copy.deepcopy(house.storage.get_layout(hass))
+        next(floor for floor in edited["floor"] if floor["name"] == "Up")["scale"] = scale
+        house.storage._bucket(hass)["layout"] = edited   # what storage.save_layout leaves in memory
+        house.storage._bump_layout_version(hass)
+
+    async def cycle():
+        solved.clear()
+        pairs.clear()
+        house.set_bermuda(hass, monkeypatch, True, more=house._evening_places(0), layout=house._evening_layout())
+        assert not await sextant._cycle_once(hass)
+        placed = {row["ent"] for row in sextant.apitricords if row.get("floor_cands")}
+        assert {"phone", "tag", "cat", "keys"} <= placed, "each of them asks for the frames"
+        return list(solved), pairs[-1]
+
+    async def live():
+        nonlocal hass
+        hass, _bermuda, _asked = await house.open_house(tmp_path, monkeypatch)
+        hass._store_backing[house.storage.STORAGE_KEY_LAYOUT] = house._evening_layout()
+        await house.start(hass)
+        monkeypatch.setattr(sextant.registration, "solve", solving)
+        monkeypatch.setattr(sextant, "_publish_presence", publishing)
+
+        frames, rooms = await cycle()
+        assert frames == [100.0]
+        again, same = await cycle()
+        assert again == [] and same is rooms
+
+        save(80.0)
+        frames, after = await cycle()
+        assert frames == [80.0] and after is not rooms
+
+        save(60.0)
+        save_at.append(50.0)   # during the cycle, as the frames of 60 are made
+        assert (await cycle())[0] == [60.0]
+        now = house.storage.get_layout(hass)
+        assert up_scale(now) == 50.0
+        assert sextant._floor_frames(hass, now) == solve(now)["floors"], "not those the cycle made of the older one"
+        assert (await cycle())[0] == [], "kept, for the cycles after it"
+
+    hass = None
+    asyncio.run(live())
