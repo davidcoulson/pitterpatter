@@ -146,7 +146,7 @@ def test_every_group_is_attached_at_import():
     """No setup has run here: a cycle that finds a group missing would sweep the settings of its things."""
     attached = {kind: list(owners) for kind, owners in sextant._engine.hooks.items()}
     assert attached == {"things": ["vacuums"], "adjust_fix": ["radar"], "forget": ["radar"], "floor_moved": ["radar", "wifi"], "floor_factors": ["wifi"],
-                        "floor_cells": ["wifi"], "presence": ["wifi"]}
+                        "floor_cells": ["wifi"], "presence": ["wifi"], "payload": []}
     assert {owner for owners in attached.values() for owner in owners} == {_name(path) for path in GROUPS}
 
 

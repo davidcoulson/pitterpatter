@@ -3,12 +3,15 @@
 A group's hook is handed the layout itself, which holds the Bermuda device ids; an add-on's gets the sections
 of it an add-on may see (api.addon_hooks)."""
 import asyncio
+import copy
 import math
 from collections.abc import Callable, Mapping
 
 from . import api
+from .const import ADDON_PAYLOAD
 
-KINDS = ("things", "adjust_fix", "forget", "floor_moved", "floor_factors", "floor_cells", "presence")
+# Say of a new kind which of its arguments is the layout: api.LAYOUT_ARGUMENT.
+KINDS = ("things", "adjust_fix", "forget", "floor_moved", "floor_factors", "floor_cells", "presence", "payload")
 
 
 def new() -> dict[str, dict[str, Callable]]:
@@ -24,6 +27,30 @@ def add(hooks: dict, kind: str, owner: str, function: Callable) -> None:
 
 def not_running(_layout) -> None:
     """The source of things of a group whose add-on is installed but not running: what it places is unknown."""
+
+
+def no_fields(_what: str) -> dict:
+    """The payload of an add-on that gives none, or is not running."""
+    return {}
+
+
+def payload(hooks: dict, what: str) -> dict:
+    """The fields of the add-ons in what the pages get (const.ADDON_PAYLOAD), the empty value for one not given."""
+    found = {}
+    for owner, function in hooks["payload"].items():
+        if not (fields := ADDON_PAYLOAD.get(owner, {}).get(what)):
+            continue
+        key, own = ("payload", owner), {}
+        try:
+            own = function(what)
+            if not isinstance(own, Mapping):
+                raise TypeError("not a mapping of names to values")
+            api._failing.discard(key)
+        except (Exception, asyncio.CancelledError):  # noqa: BLE001 - as in api.run_after_cycle
+            own = {}
+            api._say_failed(key, function, "payload")
+        found.update({name: own[name] if name in own else copy.deepcopy(empty) for name, empty in fields.items()})
+    return found
 
 
 def things(hooks: dict, layout) -> dict[str, bool] | None:
