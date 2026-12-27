@@ -1,6 +1,7 @@
 """What the Tuning page shows: its groups, and in each the settings with their label and help, in the order drawn.
 
-None is a setting with no text yet. Ranges and defaults are in TUNING_SPEC (__init__.py).
+None is a setting with no text yet. Ranges and defaults are in TUNING_SPEC (__init__.py). The settings of a
+group_*.py are in its TUNING, and add() puts them into both.
 """
 PAGE = {
     "Estimator": {
@@ -139,3 +140,18 @@ PAGE = {
         "election_log_hours": ("Election log (hours)", "keep every floor election on disk for this long (config/sextant_election_log, ~6 MB an hour for twenty things, gzipped to about a sixth once the hour is over) for tools/replay_floors.py; 0 = off"),
     },
 }
+
+
+def add(spec, blocks, page=PAGE):
+    """Put a group's settings into ``spec`` (TUNING_SPEC) and their texts into ``page``.
+
+    A block is (group on the page, the setting it follows or None for the end, {key: (as in TUNING_SPEC, label, help)})."""
+    if taken := [key for _, _, settings in blocks for key in settings if key in spec]:
+        raise ValueError(f"settings that are there already: {taken}")
+    for group, follows, settings in blocks:
+        # Without its own keys: after a failed import the package runs again over the same PAGE.
+        rows = [(key, text) for key, text in page.get(group, {}).items() if key not in settings]
+        at = next((i for i, (key, _) in enumerate(rows, 1) if key == follows), len(rows))
+        rows[at:at] = [(key, (label, text)) for key, (_, label, text) in settings.items()]
+        page[group] = dict(rows)
+        spec.update({key: entry for key, (entry, _, _) in settings.items()})

@@ -1,7 +1,9 @@
 """The table behind the Tuning page (tuning_page.PAGE) and what the panel is sent of it."""
+import pytest
+
 import sextant
 from sextant import ws
-from sextant.tuning_page import PAGE
+from sextant.tuning_page import PAGE, add
 
 ROWS = {key: row for rows in PAGE.values() for key, row in rows.items()}
 UNGROUPED = {"median_window_class_secs", "floor_switch_class_secs", "floor_switch_class_margin", "floor_smoothing_class",
@@ -41,3 +43,39 @@ def test_only_these_settings_have_no_text_yet():
         room_extended_hold_secs room_force_max_secs sleep_start_hour sleep_end_hour door_hold_max_secs
         door_settle_secs door_entry_grace_secs door_arrival_secs door_leave_secs door_floor_margin
         sensor_gone_secs sensor_stuck_secs""".split())
+
+
+def _block(group, follows, *keys):
+    return group, follows, {key: ((1.0, float, 0.0, 2.0), f"{key} label", f"{key} help") for key in keys}
+
+
+@pytest.mark.parametrize("follows, order", [("a", ["a", "x", "y", "b"]), (None, ["a", "b", "x", "y"]), ("gone", ["a", "b", "x", "y"])])
+def test_a_block_goes_after_the_setting_it_names_or_at_the_end(follows, order):
+    spec, page = {"a": (True, bool), "b": (True, bool)}, {"One": {"a": None, "b": ("B", "b help")}, "Two": {}}
+    add(spec, [_block("One", follows, "x", "y")], page)
+    assert list(page["One"]) == order and list(page) == ["One", "Two"]
+    assert page["One"]["x"] == ("x label", "x help") and page["One"]["b"] == ("B", "b help")
+    assert spec == {"a": (True, bool), "b": (True, bool), "x": (1.0, float, 0.0, 2.0), "y": (1.0, float, 0.0, 2.0)}
+
+
+def test_a_group_not_in_the_table_comes_after_the_others():
+    page = {"One": {"a": None}}
+    add({}, [_block("New", None, "x")], page)
+    assert page == {"One": {"a": None}, "New": {"x": ("x label", "x help")}} and list(page) == ["One", "New"]
+
+
+def test_a_setting_there_already_is_refused_and_nothing_is_added():
+    spec, page = {"a": (True, bool)}, {"One": {"a": None}}
+    with pytest.raises(ValueError, match="'a'"):
+        add(spec, [_block("One", None, "x"), _block("One", None, "a")], page)
+    assert spec == {"a": (True, bool)} and page == {"One": {"a": None}}
+
+
+def test_the_package_executed_again_over_the_same_table_changes_nothing():
+    """A failed import leaves tuning_page loaded, and the next one starts with a new TUNING_SPEC."""
+    page = {"One": {"a": None, "b": None}}
+    blocks = [_block("One", None, "v"), _block("One", None, "r", "s"), _block("One", "a", "w")]
+    for _ in range(2):
+        spec = {"a": (True, bool), "b": (True, bool)}
+        add(spec, blocks, page)
+        assert list(page["One"]) == ["a", "w", "b", "v", "r", "s"] and set(spec) == set(page["One"])
