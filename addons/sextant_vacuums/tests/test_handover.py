@@ -462,3 +462,45 @@ def test_reload_code_swaps_the_core_under_the_running_add_on(house, monkeypatch,
         for name in [n for n in sys.modules if n.partition(".")[0] == "sextant"]:
             del sys.modules[name]
         sys.modules.update(before)
+
+
+@pytest.mark.parametrize("where", ["setup", "cycle"])
+@pytest.mark.parametrize("bermuda, kept", [(set(), True), ({"cat"}, False)])
+def test_the_add_on_s_vacuum_costs_nobody_its_sensors_while_bermuda_reports_nothing(house, monkeypatch, where, bermuda, kept):
+    """It is there and lined up, and Sextant's own thing: not an answer from Bermuda, which has none while it reloads."""
+    from sextant import bermuda_source, sensor
+    hass, swept = house.hass, []
+    house.start_core()
+    house.add()
+    registry = sensor.er.async_get(hass)
+    registry.add("vacuum.rocky", platform="roborock")
+    registry.add("sensor.dog_sextant_room", unique_id="sextant_room_dog")
+    registry.add("sensor.vacuum_rocky_sextant_room", unique_id="sextant_room_vacuum_rocky")
+
+    async def nothing(*_a, **_kw):
+        pass
+
+    async def sweep(_hass, tracked):
+        swept.append(tracked)
+
+    def stop(*_a):
+        raise asyncio.CancelledError   # what the cycle does after the clean-up is not looked at
+
+    monkeypatch.setattr(bermuda_source, "async_get_tracked_device_prefixes", lambda _hass: bermuda)
+    monkeypatch.setattr(bermuda_source, "async_get_tracked_unique_ids", lambda *_: {})
+    monkeypatch.setattr(bermuda_source, "async_subscribe", lambda *_: None)
+    if where == "setup":
+        asyncio.run(sensor.async_setup_entry(hass, None, lambda *_a, **_kw: None))
+        assert "sensor.vacuum_rocky_sextant_room" in hass.data["sextant_sensors"], "a present vacuum"
+    else:
+        for clock in ("last_liveness", "last_selftest", "last_history_flush"):
+            monkeypatch.setattr(sextant.update_tracked_entities, clock, sextant.time.time(), raising=False)
+        monkeypatch.setattr(sextant, "prune_stale_positions", nothing)
+        monkeypatch.setattr(sextant, "sweep_untracked_things", sweep)
+        monkeypatch.setattr(bermuda_source, "hold", stop)
+        for _ in range(3):   # the same answer twice in a row is acted on
+            with pytest.raises(asyncio.CancelledError):
+                asyncio.run(sextant._cycle_once(hass))
+        assert bool(swept) is not kept
+    assert (registry.async_get("sensor.dog_sextant_room") is not None) is kept
+    assert registry.async_get("sensor.vacuum_rocky_sextant_room") is not None
