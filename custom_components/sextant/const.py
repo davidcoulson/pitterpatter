@@ -42,12 +42,34 @@ HOLIDAY_ENTITY_ID = "sensor.sextant_holiday"
 TOYBOX_ENTITY_IDS = frozenset({CAT_ACTIVITY_ENTITY_ID, HOLIDAY_ENTITY_ID})
 # The add-on that measures the proxies against each other and corrects their ranges.
 ADDON_CALIBRATION = "sextant_calibration"
+# Each has the rules of a group_*.py, which the core yields while the add-on has a config entry (_sync_addons).
+ADDON_VACUUMS = "sextant_vacuums"
+ADDON_RADAR = "sextant_radar"
+ADDON_WIFI = "sextant_wifi"
 # What the user knows each as.
-ADDON_NAMES = {ADDON_TOYBOX: "Sextant Pets Toybox", ADDON_CALIBRATION: "Sextant Calibration"}
+ADDON_NAMES = {ADDON_TOYBOX: "Sextant Pets Toybox", ADDON_CALIBRATION: "Sextant Calibration",
+               ADDON_VACUUMS: "Sextant Vacuums", ADDON_RADAR: "Sextant Radar", ADDON_WIFI: "Sextant Wi-Fi"}
 # Sextant itself first, then its add-ons: all that sextant.reload_code will reload.
-FAMILY = ("sextant", ADDON_TOYBOX, ADDON_CALIBRATION)
+FAMILY = ("sextant", ADDON_TOYBOX, ADDON_CALIBRATION, ADDON_VACUUMS, ADDON_RADAR, ADDON_WIFI)
 # The websocket commands and the sextant.* services an add-on may answer (api.py): no others.
 ADDON_COMMANDS = frozenset({"sextant/calibration/status", "sextant/calibration/action"})
+# The commands of the groups, and whose each is: the add-on answers while the group is yielded to it, else the core.
+GROUP_COMMANDS = {
+    "sextant/robot/list": ADDON_VACUUMS, "sextant/robot/align": ADDON_VACUUMS,
+    "sextant/robot/dock": ADDON_VACUUMS, "sextant/robot/remove": ADDON_VACUUMS,
+    "sextant/radar/devices": ADDON_RADAR, "sextant/radar/targets": ADDON_RADAR,
+    "sextant/person/wifi/set": ADDON_WIFI, "sextant/wifi/heat": ADDON_WIFI, "sextant/wifi/heat/clear": ADDON_WIFI,
+}
+# What the groups' ticks, pushes and reads are called in a recording of the cycle: an add-on goes on using the names.
+GROUP_TAPS = frozenset({
+    "robot", "ecovacs", "registry.robot_map", "service.ecovacs.raw_get_positions",
+    "service.roborock.get_vacuum_current_position", "entries.roborock", "radar", "registry.radars",
+    "registry.device_count", "registry.access_points", "entries.unifi", "registry.wifi", "store.wifi_heat",
+})
+# The sections of the layout an add-on may be shown, never thing_ids (Bermuda's device ids and IRKs), and those it may
+# write with what each is. A floor's radars and access points are saved with the floor, by the panel.
+SHARED_SECTIONS = ("floor", "robots", "thing_classes", "thing_owners", "person_wifi", "wifi_ignored")
+ADDON_SECTIONS = {ADDON_VACUUMS: {"robots": dict, "thing_classes": dict}, ADDON_WIFI: {"person_wifi": dict, "wifi_ignored": list}}
 ADDON_SERVICES = frozenset({"start_calibration", "cancel_calibration", "apply_corrections", "reset_corrections", "set_auto_calibration"})
 # On while a calibration run samples, which the light proxies follow.
 CALIBRATING_ENTITY_ID = "binary_sensor.sextant_calibrating"

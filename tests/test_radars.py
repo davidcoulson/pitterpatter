@@ -536,8 +536,8 @@ def test_the_edit_page_gets_the_radars_and_one_radars_targets(tmp_path):
     group_radar._radar_specs_cache["specs"]["dev1"]["angle_entity"] = None
     got = []
     conn = types.SimpleNamespace(send_result=lambda _id, result: got.append(result))
-    run(ws.ws_radar_devices(hass, conn, {"id": 1}))
-    run(ws.ws_radar_targets(hass, conn, {"id": 2, "device_id": "dev1", "floor": "Office Floor", "x": 500.0, "y": 900.0, "heading": 0.0, "flip": False}))
+    run(ws.ws_radar_devices(hass, conn, {"id": 1, "type": "sextant/radar/devices"}))
+    run(ws.ws_radar_targets(hass, conn, {"id": 2, "type": "sextant/radar/targets", "device_id": "dev1", "floor": "Office Floor", "x": 500.0, "y": 900.0, "heading": 0.0, "flip": False}))
     (device,), shown = got[0]["devices"], got[1]
     assert (device["device_id"], device["name"], device["fov_deg"]) == ("dev1", "Office Presence", radars.FOV_DEG)
     assert shown["room"] == "Office" and [t["cords"] for t in shown["targets"]] == [[500.0, 800.0]]
