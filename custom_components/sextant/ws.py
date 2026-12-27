@@ -1565,7 +1565,7 @@ async def ws_kpi_baseline_save(hass, connection, msg):
         result = await _compute_kpi(hass, hours)
     except _KpiUnavailable as e:
         return _error(connection, msg, str(e))
-    if not result["entities"]:
+    if not any(m["states"] for m in result["entities"].values()):   # an empty window must not replace a real one
         return _error(connection, msg, "no zone sensors in the recorder window; nothing to save")
     async with kpi_lock(hass):
         try:
