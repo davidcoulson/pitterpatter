@@ -481,7 +481,7 @@ async def _add_auto_pin(hass, ent, target, scale, now, frame=None, since=None, s
             store["marks"] = [m for m in marks if id(m) not in drop]
         await save_truth(hass, store)
         await _core()._replace_truth_marks(hass, store["marks"])
-    _LOGGER.info("mmWave pin for %s on %s at (%.0f, %.0f) from %s", ent, target["floor"], x, y,
+    _LOGGER.info("mmWave pin for %s on %s from %s", ent, target["floor"],   # no position in the log
                  source.partition(":")[2].replace("+", ", "))
     return True
 

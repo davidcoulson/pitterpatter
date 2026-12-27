@@ -412,8 +412,6 @@ async def _add_auto_pin(hass, ent, target, frame):
     if not await link.add_pin(hass, ent, target["floor"], x, y, source=f"{AUTO_PIN_SOURCE}:{'+'.join(_radar_names(target))}",
                               since=(_radar_still.get(ent) or {}).get("since", 0.0), frame=frame):
         return False
-    _LOGGER.info("mmWave pin for %s on %s at (%.0f, %.0f) from %s", ent, target["floor"], x, y,
-                 ", ".join(_radar_names(target)))
     return True
 
 
