@@ -317,42 +317,57 @@ def test_one_failing_step_does_not_stop_the_rest_of_the_clean_up(tmp_path, caplo
     assert "did not unload" in caplog.text   # entities may be left: the log says to restart
 
 
-@pytest.mark.parametrize("restarted", [False, True])
-def test_no_cycle_runs_before_the_add_ons_object_is_there(tmp_path, monkeypatch, restarted):
+@pytest.mark.parametrize("order", ["reload", "component first", "start", "start before the entry is done"])
+def test_no_cycle_runs_before_the_add_ons_object_is_there(tmp_path, monkeypatch, order):
     """An add-on's hooks are attached first, and answer nothing without it: a cycle in between saw no Wi-Fi, say."""
     entry, seen, ready = _Entry(), [], []
     hass = _full_hass(tmp_path, entry)
-    hass.is_running = not restarted   # a reload, or a start of Home Assistant, where the loops wait for its end
+    hass.is_running = not order.startswith("start")
     hass.bus.async_listen_once = lambda event, cb: ready.append(cb) if event == "homeassistant_started" else None
+    forward = hass.config_entries.async_forward_entry_setups
 
     async def nothing(*_a, **_kw):
         pass
 
+    async def slow_platforms(*a):
+        await forward(*a)
+        if order == "start before the entry is done":
+            await ready.pop()(None)
+
+    async def load(_hass):
+        seen.append(("layout", sextant.api_mod.get(hass) is not None))
+
     async def loop(_hass):
-        seen.append((sextant.api_mod.get(hass), sextant.get_layout(hass)))
+        seen.append(("loop", sextant.api_mod.get(hass) is not None))
 
     def create_task(coro):   # begun at once, as Home Assistant does
         with pytest.raises(StopIteration):
             coro.send(None)
         return types.SimpleNamespace(cancel=lambda: None)
 
+    async def scenario():
+        if order != "reload":   # Home Assistant sets the component up, then its entry; reload_code only the entry
+            assert await sextant.async_setup(hass, {}) is True
+        assert await sextant.async_setup_entry(hass, entry) is True
+        for started in ready:
+            await started(None)
+
     monkeypatch.setattr(sextant.panel_custom, "async_register_panel", nothing)
+    monkeypatch.setattr(sextant, "_start_layout", load)
     monkeypatch.setattr(sextant, "update_tracked_entities", loop)
     monkeypatch.setattr(sextant.group_radar, "_radar_loop", loop)
-    hass.async_create_task = create_task
+    hass.async_create_task, hass.config_entries.async_forward_entry_setups = create_task, slow_platforms
     hass.data["sextant"] = {}
-    run(st.save_layout(hass, {"floor": [], "tuning": {}}))
-    assert run(sextant.async_setup_entry(hass, entry)) is True
-    api = sextant.api_mod.get(hass)
-    for started in ready:
-        run(started(None))
-    assert api is not None and [(a is api, layout is not None) for a, layout in seen] == [(True, True)] * 2
+    run(scenario())
+    # At a start of Home Assistant the entry is done first, and the add-ons wait for that alone.
+    assert seen == [("layout", order == "start"), ("loop", True), ("loop", True)]
     run(sextant.async_unload_entry(hass, entry))
     assert sextant.api_mod.get(hass) is None
 
 
-def test_a_start_that_outlasts_the_unload_leaves_no_object(tmp_path, monkeypatch):
-    """Home Assistant has just started and Sextant is unloaded while it reads its layout: an add-on must not take it for running."""
+@pytest.mark.parametrize("wakes", ["during the unload", "after it"])
+def test_a_start_that_outlasts_the_unload_starts_nothing(tmp_path, monkeypatch, wakes):
+    """Home Assistant has just started and Sextant is unloaded while it reads its layout."""
     entry, ready = _Entry(), []
     hass = _full_hass(tmp_path, entry)
     hass.is_running = False
@@ -361,15 +376,49 @@ def test_a_start_that_outlasts_the_unload_leaves_no_object(tmp_path, monkeypatch
     async def nothing(*_a, **_kw):
         pass
 
-    async def unloaded_meanwhile(_hass):
-        await sextant.async_unload_entry(hass, entry)
+    async def scenario():
+        assert await sextant.async_setup_entry(hass, entry) is True
+        loading, loaded, late, real = asyncio.Event(), asyncio.Event(), [], sextant._save_runtime
+
+        async def load(_hass):
+            loading.set()
+            await loaded.wait()
+
+        async def save(*a, **kw):
+            if wakes == "during the unload":
+                loaded.set()
+                await late[0]
+            return await real(*a, **kw)
+
+        monkeypatch.setattr(sextant, "_start_layout", load)
+        monkeypatch.setattr(sextant, "_save_runtime", save)
+        late.append(asyncio.ensure_future(ready[0](None)))
+        await loading.wait()
+        assert await sextant.async_unload_entry(hass, entry)
+        loaded.set()
+        await late[0]
 
     monkeypatch.setattr(sextant.panel_custom, "async_register_panel", nothing)
     hass.data["sextant"] = {}
     run(st.save_layout(hass, {"floor": [], "tuning": {}}))
-    assert run(sextant.async_setup_entry(hass, entry)) is True
-    monkeypatch.setattr(sextant, "_start_layout", unloaded_meanwhile)
-    run(ready[0](None))
-    for task in hass.tasks:
-        task.cancel()
-    assert sextant.api_mod.get(hass) is None
+    run(scenario())
+    assert sextant.api_mod.get(hass) is None and hass.tasks == []
+
+
+def test_a_component_set_up_that_is_cancelled_leaves_no_object(tmp_path, monkeypatch):
+    """Home Assistant has no entry to unload then: nobody else would take it back, nor the loops."""
+    hass = _full_hass(tmp_path, _Entry())
+
+    async def nothing(*_a, **_kw):
+        pass
+
+    async def cancelled(_hass):
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(sextant.panel_custom, "async_register_panel", nothing)
+    monkeypatch.setattr(sextant, "_check_moved_calibration", cancelled)
+    hass.data["sextant"] = {}
+    run(st.save_layout(hass, {"floor": [], "tuning": {}}))
+    with pytest.raises(asyncio.CancelledError):
+        run(sextant.async_setup(hass, {}))
+    assert sextant.api_mod.get(hass) is None and len(hass.tasks) == 2 and all(task.cancelled for task in hass.tasks)
