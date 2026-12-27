@@ -95,7 +95,7 @@ def test_the_first_adjuster_with_an_answer_wins():
         {"by": None}, {"by": ""}, {"by": 7}))])
 def test_an_adjuster_that_fails_or_answers_no_usable_fix_changes_nothing(failed):
     assert hooks.adjusted_fix(_hooks("adjust_fix", a=failed), "x", "F", {}) is None
-    assert api._failing == {("adjust_fix", "a")}
+    assert api._failing == {("adjust_fix", "a", "x")}
     assert hooks.adjusted_fix(_hooks("adjust_fix", a=failed, b=lambda *args: FIX), "x", "F", {}) == FIX, "and the next is asked"
 
 
@@ -133,3 +133,13 @@ def test_one_source_of_floor_factors_gives_its_own_floats():
 def test_a_source_that_fails_or_gives_an_unusable_factor_leaves_every_floor_alone(failed):
     made = _hooks("floor_factors", a=failed, b=lambda *_: {"Up": 0.25})
     assert hooks.floor_factors(made, "x", {}, ["F", "Up"]) == {"F": 1.0, "Up": 0.25}
+
+
+@pytest.mark.parametrize("kind, ask", [("floor_factors", lambda made, entity: hooks.floor_factors(made, entity, {}, ["F"])),
+                                       ("adjust_fix", lambda made, entity: hooks.adjusted_fix(made, entity, "F", {}))])
+def test_a_hook_that_fails_for_one_thing_only_is_warned_about_once(caplog, kind, ask):
+    made = _hooks(kind, a=lambda entity, *_: _raise(RuntimeError()) if entity == "phone" else ({} if kind == "floor_factors" else None))
+    caplog.set_level(logging.WARNING)
+    for _ in range(3):
+        ask(made, "phone"), ask(made, "tag")
+    assert len(caplog.records) == 1

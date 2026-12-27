@@ -51,7 +51,7 @@ def adjusted_fix(hooks: dict, entity: str, floor: str, layout) -> dict | None:
 
     The first answer wins, in the order attached; one that fails, or answers no usable point, is as if it had none."""
     for owner, function in hooks["adjust_fix"].items():
-        key = ("adjust_fix", owner)
+        key = ("adjust_fix", owner, entity)   # as in floor_factors
         try:
             answer = function(entity, floor, layout)
             if answer is not None:
@@ -77,7 +77,7 @@ def floor_factors(hooks: dict, entity: str, layout, floors: list[str]) -> dict[s
     A source that fails, or gives any floor something other than a finite number from 0 up, counts for no floor."""
     factors = dict.fromkeys(floors, 1.0)
     for owner, function in hooks["floor_factors"].items():
-        key = ("floor_factors", owner)
+        key = ("floor_factors", owner, entity)   # one thing it fails for is no news each time another works
         try:
             own = function(entity, layout, floors)
             if not isinstance(own, Mapping) or not all(_number(factor) and factor >= 0 for factor in own.values()):
