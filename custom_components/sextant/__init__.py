@@ -102,6 +102,7 @@ from . import floor_field
 from . import registration
 from . import requires
 from . import truth as truth_mod
+from . import tuning_page
 from . import persons as persons_mod
 from . import kpi
 from . import wifi as wifi_mod
@@ -1015,7 +1016,8 @@ def _new_subzone_state(floor_name, zone, now):
 # and are set through the sextant.set_tuning service (never by editing
 # .storage/sextant under a running HA, which is silently lost on the next save).
 # Each entry is (default, type, min, max) for numbers, (default, bool) for
-# switches, or (default, str, allowed) for choices.
+# switches, or (default, str, allowed) for choices. The groups' own settings
+# (TUNING in group_*.py) are added below it.
 TUNING_SPEC = {
     # Which per-pair distance feeds the solver. "bermuda" is Bermuda's own
     # smoothed distance: a running-minimum-biased average built for "which
@@ -1129,12 +1131,6 @@ TUNING_SPEC = {
     # is, relative to the nearest receiver on any competing floor (see
     # _proximity_weighted_scores). 0 = pure fit-quality election.
     "floor_proximity_weight": (0.5, float, 0.0, 1.0),
-    # How much the access point a person's phone or watch is joined to sways
-    # the floor election of their phone and watch: a floor that access point
-    # never means (its learned footprint, wifi.py) scores this much less. Low
-    # by default: Wi-Fi association is sticky, a phone keeps the kitchen's
-    # access point for a while after going upstairs. 0 = off.
-    "wifi_floor_weight": (0.25, float, 0.0, 1.0),
     # How that weight combines fit and proximity (see _proximity_weighted_scores).
     # "gated": conf x ((1 - w) + w x prox) - a poor fit caps the floor however
     # near its proxies. "geometric": conf^(1 - w) x prox^w - the weighted
@@ -1363,33 +1359,6 @@ TUNING_SPEC = {
     # config/sextant_election_log, for tools/replay_floors.py. 0 = off. About
     # 150 MB a day for twenty things; see election_log.py.
     "election_log_hours": (0.0, float, 0.0, 168.0),
-    # How often a robot vacuum that is out cleaning is asked where it is
-    # (robots.py). Each ask makes the Roborock integration fetch and parse the
-    # vacuum's map, which holds Home Assistant's event loop for a few hundred
-    # milliseconds, so this is a trade between a smooth trail and a quiet
-    # loop. A docked robot is never asked: it is at its dock.
-    "robot_poll_secs": (30.0, float, 10.0, 600.0),
-    # mmWave radars placed on the plan (radars.py). Fusion: a thing whose
-    # Bluetooth fix is within mmwave_pair_m of a radar target is placed on
-    # the target. Auto pins: one target and one thing, both still for a
-    # minute, is a location pin (at most one per thing per half hour).
-    # Merge: targets of different radars within mmwave_merge_m are one.
-    "mmwave_fusion": (True, bool),
-    "mmwave_auto_pins": (True, bool),
-    "mmwave_pair_m": (1.5, float, 0.3, 5.0),
-    # Two radars' targets within this of each other are one person seen by
-    # both (overlapping sensors), counted and claimed once.
-    "mmwave_merge_m": (0.8, float, 0.2, 2.0),
-    # Tracks: the radars are read every mmwave_tick_s on their own clock, and
-    # a target is followed from reading to reading. It is counted once it
-    # has been seen for mmwave_verify_s (a reflection flickers and is gone),
-    # and kept where the sensor lost it for mmwave_hold_s (a room's own Hold
-    # instead, when it has one: someone lying still drops out of view).
-    # Rooms: a room's occupancy sensor is on while a track is in it.
-    "mmwave_tick_s": (0.5, float, 0.2, 15.0),
-    "mmwave_verify_s": (2.0, float, 0.0, 30.0),
-    "mmwave_hold_s": (10.0, float, 0.0, 3600.0),
-    "mmwave_rooms": (True, bool),
     # Hours of position history kept per thing: the history scrubber, the
     # timeline and Activity reach back this far. Applied on the next
     # cycle; an explicit top-level history_max_age (seconds) still wins.
@@ -1402,6 +1371,7 @@ TUNING_SPEC = {
 # never an error: an automation may still send it, and the Tuning page sends every stored key back.
 REMOVED_TUNING = frozenset({"zone_cross_secs", "zone_cross_floor", "zone_cross_stay_secs", "zone_cross_still_secs",
                             "zone_circle_exit_m", "zone_circle_exit_secs"})
+tuning_page.add(TUNING_SPEC, group_vacuums.TUNING + group_radar.TUNING + group_wifi.TUNING)   # in the order of the page
 
 # Reference fingerprints: receiver-to-receiver ranges, refreshed on a slow
 # cadence at the top of the loop (the receivers do not move).

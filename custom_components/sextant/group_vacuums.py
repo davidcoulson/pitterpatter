@@ -25,6 +25,17 @@ def _core():
     return import_module(__package__)
 
 
+# This group's settings, as tuning_page.add takes them.
+TUNING = [("Robots and mmWave", None, {
+    # How often a robot vacuum that is out cleaning is asked where it is
+    # (robots.py). Each ask makes the Roborock integration fetch and parse the
+    # vacuum's map, which holds Home Assistant's event loop for a few hundred
+    # milliseconds, so this is a trade between a smooth trail and a quiet
+    # loop. A docked robot is never asked: it is at its dock.
+    "robot_poll_secs": ((30.0, float, 10.0, 600.0), "Robot position every (s)", "how often a robot vacuum that is out is asked where it is; Roborock fetches its map and Ecovacs uses ecovacs.raw_get_positions"),
+})]
+
+
 # --- Robot vacuums (robots.py) ------------------------------------------------
 #
 # A robot is configured per vacuum entity in the layout's "robots" map:

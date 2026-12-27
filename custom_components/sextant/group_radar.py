@@ -29,6 +29,32 @@ def _core():
     return import_module(__package__)
 
 
+# This group's settings, as tuning_page.add takes them.
+TUNING = [("Robots and mmWave", None, {
+    # mmWave radars placed on the plan (radars.py). Fusion: a thing whose
+    # Bluetooth fix is within mmwave_pair_m of a radar target is placed on
+    # the target. Auto pins: one target and one thing, both still for a
+    # minute, is a location pin (at most one per thing per half hour).
+    # Merge: targets of different radars within mmwave_merge_m are one.
+    "mmwave_fusion": ((True, bool), "Place things on mmWave targets", "a thing whose Bluetooth fix is near a radar target is placed on the target"),
+    "mmwave_auto_pins": ((True, bool), "Pins from mmWave", "one still target and one still thing make a location pin (at most one per thing per half hour)"),
+    # Rooms: a room's occupancy sensor is on while a track is in it.
+    "mmwave_rooms": ((True, bool), "Rooms from mmWave", "a room's occupancy sensor is on while a radar track is in it, device or no device"),
+    "mmwave_pair_m": ((1.5, float, 0.3, 5.0), "Claim a target within (m)", "how near a thing's Bluetooth fix must be to an mmWave target to be placed on it"),
+    # Two radars' targets within this of each other are one person seen by
+    # both (overlapping sensors), counted and claimed once.
+    "mmwave_merge_m": ((0.8, float, 0.2, 2.0), "One person within (m)", "two mmWave sensors' targets this close are one person seen by both, counted and claimed once"),
+    # Tracks: the radars are read every mmwave_tick_s on their own clock, and
+    # a target is followed from reading to reading. It is counted once it
+    # has been seen for mmwave_verify_s (a reflection flickers and is gone),
+    # and kept where the sensor lost it for mmwave_hold_s (a room's own Hold
+    # instead, when it has one: someone lying still drops out of view).
+    "mmwave_tick_s": ((0.5, float, 0.2, 15.0), "Read mmWave every (s)", "how often the radars are read and their tracks followed, on their own clock between cycles"),
+    "mmwave_verify_s": ((2.0, float, 0.0, 30.0), "Count a target after (s)", "a target is drawn at once but counted, and claimed for a room, only once seen this long: a reflection flickers and is gone"),
+    "mmwave_hold_s": ((10.0, float, 0.0, 3600.0), "Keep a lost target for (s)", "where a radar loses someone they stay, counted and their room occupied, this long; a room's own 'Stays occupied for' on the Edit page overrides it"),
+})]
+
+
 # --- mmWave radars (radars.py) ---------------------------------------------------
 #
 # A floor's "radars" are placed on the Edit page: {"radar_id", "device_id",

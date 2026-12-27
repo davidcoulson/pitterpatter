@@ -1,6 +1,7 @@
 """What the Tuning page shows: its groups, and in each the settings with their label and help, in the order drawn.
 
-None is a setting with no text yet. Ranges and defaults are in TUNING_SPEC (__init__.py).
+None is a setting with no text yet. Ranges and defaults are in TUNING_SPEC (__init__.py). The settings of a
+group_*.py are in its TUNING, and add() puts them into both.
 """
 PAGE = {
     "Estimator": {
@@ -79,7 +80,6 @@ PAGE = {
         "floor_proximity_blend": ("Proximity blend", "gated = fit × ((1 − w) + w × proximity), a poor fit caps the floor; geometric = fit^(1 − w) × proximity^w, the nearest proxies can carry a floor whose fit is poor (a fix over a void)"),
         "floor_proximity_k": ("Proxies averaged for proximity", "the k nearest proxies whose distances are averaged"),
         "floor_proximity_near_m": ("Nearest proxy alone under (m)", "a floor whose nearest proxy reads under this, and at most half the nearest reading on any other floor, is scored on that proxy alone, not the average; 0 = off"),
-        "wifi_floor_weight": ("Wi-Fi floor hint", "how much the access point a person's phone or watch is on sways their floor: a floor it never means scores this much less; 0 = off"),
         "habit_floor_weight": ("Floor routine", "how much the floor a thing is usually on at this hour counts in its floor election (per class on the Things page); 0 = off"),
         "habit_floor_min_share": ("Floor routine gate", "the floor routine applies only at an hour when one floor has at least this share of the thing's time; 0 = always"),
     },
@@ -113,17 +113,7 @@ PAGE = {
         "sensor_gone_secs": None,
         "sensor_stuck_secs": None,
     },
-    "Robots and mmWave": {
-        "robot_poll_secs": ("Robot position every (s)", "how often a robot vacuum that is out is asked where it is; Roborock fetches its map and Ecovacs uses ecovacs.raw_get_positions"),
-        "mmwave_fusion": ("Place things on mmWave targets", "a thing whose Bluetooth fix is near a radar target is placed on the target"),
-        "mmwave_auto_pins": ("Pins from mmWave", "one still target and one still thing make a location pin (at most one per thing per half hour)"),
-        "mmwave_rooms": ("Rooms from mmWave", "a room's occupancy sensor is on while a radar track is in it, device or no device"),
-        "mmwave_pair_m": ("Claim a target within (m)", "how near a thing's Bluetooth fix must be to an mmWave target to be placed on it"),
-        "mmwave_merge_m": ("One person within (m)", "two mmWave sensors' targets this close are one person seen by both, counted and claimed once"),
-        "mmwave_tick_s": ("Read mmWave every (s)", "how often the radars are read and their tracks followed, on their own clock between cycles"),
-        "mmwave_verify_s": ("Count a target after (s)", "a target is drawn at once but counted, and claimed for a room, only once seen this long: a reflection flickers and is gone"),
-        "mmwave_hold_s": ("Keep a lost target for (s)", "where a radar loses someone they stay, counted and their room occupied, this long; a room's own 'Stays occupied for' on the Edit page overrides it"),
-    },
+    "Robots and mmWave": {},   # its place: the settings are in group_vacuums.py and group_radar.py
     "Calibration": {
         "calibration_target": ("Calibration writes to", "sextant = a per-proxy factor in the layout; bermuda = per-scanner RSSI offsets in Bermuda"),
         "correction_close_fade": ("Fade stretch up close", "a proxy calibration stretches (factor above 1) pushes a thing lying right beside it away; fade that stretch out at short range"),
@@ -139,3 +129,19 @@ PAGE = {
         "election_log_hours": ("Election log (hours)", "keep every floor election on disk for this long (config/sextant_election_log, ~6 MB an hour for twenty things, gzipped to about a sixth once the hour is over) for tools/replay_floors.py; 0 = off"),
     },
 }
+
+
+def add(spec, blocks, page=PAGE):
+    """Put a group's settings into ``spec`` (TUNING_SPEC) and their texts into ``page``.
+
+    A block is (group on the page, the setting it follows or None for the end, {key: (as in TUNING_SPEC, label, help)})."""
+    keys = [key for _, _, settings in blocks for key in settings]
+    if taken := [key for key in keys if key in spec or keys.count(key) > 1]:
+        raise ValueError(f"settings declared twice: {taken}")
+    for group, follows, settings in blocks:
+        # Without its own keys: after a failed import the package runs again over the same PAGE.
+        rows = [(key, text) for key, text in page.get(group, {}).items() if key not in settings]
+        at = next((i for i, (key, _) in enumerate(rows, 1) if key == follows), len(rows))
+        rows[at:at] = [(key, (label, text)) for key, (_, label, text) in settings.items()]
+        page[group] = dict(rows)
+        spec.update({key: entry for key, (entry, _, _) in settings.items()})

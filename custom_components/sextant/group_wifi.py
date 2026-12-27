@@ -23,6 +23,17 @@ def _core():
     return import_module(__package__)
 
 
+# This group's settings, as tuning_page.add takes them.
+TUNING = [("Floors", "floor_proximity_near_m", {
+    # How much the access point a person's phone or watch is joined to sways
+    # the floor election of their phone and watch: a floor that access point
+    # never means (its learned footprint, wifi.py) scores this much less. Low
+    # by default: Wi-Fi association is sticky, a phone keeps the kitchen's
+    # access point for a while after going upstairs. 0 = off.
+    "wifi_floor_weight": ((0.25, float, 0.0, 1.0), "Wi-Fi floor hint", "how much the access point a person's phone or watch is on sways their floor: a floor it never means scores this much less; 0 = off"),
+})]
+
+
 # What Wi-Fi association has taught (wifi.py): access-point footprints and
 # tracker-to-person scores; saved with the runtime. _wifi_now is this cycle's
 # view: {"candidates", "aps": {mac: {"name", "floor", "room", "area_id", "floor_id"}},
