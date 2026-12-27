@@ -396,3 +396,42 @@ def test_the_time_limit_on_the_kept_rooms_ends_with_the_core_and_with_a_new_answ
             assert timer.cancelled()
 
     asyncio.run(go())
+
+
+def test_reloads_of_sextant_do_not_start_the_kept_rooms_time_again(house, monkeypatch):
+    monkeypatch.setattr(sextant, "RADAR_ROOMS_KEEP_S", 0.3)
+
+    async def go():
+        await house.core_up()
+        house.install()
+        house.hass.data["sextant_radar_rooms"] = {("F", "Den"): {"count": 1, "held": 0}}
+        for _ in range(2):   # an entry reload, then a code reload
+            await house.core_down()
+            await house.core_up()
+            await asyncio.sleep(0.1)
+        await house.core_down()
+        await sextant._reset_runtime_state(house.hass)
+        await house.core_up()
+        await asyncio.sleep(0.2)
+        assert not house.hass.data["sextant_radar_rooms"]
+        await house.core_down()
+
+    asyncio.run(go())
+
+
+def test_home_assistant_stopping_ends_the_wait_on_the_kept_rooms(house):
+    async def go():
+        stops = []
+        house.hass.bus.async_listen_once = lambda event, cb: stops.append(cb)
+        await house.core_up()
+        house.install()
+        await house.core_down()
+        house.hass.data["sextant_radar_rooms"] = {("F", "Den"): {"count": 1, "held": 0}}
+        await house.core_up()
+        timer = house.hass.data["sextant_rooms_timer"]
+        for stop in [cb for cb in stops if cb.__name__ == "handle_homeassistant_stop"]:
+            await stop(None)
+        assert timer.cancelled()
+        await house.core_down()
+
+    asyncio.run(go())

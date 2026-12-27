@@ -6384,11 +6384,12 @@ _rooms_from = 0.0     # when the rooms first published this run
 def radar_rooms(hass, rooms: dict) -> None:
     """Take a group's say on which rooms are occupied, {(floor, room): {"count", "held", ...}}, and publish it at once."""
     _end_rooms_wait(hass)
+    hass.data.pop("sextant_rooms_until", None)
     hass.data["sextant_radar_rooms"] = rooms
     _publish_rooms(hass)
 
 
-# How long after its setup Sextant waits for a radar add-on to say the rooms again.
+# How long from its first setup after a reload Sextant waits for a radar add-on to say the rooms again.
 RADAR_ROOMS_KEEP_S = 30.0
 
 
@@ -6403,8 +6404,11 @@ def _keep_radar_rooms(hass) -> None:
     _end_rooms_wait(hass)
     if not hass.data.get("sextant_radar_rooms") or all(e.disabled_by for e in hass.config_entries.async_entries(ADDON_RADAR)):
         hass.data.pop("sextant_radar_rooms", None)
+        hass.data.pop("sextant_rooms_until", None)
         return
-    hass.data["sextant_rooms_timer"] = asyncio.get_running_loop().call_later(RADAR_ROOMS_KEEP_S, radar_rooms, hass, {})
+    loop = asyncio.get_running_loop()
+    until = hass.data.setdefault("sextant_rooms_until", loop.time() + RADAR_ROOMS_KEEP_S)   # once: more reloads add none
+    hass.data["sextant_rooms_timer"] = loop.call_later(max(0.0, until - loop.time()), radar_rooms, hass, {})
 
 
 def _publish_rooms(hass):
@@ -9743,6 +9747,7 @@ async def _reset_runtime_state(hass, forget: bool = False) -> list:
         for key in [k for k in hass.data if str(k).startswith("sextant_")
                     and k not in ("sextant_views_registered", "sextant_stop_listeners", "sextant_reloading",
                                   "sextant_reload_blocked", cycle_recorder.LOCK, cycle_recorder.STOPS,
+                                  "sextant_rooms_until",  # or each code reload gives the kept rooms longer
                                   api_mod.AFTER_CYCLE, api_mod.REGISTERED,  # the add-ons stay loaded and register once
                                   LAYOUT_VERSION,  # and may hold a version from before
                                   "sextant_started_requirements")  # installed only at a restart
@@ -10211,6 +10216,7 @@ async def async_setup(hass, config):
             task = hass.data.pop(key, None)
             if task:
                 task.cancel()
+        _end_rooms_wait(hass)
         try:
             await flush_position_history(hass)
         except Exception as e:
