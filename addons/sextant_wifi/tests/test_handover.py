@@ -156,3 +156,17 @@ def test_the_heat_map_s_rooms_are_the_drawn_ones(house):
     ring = [(0.0, 0.0), (100.0, 0.0), (100.0, 100.0), (0.0, 0.0)]
     for x, y in [(x, y) for x in (-5, 0, 50, 100, 105) for y in (0, 50, 100)]:   # walls and corners too
         assert sextant_wifi.link._inside(x, y, ring) == sextant._point_in_ring(x, y, ring[:-1]), (x, y)
+
+
+@pytest.mark.parametrize("corners", [
+    [(0, 0), (90, 90), (90, 0), (0, 90)],                                          # drawn across itself
+    [(0, 0), (90, 0), (90, 90), (0, 90), (0, 0), (30, 30), (60, 30), (30, 60), (30, 30)],   # with a hole
+    [(0, 0), (30, 30), (90, 90)],                                                  # a straight line
+])
+def test_an_odd_drawing_is_the_same_room_as_the_core_s(house, monkeypatch, corners):
+    zone = {"entity_id": "Odd", "poly": True, "cords": [{"x": x, "y": y} for x, y in corners]}
+    monkeypatch.setitem(house.hass.data["sextant"], "layout", {"floor": [{"name": "F", "scale": 50.0, "zones": [zone]}]})
+    _set_up(house)
+    for x in range(5, 100, 10):
+        for y in range(2, 100, 10):
+            assert (sextant_wifi.link.room_at("F", x, y) == "Odd") == sextant._point_in_ring(x, y, corners), (x, y)

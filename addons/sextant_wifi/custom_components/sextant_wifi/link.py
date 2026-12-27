@@ -33,8 +33,18 @@ def floors() -> list:
 
 def room_at(floor, x, y):
     """The first room drawn there, else None: stricter than api.room_at, which also takes a point just outside a wall."""
-    return next((name for name, polygon, no_go in api().room_polygons(floor) if not no_go
-                 and any(_inside(x, y, part.exterior.coords) for part in getattr(polygon, "geoms", [polygon]))), None)
+    return next((name for name, shape, no_go in api().room_polygons(floor) if not no_go
+                 and sum(_inside(x, y, ring) for ring in _rings(shape)) % 2), None)
+
+
+def _rings(shape):
+    """Every outline and hole. A room drawn across itself comes repaired, in parts; one in a straight line has none."""
+    if hasattr(shape, "geoms"):
+        for part in shape.geoms:
+            yield from _rings(part)
+    elif hasattr(shape, "exterior"):
+        yield shape.exterior.coords
+        yield from (hole.coords for hole in shape.interiors)
 
 
 def _inside(x, y, ring) -> bool:
