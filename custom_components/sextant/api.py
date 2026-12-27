@@ -23,7 +23,7 @@ from . import calibration, world
 from .activity import FAST_WEIGHT
 from .const import (
     ADDON_COMMANDS, ADDON_NAMES, ADDON_SECTIONS, ADDON_SERVICES, DOMAIN, FAMILY, GROUP_COMMANDS, GROUP_TAPS, HANDED_OVER,
-    SHARED_SECTIONS)
+    PLACED_FIELDS, SHARED_SECTIONS)
 from .storage import LAYOUT_LOCK, get_layout, get_layout_for_edit, get_layout_version, load_truth, save_layout
 
 _LOGGER = logging.getLogger(__name__)
@@ -50,6 +50,8 @@ _SERVICE_SCHEMAS = {
     "reset_corrections": vol.Schema({vol.Optional("floor"): cv.string}),
     "set_auto_calibration": vol.Schema({vol.Required("enabled"): cv.boolean}),
 }
+# What placed() gives of a row, with the add-on's own fields.
+_ROW_FIELDS = ("cords", "raw", "zone", "sub_zone", "floor", "updated")
 # The keys of the callbacks that failed on their last call, each warned about already.
 _failing = set()
 
@@ -234,6 +236,61 @@ class SextantApi:
 
     def _plan(self) -> list[dict]:
         return [{"entity": "_addon", "data": {"floor": [], **_shown(get_layout(self._hass), ("floor",))}}]
+
+    async def place_thing(self, addon: str, thing: str, floor: str, x: float, y: float, at: float, *, estimator: str,
+                          rms_m: float | None, row: dict, location: dict) -> None:
+        """Publish where a thing of the add-on's own is, one its "things" hook answers True for now: at this point of the
+        floor's plan, out of a no-go area if it is in one, with the core's sensors, history and row for the pages.
+        ``at`` is when it was read (time.time()), ``rms_m`` how far it may be off; ``row`` and ``location`` add the
+        fields of const.PLACED_FIELDS to its row and to its location sensor."""
+        self._places(addon, thing)
+        fields = PLACED_FIELDS[addon]
+        for what, given in (("row", row), ("location", location)):
+            if any(name not in fields[what] or not isinstance(value, (str, type(None))) for name, value in given.items()):
+                raise ValueError(f"not what {addon} may add to the {what}: {sorted(given)}")
+        await _core().place_thing(
+            self._hass, get_layout(self._hass), thing, floor, (_finite(x, "x"), _finite(y, "y")), _finite(at, "at"),
+            estimator=estimator, rms_m=None if rms_m is None else _finite(rms_m, "rms_m"), extra=dict(row), location=dict(location))
+
+    def placed(self, addon: str) -> dict[str, dict]:
+        """The things the add-on has placed that are still shown: {thing: its row's cords and raw (the point as it was
+        given), zone, sub_zone, floor, updated, and what the add-on added}."""
+        own = PLACED_FIELDS[_handed_over(addon)]["row"]
+        return {row["ent"]: {name: copy.copy(row.get(name)) for name in (*_ROW_FIELDS, *own)}
+                for row in _core().apitricords if any(name in row for name in own)}
+
+    def touch_thing(self, addon: str, thing: str, at: float) -> None:
+        """A thing the add-on placed was heard at ``at`` and has not moved."""
+        if thing in self.placed(addon):
+            _core().touch_thing(thing, _finite(at, "at"))
+
+    async def drop_thing(self, addon: str, thing: str) -> None:
+        """A thing the add-on placed is known to be elsewhere: it goes now, not when its position has timed out."""
+        if thing in self.placed(addon):
+            await _core().drop_thing(self._hass, thing)
+
+    def record_path(self, addon: str, thing: str, floor: str, points: Sequence, since: float, at: float, *,
+                    new: bool = False) -> None:
+        """Keep the line a thing of the add-on's drew between two reads, ``since`` and ``at``: points (x, y) of the
+        floor's plan in order, None where it breaks. Each gets the room and spot a placement there would. ``new``: it
+        does not go on from the line before. Call it before the place_thing of the same read."""
+        self._places(addon, thing)
+        for point in points:
+            if point is not None and len(point) != 2:
+                raise ValueError(f"not a point: {point!r}")
+        points = [None if point is None else (_finite(point[0], "x"), _finite(point[1], "y")) for point in points]
+        _core().record_path(self._hass, get_layout(self._hass), thing, floor, points,
+                            _finite(since, "since"), _finite(at, "at"), new=new)
+
+    def _places(self, addon: str, thing: str) -> None:
+        """A ValueError unless the add-on is running and this is a thing it places: a read may come back after its unload."""
+        things = _core()._engine.hooks["things"].get(_handed_over(addon))
+        if things is None or not things(get_layout(self._hass)).get(thing):
+            raise ValueError(f"{thing} is not a thing {addon} places now")
+
+    def robot_timeout(self) -> float:
+        """Seconds a vacuum's position counts after it was read."""
+        return _core()._robot_timeout(get_layout(self._hass))
 
     def floor_frame(self, floor: str) -> tuple[int, float]:
         """(which plan frame the floor is in, when it last moved): a point from before is in the old one. The first goes

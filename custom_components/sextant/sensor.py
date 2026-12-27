@@ -787,6 +787,11 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
         for suffix, _label in (*SENSOR_KINDS, BATTERY_KIND):
             expected_entity_ids.add(f"sensor.{entity}_{suffix}")
 
+    # A vacuum lined up with a floor that Home Assistant does not have now gets no sensors, but keeps their
+    # registry entries, with what the user set on them, until it is taken out of Sextant.
+    for thing in group_vacuums.robot_things(get_layout(hass)):
+        expected_entity_ids.update(f"sensor.{thing}_{suffix}" for suffix, _label in SENSOR_KINDS)
+
     # Remove stale Sextant registry entries that are no longer expected.
     # A person's sensors are not a thing's and are pruned by
     # prune_person_sensors; swept here, every setup deleted them and the
