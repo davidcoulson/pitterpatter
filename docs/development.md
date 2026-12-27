@@ -104,6 +104,8 @@ pytest tests
   digits (1 and 23, 12 and 3) share a stand-in in a recording.
 - A new tuning setting needs its range in `TUNING_SPEC` (`__init__.py`), its row
   in `tuning_page.py` (group, label and help) and its line in `docs/tuning.md`.
+  One that belongs to a `group_*.py` has its range and its row in that file's
+  `TUNING` instead.
 - `tools/brand/` builds the logo from the same compass rose the sidebar uses.
 - The panel is plain Lit modules under `custom_components/sextant/frontend/`
   with no build step. The backend registers the panel module with the

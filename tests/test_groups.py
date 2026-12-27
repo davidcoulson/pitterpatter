@@ -35,21 +35,29 @@ CORE_NAMES = {
 # What the rest of the package reads of each group, by the file that does.
 GROUP_NAMES = {
     "radar": {
-        "__init__.py": {"attach", "_radar_loop", "fresh_targets", "pins_changed"},
+        "__init__.py": {"TUNING", "attach", "_radar_loop", "fresh_targets", "pins_changed"},
         "ws.py": {"_radar_specs", "_radar_targets", "_radar_room"},
     },
     "vacuums": {
-        "__init__.py": {"attach", "start"},
+        "__init__.py": {"TUNING", "attach", "start"},
         "sensor.py": {"_robots", "robot_thing", "robot_vacuums"},
         "ws.py": {"_robot_state", "robot_thing"},
     },
     "wifi": {
         "__init__.py": {
-            "attach", "begin", "load_heat", "save_heat", "_unifi_clients", "_wifi_floor_factor", "_wifi_for", "_wifi_heat",
+            "TUNING", "attach", "begin", "load_heat", "save_heat", "_unifi_clients", "_wifi_floor_factor", "_wifi_for", "_wifi_heat",
             "_wifi_heat_cycle", "_wifi_now", "_wifi_store",
         },
         "ws.py": {"_unifi_access_points", "_wifi_now", "_wifi_store", "wifi_field", "wifi_field_squares", "wifi_heat_report"},
     },
+}
+
+# The settings of the Tuning page each group brings (TUNING in its file).
+SETTINGS = {
+    "radar": {"mmwave_fusion", "mmwave_auto_pins", "mmwave_rooms", "mmwave_pair_m", "mmwave_merge_m", "mmwave_tick_s",
+              "mmwave_verify_s", "mmwave_hold_s"},
+    "vacuums": {"robot_poll_secs"},
+    "wifi": {"wifi_floor_weight"},
 }
 
 MOVED = {
@@ -124,6 +132,15 @@ def test_the_core_uses_only_these_names_of_a_group():
             if names:
                 files[path.name] = names
     assert read == GROUP_NAMES
+
+
+@pytest.mark.parametrize("path", GROUPS, ids=_name)
+def test_a_group_reads_the_settings_it_declares(path):
+    declared = [key for _, _, settings in getattr(sextant, path.stem).TUNING for key in settings]
+    assert sorted(declared) == sorted(SETTINGS[_name(path)])
+    read = {node.args[1].value for node in ast.walk(ast.parse(path.read_text()))
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "_tuning" and _is_core(node.func.value)}
+    assert set(declared) <= read
 
 
 def test_every_group_is_attached_at_import():
