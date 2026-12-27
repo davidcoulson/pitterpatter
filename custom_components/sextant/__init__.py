@@ -1407,6 +1407,18 @@ def _sync_addons(hass) -> None:
         table.update(now)
 
 
+def _serve_addons(hass) -> None:
+    """Give the add-ons their object, and take up what they registered or took out while there was none to tell."""
+    hass.data.setdefault(DOMAIN, {}).setdefault("api", api_mod.SextantApi(hass))
+    _sync_addons(hass)
+
+
+def _stop_serving(hass) -> None:
+    """First at any end: an add-on must not read an engine being taken down, nor a start still at work go on."""
+    hass.data.get(DOMAIN, {}).pop("api", None)
+    hass.data.pop("sextant_initialized", None)
+
+
 def addon_payload(what: str) -> dict:
     """The add-ons' fields in what the pages get: {} while every group is the core's."""
     return hooks.payload(_engine.hooks, what)
@@ -10298,6 +10310,12 @@ async def async_setup(hass, config):
         await _check_moved_toybox(hass)
         await _bump_card_resources(hass)
 
+        if not hass.data.get("sextant_initialized"):
+            return   # Home Assistant had just started, and Sextant was unloaded while this waited
+        # Between the layout, or after a code reload an add-on is shown an empty one, and the loops, whose cycles
+        # ask the add-ons' hooks. At a start of Home Assistant it is mostly there already.
+        _serve_addons(hass)
+
         old_task = hass.data.get("sextant_update_task")
         if old_task:
             old_task.cancel()
@@ -10318,7 +10336,12 @@ async def async_setup(hass, config):
         await initialize_sextant()
 
     if hass.is_running:
-        await initialize_sextant()
+        try:
+            await initialize_sextant()
+        except BaseException:   # Home Assistant sets the component up before any entry, and would take nothing back
+            _stop_serving(hass)
+            _stop_loops(hass)
+            raise
     else:
         # Kept so an unload before Home Assistant has started can take it back:
         # otherwise the event fires later and starts Sextant after its unload.
@@ -10347,7 +10370,7 @@ def _forget_setup(hass) -> None:
 async def _undo_setup(hass, entry) -> None:
     """Take back a setup that failed partway: Home Assistant unloads only an entry that was set up, and its next
     try would find this one's flag and platforms. The saved state is left alone: it may not have been read yet."""
-    hass.data.get(DOMAIN, {}).pop("api", None)
+    _stop_serving(hass)
     _stop_loops(hass)
     try:
         if stop_robots := hass.data.get("sextant_robot_tick_stop"):
@@ -10369,7 +10392,7 @@ async def _undo_setup(hass, entry) -> None:
 async def async_unload_entry(hass: HomeAssistant, entry):
     """Remove a configuration entry"""
     _LOGGER.info("Attempting to offload platforms for entry: %s", entry.entry_id)
-    hass.data.get(DOMAIN, {}).pop("api", None)   # first: an add-on must not read an engine being taken down
+    _stop_serving(hass)
 
     # The robot timer first: a pass must not publish into platforms torn down below.
     if stop_robots := hass.data.get("sextant_robot_tick_stop"):
@@ -10615,10 +10638,7 @@ async def _set_up_entry(hass, entry):
     """Set up Sextant from a config entry."""
     ok = await async_setup(hass, entry)
     if ok:
-        # After the layout is loaded, so a code reload never shows an add-on an empty one.
-        hass.data.setdefault(DOMAIN, {})["api"] = api_mod.SextantApi(hass)
-
-        _sync_addons(hass)   # again: one that registered or left since the first had no core to tell
+        _serve_addons(hass)   # at a start of Home Assistant, before it loads the layout and starts the loops
         if not api_mod.yields(hass, ADDON_VACUUMS):
             group_vacuums.start(hass, entry)
         # Marketplace raises its repair after it has written the files, so the check then sees the new Python.
