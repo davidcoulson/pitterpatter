@@ -315,3 +315,61 @@ def test_one_failing_step_does_not_stop_the_rest_of_the_clean_up(tmp_path, caplo
     run(sextant._undo_setup(hass, entry))
     assert len(cancelled) == 2 and tried == list(sextant._PLATFORMS) and "sextant_initialized" not in hass.data
     assert "did not unload" in caplog.text   # entities may be left: the log says to restart
+
+
+@pytest.mark.parametrize("restarted", [False, True])
+def test_no_cycle_runs_before_the_add_ons_object_is_there(tmp_path, monkeypatch, restarted):
+    """An add-on's hooks are attached first, and answer nothing without it: a cycle in between saw no Wi-Fi, say."""
+    entry, seen, ready = _Entry(), [], []
+    hass = _full_hass(tmp_path, entry)
+    hass.is_running = not restarted   # a reload, or a start of Home Assistant, where the loops wait for its end
+    hass.bus.async_listen_once = lambda event, cb: ready.append(cb) if event == "homeassistant_started" else None
+
+    async def nothing(*_a, **_kw):
+        pass
+
+    async def loop(_hass):
+        seen.append((sextant.api_mod.get(hass), sextant.get_layout(hass)))
+
+    def create_task(coro):   # begun at once, as Home Assistant does
+        with pytest.raises(StopIteration):
+            coro.send(None)
+        return types.SimpleNamespace(cancel=lambda: None)
+
+    monkeypatch.setattr(sextant.panel_custom, "async_register_panel", nothing)
+    monkeypatch.setattr(sextant, "update_tracked_entities", loop)
+    monkeypatch.setattr(sextant.group_radar, "_radar_loop", loop)
+    hass.async_create_task = create_task
+    hass.data["sextant"] = {}
+    run(st.save_layout(hass, {"floor": [], "tuning": {}}))
+    assert run(sextant.async_setup_entry(hass, entry)) is True
+    api = sextant.api_mod.get(hass)
+    for started in ready:
+        run(started(None))
+    assert api is not None and [(a is api, layout is not None) for a, layout in seen] == [(True, True)] * 2
+    run(sextant.async_unload_entry(hass, entry))
+    assert sextant.api_mod.get(hass) is None
+
+
+def test_a_start_that_outlasts_the_unload_leaves_no_object(tmp_path, monkeypatch):
+    """Home Assistant has just started and Sextant is unloaded while it reads its layout: an add-on must not take it for running."""
+    entry, ready = _Entry(), []
+    hass = _full_hass(tmp_path, entry)
+    hass.is_running = False
+    hass.bus.async_listen_once = lambda event, cb: ready.append(cb) if event == "homeassistant_started" else None
+
+    async def nothing(*_a, **_kw):
+        pass
+
+    async def unloaded_meanwhile(_hass):
+        await sextant.async_unload_entry(hass, entry)
+
+    monkeypatch.setattr(sextant.panel_custom, "async_register_panel", nothing)
+    hass.data["sextant"] = {}
+    run(st.save_layout(hass, {"floor": [], "tuning": {}}))
+    assert run(sextant.async_setup_entry(hass, entry)) is True
+    monkeypatch.setattr(sextant, "_start_layout", unloaded_meanwhile)
+    run(ready[0](None))
+    for task in hass.tasks:
+        task.cancel()
+    assert sextant.api_mod.get(hass) is None
