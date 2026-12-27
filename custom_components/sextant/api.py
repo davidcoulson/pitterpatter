@@ -178,7 +178,7 @@ class SextantApi:
         things(layout) -> {thing: whether it may have sensors now}, every thing the add-on places itself;
         adjust_fix(entity, floor, layout) -> {"cords": (x, y), "conf": 0 to 1, "by": who says so} or None;
         forget(entity); floor_moved(floor); payload(what) -> {field: value} of what the pages get, ``what`` and the
-        fields as in const.ADDON_PAYLOAD, and to every user. Plain functions and quick ones. ``layout`` has the sections() an add-on may
+        fields as in const.ADDON_PAYLOAD, of the type there and plain JSON, and to every user. Plain functions and quick ones. ``layout`` has the sections() an add-on may
         see, not copied: read it, never change or keep it. Like after_cycle's it stays across a reload of Sextant."""
         kinds = [known for known in _core().hooks.KINDS if known in LAYOUT_ARGUMENT]
         key = (kind, _handed_over(addon))
@@ -206,7 +206,7 @@ class SextantApi:
 
         def remove() -> None:
             if forget():
-                _failing.discard(failing)
+                _failing.difference_update([key for key in _failing if isinstance(key, tuple) and key[:2] == failing])
                 sync(hass)
 
         return remove
@@ -235,7 +235,8 @@ class SextantApi:
         return _core().find_zone_for_point(self._hass, self._plan(), "_addon", floor, (x, y))
 
     def _plan(self) -> list[dict]:
-        return [{"entity": "_addon", "data": {"floor": [], **_shown(get_layout(self._hass), ("floor",))}}]
+        version = get_layout_version(self._hass)   # first: a save in between, seen from another thread, makes the rooms newer, never older
+        return [{"entity": "_addon", "version": version, "data": {"floor": [], **_shown(get_layout(self._hass), ("floor",))}}]
 
     async def place_thing(self, addon: str, thing: str, floor: str, x: float, y: float, at: float, *, estimator: str,
                           rms_m: float | None, row: dict, location: dict) -> None:
@@ -294,7 +295,10 @@ class SextantApi:
 
     def floor_frame(self, floor: str) -> tuple[int, float]:
         """(which plan frame the floor is in, when it last moved): a point from before is in the old one. The first goes
-        up with every move, the second is a time.time(), 0 for a floor that has not moved."""
+        up with every move, the second is a time.time(), 0 for a floor that has not moved.
+
+        Both are counted from the start of Sextant's code and begin again when it is reloaded, so compare them only with
+        what the same hass.data["sextant"]["api"] said: of points kept from an earlier one it cannot be told."""
         core = _core()
         return core._frame_epoch.get(floor, 0), core._frame_moved_at.get(floor, 0.0)
 
