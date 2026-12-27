@@ -10286,6 +10286,8 @@ async def async_setup(hass, config):
             old_task.cancel()
         if not api_mod.yields(hass, ADDON_RADAR):
             hass.data["sextant_radar_task"] = hass.async_create_task(group_radar._radar_loop(hass))
+        else:   # an add-on disabled while Sextant was down could not take its word back; a running one says it again
+            hass.data.pop("sextant_radar_rooms", None)
 
         await _check_moved_calibration(hass)   # here, where the layout has been read
 

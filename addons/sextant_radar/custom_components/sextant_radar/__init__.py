@@ -79,14 +79,13 @@ def _register(hass, api, state: dict, entry) -> None:
 async def _stop(hass) -> None:
     """Take the registrations back, end the loop, and take the radars' word off the rooms."""
     state = hass.data.pop(DOMAIN, None) or {}
-    for remove in state.get("removers", ()):
-        remove()
+    # First, so a remover that fails cannot leave it running beside the core's.
     if task := state.get("loop"):
         task.cancel()
-        try:
-            await task
-        except asyncio.CancelledError:
-            pass
+    for remove in state.get("removers", ()):
+        remove()
+    if task:
+        await asyncio.wait([task])   # does not swallow a cancellation of this one, as awaiting the task would
         link.room_presence(hass, {})
     engine.reset()
 

@@ -225,3 +225,17 @@ def test_installed_while_sextant_starts(house, monkeypatch):
         await house.core_down()
 
     asyncio.run(go())
+
+
+def test_a_sextant_set_up_again_keeps_no_room_the_radars_once_held(house):
+    """Disabled with Sextant down, the add-on had nobody to take its word back from."""
+    async def go():
+        await house.core_up()
+        house.install()
+        await house.core_down()
+        house.hass.data["sextant_radar_rooms"] = {("F", "Den"): {"count": 1, "held": 0}}
+        await house.core_up()
+        assert not house.hass.data.get("sextant_radar_rooms")
+        await house.core_down()
+
+    asyncio.run(go())

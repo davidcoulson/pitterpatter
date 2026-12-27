@@ -190,3 +190,41 @@ def test_a_cancelled_removal_is_let_through(tmp_path, monkeypatch):
     with pytest.raises(asyncio.CancelledError):
         run(radar.async_remove_entry(hass, Entry()))
     assert done == []
+
+
+def test_a_remover_that_fails_still_ends_the_loop(tmp_path, monkeypatch):
+    hass, _core, _ = _setup_house(tmp_path, monkeypatch)
+
+    def fails():
+        raise RuntimeError("remover failed")
+
+    async def go():
+        loop = asyncio.ensure_future(asyncio.sleep(60))
+        hass.data["sextant_radar"] = {"loop": loop, "removers": [fails]}
+        with pytest.raises(RuntimeError):
+            await radar._stop(hass)
+        await asyncio.sleep(0)
+        assert loop.cancelled()
+
+    run(go())
+
+
+def test_a_stop_cancelled_while_it_waits_for_the_loop_stays_cancelled(tmp_path, monkeypatch):
+    hass, _core, _ = _setup_house(tmp_path, monkeypatch)
+
+    async def slow_to_end():
+        try:
+            await asyncio.sleep(60)
+        finally:
+            await asyncio.sleep(0.05)
+
+    async def go():
+        hass.data["sextant_radar"] = {"loop": asyncio.ensure_future(slow_to_end())}
+        await asyncio.sleep(0)
+        stopping = asyncio.ensure_future(radar._stop(hass))
+        await asyncio.sleep(0.01)
+        stopping.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await stopping
+
+    run(go())
