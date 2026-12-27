@@ -247,27 +247,31 @@ class SextantApi:
         self._places(addon, thing)
         fields = PLACED_FIELDS[addon]
         for what, given in (("row", row), ("location", location)):
-            if any(name not in fields[what] or not isinstance(value, (str, type(None))) for name, value in given.items()):
+            # The row's all: by them it is known as the add-on's, and one left out would stay as it was.
+            if (any(name not in fields[what] or not isinstance(value, (str, type(None))) for name, value in given.items())
+                    or what == "row" and len(given) != len(fields[what])):
                 raise ValueError(f"not what {addon} may add to the {what}: {sorted(given)}")
         await _core().place_thing(
             self._hass, get_layout(self._hass), thing, floor, (_finite(x, "x"), _finite(y, "y")), _finite(at, "at"),
             estimator=estimator, rms_m=None if rms_m is None else _finite(rms_m, "rms_m"), extra=dict(row), location=dict(location))
 
     def placed(self, addon: str) -> dict[str, dict]:
-        """The things the add-on has placed that are still shown: {thing: its row's cords and raw (the point as it was
-        given), zone, sub_zone, floor, updated, and what the add-on added}."""
+        """The things the add-on has placed that are still shown, none while it is not running: {thing: its row's cords
+        and raw (the point as it was given), zone, sub_zone, floor, updated, and what the add-on added}."""
         own = PLACED_FIELDS[_handed_over(addon)]["row"]
+        if self._its_things(addon) is None:   # the core's own rows look the same
+            return {}
         return {row["ent"]: {name: copy.copy(row.get(name)) for name in (*_ROW_FIELDS, *own)}
                 for row in _core().apitricords if any(name in row for name in own)}
 
     def touch_thing(self, addon: str, thing: str, at: float) -> None:
         """A thing the add-on placed was heard at ``at`` and has not moved."""
-        if thing in self.placed(addon):
+        if thing in self.placed(addon) and self._its_things(addon).get(thing):
             _core().touch_thing(thing, _finite(at, "at"))
 
     async def drop_thing(self, addon: str, thing: str) -> None:
         """A thing the add-on placed is known to be elsewhere: it goes now, not when its position has timed out."""
-        if thing in self.placed(addon):
+        if thing in self.placed(addon) and self._its_things(addon).get(thing):
             await _core().drop_thing(self._hass, thing)
 
     def record_path(self, addon: str, thing: str, floor: str, points: Sequence, since: float, at: float, *,
@@ -285,9 +289,13 @@ class SextantApi:
 
     def _places(self, addon: str, thing: str) -> None:
         """A ValueError unless the add-on is running and this is a thing it places: a read may come back after its unload."""
-        things = _core()._engine.hooks["things"].get(_handed_over(addon))
-        if things is None or not things(get_layout(self._hass)).get(thing):
+        if not (self._its_things(addon) or {}).get(thing):
             raise ValueError(f"{thing} is not a thing {addon} places now")
+
+    def _its_things(self, addon: str) -> dict | None:
+        """What the add-on's "things" hook says now, None while it is not running."""
+        things = _core()._engine.hooks["things"].get(_handed_over(addon))
+        return None if things is None else things(get_layout(self._hass))
 
     def robot_timeout(self) -> float:
         """Seconds a vacuum's position counts after it was read."""

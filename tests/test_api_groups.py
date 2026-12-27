@@ -736,7 +736,7 @@ def test_an_add_on_places_its_thing_and_reads_its_row_back(placing):
 
 @pytest.mark.parametrize("wrong", [
     {"thing": "phone"}, {"thing": "vacuum_dusty"}, {"x": float("nan")}, {"y": "1"}, {"at": float("inf")}, {"rms_m": float("nan")},
-    {"row": {"ent": "phone"}}, {"row": {"robot": 3}}, {"location": {"area_id": "attic"}}, {"addon": ADDON_RADAR}, {"addon": "sextant"}])
+    {"row": {"ent": "phone"}}, {"row": {"robot": 3}}, {"row": {}}, {"row": {"robot": "vacuum.rocky"}}, {"location": {"area_id": "attic"}}, {"addon": ADDON_RADAR}, {"addon": "sextant"}])
 def test_what_an_add_on_may_not_place_is_refused(placing, wrong):
     _hass, a, sensors, _points = placing
     before = copy.deepcopy(sextant.apitricords)
@@ -759,6 +759,22 @@ def test_an_add_on_that_has_stopped_places_nothing(placing):
     sextant._sync_addons(hass)
     with pytest.raises(ValueError):
         _place(a)
+
+
+@pytest.mark.parametrize("why", ["stopped", "removed", "not lined up"])
+def test_a_row_that_is_no_longer_the_add_on_s_is_neither_touched_nor_dropped(placing, why):
+    """The core's own, once it has the vacuums back, look just like it."""
+    hass, a, _sensors, _points = placing
+    _place(a)
+    if why == "stopped":
+        hass.config_entries.by_domain.clear()
+        sextant._sync_addons(hass)
+        assert a.placed(ADDON_VACUUMS) == {}
+    else:
+        a.register_hook(ADDON_VACUUMS, "things", lambda layout: {} if why == "removed" else {"vacuum_rocky": False})
+    a.touch_thing(ADDON_VACUUMS, "vacuum_rocky", NOW + 5)
+    asyncio.run(a.drop_thing(ADDON_VACUUMS, "vacuum_rocky"))
+    assert [r["updated"] for r in sextant.apitricords if r["ent"] == "vacuum_rocky"] == [NOW]
 
 
 def test_a_drawn_line_is_kept_with_the_rooms_and_spots_of_a_placement(placing):
