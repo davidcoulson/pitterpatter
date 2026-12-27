@@ -51,7 +51,8 @@ def state(hass, entity_id):
 
 
 def room_presence(hass, rooms):
-    if (api := core(hass)) is not None:
+    # Also called while unloading, when Sextant may have been reloaded into a release without it.
+    if (api := core(hass)) is not None and usable(api):
         api.room_presence(rooms)
 
 

@@ -145,7 +145,8 @@ async def async_setup_entry(hass, entry) -> bool:
         await _stop(hass)
         if forwarded:
             try:
-                await hass.config_entries.async_unload_platforms(entry, _PLATFORMS)   # or the next try finds it set up already
+                if await hass.config_entries.async_unload_platforms(entry, _PLATFORMS):   # or the next try finds it set up already
+                    hass.data.pop(f"{DOMAIN}_sensor", None)
             except Exception:  # noqa: BLE001 - it was never set up
                 _LOGGER.debug("The sensor's platform was not unloaded after a failed setup", exc_info=True)
         raise
@@ -171,5 +172,8 @@ async def async_remove_entry(hass, entry) -> None:
     if DOMAIN in hass.data:
         await _stop(hass)
     if sensor := hass.data.pop(f"{DOMAIN}_sensor", None):
-        await sensor.async_remove()
+        try:
+            await sensor.async_remove()
+        except Exception:  # noqa: BLE001 - its registry entry must still go back, or it is deleted with this one's
+            _LOGGER.warning("The untracked people sensor was not unloaded", exc_info=True)
     handover.give_back(hass)

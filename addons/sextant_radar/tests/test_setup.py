@@ -121,3 +121,42 @@ def test_removing_gives_the_sensor_back(tmp_path, monkeypatch):
     monkeypatch.setattr(radar.handover, "give_back", lambda h: done.append("given"))
     run(radar.async_remove_entry(hass, Entry()))
     assert done == ["needs_sextant", "given"]
+
+
+def test_an_unload_after_sextant_went_older_still_ends_cleanly(tmp_path, monkeypatch):
+    hass, core, _ = _setup_house(tmp_path, monkeypatch)
+    entry = Entry()
+
+    async def go():
+        assert await radar.async_setup_entry(hass, entry) is True
+        hass.data["sextant"] = {"api": types.SimpleNamespace(interface=1)}   # a release with none of the radar calls
+        assert await radar.async_unload_entry(hass, entry) is True
+
+    run(go())
+
+
+def test_a_sensor_that_will_not_go_does_not_keep_the_registry_entry(tmp_path, monkeypatch):
+    hass, _core, _ = _setup_house(tmp_path, monkeypatch)
+    done = []
+    monkeypatch.setattr(radar.ir, "async_delete_issue", lambda h, d, i: None)
+    monkeypatch.setattr(radar.handover, "give_back", lambda h: done.append("given"))
+
+    async def fails():
+        raise RuntimeError("its first removal's error")
+
+    hass.data["sextant_radar_sensor"] = types.SimpleNamespace(async_remove=fails)
+    run(radar.async_remove_entry(hass, Entry()))
+    assert done == ["given"]
+
+
+def test_a_setup_cancelled_after_the_sensor_keeps_no_reference_to_it(tmp_path, monkeypatch):
+    hass, _core, _ = _setup_house(tmp_path, monkeypatch)
+
+    async def cancelled(entry, platforms):
+        hass.data["sextant_radar_sensor"] = object()
+        raise asyncio.CancelledError
+
+    hass.config_entries.async_forward_entry_setups = cancelled
+    with pytest.raises(asyncio.CancelledError):
+        run(radar.async_setup_entry(hass, Entry()))
+    assert "sextant_radar_sensor" not in hass.data
