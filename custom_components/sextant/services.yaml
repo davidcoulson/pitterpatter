@@ -436,6 +436,9 @@ reload_code:
             - sextant
             - sextant_pets_toybox
             - sextant_calibration
+            - sextant_vacuums
+            - sextant_radar
+            - sextant_wifi
 
 record_cycles:
   name: Record cycles
