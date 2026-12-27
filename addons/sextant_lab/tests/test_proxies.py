@@ -12,7 +12,7 @@ from conftest import make_hass
 from house import LabApi
 from sextant import api, bermuda_source, election_log, person_log, ws
 from sextant import storage as st
-from sextant_lab import link
+from sextant_lab import advice, link
 
 IRK = "00112233445566778899aabbccddeeff"
 PLACES = {"a": (20, 20), "b": (380, 20), "c": (200, 380), "d": (380, 380)}
@@ -129,3 +129,22 @@ def test_the_plan_it_builds_has_no_identity_and_no_place_for_an_unplaced_proxy(h
     assert IRK not in json.dumps(plan) and set(plan) == {"floor", "thing_heights", "thing_height"}
     assert {r["entity_id"]: r["cords"] for r in plan["floor"][0]["receivers"]}["unplaced"] == {}
     assert plan["thing_heights"] == {"phone": 1.2, "rocky": 0.1} and plan["thing_height"] == 1.0
+
+
+def test_the_plan_has_the_core_s_rooms_as_the_core_reads_them(hass):
+    """The core sorts the corners of an old rectangle and repairs an outline that crosses itself; a room with no area is none."""
+    square = [(0, 0), (400, 0), (0, 400), (400, 400)]   # an old one's scan order, which crosses itself as drawn
+    def zone(name, points, **more):
+        return {"zone_id": name, "entity_id": name, "cords": [{"x": x, "y": y} for x, y in points], **more}
+    asyncio.run(st.save_layout(hass, {**LAYOUT, "floor": [
+        {"name": "F", "scale": 100.0, "receivers": [], "zones": [
+            zone("Old", square), zone("Bow", [(0, 0), (400, 400), (400, 0), (0, 200)], poly=True), zone("Line", square[:2], poly=True),
+            zone("Void", [(0, 0), (90, 0), (90, 90)], poly=True, no_go=True)]},
+        {"name": "Bare", "receivers": []}]}))
+    floor, bare = link.plan(hass)["floor"]
+    assert bare == {"name": "Bare", "scale": None, "zones": [], "receivers": []}
+    assert {z["entity_id"]: z["no_go"] for z in floor["zones"]} == {"Old": False, "Bow": False, "Void": True}
+    rooms = dict(advice._rooms_of(floor))
+    assert set(rooms) == {"Old", "Bow"} and rooms["Old"].area == 400 * 400
+    lobes = {n: p for n, p, _ in api.SextantApi(hass).room_polygons("F")}["Bow"]
+    assert lobes.geom_type == "MultiPolygon" and rooms["Bow"].area == pytest.approx(max(g.area for g in lobes.geoms))

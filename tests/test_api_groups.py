@@ -27,7 +27,7 @@ GROUPS = {ADDON_VACUUMS: "vacuums", ADDON_RADAR: "radar", ADDON_WIFI: "wifi"}
 @pytest.fixture(autouse=True)
 def _core_as_it_was(monkeypatch):
     monkeypatch.setattr(api, "_failing", set())
-    monkeypatch.setattr(api, "HANDED_OVER", frozenset(GROUPS))   # as on a core with every add-on's own part in
+    monkeypatch.setattr(api, "HANDED_OVER", frozenset({*GROUPS, ADDON_LAB}))   # as on a core with every add-on's own part in
     was = sextant._engine.hooks, dict(sextant.TUNING_SPEC), {group: dict(rows) for group, rows in tuning_page.PAGE.items()}
     yield
     sextant._engine.hooks = was[0]

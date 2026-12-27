@@ -6,7 +6,7 @@ code never leaves the add-on holding the old one.
 from .const import PARENT
 
 # The parts of the interface this add-on calls. A core without one of them is too old, whatever its release says.
-NEEDS = ("register_command", "proxies", "rooms", "thing_heights", "log_rows", "placement_evidence")
+NEEDS = ("register_command", "proxies", "room_polygons", "thing_heights", "log_rows", "placement_evidence")
 
 
 def core(hass):
@@ -27,17 +27,25 @@ def running(hass):
     return api
 
 
+def _corners(outline) -> list[dict]:
+    """shortcut: one that crosses itself comes as several shapes, and only the largest is kept, as the core's own advice
+    does; hand the shapes themselves on when the copied modules no longer have a twin in the core."""
+    largest = max(getattr(outline, "geoms", [outline]), key=lambda shape: shape.area)
+    return [{"x": x, "y": y} for x, y in largest.exterior.coords[:-1]]
+
+
 def plan(hass) -> dict:
     """Rooms and placed proxies, in the shape of the core's layout that the copied modules read. It has nothing else."""
     api = running(hass)
-    floors, heights = api.proxies()["floors"], api.thing_heights()
+    heights = api.thing_heights()
     return {
         "floor": [{
-            "name": room["name"], "scale": room["scale"], "zones": room["zones"],
+            "name": name, "scale": floor["scale"],
+            "zones": [{"entity_id": room, "no_go": no_go, "cords": _corners(outline)} for room, outline, no_go in api.room_polygons(name)],
             "receivers": [{"entity_id": slug, "height": p["height"],
                            "cords": {} if p["x"] is None or p["y"] is None else {"x": p["x"], "y": p["y"]}}
-                          for slug, p in floors.get(room["name"], {}).get("proxies", {}).items()],
-        } for room in api.rooms()],
+                          for slug, p in floor["proxies"].items()],
+        } for name, floor in api.proxies()["floors"].items()],
         "thing_heights": heights["things"], "thing_height": heights["other"],
     }
 

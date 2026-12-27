@@ -139,12 +139,12 @@ def test_a_core_that_refuses_a_command_makes_setup_wait_with_nothing_registered(
     assert _waits(house)["translation_key"] == "needs_too_old"
 
 
-def test_todays_core_without_the_interface_makes_setup_wait(tmp_path):
+def test_todays_core_has_all_it_needs(tmp_path):
     house = _house(tmp_path)
     house.hass.data["sextant"]["api"] = real = api.SextantApi(house.hass)
     real.interface, real.release = INTERFACES[-1], MIN_SEXTANT
-    if link.missing(real):   # until the core has it
-        assert _waits(house)["translation_key"] == "needs_too_old"
+    assert link.missing(real) == [] and api.yields(house.hass, lab.DOMAIN)
+    assert _set_up(house) is True
 
 
 def test_an_interface_newer_than_it_knows_is_refused(tmp_path):
