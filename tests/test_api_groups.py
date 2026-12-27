@@ -11,7 +11,9 @@ from homeassistant.exceptions import HomeAssistantError
 
 import sextant
 from sextant import api, group_vacuums, hooks, layout_check, storage, tuning_page, world, ws
-from sextant.const import ADDON_LAB, ADDON_NAMES, ADDON_RADAR, ADDON_SECTIONS, ADDON_VACUUMS, ADDON_WIFI, FAMILY, GROUP_COMMANDS, GROUP_TAPS, SHARED_SECTIONS
+from sextant.const import (
+    ADDON_LAB, ADDON_NAMES, ADDON_RADAR, ADDON_SECTIONS, ADDON_VACUUMS, ADDON_WIFI, FAMILY, GROUP_COMMANDS, GROUP_TAPS, HANDED_OVER, SHARED_SECTIONS,
+)
 from conftest import make_hass
 from test_api import _Entries, _reloaded_api
 from test_setup import _Entry, _full_hass
@@ -80,6 +82,32 @@ def test_the_core_yields_a_group_with_an_add_on_and_takes_it_back(hass):
     hass.config_entries.by_domain.clear()
     sextant._sync_addons(hass)
     assert _owners() == before
+
+
+def test_what_this_core_can_hand_over():
+    """The groups whose add-on's part is all in: the rest of this file is as if every one were."""
+    assert HANDED_OVER == {ADDON_LAB}
+
+
+def test_the_loops_of_a_group_this_core_cannot_hand_over_go_on(tmp_path, monkeypatch):
+    """The add-on refuses to run on this core: without the core's loops there are no vacuums and no radars at all."""
+    async def register_panel(_hass, **_kw):
+        pass
+
+    monkeypatch.setattr(api, "HANDED_OVER", frozenset())
+    monkeypatch.setattr(sextant.panel_custom, "async_register_panel", register_panel)
+    hass = _full_hass(tmp_path, entry := _Entry())
+    before = hass.config_entries.async_entries
+    add_on = {domain: types.SimpleNamespace(entry_id=domain, domain=domain, state=ConfigEntryState.SETUP_RETRY, disabled_by=None)
+              for domain in (ADDON_VACUUMS, ADDON_RADAR)}
+    hass.config_entries.async_entries = lambda domain=None: [add_on[domain]] if domain in add_on else before(domain)
+    asyncio.run(sextant.async_setup_entry(hass, entry))
+    assert "sextant_robot_tick_stop" in hass.data and "sextant_radar_task" in hass.data
+    radar = hass.data["sextant_radar_task"]
+    for changed in add_on.values():
+        sextant.async_dispatcher_send(hass, SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange.ADDED, changed)
+    assert "sextant_robot_tick_stop" in hass.data and hass.data.get("sextant_radar_task") is radar and not radar.cancelled
+    asyncio.run(sextant.async_unload_entry(hass, entry))
 
 
 def test_a_group_this_core_cannot_hand_over_stays_the_core_s(hass, monkeypatch):
@@ -165,10 +193,12 @@ def test_no_kind_of_hook_is_handed_an_id(hass, kind):
     _own(hass, *GROUPS)
     seen = []
     api.get(hass).register_hook(ADDON_WIFI, kind, lambda *args: seen.extend(args))
-    at = api.LAYOUT_ARGUMENT[kind]
-    args = ["x"] * 3 if at is None else [LAYOUT if i == at else "x" for i in range(at + 2)]
-    sextant._engine.hooks[kind][ADDON_WIFI](*args)
-    assert len(seen) == len(args) and SECRET not in repr(seen)
+    # As the positioning calls them, not by what LAYOUT_ARGUMENT says: that may be wrong.
+    asked = {"things": lambda all_: hooks.things(all_, LAYOUT), "adjust_fix": lambda all_: hooks.adjusted_fix(all_, "socks", "F", LAYOUT),
+             "forget": lambda all_: hooks.forget(all_, "socks"), "floor_moved": lambda all_: hooks.floor_moved(all_, "F"),
+             "payload": lambda all_: hooks.payload(all_, "positions")}
+    asked[kind](sextant._engine.hooks)
+    assert seen and SECRET not in repr(seen)
 
 
 def test_a_hook_survives_a_core_reload_and_its_remover_works_while_the_core_is_down(hass):
@@ -350,6 +380,25 @@ def test_the_rooms_of_a_floor(hass):
     assert a.room_polygons("G") == [] and a.room_at("G", 1, 1) == "unknown"
 
 
+def test_rooms_read_before_a_save_are_not_kept_after_it(hass, monkeypatch):
+    """A cycle that began before the save, or an add-on on another thread, may ask with the old plan afterwards."""
+    def plan(name):
+        return {"floor": [{**LAYOUT["floor"][0], "zones": [_square(name, 0)]}]}
+
+    asyncio.run(storage.save_layout(hass, plan("Old")))
+    a, read = api.get(hass), api.get_layout
+
+    def saved_meanwhile(hass):
+        old = read(hass)
+        monkeypatch.setattr(api, "get_layout", read)
+        asyncio.run(storage.save_layout(hass, plan("New")))
+        return old
+
+    monkeypatch.setattr(api, "get_layout", saved_meanwhile)
+    assert a.room_at("F", 50, 50) == "Old"
+    assert a.room_at("F", 50, 50) == "New" and [name for name, *_ in a.room_polygons("F")] == ["New"]
+
+
 def test_the_frame_of_a_floor(hass, monkeypatch):
     monkeypatch.setattr(sextant, "_frame_epoch", {"F": 2})
     monkeypatch.setattr(sextant, "_frame_moved_at", {"F": 1000.5})
@@ -379,6 +428,43 @@ def test_an_add_on_gives_its_own_fields_of_the_payloads_and_no_other(hass, caplo
     hass.config_entries.by_domain.clear()
     sextant._sync_addons(hass)
     assert sextant.addon_payload("positions") == {}
+
+
+class _Raises(dict):
+    def __contains__(self, _name):
+        raise RuntimeError("no")
+
+    __iter__ = keys = __getitem__ = __contains__
+
+
+@pytest.mark.parametrize("bad", [None, 5, object(), {"a": 1}, [object()]])
+def test_a_bad_value_costs_its_own_field_of_the_payload_and_one_warning(hass, caplog, bad):
+    _own(hass, ADDON_RADAR, ADDON_WIFI)
+    a, wifi = api.get(hass), {"candidates": {"x": 1}}
+    a.register_hook(ADDON_RADAR, "payload", lambda what: {"radar_targets": bad})
+    remove = a.register_hook(ADDON_WIFI, "payload", lambda what: {"wifi_aps": {"a": "ap"}, "wifi": wifi, "access_points": object()})
+    for _ in range(3):
+        assert sextant.addon_payload("positions") == {"radar_targets": [], "wifi_aps": {"a": "ap"}}
+        assert sextant.addon_payload("layout") == {"wifi": wifi, "access_points": None}
+    assert caplog.text.count("radar_targets") == caplog.text.count("access_points") == 1 and len(caplog.records) == 2
+    remove()
+    assert not [key for key in api._failing if ADDON_WIFI in key], "a new registration's failure is said again"
+
+
+def test_a_payload_that_raises_as_it_is_read_costs_only_its_own_fields(hass):
+    _own(hass, ADDON_RADAR, ADDON_WIFI)
+    api.get(hass).register_hook(ADDON_RADAR, "payload", lambda what: _Raises(radar_targets=[1]))
+    api.get(hass).register_hook(ADDON_WIFI, "payload", lambda what: {"wifi_aps": {"a": "ap"}})
+    assert sextant.addon_payload("positions") == {"radar_targets": [], "wifi_aps": {"a": "ap"}}
+
+
+def test_a_layout_payload_that_goes_on_failing_is_warned_of_once(hass, caplog):
+    _own(hass, ADDON_WIFI)
+    api.get(hass).register_hook(ADDON_WIFI, "payload", lambda what: {"wifi_aps": {}} if what == "positions" else 1 / 0)
+    for _ in range(3):
+        sextant.addon_payload("layout")
+        sextant.addon_payload("positions")
+    assert len(caplog.records) == 1
 
 
 def test_the_layout_answer_has_the_add_on_s_fields(hass):

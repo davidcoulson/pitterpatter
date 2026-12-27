@@ -2829,7 +2829,8 @@ async def _cycle_once(hass):
             layout, version = get_layout(hass) or {}, get_layout_version(hass)   # a list until a plan is drawn
             epochs = dict(_frame_epoch)   # the frames this layout copy is in (sextant.import_layout's transform)
             _refresh_fingerprint_references(hass, layout, now_ts)
-            new_global_data = [{"entity": ent, "data": _thing_layout(layout), "epochs": epochs} for ent in unique_values]
+            new_global_data = [{"entity": ent, "data": _thing_layout(layout), "epochs": epochs, "version": version}
+                               for ent in unique_values]
 
             started = time.perf_counter()
             await process_entities(_engine, hass, new_global_data, cycle=(layout, version))
@@ -6720,12 +6721,13 @@ def _score_floor_fit(fix, weighted, scale):
 def _floor_frames(hass, layout):
     """Each floor's frame into house metres, cached per layout version."""
     cache = _zone_poly_cache(hass)
-    version = get_layout_version(hass)
+    version = _version_of(hass, layout)
     cached = cache.get(("registration",))
     if cached is not None and cached[0] == version:
         return cached[1]
     frames = registration.solve(layout).get("floors", {})
-    cache[("registration",)] = (version, frames)
+    if version is not None:
+        cache[("registration",)] = (version, frames)
     return frames
 
 
@@ -8068,7 +8070,7 @@ def _inset_m(zone_polys, zone, point, scale):
 def _room_pairs(hass, layout, floor_name):
     """Neighbouring rooms on a floor ({frozenset((a, b))}: outlines within
     kpi.NEIGHBOUR_REACH_M, drawn as positioning draws them), kept until the layout changes."""
-    cache, version = _zone_poly_cache(hass), get_layout_version(hass)
+    cache, version = _zone_poly_cache(hass), _version_of(hass, layout)
     hit = cache.get(("pairs", floor_name))
     if hit is not None and hit[0] == version:
         return hit[1]
@@ -8081,7 +8083,8 @@ def _room_pairs(hass, layout, floor_name):
                  if z.get("entity_id") and not z.get("no_go") and (poly := _zone_polygon(z)) is not None]
         pairs |= {frozenset((a, b)) for (a, pa), (b, pb) in itertools.combinations(polys, 2)
                   if pa.distance(pb) <= kpi.NEIGHBOUR_REACH_M * scale}
-    cache[("pairs", floor_name)] = (version, pairs)
+    if version is not None:
+        cache[("pairs", floor_name)] = (version, pairs)
     return pairs
 
 
@@ -8491,6 +8494,20 @@ def _zone_poly_cache(hass) -> dict:
     return hass.data.setdefault(_ZONE_POLY_CACHE_KEY, {})
 
 
+def _version_of(hass, layout):
+    """The version what is made of ``layout`` is kept under. None, not kept, when another has been saved since it was read:
+    a save does not wait for who is using the old one."""
+    version = get_layout_version(hass)
+    return version if (saved := get_layout(hass)) is layout or not saved else None
+
+
+def _version_of_data(hass, data):
+    """As _version_of, for what the per-thing lookups are handed; a copy of the layout says which version it is of."""
+    if not data:
+        return None
+    return data[0]["version"] if "version" in data[0] else _version_of(hass, data[0]["data"])
+
+
 def _geometry_array(geoms):
     """A 1-D object array of shapely geometries (built element-wise: numpy
     would otherwise try to unpack the geometries as sequences)."""
@@ -8607,7 +8624,7 @@ def _floor_zone_polygons(hass, data, entity, floor_name):
     """
     cache = _zone_poly_cache(hass)
     cache_key = ("zones", floor_name)
-    version = get_layout_version(hass)
+    version = _version_of_data(hass, data)
     cached = cache.get(cache_key)
     if cached is not None and cached[0] == version:
         return cached[1]
@@ -8636,7 +8653,8 @@ def _floor_zone_polygons(hass, data, entity, floor_name):
 
     results = _FloorZones(results)
     results.doors = doors
-    cache[cache_key] = (version, results)
+    if version is not None:
+        cache[cache_key] = (version, results)
     return results
 
 
@@ -8853,7 +8871,7 @@ def _floor_sub_zone_polygons(hass, data, entity, floor_name):
     """
     cache = _zone_poly_cache(hass)
     cache_key = ("subzones", floor_name)
-    version = get_layout_version(hass)
+    version = _version_of_data(hass, data)
     cached = cache.get(cache_key)
     if cached is not None and cached[0] == version:
         return cached[1]
@@ -8889,7 +8907,8 @@ def _floor_sub_zone_polygons(hass, data, entity, floor_name):
                                 polygon, spot_classes(sub)))
         break
 
-    cache[cache_key] = (version, results)
+    if version is not None:
+        cache[cache_key] = (version, results)
     return results
 
 
