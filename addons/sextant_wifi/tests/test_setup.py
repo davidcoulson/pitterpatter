@@ -89,3 +89,15 @@ def test_the_config_flow_asks_once():
     flow.async_create_entry = lambda **kw: kw
     assert asyncio.run(flow.async_step_user())["step_id"] == "user"
     assert asyncio.run(flow.async_step_user({}))["title"] == "Sextant Wi-Fi"
+
+
+def test_a_map_that_cannot_be_read_makes_setup_wait(tmp_path, monkeypatch):
+    """Else the next save would put an empty map over the stored one."""
+    async def broken(self):
+        raise OSError("read failed")
+
+    monkeypatch.setattr("homeassistant.helpers.storage.Store.async_load", broken)
+    api = Api()
+    with pytest.raises(ConfigEntryNotReady):
+        asyncio.run(sextant_wifi.async_setup_entry(_house(tmp_path, api), _Entry()))
+    assert api.registered == {}

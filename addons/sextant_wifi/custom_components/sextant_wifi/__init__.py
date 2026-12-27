@@ -68,7 +68,7 @@ def _clear_marketplace_restart(hass) -> None:
 async def _save_heat(hass) -> None:
     try:
         await engine.save_heat(hass)
-    except Exception as e:  # noqa: BLE001 - kept in memory; the next save writes it
+    except Exception as e:  # noqa: BLE001 - kept in memory until a reload; the next save writes it
         _LOGGER.warning("Could not save the Wi-Fi signal map: %s", e)
 
 
@@ -152,8 +152,11 @@ async def async_setup_entry(hass, entry) -> bool:
     async def _on_stop(event) -> None:
         await _save_heat(hass)
 
-    # Loaded before anything is registered: a save must never put an empty map over the stored one.
-    await engine.load_heat(hass)
+    # Read before anything is registered: a save must never put an empty map over the stored one.
+    try:
+        await engine.load_heat(hass)
+    except Exception as err:  # noqa: BLE001 - whatever stopped it, setup waits
+        raise ConfigEntryNotReady(f"Could not read the Wi-Fi signal map: {err}") from err
     api = link.api()
     if api is None or api.interface not in INTERFACES:   # gone, or another one, while this waited
         raise ConfigEntryNotReady("Waiting for Sextant")

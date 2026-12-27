@@ -487,12 +487,9 @@ def _heat_store(hass):
 
 @link.reads("store.wifi_heat")
 async def load_wifi_heat(hass):
-    """The stored signal map as written, or None when there is none or it cannot be read (heat.clean makes it safe)."""
-    try:
-        return await _heat_store(hass).async_load()
-    except Exception as e:  # noqa: BLE001
-        _LOGGER.warning("Could not load the Wi-Fi signal map; starting empty: %s", e)
-        return None
+    """The stored signal map as written, or None when there is none (heat.clean makes it safe). A read that fails
+    raises: starting empty, the next save would put nothing over the stored map."""
+    return await _heat_store(hass).async_load()
 
 
 async def load_heat(hass) -> None:
