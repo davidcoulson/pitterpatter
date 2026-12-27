@@ -432,17 +432,59 @@ def test_a_return_on_ble_or_gps_after_the_hour_is_told(house, cycle, by):
     assert cycle()[1] == ARRIVED
 
 
+def _restart(house, monkeypatch):
+    """Save, lose everything Home Assistant holds in memory, restore."""
+    asyncio.run(sextant._save_runtime(house.hass))
+    for name, value in {"_person_visits": {}, "_event_visits": None, "_wifi_lost": {}, "_wifi_held": {}, "_wifi_settle": {},
+                        "_wifi_since": {}, "_events_from": 0.0}.items():
+        monkeypatch.setattr(sextant, name, value)
+    asyncio.run(sextant._restore_runtime(house.hass))
+
+
 def test_wifi_back_after_a_restart_past_the_hour_tells_nothing(house, cycle, monkeypatch):
     _gone_past_the_hour(house, cycle)
     cycle()
-    asyncio.run(sextant._save_runtime(house.hass))
-    for name, value in {"_person_visits": {}, "_event_visits": None, "_wifi_lost": {}, "_wifi_held": {}, "_events_from": 0.0}.items():
-        monkeypatch.setattr(sextant, name, value)
-    asyncio.run(sextant._restore_runtime(house.hass))
+    _restart(house, monkeypatch)
     cycle(30)
     _wifi_back(house, "enable")
     arrived, events = cycle(400)
     assert arrived and events == [] and cycle(400) == (arrived, [])
+
+
+@pytest.mark.parametrize("in_the_grace", [False, True])
+def test_a_restart_into_a_failing_add_on_tells_nobody_left(house, cycle, monkeypatch, in_the_grace):
+    entry = _set_up(house)
+    cycle()
+    if in_the_grace:
+        _unload(house, entry)
+        cycle(30)
+    _restart(house, monkeypatch)
+    if not in_the_grace:
+        _unload(house, entry)   # the add-on does not come up
+    assert cycle(30)[1] == [] and cycle(400) == (None, []) and cycle(400) == (None, [])
+
+
+@pytest.mark.parametrize("down, late", [(30, False), (7200, False), (7200, True)])
+def test_leaving_while_home_assistant_was_down_is_told_once(house, cycle, monkeypatch, down, late):
+    entry = _set_up(house)
+    cycle()
+    _restart(house, monkeypatch)
+    cycle.clock[0] += down
+    cycle.on_wifi[0] = False
+    if late:   # the core's first cycle runs before the add-on is set up
+        _unload(house, entry)
+        assert cycle()[1] == []
+        _set_up(house)
+    assert cycle()[1] == []   # settling
+    assert cycle(400) == (None, LEFT) and cycle(400) == (None, [])
+
+
+def test_without_the_add_on_the_visits_are_saved_as_they_are(house, cycle, monkeypatch):
+    cycle()
+    saved = {}
+    monkeypatch.setattr(sextant.runtime_mod, "snapshot", lambda now, **kwargs: saved.update(kwargs) or {})
+    asyncio.run(sextant._save_runtime(house.hass))
+    assert sextant._person_visits[PERSON]["via"] == "wifi" and saved["visits"] == sextant._person_visits
 
 
 @pytest.mark.parametrize("fix", [{"lat": 51.501, "accuracy": 60}, {"lat": None}], ids=["near", "no coordinates"])

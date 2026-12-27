@@ -40,6 +40,10 @@ count them home for up to an hour, then take up what the tracker says, telling
 nothing. So `sextant_everyone_left` can be missed: if the last other person
 leaves within that hour and the one held had in fact left too, it never fires.
 
+After more than an hour like that and then a restart of Home Assistant, someone
+who comes home on Bluetooth or GPS in the first five minutes gets no
+`sextant_person_arrived`.
+
 ## Removing
 
 Delete the **Sextant Wi-Fi** entry under Settings > Devices & services, then

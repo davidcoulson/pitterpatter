@@ -5691,8 +5691,13 @@ async def _save_runtime(hass, final=False):
         # sighting lasted one restart at most: Socks, silent since 5:42 AM on
         # a dying tag, was gone entirely after the 15:34 restart.
         rows = _rows_with_last_seen(rows, _last_seen)
+        visits, marks = _told_visits(), dict(_wifi_lost)
+        if api_mod.yields(hass, ADDON_WIFI):   # the add-on may not come up after the restart: mark who is home on Wi-Fi
+            for person, v in visits.items():
+                if v.get("via") == "wifi":
+                    marks.setdefault(person, _wifi_held.get(person, (None, time.time()))[1])
         data = runtime_mod.snapshot(time.time(), kf=_engine.kf_position_state, zones=_engine.zone_state,
-                                    spots=_engine.subzone_state, arrivals=_engine.arrivals, rows=rows, visits={p: {**v, "wifi_lost": _wifi_lost[p]} if p in _wifi_lost else v for p, v in _told_visits().items()}, sleep=_person_sleep, asked=_gps_asked, wifi=_wifi_state(hass, _engine), charging=_last_charging, anchors=_engine.anchor_state, collars=_engine.minor_counts, activity=_cat_activity,
+                                    spots=_engine.subzone_state, arrivals=_engine.arrivals, rows=rows, visits={p: {**v, "wifi_lost": marks[p]} if p in marks else v for p, v in visits.items()}, sleep=_person_sleep, asked=_gps_asked, wifi=_wifi_state(hass, _engine), charging=_last_charging, anchors=_engine.anchor_state, collars=_engine.minor_counts, activity=_cat_activity,
                                     doors={"seen": {d: v for d, v in _engine.door_seen.items() if rooms_mod.door_closed(v[0])
                                                     and (_engine.door_kept.get(d) or (0, 0, 0, 1))[3] is not None},   # not one still waiting to be heard: a reload must not renew the wait
                                            "in": _engine.shut_in, "out": _engine.let_out, "away": _engine.away_since},
@@ -6220,7 +6225,12 @@ def _update_person_sensors(state, hass):
         # An away fix counts only if made since Wi-Fi last spoke: an older one did not stop it reading them home.
         # Only a fix far from home (gps_left): a zone-only tracker reads not_home the moment a phone drops off Wi-Fi.
         gps_gone = persons_mod.gps_left(gps, _wifi_lost.get(person, given), home, _tuning(layout, "gps_leave_m"))
-        if now - _wifi_lost.get(person, now) > WIFI_LOST_S and persons_mod.home_via(presence, gps, wifi_home) in (None, "wifi"):
+        # Not while a start settles (the add-on may be set up after the first cycle), and not a home the events
+        # still know once Wi-Fi is served: someone who left while Home Assistant was down is told as left.
+        # shortcut: after the hour and then a restart, a return on BLE or GPS while the start settles tells no
+        # arrival; telling it would risk a false one when the router's trackers load late.
+        if (now - _wifi_lost.get(person, now) > WIFI_LOST_S and persons_mod.home_via(presence, gps, wifi_home) in (None, "wifi")
+                and ((source is _NO_WIFI and now >= _events_from) or (_event_visits.get(person) or {}).get("arrived") is None)):
             _event_visits.pop(person, None)   # gone for good, or back after that: the events take up the sensors, silently
         if persons_mod.home_via(presence, gps, wifi_home) or gps_gone or (source is not _NO_WIFI and not wifi_raw):
             _wifi_lost.pop(person, None)   # something says where they are
