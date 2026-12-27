@@ -7,6 +7,8 @@ import copy
 import math
 from collections.abc import Callable, Mapping
 
+from homeassistant.helpers.json import json_bytes
+
 from . import api
 from .const import ADDON_PAYLOAD
 
@@ -35,21 +37,34 @@ def no_fields(_what: str) -> dict:
 
 
 def payload(hooks: dict, what: str) -> dict:
-    """The fields of the add-ons in what the pages get (const.ADDON_PAYLOAD), the empty value for one not given."""
+    """The fields of the add-ons in what the pages get (const.ADDON_PAYLOAD), the empty value for one not given, or that
+    Home Assistant could not send: it would refuse the whole message for it."""
     found = {}
     for owner, function in hooks["payload"].items():
         if not (fields := ADDON_PAYLOAD.get(owner, {}).get(what)):
             continue
-        key, own = ("payload", owner), {}
+        key, own = ("payload", owner, what), {}
         try:
             own = function(what)
             if not isinstance(own, Mapping):
                 raise TypeError("not a mapping of names to values")
+            own = {name: own[name] for name in fields if name in own}
             api._failing.discard(key)
         except (Exception, asyncio.CancelledError):  # noqa: BLE001 - as in api.run_after_cycle
             own = {}
             api._say_failed(key, function, "payload")
-        found.update({name: own[name] if name in own else copy.deepcopy(empty) for name, empty in fields.items()})
+        for name, empty in fields.items():
+            found[name] = copy.deepcopy(empty)
+            if name not in own:
+                continue
+            try:
+                if not isinstance(own[name], (list, type(None)) if empty is None else type(empty)):
+                    raise TypeError(f"not a {'list or None' if empty is None else type(empty).__name__}")
+                json_bytes(own[name])
+                found[name] = own[name]
+                api._failing.discard((*key, name))
+            except (Exception, asyncio.CancelledError):  # noqa: BLE001 - as above
+                api._say_failed((*key, name), function, f"payload field {name}")
     return found
 
 
