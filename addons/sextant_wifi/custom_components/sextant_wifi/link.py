@@ -1,10 +1,11 @@
 """The only module that reaches Sextant: hass.data["sextant"]["api"], fetched anew at every use, so a reload of
-Sextant's code never leaves this holding the old one. The method names are the interface this add-on asks for."""
+Sextant's code never leaves this holding the old one."""
+from shapely.geometry import Point
 
-# What the api must have for this add-on to run. The last line is not in Sextant's interface yet, so for now it waits.
+
+# What the api must have for this add-on to run.
 NEEDS = ("tuning", "sections", "layout_version", "state", "device_trackers", "tap", "edit_sections", "register_hook",
-         "register_tuning", "register_command",
-         "rooms", "room_at", "frame_moved_at", "layout_extras", "positions_extras")
+         "register_tuning", "register_command", "room_polygons", "floor_frame")
 
 _hass = None
 
@@ -32,12 +33,10 @@ def floors() -> list:
     return api().sections("floor").get("floor") or []
 
 
-def rooms(layout):
-    return api().rooms(layout)
-
-
-def room_at(rings, x, y):
-    return api().room_at(rings, x, y)
+def room_at(floor, x, y):
+    """The first room drawn there, else None: stricter than api.room_at, which also takes a point just outside a wall."""
+    at = Point(x, y)
+    return next((name for name, polygon, no_go in api().room_polygons(floor) if not no_go and polygon.contains(at)), None)
 
 
 def layout_version():
@@ -45,7 +44,7 @@ def layout_version():
 
 
 def frame_moved_at(floor) -> float:
-    return api().frame_moved_at(floor)
+    return api().floor_frame(floor)[1]
 
 
 def state(hass, entity_id):

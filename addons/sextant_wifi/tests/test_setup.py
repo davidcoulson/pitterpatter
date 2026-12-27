@@ -13,7 +13,7 @@ from sextant_wifi import engine
 from sextant_wifi.config_flow import WifiConfigFlow
 from sextant_wifi.const import DOMAIN
 
-REGISTERED = {"tuning", "floor_factors", "floor_moved", "floor_cells", "presence", "layout", "positions",
+REGISTERED = {"tuning", "floor_factors", "floor_moved", "floor_cells", "presence", "payload",
               "sextant/person/wifi/set", "sextant/wifi/heat", "sextant/wifi/heat/clear"}
 
 

@@ -147,7 +147,6 @@ def _wifi_access_points_uncached(hass, layout, macs):
     if not wanted:
         return out
     placed = {m: p for m, p in wifi_mod.placed_access_points(layout).items() if m in wanted}
-    rooms = link.rooms(layout) if placed else {}
     names = {}
     for floor in layout.get("floor") or []:
         for ap in floor.get("access_points") or [] if isinstance(floor, dict) else []:
@@ -159,7 +158,7 @@ def _wifi_access_points_uncached(hass, layout, macs):
         p = placed.get(mac)
         if p is None:
             return {**info, "placed": False}
-        return {**info, "floor": p["floor"], "room": link.room_at(rooms.get(p["floor"]), p["x"], p["y"]), "placed": True}
+        return {**info, "floor": p["floor"], "room": link.room_at(p["floor"], p["x"], p["y"]), "placed": True}
 
     devices = _access_point_devices(hass, tuple(sorted(wanted)))
     if devices is not None:
@@ -291,7 +290,6 @@ def _wifi_heat_cycle(hass, layout, view, by_person, rows, classes, now):
 def wifi_heat_report(hass, layout, floor=None, band=None):
     """The signal map for the page: the cells of ``floor`` (none without
     one), every floor's rooms weakest first, and the access points' names."""
-    rooms_by_floor = link.rooms(layout)
     out = {"cell_m": heat_mod.CELL_M, "cells": [], "rooms": [], "aps": {}, "bias": {},
            "band": band, "bands": heat_mod.bands_present(_wifi_heat)}
     for a in _unifi_access_points(hass) or []:
@@ -302,7 +300,7 @@ def wifi_heat_report(hass, layout, floor=None, band=None):
         cells = heat_mod.view(_wifi_heat, f["name"], f.get("scale"), band=band)
         if f["name"] == floor:
             out["cells"] = cells
-        for r in heat_mod.rooms(cells, lambda x, y, fl=f["name"]: link.room_at(rooms_by_floor.get(fl), x, y)):
+        for r in heat_mod.rooms(cells, lambda x, y, fl=f["name"]: link.room_at(fl, x, y)):
             out["rooms"].append({"floor": f["name"], **r})
     out["rooms"].sort(key=lambda r: r["dbm"])
     # Offsets by whose device it is ("Sam's Watch"): the trackers' own
@@ -590,3 +588,8 @@ def layout_extras(hass) -> dict:
 def positions_extras() -> dict:
     """Which access point each Wi-Fi tracker at home is on now, for the panel's signal lines."""
     return {"wifi_aps": {e: c["ap"] for e, c in (_wifi_now.get("candidates") or {}).items() if c.get("home") and c.get("ap")}}
+
+
+def payload(hass, what: str) -> dict:
+    """The add-on's fields of what the pages get, for Sextant's "payload" hook."""
+    return layout_extras(hass) if what == "layout" else positions_extras()

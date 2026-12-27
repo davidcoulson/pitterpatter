@@ -109,8 +109,7 @@ def _register(hass, api, entry, removers: list) -> None:
     keep(api.register_hook(DOMAIN, "floor_moved", floor_moved))
     keep(api.register_hook(DOMAIN, "floor_cells", engine.floor_cells))
     keep(api.register_hook(DOMAIN, "presence", PresenceSource()))   # and is handed what was learned before it came
-    keep(api.layout_extras(lambda: engine.layout_extras(hass)))
-    keep(api.positions_extras(engine.positions_extras))
+    keep(api.register_hook(DOMAIN, "payload", lambda what: engine.payload(hass, what)))
     keep(api.register_command("sextant/person/wifi/set", commands.person_set))
     keep(api.register_command("sextant/wifi/heat", commands.heat))
     keep(api.register_command("sextant/wifi/heat/clear", commands.heat_clear))

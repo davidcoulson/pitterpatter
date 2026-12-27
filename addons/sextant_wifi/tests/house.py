@@ -24,12 +24,6 @@ class Api:
         assert addon == "sextant_wifi"
         return self._keep(kind, fn)
 
-    def layout_extras(self, fn):
-        return self._keep("layout", fn)
-
-    def positions_extras(self, fn):
-        return self._keep("positions", fn)
-
     def register_command(self, kind, handler):
         return self._keep(kind, handler)
 
@@ -39,17 +33,14 @@ class Api:
     def sections(self, *names):
         return {n: self.layout[n] for n in names if n in self.layout}
 
-    def rooms(self, layout):
-        return {}
-
-    def room_at(self, rings, x, y):
-        return None
+    def room_polygons(self, floor):
+        return []
 
     def layout_version(self):
         return 1
 
-    def frame_moved_at(self, floor):
-        return 0.0
+    def floor_frame(self, floor):
+        return 0, 0.0
 
     def state(self, entity_id):
         return types.SimpleNamespace(state="home", attributes={"friendly_name": "Sam Smith"})
