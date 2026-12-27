@@ -5689,6 +5689,7 @@ def _arrived_at(state, hass, layout, ent, row, now):
     return state.arrivals[ent]["since"]
 
 
+
 def _carried(hass, layout, entity):
     """Whether a thing may be on its owner now: not charging, and not a watch off a wrist
     (either sits where it was put)."""
@@ -8925,7 +8926,13 @@ def _push_payload(hass):
         # Which access point each Wi-Fi tracker at home is on now, for the
         # panel's signal lines: the layout snapshot's copy goes stale as a
         # phone roams.
-        "wifi_aps": {e: c["ap"] for e, c in (group_wifi._wifi_now.get("candidates") or {}).items() if c.get("home") and c.get("ap")},
+        # Current AP for home Wi-Fi trackers and selected per-thing mesh sensors.
+        "wifi_aps": {
+            **{e: c["ap"] for e, c in (group_wifi._wifi_now.get("candidates") or {}).items() if c.get("home") and c.get("ap")},
+            **{sensor: (group_wifi._wifi_now.get("thing_aps") or {}).get(thing)
+               for thing, sensor in (group_wifi._wifi_now.get("thing_mesh_entities") or {}).items()
+               if sensor and (group_wifi._wifi_now.get("thing_aps") or {}).get(thing)},
+        },
     }
 
 
