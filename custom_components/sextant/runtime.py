@@ -293,6 +293,8 @@ def restore(data, now, max_age=DEFAULT_MAX_AGE_SECS):
                 kept = {"arrived": arrived, "departed": departed}
                 if arrived is not None and v.get("via") in ("ble", "gps"):
                     kept["via"] = v["via"]
+                if _epoch(v.get("wifi_lost")) is not None:   # lost with Wi-Fi: no false arrival after a restart
+                    kept["wifi_lost"] = _epoch(v["wifi_lost"])
                 out["visits"][person] = kept
     saved_at = data.get("saved_at")
     things = data.get("things")

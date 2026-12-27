@@ -32,6 +32,14 @@ pets and things are, in Home Assistant.
 Whose phone is whose, the placed access points, what was learned and the signal
 map are the ones Sextant already has; nothing moves.
 
+## While it is not loaded
+
+A person who was home on Wi-Fi alone when the add-on stopped (disabled, or its
+set-up failing) reads away on their tracker after a minute. The events still
+count them home for up to an hour, then take up what the tracker says, telling
+nothing. So `sextant_everyone_left` can be missed: if the last other person
+leaves within that hour and the one held had in fact left too, it never fires.
+
 ## Removing
 
 Delete the **Sextant Wi-Fi** entry under Settings > Devices & services, then

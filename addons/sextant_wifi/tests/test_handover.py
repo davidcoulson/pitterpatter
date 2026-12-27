@@ -202,7 +202,7 @@ def cycle(house, monkeypatch):
         monkeypatch.setattr(module, "_unifi_clients", lambda *args: {})
     visits = {PERSON: {"arrived": clock[0] - 9000, "departed": None, "via": "wifi"}}
     for name, value in {"_person_visits": visits, "_event_visits": dict(visits), "_events_from": 0.0, "_wifi_since": {},
-                        "_wifi_held": {}, "_wifi_lost": {}, "_person_sleep": {}, "_person_places": {}, "_person_last": {},
+                        "_wifi_held": {}, "_wifi_lost": {}, "_wifi_settle": {}, "_person_sleep": {}, "_person_places": {}, "_person_last": {},
                         "_event_places": {}, "_place_pending": {}, "_last_seen": {}, "_gps_fixes": {},
                         "update_sextant_sensor_state": lambda *args: None, "_ask_phones_for_location": lambda *args: False}.items():
         monkeypatch.setattr(sextant, name, value, raising=False)
@@ -290,19 +290,19 @@ def test_a_floor_moved_while_the_add_on_is_not_loaded_loses_its_cells(house, mon
     assert "moved" not in sextant._wifi_state(house.hass, sextant._engine)
 
 
-def _away_fix(cycle):
+def _gps(cycle, state="not_home", lat=51.54, accuracy=15):
     when = datetime.fromtimestamp(cycle.clock[0], timezone.utc)
-    return types.SimpleNamespace(state="not_home", attributes={"latitude": 51.54, "longitude": -0.10, "gps_accuracy": 15},
-                                 last_updated=when, last_reported=when, last_changed=when)
+    at = {} if lat is None else {"latitude": lat, "longitude": -0.10, "gps_accuracy": accuracy}
+    return types.SimpleNamespace(state=state, attributes=at, last_updated=when, last_reported=when, last_changed=when)
 
 
 def test_only_a_gps_fix_made_since_the_last_word_says_they_left(house, cycle):
     entry = _set_up(house)
-    cycle.states[APP] = _away_fix(cycle)   # a stray fix from before, and Wi-Fi has them home
+    cycle.states[APP] = _gps(cycle)   # a stray fix from before, and Wi-Fi has them home
     since = cycle()[0]
     _unload(house, entry)
     assert cycle(30) == (since, []) and cycle(60) == (None, []) and cycle(400) == (None, [])
-    cycle.states[APP] = _away_fix(cycle)   # now one made while nobody served Wi-Fi
+    cycle.states[APP] = _gps(cycle)   # now one made while nobody served Wi-Fi
     assert cycle() == (None, LEFT)
 
 
@@ -383,7 +383,7 @@ def test_events_hold_nobody_at_home_for_ever_when_the_add_on_is_gone_for_good(ho
     assert cycle(30) == (since, []) and cycle(60) == (None, [])
     assert sextant._told_visits()[PERSON]["arrived"] == since
     assert cycle(sextant.WIFI_LOST_S) == (None, [])   # silently: nothing says they moved
-    assert sextant._told_visits()[PERSON]["arrived"] is None and not sextant._wifi_lost
+    assert sextant._told_visits()[PERSON]["arrived"] is None
     assert cycle() == (None, []) and PERSON in sextant._event_visits
 
 
@@ -395,3 +395,92 @@ def test_removing_the_add_on_gives_the_word_back_to_the_core(house, cycle):
     del house.entries["sextant_wifi"]
     sextant._sync_addons(house.hass)
     assert cycle() == (cycle.clock[0], []) and not sextant._wifi_lost
+
+
+def _gone_past_the_hour(house, cycle):
+    entry = _set_up(house)
+    cycle()
+    _unload(house, entry)
+    cycle(30), cycle(60)
+    assert cycle(sextant.WIFI_LOST_S) == (None, [])
+
+
+def _wifi_back(house, how):
+    if how == "enable":
+        _set_up(house)
+    else:
+        del house.entries["sextant_wifi"]
+        sextant._sync_addons(house.hass)
+
+
+@pytest.mark.parametrize("how", ["enable", "remove"])
+def test_wifi_coming_back_after_the_hour_tells_nothing(house, cycle, how):
+    _gone_past_the_hour(house, cycle)
+    _wifi_back(house, how)
+    arrived, events = cycle()
+    assert arrived and events == [] and cycle(400) == (arrived, [])
+
+
+@pytest.mark.parametrize("by", ["ble", "gps"])
+def test_a_return_on_ble_or_gps_after_the_hour_is_told(house, cycle, by):
+    _gone_past_the_hour(house, cycle)
+    cycle()
+    if by == "ble":
+        sextant._last_seen["phone"] = {"updated": cycle.clock[0]}
+    else:
+        cycle.states[APP] = _gps(cycle, state="home", lat=51.50)
+    assert cycle()[1] == ARRIVED
+
+
+def test_wifi_back_after_a_restart_past_the_hour_tells_nothing(house, cycle, monkeypatch):
+    _gone_past_the_hour(house, cycle)
+    cycle()
+    asyncio.run(sextant._save_runtime(house.hass))
+    for name, value in {"_person_visits": {}, "_event_visits": None, "_wifi_lost": {}, "_wifi_held": {}, "_events_from": 0.0}.items():
+        monkeypatch.setattr(sextant, name, value)
+    asyncio.run(sextant._restore_runtime(house.hass))
+    cycle(30)
+    _wifi_back(house, "enable")
+    arrived, events = cycle(400)
+    assert arrived and events == [] and cycle(400) == (arrived, [])
+
+
+@pytest.mark.parametrize("fix", [{"lat": 51.501, "accuracy": 60}, {"lat": None}], ids=["near", "no coordinates"])
+def test_a_weak_gps_fix_does_not_say_they_left(house, cycle, fix):
+    entry = _set_up(house)
+    cycle.states[APP] = _gps(cycle, **fix)
+    since = cycle()[0]
+    _unload(house, entry)
+    cycle(30)
+    assert cycle(60) == (None, []) and cycle(400) == (None, [])
+    cycle.states[APP] = _gps(cycle, **fix)   # the same fix, reported again
+    assert cycle() == (None, []) and cycle(400) == (None, [])
+    assert sextant._told_visits()[PERSON]["arrived"] == since
+
+
+def test_a_word_dropped_just_before_ble_fades_holds_that_departure_for_the_settle(house, cycle):
+    """Home on BLE when the word was dropped, BLE fading before Wi-Fi is back: not told as left."""
+    entry = _set_up(house)
+    sextant._last_seen["phone"] = {"updated": cycle.clock[0]}
+    since = cycle()[0]
+    _unload(house, entry)
+    sextant._last_seen["phone"] = {"updated": cycle.clock[0] + 90}
+    assert cycle(90) == (since, [])   # dropped
+    assert sextant._events_from == 0.0   # nobody else waits
+    del sextant._last_seen["phone"]
+    assert cycle() == (None, [])
+    _set_up(house)
+    arrived, events = cycle()
+    assert arrived and events == []
+
+
+def test_a_departure_on_ble_during_that_settle_is_told_when_it_ends(house, cycle):
+    entry = _set_up(house)
+    sextant._last_seen["phone"] = {"updated": cycle.clock[0]}
+    cycle()
+    _unload(house, entry)
+    sextant._last_seen["phone"] = {"updated": cycle.clock[0] + 90}
+    cycle(90)
+    del sextant._last_seen["phone"]
+    assert cycle() == (None, [])
+    assert cycle(sextant.EVENTS_SETTLE_S) == (None, LEFT)
