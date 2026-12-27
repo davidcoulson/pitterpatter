@@ -1399,7 +1399,8 @@ def _presence(engine):
 
 
 def _wifi_state(hass, engine) -> dict | None:
-    if (state := _presence(engine).state()) is not None:
+    state = _presence(engine).state()
+    if state and any(state.get(part) for part in ("aps", "matches", "clients")):   # an empty one has nothing to hand over
         hass.data[_WIFI_SECTION] = state
     return hass.data.get(_WIFI_SECTION)
 
@@ -1424,6 +1425,8 @@ def _sync_addons(hass) -> None:
             hooks.add(made, kind, addon, function)
     if api_mod.addon_owns(hass, ADDON_VACUUMS) and ADDON_VACUUMS not in made["things"]:
         hooks.add(made, "things", "vacuums", hooks.not_running)
+    if api_mod.addon_owns(hass, ADDON_WIFI):
+        group_wifi.disown()
     _wifi_state(hass, _engine)   # from the source that is going, for the one that comes
     _engine.hooks = made
     _wifi_hand_over(hass, _engine)

@@ -44,6 +44,7 @@ class Source:
 
 @pytest.fixture(autouse=True)
 def _map_as_it_was(monkeypatch):
+    monkeypatch.setattr(group_wifi, "_map_is_current", True)
     monkeypatch.setattr(group_wifi, "_wifi_store", {"aps": {"m": {}}, "matches": {}})
     monkeypatch.setattr(group_wifi, "_wifi_heat", {"cells": {"F|0|0": {}, "F|0|1": {}, "G|0|0": {}}})
 
@@ -163,3 +164,39 @@ def test_an_add_on_s_floor_factors_see_no_id_and_its_floor_cells_are_counted(has
 def test_an_add_on_reads_the_device_trackers_through_the_recorder(hass, monkeypatch):
     monkeypatch.setattr(world, "device_trackers", lambda h: [("device_tracker.a", "home", {})])
     assert api.get(hass).device_trackers() == [("device_tracker.a", "home", {})]
+
+
+def test_a_map_the_core_has_not_read_since_the_add_on_had_it_is_not_saved(hass, monkeypatch):
+    done = _core_touches(monkeypatch)
+    _own(hass, ADDON_WIFI)
+    hass.config_entries.by_domain.clear()   # removed: the core has its source again, and reloads next
+    sextant._sync_addons(hass)
+    source = sextant._presence(sextant._engine)
+    asyncio.run(source.save(hass))   # the unload of that reload
+    assert done == [], "the core's copy is from before the add-on's"
+    asyncio.run(source.load(hass))
+    asyncio.run(source.save(hass))
+    assert done == ["load", "save"]
+
+
+def test_an_empty_store_takes_nothing_from_an_add_on(hass, monkeypatch):
+    """A core after reload_code has learned nothing yet, and the add-on still has all it had."""
+    monkeypatch.setattr(group_wifi, "_wifi_store", {"aps": {}, "matches": {}})
+    mine = Source()
+    mine.store = {"aps": {"n": {}}, "matches": {}}
+    sextant._sync_addons(hass)
+    hass.config_entries.by_domain[ADDON_WIFI] = [types.SimpleNamespace(entry_id="w")]
+    api.get(hass).register_hook(ADDON_WIFI, "presence", mine)
+    assert mine.store == {"aps": {"n": {}}, "matches": {}}
+
+
+def test_a_source_that_is_cancelled_stops_nothing(hass):
+    _own(hass, ADDON_WIFI)
+    mine = Source()
+
+    def cancelled(*args):
+        raise asyncio.CancelledError
+
+    mine.word = cancelled
+    api.get(hass).register_hook(ADDON_WIFI, "presence", mine)
+    assert sextant._presence(sextant._engine).word("person.a", {}) is None

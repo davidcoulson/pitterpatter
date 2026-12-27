@@ -43,6 +43,7 @@ _wifi_store = wifi_mod.new_store()
 # The Wi-Fi signal map (heat.py): samples pooled per metre cell, saved on its own.
 _wifi_heat = heat_mod.new_store()
 _wifi_heat_tick = 0.0
+_map_is_current = True   # False from a hand-over to an add-on until the stored map is read again
 _wifi_now = {}
 
 
@@ -517,11 +518,14 @@ def floor_cells(floor) -> int:
 
 
 async def load_heat(hass) -> None:
-    global _wifi_heat
+    global _wifi_heat, _map_is_current
     _wifi_heat = heat_mod.clean(await load_wifi_heat(hass))
+    _map_is_current = True
 
 
 async def save_heat(hass) -> None:
+    if not _map_is_current:
+        return   # an add-on has written it since
     await save_wifi_heat(hass, _wifi_heat)
 
 
@@ -557,6 +561,12 @@ def _wifi_floor_factors(entity, layout, floors):
         if not wifi or not wifi.get("odds"):
             return {}
     return {floor: wifi_mod.floor_factor(wifi["odds"], floor, weight) for floor in floors}
+
+
+def disown() -> None:
+    """An add-on has the signal map now: this copy of it goes stale, and is not to be saved again."""
+    global _map_is_current
+    _map_is_current = False
 
 
 def _restore(saved) -> None:

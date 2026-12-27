@@ -45,7 +45,7 @@ GROUP_NAMES = {
     },
     "wifi": {
         "__init__.py": {
-            "TUNING", "attach", "_wifi_now",   # the rest it asks of the presence source
+            "TUNING", "attach", "disown", "_wifi_now",   # the rest it asks of the presence source
         },
         "ws.py": {"_unifi_access_points", "_wifi_now", "_wifi_store", "wifi_field", "wifi_field_squares", "wifi_heat_report"},
     },

@@ -485,7 +485,7 @@ def _shown_presence(addon: str, source):
             key = ("presence", addon, name)
             try:
                 answer = ask(*args)
-            except Exception:  # noqa: BLE001 - Wi-Fi is a help, never a stop
+            except (Exception, asyncio.CancelledError):  # noqa: BLE001 - as in run_after_cycle
                 _say_failed(key, ask, f"presence source's {name}")
                 return otherwise()
             _failing.discard(key)
