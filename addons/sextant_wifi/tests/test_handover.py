@@ -1,8 +1,10 @@
 """The real add-on on the real core interface: Wi-Fi goes over and comes back, never twice."""
 import asyncio
+import importlib.util
 import time
 import types
 from datetime import datetime, timezone
+from pathlib import Path
 
 import pytest
 
@@ -185,7 +187,7 @@ def cycle(house, monkeypatch):
     hass, clock, on_wifi, fixes = house.hass, [1_800_000_000.0], [True], []
     monkeypatch.setattr(time, "time", lambda: clock[0])
     states = {}
-    hass.states = types.SimpleNamespace(get=states.get)
+    hass.states = types.SimpleNamespace(get=states.get, async_all=lambda domain=None: [])
     hass.config.latitude, hass.config.longitude = 51.50, -0.10
     hass.data["sextant"]["layout"] = {**LAYOUT, "thing_owners": {"phone": PERSON}, "thing_classes": {"phone": "phone"},
                                       "person_trackers": {PERSON: [APP]}, "tuning": {"person_log_hours": 0.0}}
@@ -313,3 +315,62 @@ def test_a_restart_in_the_gap_keeps_the_visit_the_events_know(house, cycle, monk
     monkeypatch.setattr(sextant.runtime_mod, "snapshot", lambda now, **kwargs: saved.update(kwargs) or {})
     asyncio.run(sextant._save_runtime(house.hass))
     assert saved["visits"][PERSON]["arrived"] == since
+
+
+def _core_setup_stubs():
+    """The core's own set-up test house, by path: the add-on's test_setup has the name already."""
+    spec = importlib.util.spec_from_file_location("sextant_core_test_setup", Path(__file__).parents[3] / "tests/test_setup.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.parametrize("order", ["reload", "start"])
+def test_the_first_cycle_hears_wifi_at_a_start_and_after_a_code_reload(tmp_path, house, cycle, monkeypatch, order):
+    core, entry, ready, heard = _core_setup_stubs(), None, [], []
+    _set_up(house)   # the real hooks, registered: they outlive the core's object
+    house.entries["sextant_wifi"][0].state = ConfigEntryState.LOADED
+    since = cycle()[0]
+    hass, entry = house.hass, core._Entry()
+    full = core._full_hass(tmp_path, entry)
+    for name, value in vars(full).items():
+        if name not in ("data", "states"):
+            setattr(hass, name, value)
+    hass.config.latitude, hass.config.longitude = 51.50, -0.10
+    hass.is_running = order == "reload"
+    hass.bus.async_listen_once = lambda event, then: ready.append(then) if event == "homeassistant_started" else None
+    hass.data["sextant"] = {"layout": hass.data["sextant"]["layout"]}   # no object: a new process, or unloaded code
+    entries = hass.config_entries.async_entries
+    hass.config_entries.async_entries = lambda domain=None, *args, **kwargs: (
+        house.entries["sextant_wifi"] if domain == "sextant_wifi" else entries(domain, *args, **kwargs))
+    view = engine._wifi_cycle
+    monkeypatch.setattr(engine, "_wifi_cycle", lambda *args: (sextant_wifi.link.device_trackers(), view(*args))[1])   # as the real one asks
+
+    async def nothing(*args, **kwargs):
+        pass
+
+    async def loop(_hass):
+        sextant._update_person_sensors(sextant._engine, hass)
+        heard.append(bool((engine._wifi_now.get("by_person") or {}).get(PERSON)))
+
+    def create_task(coroutine):   # begun at once, as Home Assistant does
+        with pytest.raises(StopIteration):
+            coroutine.send(None)
+        return types.SimpleNamespace(cancel=lambda: None)
+
+    async def scenario():
+        if order == "start":   # Home Assistant sets the component up, then its entry; reload_code only the entry
+            assert await sextant.async_setup(hass, {}) is True
+        assert await sextant.async_setup_entry(hass, entry) is True
+        for started in ready:
+            await started(None)
+
+    monkeypatch.setattr(sextant.panel_custom, "async_register_panel", nothing)
+    monkeypatch.setattr(sextant, "_start_layout", nothing)
+    monkeypatch.setattr(sextant, "update_tracked_entities", loop)
+    monkeypatch.setattr(sextant.group_radar, "_radar_loop", nothing)
+    hass.async_create_task = create_task
+    asyncio.run(scenario())
+    assert heard == [True]
+    assert sextant._person_visits[PERSON]["arrived"] == since and not sextant._wifi_lost
+    asyncio.run(sextant.async_unload_entry(hass, entry))
