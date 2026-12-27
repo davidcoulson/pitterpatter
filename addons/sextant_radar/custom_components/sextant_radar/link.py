@@ -1,12 +1,13 @@
-"""The one module that talks to Sextant's core, through hass.data["sextant"]["api"], fetched anew each time.
-
-The names are those of the lift-radar plan: fit them to api.py here and nowhere else."""
-from .const import PARENT
+"""The one module that talks to Sextant's core, through hass.data["sextant"]["api"], fetched anew each time."""
+from .const import DOMAIN, PARENT
 
 # What api.py must have. A core without it keeps doing radar itself and the add-on waits.
-NEEDS = ("radar_floors", "room_polygons", "room_at", "in_no_go", "tuning", "fixes", "floor_frame", "state", "tick", "reads",
-         "register_fix_adjuster", "on_forget", "on_floor_moved", "room_presence", "live_source", "push_live", "add_pin",
-         "register_command", "release_entities")
+NEEDS = ("sections", "layout_version", "tuning", "state", "tap", "register_hook", "register_command", "release_entities",
+         "fixes", "room_presence", "add_pin",
+         # shortcut: not in api.py yet, named as plans/2026-12-27-lift-radar.md asks; fit them when the core has them.
+         "room_polygons", "room_at", "in_no_go", "floor_frame", "live_source", "push_live")
+# (api, its layout_version) and the floors made of it: sections() copies, and the radars are read several times a second.
+_floors = (None, None, None)
 
 
 def core(hass):
@@ -19,7 +20,18 @@ def usable(api) -> bool:
 
 
 def floors(hass):
-    return core(hass).radar_floors()
+    """Each floor's {"name", "scale", "radars", "rooms"}, or None while no layout is read. Read it, never change it."""
+    global _floors
+    api = core(hass)
+    version = api.layout_version()
+    if _floors[0] is not api or _floors[1] != version:
+        stored = api.sections("floor").get("floor")
+        _floors = api, version, None if stored is None else [
+            {"name": f.get("name"), "scale": f.get("scale"), "radars": f.get("radars") or [],
+             "rooms": [{"name": z.get("entity_id"), "no_go": bool(z.get("no_go")), "hold_s": z.get("hold_s"),
+                        "presence_entity": z.get("presence_entity")} for z in f.get("zones") or [] if isinstance(z, dict)]}
+            for f in stored]
+    return _floors[2]
 
 
 def room_polygons(hass, floor):
@@ -64,15 +76,20 @@ async def add_pin(hass, entity, floor, x, y, **pin):
     return await core(hass).add_pin(entity, floor, x, y, **pin)
 
 
+def tap(hass, kind, name, function, **how):
+    """``function`` as the cycle recorder follows it. Fetched for each call, as api.tap asks."""
+    return core(hass).tap(kind, name, function, **how)
+
+
 async def release_entities(hass, entity_ids):
     await core(hass).release_entities(entity_ids)
 
 
 def register(api, keep, *, adjust_fix, forget, floor_moved, radar_targets, commands) -> None:
     """Give the core what it calls; ``keep`` takes each remover."""
-    keep(api.register_fix_adjuster(adjust_fix))
-    keep(api.on_forget(forget))
-    keep(api.on_floor_moved(floor_moved))
+    keep(api.register_hook(DOMAIN, "adjust_fix", lambda entity, floor, _layout: adjust_fix(entity, floor)))
+    keep(api.register_hook(DOMAIN, "forget", forget))
+    keep(api.register_hook(DOMAIN, "floor_moved", floor_moved))
     keep(api.live_source("radar_targets", radar_targets))
     for name, handler in commands.items():
         keep(api.register_command(name, handler))

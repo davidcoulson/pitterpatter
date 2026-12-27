@@ -17,7 +17,7 @@ def test_a_thing_near_a_target_claims_it_and_is_placed_on_it(tmp_path):
     core.rows = [fix("phone", (560, 830)), fix("watch", (900, 200))]
     assert _cycle(hass) is True
     assert engine._radar_frame["targets"][0]["thing"] == "phone"
-    assert engine.adjust_fix(hass, "phone", "Office Floor") == {"cords": [500.0, 800.0], "by": "Office Presence"}
+    assert engine.adjust_fix(hass, "phone", "Office Floor") == {"cords": [500.0, 800.0], "conf": 0.9, "by": "Office Presence"}
     assert engine.adjust_fix(hass, "watch", "Office Floor") is None
     core.tuned["mmwave_fusion"] = False
     assert engine.adjust_fix(hass, "phone", "Office Floor") is None

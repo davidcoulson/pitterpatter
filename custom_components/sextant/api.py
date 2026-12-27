@@ -9,6 +9,7 @@ import functools
 import json
 import logging
 import math
+import time
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from importlib import import_module
 
@@ -390,6 +391,38 @@ class SextantApi:
             return None
         return await self._hass.async_add_executor_job(
             _core().truth_errors_by_corrections, get_layout(self._hass), marks, floor, candidates)
+
+    # --- for Sextant Radar: its group's way into the positioning --------------
+
+    def fixes(self) -> list[dict]:
+        """Each thing's fix of the last positioning cycle, as copies: {"ent", "floor", "raw", "cords", "updated", "speed",
+        "robot", "class"}, in the floor's pixels. One from before its floor moved is left out."""
+        core, layout = _core(), get_layout(self._hass)
+        return [{"ent": r["ent"], "floor": r.get("floor"), "raw": copy.copy(r.get("raw")), "cords": copy.copy(r.get("cords")),
+                 "updated": r.get("updated"), "speed": r.get("speed"), "robot": bool(r.get("robot")),
+                 "class": core.thing_class(layout, r["ent"])}
+                for r in core.apitricords
+                if isinstance(r, dict) and (r.get("updated") or 0) > core._frame_moved_at.get(r.get("floor"), 0.0)]
+
+    def room_presence(self, rooms: dict) -> None:
+        """Which rooms the radars hold occupied, {(floor, room): {"count", "held", "unknown", "pets"}}: published at once."""
+        _core().radar_rooms(self._hass, {key: dict(seen) for key, seen in rooms.items()})
+
+    async def add_pin(self, entity: str, floor: str, x: float, y: float, *, source: str, since: float, frame: int) -> bool:
+        """An automatic location pin at (x, y), from the cycles the positioning recorded of the thing since ``since``.
+
+        ``source`` is "mmwave:<radar names>" and ``frame`` the floor's frame when x and y were read. False with too few
+        cycles, a recent such pin that close, or a floor moved since."""
+        core, layout = _core(), get_layout(self._hass)
+        if not isinstance(source, str) or not source.startswith(f"{core.group_radar.AUTO_PIN_SOURCE}:"):
+            raise ValueError(f"not the source of an automatic pin: {source!r}")
+        floors = layout.get("floor", []) if isinstance(layout, dict) else []
+        scale = next((f.get("scale") for f in floors if f.get("name") == floor), None)
+        if not isinstance(scale, (int, float)) or scale <= 0:
+            raise ValueError(f"no floor with a scale is named {floor!r}")
+        target = {"floor": floor, "cords": (_finite(x, "x"), _finite(y, "y"))}
+        return await core.group_radar._add_auto_pin(self._hass, str(entity), target, scale, time.time(), frame,
+                                                    since=_finite(since, "since"), source=source)
 
     async def release_entities(self, entity_ids) -> None:
         """Unload these of the core's sensors, so an add-on can take them over. Their registry entries stay.

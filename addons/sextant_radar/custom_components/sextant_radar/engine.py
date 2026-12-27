@@ -51,7 +51,7 @@ def _radar_specs(hass, now=None):
     now = time.time() if now is None else now
     if now - _radar_specs_cache["at"] < RADAR_SPECS_TTL_S and _radar_specs_cache["specs"]:
         return _radar_specs_cache["specs"]
-    specs = _find(hass)
+    specs = link.tap(hass, "reads", "registry.radars", _find_radars, default={})(hass)
     _radar_specs_cache.update(at=now, specs=specs)
     return specs
 
@@ -188,20 +188,6 @@ async def _radar_once(hass):
     return await _radar_cycle(hass)
 
 
-# The two inputs a cycle recording needs, taped by the core when the loop starts (_tape).
-_find, _once, _taped_for = _find_radars, _radar_once, None
-
-
-def _tape(hass):
-    """Have the core record the loop's passes and the radars it finds; again when its interface is a new one."""
-    global _find, _once, _taped_for
-    core = link.core(hass)
-    if core is not _taped_for:
-        _find = core.reads("registry.radars", _find_radars, default={})
-        _once = core.tick("radar", _radar_once)
-        _taped_for = core
-
-
 async def _radar_loop(hass):
     """Read the radars on their own clock, every mmwave_tick_s: a person
     crossing a room is a different thing to watch than a phone's Bluetooth
@@ -211,9 +197,8 @@ async def _radar_loop(hass):
         tick, placed = RADAR_IDLE_S, False
         try:
             if link.core(hass) is not None:
-                _tape(hass)
                 tick = link.tuning(hass, "mmwave_tick_s")
-                placed = await _once(hass)
+                placed = await link.tap(hass, "tick", "radar", _radar_once)(hass)
         except asyncio.CancelledError:
             raise
         except Exception as e:  # noqa: BLE001 - a radar must never stop the loop
@@ -432,10 +417,14 @@ async def _add_auto_pin(hass, ent, target, frame):
     return True
 
 
+# The core's ANCHOR_CONF: a thing placed on a target is as sure as a fix gets.
+ANCHOR_CONF = 0.9
+
+
 def adjust_fix(hass, entity, floor):
     """A thing that claimed a target is placed on it."""
     claim = _radar_claim(hass, entity, floor)
-    return None if claim is None else {"cords": claim["cords"], "by": claim.get("radar_name")}
+    return None if claim is None else {"cords": claim["cords"], "conf": ANCHOR_CONF, "by": claim.get("radar_name")}
 
 
 def forget(entity):
@@ -458,12 +447,11 @@ def fresh_targets(now) -> list:
 
 def reset() -> None:
     """Nothing from an earlier setup of the entry."""
-    global _radar_frame, _radar_tracker, _radar_pushed, _rooms_told, on_untracked, _find, _once, _taped_for
+    global _radar_frame, _radar_tracker, _radar_pushed, _rooms_told, on_untracked
     _radar_specs_cache.update(at=0.0, specs={})
     _radar_frame = {"t": 0.0, "targets": [], "claims": {}}
     _radar_tracker = radars_mod.Tracker()
     _radar_pushed, _rooms_told, on_untracked = None, False, None
-    _find, _once, _taped_for = _find_radars, _radar_once, None
     untracked[:] = None, {}
     for table in (_radar_still, _radar_last_pin, _room_presence_on, _radar_pet_claims):
         table.clear()

@@ -442,11 +442,15 @@ def _auto_pin_too_near(pins, target, scale):
     return any(m.get("floor") == target["floor"] and math.hypot(m["x"] - x, m["y"] - y) < AUTO_PIN_MIN_GAP_M * scale for m in pins)
 
 
-async def _add_auto_pin(hass, ent, target, scale, now, frame=None):
+async def _add_auto_pin(hass, ent, target, scale, now, frame=None, since=None, source=None):
     """Record an automatic location pin at a radar target. False when there
-    are too few recent cycles to pin, or a recent pin is already that close."""
+    are too few recent cycles to pin, or a recent pin is already that close.
+    ``since`` and ``source`` are given by api.add_pin, for Sextant Radar."""
     # Nothing from before the radar saw them settle here, nor from before they moved.
-    since = max(now - truth_mod.DEFAULT_WINDOW_SECS, (_radar_still.get(ent) or {}).get("since", 0.0))
+    if since is None:
+        since = (_radar_still.get(ent) or {}).get("since", 0.0)
+        source = f"{AUTO_PIN_SOURCE}:{'+'.join(_radar_names(target))}"
+    since = max(now - truth_mod.DEFAULT_WINDOW_SECS, since)
     samples, _moved = truth_mod.pin_samples(_core()._truth_buffer, ent, target["floor"], since)
     if len(samples) < truth_mod.MIN_SAMPLES:
         return False
@@ -467,7 +471,7 @@ async def _add_auto_pin(hass, ent, target, scale, now, frame=None):
             return False
         mark = {"id": int(store.get("next_id") or 1), "entity": ent, "floor": target["floor"], "x": round(float(x), 2),
                 "y": round(float(y), 2), "t": now, "samples": samples,
-                "source": f"{AUTO_PIN_SOURCE}:{'+'.join(_radar_names(target))}"}
+                "source": source}
         store["next_id"] = mark["id"] + 1
         marks.append(mark)
         loose = [m for m in mine if not m.get("keep")]   # a pin kept fresh is the user's, not the cap's
@@ -478,7 +482,7 @@ async def _add_auto_pin(hass, ent, target, scale, now, frame=None):
         await save_truth(hass, store)
         await _core()._replace_truth_marks(hass, store["marks"])
     _LOGGER.info("mmWave pin for %s on %s at (%.0f, %.0f) from %s", ent, target["floor"], x, y,
-                 ", ".join(_radar_names(target)))
+                 source.partition(":")[2].replace("+", ", "))
     return True
 
 

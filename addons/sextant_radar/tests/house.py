@@ -1,6 +1,7 @@
-"""A house for the add-on's tests: Sextant's interface as plans/2026-12-27-lift-radar.md asks for it, answered by the
-core's own functions where the core has them, so the add-on is tried against the core's real geometry and tuning."""
+"""A house for the add-on's tests: a stand-in for Sextant's interface, answered by the core's own functions, so the
+add-on is tried against its real geometry and tuning. test_family.py holds it to api.py's signatures."""
 import asyncio
+import copy
 import types
 
 from shapely.geometry import Point
@@ -29,18 +30,17 @@ class FakeCore:
     release = MIN_SEXTANT
 
     def __init__(self, hass, layout):
-        self.hass, self.layout = hass, layout
+        self.hass, self.layout, self.version = hass, layout, 0
         self.tuned = {"mmwave_verify_s": 0.0}   # counted at once
         self.rows, self.frames, self.rooms, self.pushed, self.pins, self.released = [], {}, [], [], [], []
         self.adjusters, self.forgets, self.moves, self.commands, self.live = [], [], [], {}, {}
 
-    def radar_floors(self):
-        if self.layout is None:
-            return None
-        return [{"name": f["name"], "scale": f.get("scale"), "radars": [dict(r) for r in f.get("radars", [])],
-                 "rooms": [{"name": z.get("entity_id"), "no_go": bool(z.get("no_go")), "hold_s": z.get("hold_s"),
-                            "presence_entity": z.get("presence_entity")} for z in f.get("zones", [])]}
-                for f in self.layout["floor"]]
+    def sections(self, *names):
+        return {} if self.layout is None else {"floor": copy.deepcopy(self.layout["floor"])}
+
+    def layout_version(self):
+        self.version += 1   # a new one each time: the tests change the layout in place
+        return self.version
 
     def _polys(self, floor):
         return sextant._floor_zone_polygons(self.hass, [{"entity": "_r", "data": self.layout}], "_r", floor)
@@ -66,10 +66,7 @@ class FakeCore:
     def state(self, entity_id):
         return self.hass.states.get(entity_id)
 
-    def tick(self, name, fn):
-        return fn
-
-    def reads(self, name, fn, default=None):
+    def tap(self, kind, name, fn, **how):
         return fn
 
     def room_presence(self, rooms):
@@ -89,18 +86,10 @@ class FakeCore:
         table[key] = value
         return lambda: table.pop(key, None) and None
 
-    def _add(self, callbacks, cb):
-        callbacks.append(cb)
-        return lambda: callbacks.remove(cb) if cb in callbacks else None
-
-    def register_fix_adjuster(self, cb):
-        return self._add(self.adjusters, cb)
-
-    def on_forget(self, cb):
-        return self._add(self.forgets, cb)
-
-    def on_floor_moved(self, cb):
-        return self._add(self.moves, cb)
+    def register_hook(self, addon, kind, function):
+        table = {"adjust_fix": self.adjusters, "forget": self.forgets, "floor_moved": self.moves}[kind]
+        table.append(function)
+        return lambda: table.remove(function) if function in table else None
 
     def live_source(self, name, snapshot):
         return self._keep(self.live, name, snapshot)
