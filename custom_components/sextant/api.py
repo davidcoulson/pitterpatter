@@ -9,6 +9,7 @@ import functools
 import json
 import logging
 import math
+import time
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from importlib import import_module
 
@@ -20,7 +21,9 @@ from homeassistant.helpers.service import async_register_admin_service
 
 from . import calibration, world
 from .activity import FAST_WEIGHT
-from .const import ADDON_COMMANDS, ADDON_SECTIONS, ADDON_SERVICES, DOMAIN, FAMILY, GROUP_COMMANDS, GROUP_TAPS, SHARED_SECTIONS
+from .const import (
+    ADDON_COMMANDS, ADDON_NAMES, ADDON_SECTIONS, ADDON_SERVICES, DOMAIN, FAMILY, GROUP_COMMANDS, GROUP_TAPS, HANDED_OVER,
+    SHARED_SECTIONS)
 from .storage import LAYOUT_LOCK, get_layout, get_layout_for_edit, get_layout_version, load_truth, save_layout
 
 _LOGGER = logging.getLogger(__name__)
@@ -63,6 +66,11 @@ def addon_owns(hass, domain: str) -> bool:
     When that is removed the core reloads itself and makes the sensors again (async_setup_entry)."""
     entries = getattr(getattr(hass, "config_entries", None), "async_entries", None)
     return entries is not None and bool(entries(domain))
+
+
+def yields(hass, addon: str) -> bool:
+    """Whether the core leaves this add-on's group of rules to it, running or not."""
+    return addon in HANDED_OVER and addon_owns(hass, addon)
 
 
 class SextantApi:
@@ -167,10 +175,11 @@ class SextantApi:
 
         things(layout) -> {thing: whether it may have sensors now}, every thing the add-on places itself;
         adjust_fix(entity, floor, layout) -> {"cords": (x, y), "conf": 0 to 1, "by": who says so} or None;
-        forget(entity); floor_moved(floor). Plain functions and quick ones. ``layout`` has the sections() an add-on may
+        forget(entity); floor_moved(floor); payload(what) -> {field: value} of what the pages get, ``what`` and the
+        fields as in const.ADDON_PAYLOAD, and to every user. Plain functions and quick ones. ``layout`` has the sections() an add-on may
         see, not copied: read it, never change or keep it. Like after_cycle's it stays across a reload of Sextant."""
-        kinds = _core().hooks.KINDS
-        key = (kind, _addon(addon))
+        kinds = [known for known in _core().hooks.KINDS if known in LAYOUT_ARGUMENT]
+        key = (kind, _handed_over(addon))
         forget = self._register("hooks", {(known, addon) for known in kinds}, key, function)
         return self._synced(forget, key)
 
@@ -182,8 +191,8 @@ class SextantApi:
 
         The core goes on declaring its group's settings while the add-on registers none. A stored value stays in the
         layout when its setting goes. Like after_cycle's it stays across a reload of Sextant."""
-        blocks = copy.deepcopy(blocks)
-        others = [(other, theirs) for other, theirs in addon_tuning(self._hass) if other != _addon(addon)]
+        addon, blocks = _handed_over(addon), copy.deepcopy(blocks)
+        others = [(other, theirs) for other, theirs in addon_tuning(self._hass) if other != addon]
         spec, page = _core()._tuning_with(others)
         _core()._put_tuning(dict(spec), {group: dict(rows) for group, rows in page.items()}, addon, blocks)
         return self._synced(self._register("tuning", FAMILY[1:], addon, blocks))
@@ -211,6 +220,32 @@ class SextantApi:
     def layout_version(self) -> int:
         """Goes up with every save of the layout: what was made of sections() holds until then."""
         return get_layout_version(self._hass)
+
+    def room_polygons(self, floor: str) -> list[tuple]:
+        """[(room, its outline as a shapely geometry in the floor's pixels, whether it is a no-go area)] in drawn order.
+        Kept until the layout is saved, so it may be asked at every reading."""
+        return [(name, polygon, no_go) for name, polygon, _buffer, no_go in
+                _core()._floor_zone_polygons(self._hass, self._plan(), "_addon", floor)]
+
+    def room_at(self, floor: str, x: float, y: float) -> str:
+        """The room a thing at this point of the floor's plan is given: the one it is in, else one whose wall it is just
+        outside, never a no-go area. "unknown" when there is none."""
+        return _core().find_zone_for_point(self._hass, self._plan(), "_addon", floor, (x, y))
+
+    def _plan(self) -> list[dict]:
+        return [{"entity": "_addon", "data": {"floor": [], **_shown(get_layout(self._hass), ("floor",))}}]
+
+    def floor_frame(self, floor: str) -> tuple[int, float]:
+        """(which plan frame the floor is in, when it last moved): a point from before is in the old one. The first goes
+        up with every move, the second is a time.time(), 0 for a floor that has not moved."""
+        core = _core()
+        return core._frame_epoch.get(floor, 0), core._frame_moved_at.get(floor, 0.0)
+
+    def push(self, *, radar_targets: list | None = None) -> None:
+        """Send the open pages what a cycle sends them, now; with ``radar_targets`` those alone. On the event loop."""
+        core = _core()
+        core.async_dispatcher_send(self._hass, core.SIGNAL_BPS_UPDATE, core._push_payload(self._hass) if radar_targets is None
+                                   else {"stamp": time.time(), "radar": True, "radar_targets": radar_targets})
 
     def sections(self, *names: str) -> dict:
         """Copies of these sections of the layout (const.SHARED_SECTIONS), without the ones it does not have."""
@@ -420,9 +455,19 @@ _STATS = ("pairs_used", "error_factor_before", "error_factor_after")
 _TAPS = {"reads": "READERS", "tick": "TICKS", "pushes": "PUSHES"}
 
 
+# Which argument of a kind of hook (hooks.KINDS) is the layout, None for no argument. A kind not in here is refused.
+LAYOUT_ARGUMENT = {"things": 0, "adjust_fix": 2, "forget": None, "floor_moved": None, "payload": None}
+
+
 def _addon(addon: str) -> str:
     if addon not in FAMILY[1:]:
         raise ValueError(f"{addon} is not one of Sextant's add-ons")
+    return addon
+
+
+def _handed_over(addon: str) -> str:
+    if _addon(addon) not in HANDED_OVER:   # it would run beside the core's own
+        raise ValueError(f"this Sextant cannot hand over the rules of {addon}")
     return addon
 
 
@@ -466,19 +511,27 @@ def sync(hass) -> None:
 
 
 def addon_hooks(hass) -> list[tuple[str, str, Callable]]:
-    """What the add-ons registered for the engine: (add-on, kind, function), each shown only the layout's shared sections."""
-    def shown(kind, function):
-        if kind == "things":
-            return functools.wraps(function)(lambda layout: function(_shown(layout, SHARED_SECTIONS)))
-        if kind == "adjust_fix":
-            return functools.wraps(function)(lambda entity, floor, layout: function(entity, floor, _shown(layout, SHARED_SECTIONS)))
-        return function
-    return [(addon, kind, shown(kind, function)) for (kind, addon), (_, function) in _registered(hass, "hooks").items()]
+    """What the add-ons in force registered for the engine: (add-on, kind, function), each shown only the layout's
+    shared sections. A kind this core does not know, which a newer one before a code reload did, is left out."""
+    def shown(at, function):
+        if at is None:
+            return function
+        return functools.wraps(function)(
+            lambda *args: function(*args[:at], _shown(args[at], SHARED_SECTIONS), *args[at + 1:]))
+    found = []
+    for (kind, addon), (_, function) in _registered(hass, "hooks").items():
+        if not yields(hass, addon):
+            continue
+        if kind in _core().hooks.KINDS and kind in LAYOUT_ARGUMENT:
+            found.append((addon, kind, shown(LAYOUT_ARGUMENT[kind], function)))
+        else:
+            _LOGGER.warning("%s gives Sextant a hook this version does not know, which is left out: %s", ADDON_NAMES[addon], kind)
+    return found
 
 
 def addon_tuning(hass) -> list[tuple[str, list]]:
-    """The settings the add-ons registered: (add-on, blocks)."""
-    return [(addon, blocks) for addon, (_, blocks) in _registered(hass, "tuning").items()]
+    """The settings the add-ons in force registered: (add-on, blocks)."""
+    return [(addon, blocks) for addon, (_, blocks) in _registered(hass, "tuning").items() if yields(hass, addon)]
 
 
 def command(hass, name: str) -> Callable | None:

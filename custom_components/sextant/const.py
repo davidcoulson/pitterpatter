@@ -42,7 +42,7 @@ HOLIDAY_ENTITY_ID = "sensor.sextant_holiday"
 TOYBOX_ENTITY_IDS = frozenset({CAT_ACTIVITY_ENTITY_ID, HOLIDAY_ENTITY_ID})
 # The add-on that measures the proxies against each other and corrects their ranges.
 ADDON_CALIBRATION = "sextant_calibration"
-# Each has the rules of a group_*.py, which the core yields while the add-on has a config entry (_sync_addons).
+# Each has the rules of a group_*.py, which the core yields while the add-on has a config entry (api.yields).
 ADDON_VACUUMS = "sextant_vacuums"
 ADDON_RADAR = "sextant_radar"
 ADDON_WIFI = "sextant_wifi"
@@ -51,6 +51,9 @@ ADDON_NAMES = {ADDON_TOYBOX: "Sextant Pets Toybox", ADDON_CALIBRATION: "Sextant 
                ADDON_VACUUMS: "Sextant Vacuums", ADDON_RADAR: "Sextant Radar", ADDON_WIFI: "Sextant Wi-Fi"}
 # Sextant itself first, then its add-ons: all that sextant.reload_code will reload.
 FAMILY = ("sextant", ADDON_TOYBOX, ADDON_CALIBRATION, ADDON_VACUUMS, ADDON_RADAR, ADDON_WIFI)
+# The groups whose every part this core can leave to the add-on: only these are yielded to one that has an entry. An
+# add-on made for a newer core has an entry here too, and refuses to run. Each add-on's own branch puts its group in.
+HANDED_OVER = frozenset()
 # The websocket commands and the sextant.* services an add-on may answer (api.py): no others.
 ADDON_COMMANDS = frozenset({"sextant/calibration/status", "sextant/calibration/action"})
 # The commands of the groups, and whose each is: the add-on answers while the group is yielded to it, else the core.
@@ -59,6 +62,13 @@ GROUP_COMMANDS = {
     "sextant/robot/dock": ADDON_VACUUMS, "sextant/robot/remove": ADDON_VACUUMS,
     "sextant/radar/devices": ADDON_RADAR, "sextant/radar/targets": ADDON_RADAR,
     "sextant/person/wifi/set": ADDON_WIFI, "sextant/wifi/heat": ADDON_WIFI, "sextant/wifi/heat/clear": ADDON_WIFI,
+}
+# The fields a "payload" hook may fill, of "positions" (the live push) and "layout" (sextant/layout/get), and what the
+# pages get while the add-on gives none.
+ADDON_PAYLOAD = {
+    ADDON_RADAR: {"positions": {"radar_targets": []}},
+    ADDON_WIFI: {"positions": {"wifi_aps": {}},
+                 "layout": {"wifi": {"candidates": {}, "aps": {}, "assigned": {}, "footprints": {}}, "access_points": None}},
 }
 # What the groups' ticks, pushes and reads are called in a recording of the cycle: an add-on goes on using the names.
 GROUP_TAPS = frozenset({
