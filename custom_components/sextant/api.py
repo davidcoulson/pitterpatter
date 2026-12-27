@@ -179,7 +179,7 @@ class SextantApi:
         adjust_fix(entity, floor, layout) -> {"cords": (x, y), "conf": 0 to 1, "by": who says so} or None;
         forget(entity); floor_moved(floor); floor_factors(entity, layout, floors) -> {floor: factor on its score};
         floor_cells(floor) -> how many squares of a signal map a move of its frame drops; payload(what) -> {field: value}
-        of what the pages get, ``what`` and the fields as in const.ADDON_PAYLOAD, and to every user. Plain functions and
+        of what the pages get, ``what`` and the fields as in const.ADDON_PAYLOAD, of the type there and plain JSON, and to every user. Plain functions and
         quick ones. ``layout`` has the sections() an add-on may see, not copied: read it, never change or keep it.
         "presence" is instead an object with PRESENCE_CALLS, as group_wifi.SOURCE: it keeps its own signal map, is
         handed by restore() what was learned before it came, and is asked by state() for what is to be kept.
@@ -212,7 +212,7 @@ class SextantApi:
 
         def remove() -> None:
             if forget():
-                _failing.discard(failing)
+                _failing.difference_update([key for key in _failing if isinstance(key, tuple) and key[:2] == failing])
                 sync(hass)
 
         return remove
@@ -241,11 +241,15 @@ class SextantApi:
         return _core().find_zone_for_point(self._hass, self._plan(), "_addon", floor, (x, y))
 
     def _plan(self) -> list[dict]:
-        return [{"entity": "_addon", "data": {"floor": [], **_shown(get_layout(self._hass), ("floor",))}}]
+        version = get_layout_version(self._hass)   # first: a save in between, seen from another thread, makes the rooms newer, never older
+        return [{"entity": "_addon", "version": version, "data": {"floor": [], **_shown(get_layout(self._hass), ("floor",))}}]
 
     def floor_frame(self, floor: str) -> tuple[int, float]:
         """(which plan frame the floor is in, when it last moved): a point from before is in the old one. The first goes
-        up with every move, the second is a time.time(), 0 for a floor that has not moved."""
+        up with every move, the second is a time.time(), 0 for a floor that has not moved.
+
+        Both are counted from the start of Sextant's code and begin again when it is reloaded, so compare them only with
+        what the same hass.data["sextant"]["api"] said: of points kept from an earlier one it cannot be told."""
         core = _core()
         return core._frame_epoch.get(floor, 0), core._frame_moved_at.get(floor, 0.0)
 
