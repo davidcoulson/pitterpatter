@@ -14,7 +14,7 @@ import pytest
 REPO = Path(__file__).resolve().parent.parent
 ADDON = "sextant_pets_toybox"
 SOURCE = REPO / "addons" / ADDON
-ADDONS = (ADDON, "sextant_calibration")
+ADDONS = (ADDON, "sextant_calibration", "sextant_radar")
 
 
 def min_sextant(addon):

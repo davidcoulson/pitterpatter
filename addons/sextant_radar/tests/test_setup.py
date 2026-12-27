@@ -1,0 +1,123 @@
+"""Waiting for a usable Sextant, setting up, unloading and removing."""
+import asyncio
+import json
+import types
+
+import pytest
+
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.exceptions import ConfigEntryNotReady
+
+import sextant_radar as radar
+from house import SPEC, house, run
+from sextant_radar import engine, link, resources
+from sextant_radar.const import MIN_SEXTANT
+
+
+class Entry:
+    entry_id, state = "ra1", ConfigEntryState.SETUP_IN_PROGRESS
+
+    def __init__(self):
+        self.unloads, self.tasks, self.runtime_data = [], [], None
+
+    def async_on_unload(self, fn):
+        self.unloads.append(fn)
+
+    def async_create_background_task(self, hass, coro, name):
+        task = asyncio.ensure_future(coro)
+        self.tasks.append(task)
+        return task
+
+
+def _setup_house(tmp_path, monkeypatch, *, on_disk=MIN_SEXTANT, parent=ConfigEntryState.LOADED):
+    hass, core, _ = house(tmp_path)
+    manifest = tmp_path / "custom_components" / "sextant" / "manifest.json"
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text(json.dumps({"version": on_disk}))
+    hass.config.path = lambda *parts: str(tmp_path.joinpath(*parts))
+
+    async def executor(fn, *args):
+        return fn(*args)
+
+    hass.async_add_executor_job = executor
+    entries = [] if parent is None else [types.SimpleNamespace(state=parent, entry_id="s1", disabled_by=None)]
+    hass.config_entries = types.SimpleNamespace(async_entries=lambda domain, **kw: entries, async_forward_entry_setups=None,
+                                                async_unload_platforms=None, async_schedule_reload=lambda i: None)
+
+    async def forward(entry, platforms):
+        entry.runtime_data = "ready"
+
+    async def unload(entry, platforms):
+        return True
+
+    hass.config_entries.async_forward_entry_setups, hass.config_entries.async_unload_platforms = forward, unload
+    hass.bus.async_listen = lambda event, fn: lambda: None
+    reports = []
+    monkeypatch.setattr(radar.requires, "report", lambda hass, **kw: reports.append(kw) or kw["state"] == "ok")
+    monkeypatch.setattr(radar, "async_dispatcher_connect", lambda hass, signal, fn: lambda: None)
+    monkeypatch.setattr(radar, "_clear_marketplace_restart", lambda hass: None)
+
+    async def nothing(*args):
+        return None
+
+    monkeypatch.setattr(radar.handover, "take_over", nothing)
+    monkeypatch.setattr(resources, "async_load", nothing)
+    return hass, core, reports
+
+
+@pytest.mark.parametrize("change,state", [
+    ({"parent": None}, "missing"),
+    ({"release": "2026.1.1", "on_disk": "2026.1.1"}, "too_old"),
+    ({"release": "2026.1.1"}, "not_loaded"),
+    ({"interface": 2}, "too_new"),
+    ({"no_radar_interface": True}, "not_loaded"),
+    ({"no_radar_interface": True, "on_disk": "2026.1.1"}, "too_old"),
+])
+def test_it_waits_for_a_sextant_it_can_use(tmp_path, monkeypatch, change, state):
+    hass, core, reports = _setup_house(tmp_path, monkeypatch, **{k: v for k, v in change.items() if k in ("on_disk", "parent")})
+    core.release, core.interface = change.get("release", MIN_SEXTANT), change.get("interface", 1)
+    if change.get("no_radar_interface"):
+        monkeypatch.setattr(link, "NEEDS", (*link.NEEDS, "not_there"))
+    with pytest.raises(ConfigEntryNotReady):
+        run(radar.async_setup_entry(hass, Entry()))
+    assert reports[-1]["state"] == state and core.commands == {} and core.adjusters == []
+
+
+def test_set_up_and_unload(tmp_path, monkeypatch):
+    hass, core, _ = _setup_house(tmp_path, monkeypatch)
+    monkeypatch.setattr(engine, "_find_radars", lambda h: {"dev1": dict(SPEC)})   # setup forgets the radars it had
+    entry = Entry()
+
+    async def go():
+        assert await radar.async_setup_entry(hass, entry) is True
+        assert set(core.commands) == {"sextant/radar/devices", "sextant/radar/targets"}
+        assert set(core.live) == {"radar_targets"} and len(core.adjusters) == len(core.forgets) == len(core.moves) == 1
+        await asyncio.sleep(0.05)   # the loop reads the house
+        assert core.rooms and core.live["radar_targets"]()
+        assert await radar.async_unload_entry(hass, entry) is True
+        assert all(t.done() for t in entry.tasks)
+
+    run(go())
+    assert core.commands == {} and core.live == {} and core.adjusters == core.forgets == core.moves == []
+    assert core.rooms[-1] == {}, "its word on the rooms goes with it"
+
+
+def test_a_sensor_that_fails_leaves_nothing_behind(tmp_path, monkeypatch):
+    hass, core, _ = _setup_house(tmp_path, monkeypatch)
+
+    async def fails(entry, platforms):
+        return None
+
+    hass.config_entries.async_forward_entry_setups = fails
+    with pytest.raises(ConfigEntryNotReady):
+        run(radar.async_setup_entry(hass, Entry()))
+    assert core.commands == {} and core.adjusters == [] and "sextant_radar" not in hass.data
+
+
+def test_removing_gives_the_sensor_back(tmp_path, monkeypatch):
+    hass, _core, _ = _setup_house(tmp_path, monkeypatch)
+    done = []
+    monkeypatch.setattr(radar.ir, "async_delete_issue", lambda h, d, i: done.append(i))
+    monkeypatch.setattr(radar.handover, "give_back", lambda h: done.append("given"))
+    run(radar.async_remove_entry(hass, Entry()))
+    assert done == ["needs_sextant", "given"]
