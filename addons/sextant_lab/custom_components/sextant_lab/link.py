@@ -41,7 +41,8 @@ def plan(hass) -> dict:
     return {
         "floor": [{
             "name": name, "scale": floor["scale"],
-            "zones": [{"entity_id": room, "no_go": no_go, "cords": _corners(outline)} for room, outline, no_go in api.room_polygons(name)],
+            "zones": [{"entity_id": room, "no_go": no_go, "cords": _corners(outline)}
+                      for room, outline, no_go in api.room_polygons(name) if outline.area],   # one drawn as a line has none
             "receivers": [{"entity_id": slug, "height": p["height"],
                            "cords": {} if p["x"] is None or p["y"] is None else {"x": p["x"], "y": p["y"]}}
                           for slug, p in floor["proxies"].items()],

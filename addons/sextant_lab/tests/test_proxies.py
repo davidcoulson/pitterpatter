@@ -138,7 +138,7 @@ def test_the_plan_has_the_core_s_rooms_as_the_core_reads_them(hass):
         return {"zone_id": name, "entity_id": name, "cords": [{"x": x, "y": y} for x, y in points], **more}
     asyncio.run(st.save_layout(hass, {**LAYOUT, "floor": [
         {"name": "F", "scale": 100.0, "receivers": [], "zones": [
-            zone("Old", square), zone("Bow", [(0, 0), (400, 400), (400, 0), (0, 200)], poly=True), zone("Line", square[:2], poly=True),
+            zone("Old", square), zone("Bow", [(0, 0), (400, 400), (400, 0), (0, 200)], poly=True), zone("Line", square[:2], poly=True), zone("Flat", [(0, 0), (90, 0), (200, 0)], poly=True),
             zone("Void", [(0, 0), (90, 0), (90, 90)], poly=True, no_go=True)]},
         {"name": "Bare", "receivers": []}]}))
     floor, bare = link.plan(hass)["floor"]
