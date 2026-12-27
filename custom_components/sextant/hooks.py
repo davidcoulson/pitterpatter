@@ -1,6 +1,7 @@
 """What the groups of rules in this package attach to an engine (EngineState.hooks), and how the core asks them.
 
-For code inside this repository only: a hook may be handed the layout, which holds the Bermuda device ids."""
+A group's hook is handed the layout itself, which holds the Bermuda device ids; an add-on's gets the sections
+of it an add-on may see (api.addon_hooks)."""
 import asyncio
 import math
 from collections.abc import Callable, Mapping
@@ -21,12 +22,19 @@ def add(hooks: dict, kind: str, owner: str, function: Callable) -> None:
     hooks[kind][owner] = function
 
 
+def not_running(_layout) -> None:
+    """The source of things of a group whose add-on is installed but not running: what it places is unknown."""
+
+
 def things(hooks: dict, layout) -> dict[str, bool] | None:
     """Every thing the groups place themselves, and whether it may have sensors now.
 
-    None when a source failed: its things are then unknown, not gone, and nothing may be deleted on this answer."""
+    None when a source failed or is not running: its things are then unknown, not gone, and nothing may be deleted on this answer."""
     found, failed = {}, False
     for owner, function in hooks["things"].items():
+        if function is not_running:   # no failure to warn of: it may be starting
+            failed = True
+            continue
         key = ("things", owner)
         try:
             own = function(layout)

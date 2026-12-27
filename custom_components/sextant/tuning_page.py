@@ -131,6 +131,24 @@ PAGE = {
 }
 
 
+def put(spec, blocks, replaces, page=PAGE):
+    """add() an add-on's settings, where one named in ``replaces`` that is there already is replaced, in its place."""
+    new = []
+    for group, follows, settings in blocks:
+        rest = {}
+        for key, (entry, label, text) in settings.items():
+            if key in replaces and key in page.get(group, {}):
+                spec[key], page[group][key] = entry, (label, text)
+            else:
+                rest[key] = entry, label, text
+                if key in replaces:   # it moves to another group of the page
+                    spec.pop(key, None)
+                    for rows in page.values():
+                        rows.pop(key, None)
+        new.append((group, follows, rest))
+    add(spec, new, page)
+
+
 def add(spec, blocks, page=PAGE):
     """Put a group's settings into ``spec`` (TUNING_SPEC) and their texts into ``page``.
 

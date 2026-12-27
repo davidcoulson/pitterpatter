@@ -84,7 +84,7 @@ from .storage import (
     save_layout,
 )
 from .const import BERMUDA_FEATURES, BERMUDA_URL, MIN_BERMUDA_FORK
-from .const import ACCURACY_ENTITY_ID, ADDON_CALIBRATION, ADDON_TOYBOX, CAT_ACTIVITY_ENTITY_ID, HABIT_PAUSES_ENTITY_ID, HOLIDAY_ENTITY_ID, HOUSEHOLD_FLOOR_ENTITY_ID, PEOPLE_HOME_ENTITY_ID
+from .const import ACCURACY_ENTITY_ID, ADDON_CALIBRATION, ADDON_RADAR, ADDON_TOYBOX, ADDON_VACUUMS, ADDON_WIFI, CAT_ACTIVITY_ENTITY_ID, HABIT_PAUSES_ENTITY_ID, HOLIDAY_ENTITY_ID, HOUSEHOLD_FLOOR_ENTITY_ID, PEOPLE_HOME_ENTITY_ID
 from . import history as history_mod
 from . import habits as habits_mod
 from . import bermuda_source
@@ -733,6 +733,9 @@ _engine = EngineState()
 group_radar.attach(_engine.hooks)
 group_vacuums.attach(_engine.hooks)
 group_wifi.attach(_engine.hooks)
+# Each group by the add-on it is yielded to: what it attaches, and its settings. In the order they are asked.
+_GROUPS = {ADDON_RADAR: (group_radar.attach, group_radar.TUNING), ADDON_VACUUMS: (group_vacuums.attach, group_vacuums.TUNING),
+           ADDON_WIFI: (group_wifi.attach, group_wifi.TUNING)}
 
 _local_tz = None                    # the house's time zone, for the hour of the day
 HABIT_CONFIDENT_SHARE = 0.8         # an election counts toward the habits only when this sure
@@ -1372,6 +1375,71 @@ TUNING_SPEC = {
 REMOVED_TUNING = frozenset({"zone_cross_secs", "zone_cross_floor", "zone_cross_stay_secs", "zone_cross_still_secs",
                             "zone_circle_exit_m", "zone_circle_exit_secs"})
 tuning_page.add(TUNING_SPEC, group_vacuums.TUNING + group_radar.TUNING + group_wifi.TUNING)   # in the order of the page
+# The two as they are with no add-on: _sync_addons starts from them.
+_CORE_TUNING = dict(TUNING_SPEC), {group: dict(rows) for group, rows in tuning_page.PAGE.items()}
+
+
+@callback
+def _sync_addons(hass) -> None:
+    """Give the engine its hooks and the Tuning page its settings: each group's own, or its add-on's while that has an entry.
+
+    Called at setup, when an entry comes or goes, and when an add-on registers something or takes it out. Never in a
+    recorded tick: a replay has no add-ons, and the groups of the core."""
+    made, registered = hooks.new(), api_mod.addon_hooks(hass)
+    for addon, (attach, _) in _GROUPS.items():
+        if not api_mod.addon_owns(hass, addon):
+            attach(made)
+    for addon, kind, function in registered:
+        if api_mod.addon_owns(hass, addon):
+            hooks.add(made, kind, addon, function)
+    if api_mod.addon_owns(hass, ADDON_VACUUMS) and ADDON_VACUUMS not in made["things"]:
+        hooks.add(made, "things", "vacuums", hooks.not_running)
+    _engine.hooks = made
+
+    spec, page = _tuning_with(api_mod.addon_tuning(hass))
+    # In place, where others hold them, and never without a setting that stays: another thread may be reading.
+    for table, now in ((TUNING_SPEC, spec), (tuning_page.PAGE, page)):
+        for key in table.keys() - now.keys():
+            del table[key]
+        table.update(now)
+
+
+def _tuning_with(registered) -> tuple[dict, dict]:
+    """TUNING_SPEC and tuning_page.PAGE with these add-ons' settings, one add-on's all or none."""
+    spec, page = _CORE_TUNING
+    for addon, blocks in registered:
+        new_spec, new_page = dict(spec), {group: dict(rows) for group, rows in page.items()}
+        try:
+            _put_tuning(new_spec, new_page, addon, blocks)
+        except ValueError as e:   # checked when it was registered, but this core may be a newer one
+            _LOGGER.warning("The settings of %s are left out: %s", ADDON_NAMES[addon], e)
+            continue
+        spec, page = new_spec, new_page
+    return spec, page
+
+
+def _put_tuning(spec, page, addon, blocks) -> None:
+    keys = [key for _, _, settings in blocks for key in settings]
+    if gone := sorted(REMOVED_TUNING.intersection(keys)):
+        raise ValueError(f"no longer settings, and dropped at every save: {gone}")
+    for _, _, settings in blocks:
+        for key, (declared, _label, _help) in settings.items():
+            try:
+                default, kind, *limits = declared
+                if kind is bool:
+                    good = isinstance(default, bool)
+                elif kind is str:
+                    good = default in list(limits[0])
+                elif kind is dict:
+                    good = isinstance(default, dict) and limits[0] <= limits[1]
+                else:
+                    good = kind in (int, float) and limits[0] <= default <= limits[1]
+            except (TypeError, ValueError, IndexError):
+                good = False
+            if not good:
+                raise ValueError(f"not a declaration of a setting: {key}")
+    _, own = _GROUPS.get(addon, (None, ()))
+    tuning_page.put(spec, blocks, {key for _, _, settings in own for key in settings}, page)
 
 # Reference fingerprints: receiver-to-receiver ranges, refreshed on a slow
 # cadence at the top of the loop (the receivers do not move).
@@ -8944,14 +9012,20 @@ async def async_apply_tuning(hass, settings, reset=False, keep_maps=False):
     value is refused with the allowed range, rather than silently ignored
     later. A key in REMOVED_TUNING is skipped, sent or stored. ``reset`` drops every override first; ``keep_maps`` spares the
     map-valued ones, which the panel cannot edit and so cannot send back.
+    A stored key nobody declares, which is an add-on's that is not running, stays in every case.
     Shared by the
     sextant.set_tuning service and the panel's websocket command.
     """
     updates = {}
+    layout = get_layout(hass)
+    was = layout.get("tuning") if isinstance(layout, dict) else None
+    was = was if isinstance(was, dict) else {}
     for key, value in (settings or {}).items():
         if key in REMOVED_TUNING:   # an automation or the panel sending a stored one back: not an error
             _LOGGER.info("sextant.set_tuning: %s is no longer a setting; skipped", key)
             continue
+        if key not in TUNING_SPEC and key in was and was[key] == value:
+            continue   # the panel sending back a stored one of an add-on that is not running: it stays as it is
         if key not in TUNING_SPEC:
             raise HomeAssistantError(f"unknown tuning key {key!r}; known: {', '.join(sorted(TUNING_SPEC))}", translation_domain=DOMAIN, translation_key="unknown_tuning_key", translation_placeholders={"key": repr(key), "known": ", ".join(sorted(TUNING_SPEC))})
         coerced = _coerce_tuning(key, value, None)
@@ -8973,7 +9047,7 @@ async def async_apply_tuning(hass, settings, reset=False, keep_maps=False):
         # a hand-edited non-map is dropped, and so is a setting that no longer exists
         tuning = {k: v for k, v in stored.items() if k not in REMOVED_TUNING} if isinstance(stored, dict) else {}
         if reset:
-            tuning = {k: v for k, v in tuning.items() if keep_maps and k in TUNING_SPEC and TUNING_SPEC[k][1] is dict}
+            tuning = {k: v for k, v in tuning.items() if k not in TUNING_SPEC or (keep_maps and TUNING_SPEC[k][1] is dict)}
         tuning.update(updates)
         if tuning:
             data["tuning"] = tuning
@@ -9612,7 +9686,8 @@ async def _reset_runtime_state(hass, forget: bool = False) -> list:
                                   api_mod.AFTER_CYCLE, api_mod.REGISTERED,  # the add-ons stay loaded and register once
                                   LAYOUT_VERSION,  # and may hold a version from before
                                   "sextant_started_requirements")  # installed only at a restart
-                    and not any(k == addon or str(k).startswith(f"{addon}_") for addon in FAMILY[1:])]:
+                    # The mmWave group's rooms are the core's, though the name begins as Sextant Radar's own do.
+                    and (k == "sextant_radar_rooms" or not any(k == addon or str(k).startswith(f"{addon}_") for addon in FAMILY[1:]))]:
             hass.data.pop(key, None)
         hass.data.pop(DOMAIN, None)
         return _forget_code(hass, __name__, DOMAIN) if forget else []
@@ -10198,10 +10273,11 @@ async def async_setup(hass, config):
         if old_task:
             old_task.cancel()
         hass.data["sextant_update_task"] = hass.async_create_task(update_tracked_entities(hass))
-        old_task = hass.data.get("sextant_radar_task")
+        old_task = hass.data.pop("sextant_radar_task", None)
         if old_task:
             old_task.cancel()
-        hass.data["sextant_radar_task"] = hass.async_create_task(group_radar._radar_loop(hass))
+        if not api_mod.addon_owns(hass, ADDON_RADAR):
+            hass.data["sextant_radar_task"] = hass.async_create_task(group_radar._radar_loop(hass))
 
         await _check_moved_calibration(hass)   # here, where the layout has been read
 
@@ -10387,6 +10463,15 @@ async def _check_bermuda(hass) -> None:
         _LOGGER.exception("Could not check the installed Bermuda")
 
 
+def _stop_yielded(hass) -> None:
+    """Stop the loops of the groups an add-on has taken over. A setup starts them again when it is removed."""
+    if api_mod.addon_owns(hass, ADDON_VACUUMS) and (stop := hass.data.get("sextant_robot_tick_stop")):
+        stop()
+    if api_mod.addon_owns(hass, ADDON_RADAR) and (task := hass.data.pop("sextant_radar_task", None)):
+        task.cancel()
+        group_radar.let_go(hass, time.time())
+
+
 async def _check_addon(hass, addon: str, started: bool = False) -> None:
     """Say in Repairs when an add-on has an entry but is not running: nobody makes its sensors then."""
     issue_id = f"addon_not_running_{addon}"
@@ -10421,6 +10506,7 @@ async def _set_up_entry(hass, entry):
     _LOGGER.info("async_setup_entry called")
     # After an unload (reload_code, an options change) this runs first, and async_setup inside it.
     await cycle_recorder.async_open(hass, _CODE_VERSION)
+    _sync_addons(hass)   # before the first thing asks what there is
     await _start_engine(hass)
 
     waited = set()   # the add-on entries whose last setup had to wait
@@ -10431,6 +10517,9 @@ async def _set_up_entry(hass, entry):
     @callback
     def _on_entry_change(change, changed) -> None:
         """Any integration's config entry was added, removed or changed state."""
+        if change is not ConfigEntryChange.UPDATED and changed.domain in _GROUPS:
+            _sync_addons(hass)   # Home Assistant says ADDED before it sets the add-on up
+            _stop_yielded(hass)
         if change is ConfigEntryChange.ADDED and changed.domain == ADDON_TOYBOX:
             ir.async_delete_issue(hass, DOMAIN, _MOVED_TOYBOX)   # what moved to it is back
         if changed.domain == ADDON_CALIBRATION:
@@ -10500,7 +10589,9 @@ async def _set_up_entry(hass, entry):
         # After the layout is loaded, so a code reload never shows an add-on an empty one.
         hass.data.setdefault(DOMAIN, {})["api"] = api_mod.SextantApi(hass)
 
-        group_vacuums.start(hass, entry)
+        _sync_addons(hass)   # again: one that registered or left since the first had no core to tell
+        if not api_mod.addon_owns(hass, ADDON_VACUUMS):
+            group_vacuums.start(hass, entry)
         # Marketplace raises its repair after it has written the files, so the check then sees the new Python.
         # Listening before the sweep, so a repair raised in between is not missed; a re-download updates it.
         async def _on_issue(event) -> None:

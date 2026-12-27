@@ -312,11 +312,7 @@ async def _radar_cycle(hass, layout, now=None):
             return True
         _room_presence_on.clear()
         if _radar_frame["targets"] or _radar_tracker.tracks or hass.data.get("sextant_radar_rooms"):
-            _radar_frame = {"t": now, "targets": [], "claims": {}}
-            _radar_tracker.clear()
-            _core().update_sextant_sensor_state(hass, UNTRACKED_ENTITY_ID, 0, {"rooms": [], "targets": []})
-            _core().radar_rooms(hass, {})
-            _radar_push(hass, [])
+            let_go(hass, now)
         return False
     specs = _radar_specs(hass, now)
     plan = [{"entity": "_radar", "data": layout}]
@@ -503,6 +499,16 @@ def _radar_floor_moved(floor):
     _radar_frame["claims"] = {e: v for e, v in (_radar_frame.get("claims") or {}).items() if not on(v)}
     _radar_frame["targets"] = [v for v in _radar_frame.get("targets") or [] if not on(v)]
     _radar_tracker.tracks = [v for v in _radar_tracker.tracks if not on(v)]
+
+
+def let_go(hass, now) -> None:
+    """Forget every target, and say so: a room it held occupied is let go."""
+    global _radar_frame
+    _radar_frame = {"t": now, "targets": [], "claims": {}}
+    _radar_tracker.clear()
+    _core().update_sextant_sensor_state(hass, UNTRACKED_ENTITY_ID, 0, {"rooms": [], "targets": []})
+    _core().radar_rooms(hass, {})
+    _radar_push(hass, [])
 
 
 def attach(hooks) -> None:

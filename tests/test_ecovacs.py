@@ -360,11 +360,11 @@ def test_config_flow_discovers_sensor_and_aligns_ecovacs(tmp_path):
             raise AssertionError(message)
 
     conn = Conn()
-    _run(ws.ws_robot_list(hass, conn, {"id": 1}))
+    _run(ws.ws_robot_list(hass, conn, {"id": 1, "type": "sextant/robot/list"}))
     assert conn.result["robots"][0]["map_entity"] == "sensor.eco_map_geometry"
     conn = Conn()
     _run(ws.ws_robot_align(hass, conn, {
-        "id": 2, "vacuum": "vacuum.eco", "floor": "F",
+        "id": 2, "type": "sextant/robot/align", "vacuum": "vacuum.eco", "floor": "F",
         "map_entity": "sensor.eco_map_geometry",
     }))
     assert conn.result["provider"] == "ecovacs"
@@ -378,7 +378,7 @@ def test_config_flow_discovers_sensor_and_aligns_ecovacs(tmp_path):
     for overrides in ({"99": "Kitchen"}, {"5": "Nowhere"}):
         bad = Bad()
         _run(ws.ws_robot_align(hass, bad, {
-            "id": 3, "vacuum": "vacuum.eco", "floor": "F",
+            "id": 3, "type": "sextant/robot/align", "vacuum": "vacuum.eco", "floor": "F",
             "map_entity": "sensor.eco_map_geometry", "room_overrides": overrides, "map_id": "map-1",   # the right map: only the room check can refuse
         }))
         assert "names a room" in bad.error   # not the map-changed refusal
@@ -534,7 +534,7 @@ def test_submitted_overrides_must_be_for_the_active_map(tmp_path):
         def send_error(self, _id, _code, message):
             self.error = message
 
-    base = {"id": 1, "vacuum": "vacuum.eco", "floor": "F", "map_entity": "sensor.eco_map_geometry",
+    base = {"id": 1, "type": "sextant/robot/align", "vacuum": "vacuum.eco", "floor": "F", "map_entity": "sensor.eco_map_geometry",
             "room_overrides": {}}
     for msg in (base, {**base, "map_id": "map-0"}):  # none, or another map than the active one
         conn = Conn()
