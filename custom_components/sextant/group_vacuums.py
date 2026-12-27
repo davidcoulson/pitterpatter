@@ -52,6 +52,7 @@ ROBOT_OUT_STATES = frozenset({"cleaning", "returning", "paused", "idle", "error"
 _robot_state = {}
 _robot_rows_pushed = []   # the robot rows as the timer last saw them
 _robot_tick_busy = []   # the running robot pass's task, if any: a slow one is not stacked on, and unload cancels it
+_robot_changes = set()   # the tasks at work on an Ecovacs robot's own change, for unload to cancel
 
 
 def _new_robot_state():
@@ -291,7 +292,11 @@ async def _ecovacs_source_changed(hass, event):
     # Every state change in the house comes here: only a robot's own is a push.
     entity_id = (event.data or {}).get("entity_id")
     if any(_ecovacs_robots_of(get_layout(hass), entity_id)):
-        await _ecovacs_entity_changed(hass, entity_id)
+        _robot_changes.add(task := asyncio.current_task())
+        try:
+            await _ecovacs_entity_changed(hass, entity_id)
+        finally:
+            _robot_changes.discard(task)
 
 
 @world.pushes("ecovacs")
@@ -693,9 +698,9 @@ def start(hass, entry) -> None:
         for rs in _robot_state.values():  # reads still out must not publish after unload
             if (read := rs.pop("task", None)) is not None:
                 read.cancel()
-        for task in list(_robot_tick_busy):
+        for task in [*_robot_tick_busy, *_robot_changes]:
             if task is not None:
-                task.cancel()  # a pass mid-await must not publish after unload
+                task.cancel()  # a pass or a change mid-await must not publish after unload, nor read again
 
     stop_timer = async_track_time_interval(hass, _robot_tick, timedelta(seconds=_core().ROBOT_TICK_SECS))
     hass.data["sextant_robot_tick_stop"] = _stop_robot_tick

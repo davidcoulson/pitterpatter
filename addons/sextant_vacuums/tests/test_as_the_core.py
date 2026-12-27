@@ -43,6 +43,7 @@ class _AsTheGroup:
 def _make_hass(tmp_path):
     hass = conftest.make_hass(tmp_path)
     own_entry(hass)
+    hass.data[DOMAIN] = []   # it is running
     interface = hass.data.setdefault("sextant", {})["api"] = api.SextantApi(hass)
     interface.register_hook(DOMAIN, "things", vacuums._vacuum_things)
     for name, handler in commands.COMMANDS.items():

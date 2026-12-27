@@ -234,6 +234,19 @@ def test_a_set_up_that_fails_leaves_nothing_and_the_next_one_works(house, monkey
     assert house.at_work() == [DOMAIN] and len(house.tick()) == 1
 
 
+def test_a_timer_that_cannot_be_set_leaves_no_listener(house, monkeypatch):
+    house.start_core()
+
+    def no(*_args):
+        raise RuntimeError("no")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(sys.modules["homeassistant.helpers.event"], "async_track_time_interval", no)
+        with pytest.raises(RuntimeError):
+            house.add()
+    assert not [t for t in house.sources if t.__module__ == vacuums.__name__]
+
+
 def test_removed_without_having_run_the_core_takes_the_vacuums_back(house):
     house.entries.append(house.entry)
     house.start_core()
@@ -255,6 +268,7 @@ def test_a_stop_that_fails_at_a_removal_is_logged_and_the_rest_is_stopped_but_a_
     if isinstance(how, asyncio.CancelledError):
         with pytest.raises(asyncio.CancelledError):
             asyncio.run(addon.async_remove_entry(house.hass, house.entry))
+        assert house.at_work() == [] and api.addon_hooks(house.hass) == [] and DOMAIN not in house.hass.data, "after the rest"
         return
     with caplog.at_level(logging.ERROR):
         house.remove(unload=False)
@@ -302,7 +316,29 @@ def test_a_read_that_ends_while_the_core_is_away_raises_nothing(house):
 
     house.hass.services.async_call = async_call
     asyncio.run(reads.pop())
-    assert vacuums._robot_state["vacuum.rocky"]["inflight"] is False
+    rs = vacuums._robot_state["vacuum.rocky"]
+    assert rs["inflight"] is False and (rs["reads_ok"], rs["reads_failed"], rs["fails"]) == (1, 0, 0), "the read was good"
+
+
+@pytest.mark.parametrize("gone", ["add-on", "core"])
+def test_an_alignment_that_outlasts_its_owner_is_refused_and_saves_nothing(house, gone):
+    """The robot takes its time to give its map; by then the vacuums may be the core's, or Sextant away."""
+    house.start_core()
+    house.add()
+    before = st.get_layout(house.hass)
+
+    async def async_call(*_args, **_kw):
+        if gone == "core":
+            house.hass.data["sextant"].pop("api")
+        else:
+            addon._stop(house.hass)
+        return {"vacuum.rocky": {"rooms": [], "charger": {"x": 1.0, "y": 2.0}}}
+
+    house.hass.services.async_call = async_call
+    house.hass.services.has_service = lambda *_: True
+    with pytest.raises(ValueError, match="stopped"):
+        asyncio.run(addon.commands._align(house.hass, {"vacuum": "vacuum.rocky", "floor": "G"}))
+    assert st.get_layout(house.hass) is before
 
 
 def test_an_ecovacs_change_during_which_the_core_goes_away_raises_nothing_and_any_other_failure_does(house, monkeypatch):

@@ -47,6 +47,7 @@ _robot_state = {}
 _robot_rows_pushed = []   # the robot rows as the timer last saw them
 _layout_seen = {}   # {"of": what it was read of, "layout": the sections}
 _robot_tick_busy = []   # the running robot pass's task, if any: a slow one is not stacked on, and unload cancels it
+_robot_changes = set()   # the tasks at work on an Ecovacs robot's own change, for unload to cancel
 
 
 class ReadFailed(Exception):
@@ -306,11 +307,14 @@ async def _ecovacs_source_changed(hass, event):
     # Every state change in the house comes here: only a robot's own is a push.
     entity_id = (event.data or {}).get("entity_id")
     if any(_ecovacs_robots_of(_layout(hass), entity_id)):
+        _robot_changes.add(task := asyncio.current_task())
         try:
             await core(hass).tap("pushes", "ecovacs", _ecovacs_entity_changed)(hass, entity_id)
         except Exception:
             if core(hass) is not None:   # Sextant went away meanwhile, to be reloaded: the timer places it later
                 raise
+        finally:
+            _robot_changes.discard(task)
 
 
 async def _ecovacs_entity_changed(hass, entity_id):
@@ -591,6 +595,8 @@ async def _robot_poll(hass, vac):
             except Exception as e:  # noqa: BLE001 - the trail is optional; placing is not
                 _LOGGER.debug("Robot %s: trail not drawn: %s", vac, e)
 
+            if core(hass) is None:
+                return  # Sextant is being reloaded: the read was good, and the next pass publishes it
             # Published now, not on the next timer pass: a short position_timeout could have expired it by then.
             layout = _layout(hass)
             cfg = _robots(layout).get(vac)
@@ -657,7 +663,11 @@ def start(hass):
         finally:
             _robot_tick_busy.clear()
 
-    stop_timer = async_track_time_interval(hass, _robot_tick, timedelta(seconds=ROBOT_TICK_SECS))
+    try:
+        stop_timer = async_track_time_interval(hass, _robot_tick, timedelta(seconds=ROBOT_TICK_SECS))
+    except Exception:
+        stop_source()   # the setup that fails has nothing to stop it with
+        raise
 
     def stop():
         stop_source()  # first: a source change must not publish while the reads are being cancelled
@@ -665,9 +675,9 @@ def start(hass):
         for rs in _robot_state.values():  # reads still out must not publish after unload
             if (read := rs.pop("task", None)) is not None:
                 read.cancel()
-        for task in list(_robot_tick_busy):
+        for task in [*_robot_tick_busy, *_robot_changes]:
             if task is not None:
-                task.cancel()  # a pass mid-await must not publish after unload
+                task.cancel()  # a pass or a change mid-await must not publish after unload, nor read again
         # What was read before it stopped is not shown as fresh when it starts again, nor the trail drawn twice.
         _robot_state.clear()
         _robot_rows_pushed.clear()

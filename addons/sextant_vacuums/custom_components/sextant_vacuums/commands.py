@@ -10,6 +10,7 @@ from .const import DOMAIN
 ROBOT_INTEGRATION = "roborock"
 ECOVACS_INTEGRATION = "ecovacs"
 ECOVACS_MAP_INTEGRATION = "ecovacs_map_data"
+_STOPPED = "Sextant or Sextant Vacuums stopped meanwhile; try again when both run"
 
 
 def _robot_vacuums(hass):
@@ -99,6 +100,8 @@ async def _save(hass, vac, floor_name, dock_plan, line_up):
     cfg = {}
 
     def change(sections):
+        if DOMAIN not in hass.data:   # as below, while this waited for the layout's lock
+            raise ValueError(_STOPPED)
         floor = next((f for f in api.sections("floor").get("floor", []) if f.get("name") == floor_name), None)
         if floor is None or not isinstance(floor.get("scale"), (int, float)) or floor["scale"] <= 0:
             raise ValueError(f"{floor_name} has no scale yet; set it on the Edit page first")
@@ -114,6 +117,8 @@ async def _save(hass, vac, floor_name, dock_plan, line_up):
         # A robot's thing is a robot vacuum unless the user has said otherwise.
         sections.setdefault("thing_classes", {}).setdefault(vacuums.robot_thing(vac), "robot")
 
+    if api is None:   # the robot took its time to give its map
+        raise ValueError(_STOPPED)
     await api.edit_sections(DOMAIN, change)
     return cfg
 
@@ -208,6 +213,8 @@ async def _dock(hass, msg):
     """Where the vacuum's dock is on the plan: the fit's most trusted point.
     The robot reports its dock itself, so it need not be on it."""
     vac = str(msg["vacuum"])
+    if not vac.startswith("vacuum."):
+        raise ValueError("vacuum must be a vacuum.* entity")
     if not (math.isfinite(msg["x"]) and math.isfinite(msg["y"])):
         raise ValueError("x and y must be finite numbers")
     return _robot_public(hass, vac, await _robot_align(hass, vac, str(msg["floor"]), dock_plan=(msg["x"], msg["y"])))

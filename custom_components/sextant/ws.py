@@ -2461,6 +2461,8 @@ async def ws_robot_dock(hass, connection, msg):
     """Where the vacuum's dock is on the plan: the fit's most trusted point.
     The robot reports its dock itself, so it need not be on it."""
     vac = str(msg["vacuum"])
+    if not vac.startswith("vacuum."):
+        return _error(connection, msg, "vacuum must be a vacuum.* entity")
     if not (math.isfinite(msg["x"]) and math.isfinite(msg["y"])):
         return _error(connection, msg, "x and y must be finite numbers")
     cfg, err = await _robot_align(hass, vac, str(msg["floor"]), dock_plan=(msg["x"], msg["y"]))

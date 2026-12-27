@@ -3,6 +3,7 @@
 It imports nothing from Sextant: it asks the object in hass.data["sextant"]["api"], fetched anew each time,
 so a reload of Sextant's code never leaves it holding the old one.
 """
+import asyncio
 import json
 import logging
 from pathlib import Path
@@ -80,12 +81,17 @@ def _start(hass, api) -> None:
 
 
 def _stop(hass) -> None:
-    """The loop first, then the registrations. One that fails leaves none of the others behind."""
+    """The loop first, then the registrations. One that fails leaves none of the others behind; a cancellation goes on after them."""
+    cancelled = None
     for stop in reversed(hass.data.pop(DOMAIN, ())):
         try:
             stop()
+        except asyncio.CancelledError as err:
+            cancelled = err
         except Exception:
             _LOGGER.exception("Could not stop all of Sextant Vacuums")
+    if cancelled is not None:
+        raise cancelled
 
 
 async def async_setup_entry(hass, entry) -> bool:

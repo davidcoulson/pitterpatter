@@ -787,11 +787,6 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
         for suffix, _label in (*SENSOR_KINDS, BATTERY_KIND):
             expected_entity_ids.add(f"sensor.{entity}_{suffix}")
 
-    # A vacuum lined up with a floor that Home Assistant does not have now gets no sensors, but keeps their
-    # registry entries, with what the user set on them, until it is taken out of Sextant.
-    for thing in group_vacuums.robot_things(get_layout(hass)):
-        expected_entity_ids.update(f"sensor.{thing}_{suffix}" for suffix, _label in SENSOR_KINDS)
-
     # Remove stale Sextant registry entries that are no longer expected.
     # A person's sensors are not a thing's and are pruned by
     # prune_person_sensors; swept here, every setup deleted them and the
@@ -804,12 +799,16 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
     # The things' Release buttons (button.py), renamed or not; an untracked thing's goes in prune_sensors_for_untracked.
     release_prefix = "sextant_release_"
     entity_registry = er.async_get(hass)
+    # A vacuum lined up with a floor that Home Assistant does not have now gets no sensors, but keeps their
+    # registry entries, renamed or not, with what the user set on them, until it is taken out of Sextant.
+    away = set(group_vacuums.robot_things(get_layout(hass))) - set(entities)
     if expected_entity_ids:
         stale_sextant_ids = [
             entry.entity_id
             for entry in entity_registry.entities.values()
             if entry.platform == "sextant" and entry.entity_id not in expected_entity_ids
             and entry.entity_id not in _KEPT_ENTITY_IDS  # keep the global sensors
+            and not (away and thing_of_unique_id(entry.unique_id) in away)
             # One the user renamed: a global one gets its fixed id back below, with everything set on its registry entry.
             and not (entry.entity_id.startswith("sensor.") and f"sensor.{entry.unique_id}" in _KEPT_ENTITY_IDS)
             and not (isinstance(entry.unique_id, str) and (
