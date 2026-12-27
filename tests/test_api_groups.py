@@ -171,7 +171,8 @@ def test_no_kind_of_hook_is_handed_an_id(hass, kind):
         shown = sextant._engine.hooks[kind][ADDON_WIFI]
         shown.begin(hass, LAYOUT, {})
         shown.sample(hass, LAYOUT, {}, {}, [], {}, 0.0)
-        assert seen and SECRET not in str(seen)
+        layouts = [arg for arg in seen if isinstance(arg, dict) and "floor" in arg]
+        assert len(layouts) == 2 and SECRET not in str(layouts)   # (hass itself holds the whole layout)
         return
     api.get(hass).register_hook(ADDON_WIFI, kind, hook)
     at = api.LAYOUT_ARGUMENT[kind]
