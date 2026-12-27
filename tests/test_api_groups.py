@@ -66,7 +66,7 @@ def test_without_an_add_on_every_group_is_the_core_s(hass):
 def test_the_core_yields_a_group_with_an_add_on_and_takes_it_back(hass):
     before = _owners()
     _own(hass, *GROUPS)
-    assert _owners() == {"things": ["vacuums"], "adjust_fix": [], "forget": [], "floor_moved": []}
+    assert _owners() == {kind: ["vacuums"] if kind == "things" else [] for kind in hooks.KINDS}
     assert hooks.things(sextant._engine.hooks, LAYOUT) is None, "vacuums nobody answers for are unknown, not gone"
     assert api._failing == set(), "an add-on that is still starting is no failure to warn of"
 

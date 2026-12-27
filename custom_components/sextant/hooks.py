@@ -8,7 +8,7 @@ from collections.abc import Callable, Mapping
 
 from . import api
 
-KINDS = ("things", "adjust_fix", "forget", "floor_moved", "floor_factors")
+KINDS = ("things", "adjust_fix", "forget", "floor_moved", "floor_factors", "floor_cells", "presence")
 
 
 def new() -> dict[str, dict[str, Callable]]:

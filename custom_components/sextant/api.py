@@ -9,6 +9,7 @@ import functools
 import json
 import logging
 import math
+import types
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from importlib import import_module
 
@@ -47,6 +48,7 @@ _SERVICE_SCHEMAS = {
     "reset_corrections": vol.Schema({vol.Optional("floor"): cv.string}),
     "set_auto_calibration": vol.Schema({vol.Required("enabled"): cv.boolean}),
 }
+PRESENCE_CALLS = ("begin", "clients", "word", "learn", "sample", "state", "restore", "save")
 # The keys of the callbacks that failed on their last call, each warned about already.
 _failing = set()
 
@@ -167,8 +169,13 @@ class SextantApi:
 
         things(layout) -> {thing: whether it may have sensors now}, every thing the add-on places itself;
         adjust_fix(entity, floor, layout) -> {"cords": (x, y), "conf": 0 to 1, "by": who says so} or None;
-        forget(entity); floor_moved(floor). Plain functions and quick ones. ``layout`` has the sections() an add-on may
+        forget(entity); floor_moved(floor); floor_factors(entity, layout, floors) -> {floor: factor on its score};
+        floor_cells(floor) -> how many squares of a signal map a move of its frame drops. Plain functions and quick ones.
+        "presence" is instead an object with PRESENCE_CALLS, as group_wifi.SOURCE: it keeps its own signal map, and
+        is handed by restore() what was learned before it came, and asked by state() for what is to be kept. ``layout`` has the sections() an add-on may
         see, not copied: read it, never change or keep it. Like after_cycle's it stays across a reload of Sextant."""
+        if kind == "presence" and (lacks := [n for n in PRESENCE_CALLS if not callable(getattr(function, n, None))]):
+            raise ValueError(f"a presence source also has {lacks}")
         kinds = _core().hooks.KINDS
         key = (kind, _addon(addon))
         forget = self._register("hooks", {(known, addon) for known in kinds}, key, function)
@@ -243,6 +250,10 @@ class SextantApi:
                     del layout[name]
                 layout.update(after)
                 await save_layout(self._hass, layout)
+
+    def device_trackers(self) -> list:
+        """[(entity id, state, attributes)] of the device trackers: read here, it is in a recording too."""
+        return world.device_trackers(self._hass)
 
     def state(self, entity_id: str):
         """An entity's state, or None: read here, it is in a recording of the positioning too."""
@@ -465,15 +476,59 @@ def sync(hass) -> None:
         api.sync()
 
 
+def _shown_presence(addon: str, source):
+    """An add-on's presence source as the engine asks it: only the shared sections, and a call that fails answers nothing."""
+    def guard(name, otherwise=lambda: None):
+        ask = getattr(source, name)
+
+        def call(*args):
+            key = ("presence", addon, name)
+            try:
+                answer = ask(*args)
+            except Exception:  # noqa: BLE001 - Wi-Fi is a help, never a stop
+                _say_failed(key, ask, f"presence source's {name}")
+                return otherwise()
+            _failing.discard(key)
+            return answer
+        return call
+
+    begin, sample, save = guard("begin", dict), guard("sample"), getattr(source, "save")
+
+    def view(hass, layout, by_person) -> dict:
+        found = begin(hass, _shown(layout, SHARED_SECTIONS), by_person)
+        found = found if isinstance(found, dict) else {}
+        found.setdefault("by_person", {})
+        return found
+
+    async def saved(hass) -> None:
+        try:
+            await save(hass)
+        except Exception:  # noqa: BLE001
+            _say_failed(("presence", addon, "save"), save, "presence source's save")
+
+    async def loaded(hass) -> None:
+        """An add-on reads its map before it registers."""
+
+    return types.SimpleNamespace(
+        begin=view, load=loaded, save=saved,
+        sample=lambda hass, layout, *rest: sample(hass, _shown(layout, SHARED_SECTIONS), *rest),
+        clients=guard("clients", dict), word=guard("word"), learn=guard("learn"),
+        state=guard("state"), restore=guard("restore"))
+
+
 def addon_hooks(hass) -> list[tuple[str, str, Callable]]:
     """What the add-ons registered for the engine: (add-on, kind, function), each shown only the layout's shared sections."""
-    def shown(kind, function):
+    def shown(addon, kind, function):
         if kind == "things":
             return functools.wraps(function)(lambda layout: function(_shown(layout, SHARED_SECTIONS)))
         if kind == "adjust_fix":
             return functools.wraps(function)(lambda entity, floor, layout: function(entity, floor, _shown(layout, SHARED_SECTIONS)))
+        if kind == "floor_factors":
+            return functools.wraps(function)(lambda entity, layout, floors: function(entity, _shown(layout, SHARED_SECTIONS), floors))
+        if kind == "presence":
+            return _shown_presence(addon, function)
         return function
-    return [(addon, kind, shown(kind, function)) for (kind, addon), (_, function) in _registered(hass, "hooks").items()]
+    return [(addon, kind, shown(addon, kind, function)) for (kind, addon), (_, function) in _registered(hass, "hooks").items()]
 
 
 def addon_tuning(hass) -> list[tuple[str, list]]:

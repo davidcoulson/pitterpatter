@@ -2,6 +2,7 @@
 
 The core is reached as _core().name at the moment of use: it rebinds some of its names. _wifi_now, _wifi_heat and _wifi_heat_tick are
 rebound here and nowhere else: read them as group_wifi.name at the moment of use."""
+import types
 import json
 import logging
 import math
@@ -480,6 +481,41 @@ def begin(hass, layout, by_person) -> dict:
     return view
 
 
+def learn(person, view, presence, best, now) -> None:
+    """What this cycle's word from BLE teaches."""
+    # Learning, from BLE's word: the access point each of their trackers
+    # is on gets this floor and room in its footprint, and every candidate
+    # tracker is scored against this person by whether its access point's
+    # place agrees with where BLE has them.
+    person_home = presence in ("here", "quiet")
+    # Learning takes a fix made this cycle, never a held one: a place
+    # carried over says nothing about where the access point reaches.
+    if best and presence == "here":
+        ble_floor, ble_room = best.get("floor"), best.get("zone")
+        for a in (view.get("assigned") or {}).get(person) or []:
+            c = (view.get("candidates") or {}).get(a["entity"])
+            if c and c["home"] and c.get("ap"):
+                wifi_mod.footprint_update(_wifi_store, c["ap"], ble_floor, ble_room)
+    else:
+        ble_floor = None
+    # Every candidate against this person, every cycle: whether both are
+    # home or both away tells people apart (someone leaves, their phone's
+    # Wi-Fi goes with them); on the same floor while home is the bonus.
+    # Not for a pet: a cat owns no phone.
+    for tracker, c in (view.get("candidates") or {}).items() if person in (view.get("people") or ()) else []:
+        same_floor = None
+        if c["home"] and c.get("ap") and ble_floor:
+            info = (view.get("aps") or {}).get(c["ap"]) or {}
+            ap_floor, _room = wifi_mod.best_place(_wifi_store, c["ap"], (info.get("floor"), info.get("room")))
+            same_floor = (ap_floor == ble_floor) if ap_floor else None
+        wifi_mod.match_update(_wifi_store, tracker, person, wifi_mod.agreement(c["home"], person_home, same_floor), now)
+
+
+def floor_cells(floor) -> int:
+    """How many squares of the signal map a move of this floor's frame drops."""
+    return sum(k.rsplit("|", 2)[0] == floor for k in _wifi_heat.get("cells") or {})   # "floor|ix|iy"
+
+
 async def load_heat(hass) -> None:
     global _wifi_heat
     _wifi_heat = heat_mod.clean(await load_wifi_heat(hass))
@@ -523,6 +559,20 @@ def _wifi_floor_factors(entity, layout, floors):
     return {floor: wifi_mod.floor_factor(wifi["odds"], floor, weight) for floor in floors}
 
 
+def _restore(saved) -> None:
+    _wifi_store.update(saved)
+
+
+# What the core asks of Wi-Fi in its person cycle, at setup and at a save: an add-on's source has the same calls. Each is
+# looked up when called, so a test (or the recorder) that replaces one is heard.
+SOURCE = types.SimpleNamespace(
+    begin=lambda *args: begin(*args), clients=lambda hass: _unifi_clients(hass), word=lambda *args: _wifi_for(*args),
+    learn=lambda *args: learn(*args), sample=lambda *args: _wifi_heat_cycle(*args), state=lambda: _wifi_store,
+    restore=_restore, load=lambda hass: load_heat(hass), save=lambda hass: save_heat(hass))
+
+
 def attach(hooks) -> None:
+    hooks_mod.add(hooks, "presence", "wifi", SOURCE)
+    hooks_mod.add(hooks, "floor_cells", "wifi", floor_cells)
     hooks_mod.add(hooks, "floor_moved", "wifi", _wifi_floor_moved)
     hooks_mod.add(hooks, "floor_factors", "wifi", _wifi_floor_factors)

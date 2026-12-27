@@ -1379,6 +1379,36 @@ tuning_page.add(TUNING_SPEC, group_vacuums.TUNING + group_radar.TUNING + group_w
 _CORE_TUNING = dict(TUNING_SPEC), {group: dict(rows) for group, rows in tuning_page.PAGE.items()}
 
 
+# The Wi-Fi runtime section as it was last known: what a source that registers later is handed, and what is saved while
+# nobody serves Wi-Fi. Not sextant_wifi_*, which a code reload keeps as the add-on's own.
+_WIFI_SECTION = "sextant_runtime_wifi"
+
+
+async def _nothing(*args) -> None:
+    pass
+
+
+_NO_WIFI = types.SimpleNamespace(begin=lambda *args: {"by_person": {}}, clients=lambda hass: {}, word=lambda *args: None,
+                                 learn=lambda *args: None, sample=lambda *args: None, state=lambda: None,
+                                 restore=lambda saved: None, load=_nothing, save=_nothing)
+
+
+def _presence(engine):
+    """Whose word of Wi-Fi the engine takes, and who keeps its signal map: the core's group, its add-on, or nobody."""
+    return next(iter(engine.hooks["presence"].values()), _NO_WIFI)
+
+
+def _wifi_state(hass, engine) -> dict | None:
+    if (state := _presence(engine).state()) is not None:
+        hass.data[_WIFI_SECTION] = state
+    return hass.data.get(_WIFI_SECTION)
+
+
+def _wifi_hand_over(hass, engine) -> None:
+    if carried := hass.data.get(_WIFI_SECTION):
+        _presence(engine).restore(carried)
+
+
 @callback
 def _sync_addons(hass) -> None:
     """Give the engine its hooks and the Tuning page its settings: each group's own, or its add-on's while that has an entry.
@@ -1394,7 +1424,9 @@ def _sync_addons(hass) -> None:
             hooks.add(made, kind, addon, function)
     if api_mod.addon_owns(hass, ADDON_VACUUMS) and ADDON_VACUUMS not in made["things"]:
         hooks.add(made, "things", "vacuums", hooks.not_running)
+    _wifi_state(hass, _engine)   # from the source that is going, for the one that comes
     _engine.hooks = made
+    _wifi_hand_over(hass, _engine)
 
     spec, page = _tuning_with(api_mod.addon_tuning(hass))
     # In place, where others hold them, and never without a setting that stays: another thread may be reading.
@@ -5457,7 +5489,8 @@ async def _restore_runtime(hass):
     for ent, counts in (back.get("collars") or {}).items():
         _engine.minor_counts[ent] = collections.Counter(counts)   # the saved counts are the whole truth: a second restore must not add them again
     if back.get("wifi"):
-        group_wifi._wifi_store.update(back["wifi"])
+        hass.data[_WIFI_SECTION] = back["wifi"]
+        _wifi_hand_over(hass, _engine)
     # The floor election, and with it the fact that this thing's floor is not
     # NEW. A cycle that finds no incumbent floor for a thing treats the one it
     # elects as a change, and a floor change clears the Kalman filter and the
@@ -5584,7 +5617,7 @@ async def _save_runtime(hass, final=False):
     if final or now - _wifi_heat_saved_at >= WIFI_HEAT_SAVE_EVERY_S:
         _wifi_heat_saved_at = now
         try:
-            await group_wifi.save_heat(hass)
+            await _presence(_engine).save(hass)
         except Exception as e:  # noqa: BLE001
             _LOGGER.warning("Could not save the Wi-Fi signal map: %s", e)
     try:
@@ -5596,7 +5629,7 @@ async def _save_runtime(hass, final=False):
         # a dying tag, was gone entirely after the 15:34 restart.
         rows = _rows_with_last_seen(rows, _last_seen)
         data = runtime_mod.snapshot(time.time(), kf=_engine.kf_position_state, zones=_engine.zone_state,
-                                    spots=_engine.subzone_state, arrivals=_engine.arrivals, rows=rows, visits=_person_visits, sleep=_person_sleep, asked=_gps_asked, wifi=group_wifi._wifi_store, charging=_last_charging, anchors=_engine.anchor_state, collars=_engine.minor_counts, activity=_cat_activity,
+                                    spots=_engine.subzone_state, arrivals=_engine.arrivals, rows=rows, visits=_person_visits, sleep=_person_sleep, asked=_gps_asked, wifi=_wifi_state(hass, _engine), charging=_last_charging, anchors=_engine.anchor_state, collars=_engine.minor_counts, activity=_cat_activity,
                                     doors={"seen": {d: v for d, v in _engine.door_seen.items() if rooms_mod.door_closed(v[0])
                                                     and (_engine.door_kept.get(d) or (0, 0, 0, 1))[3] is not None},   # not one still waiting to be heard: a reload must not renew the wait
                                            "in": _engine.shut_in, "out": _engine.let_out, "away": _engine.away_since},
@@ -5903,9 +5936,10 @@ def _update_person_sensors(state, hass):
         tracker_mod.ensure_person_trackers(hass, list(by_person), pets)
     except Exception as e:  # noqa: BLE001 - the sensors do not depend on the trackers
         _LOGGER.debug("Person trackers not ensured: %s", e)
-    view = group_wifi.begin(hass, layout, by_person)
+    source = _presence(state)
+    view = source.begin(hass, layout, by_person)
     try:
-        wifi_clients = group_wifi._unifi_clients(hass) or {}
+        wifi_clients = source.clients(hass) or {}
     except Exception:  # noqa: BLE001 - no last-seen times: Wi-Fi stands as it reads
         wifi_clients = {}
     global _event_visits, _events_from, _event_places, _place_pending, _exit_doors
@@ -6051,7 +6085,7 @@ def _update_person_sensors(state, hass):
                 # Saved now, not at the next periodic save: a crash in between
                 # would ask again for the same spell.
                 hass.async_create_task(_save_runtime(hass))
-        wifi = group_wifi._wifi_for(person, view)
+        wifi = source.word(person, view)
         view["by_person"][person] = wifi
         # A router holds a client "home" for minutes after it last saw it: a
         # GPS fix down the road, newer than that, is the truer word (persons.wifi_outrun).
@@ -6066,39 +6100,14 @@ def _update_person_sensors(state, hass):
                     home, _tuning(layout, "gps_leave_m"))
             }
             if outrun:
-                wifi_home = group_wifi._wifi_for(person, view, outrun)
+                wifi_home = source.word(person, view, outrun)
         wifi_raw = wifi_home
         _wifi_since[person], wifi_home = persons_mod.wifi_gate(
             wifi_home, _wifi_since.get(person), _person_visits.get(person), now,
             # Not while the events settle after a start: the baseline must see Wi-Fi's word, or the
             # hold ends after it and fires an arrival for someone who never left.
             0.0 if now < _events_from else _tuning(layout, "wifi_confirm_secs"))
-        # Learning, from BLE's word: the access point each of their trackers
-        # is on gets this floor and room in its footprint, and every candidate
-        # tracker is scored against this person by whether its access point's
-        # place agrees with where BLE has them.
-        person_home = presence in ("here", "quiet")
-        # Learning takes a fix made this cycle, never a held one: a place
-        # carried over says nothing about where the access point reaches.
-        if best and presence == "here":
-            ble_floor, ble_room = best.get("floor"), best.get("zone")
-            for a in (view.get("assigned") or {}).get(person) or []:
-                c = (view.get("candidates") or {}).get(a["entity"])
-                if c and c["home"] and c.get("ap"):
-                    wifi_mod.footprint_update(group_wifi._wifi_store, c["ap"], ble_floor, ble_room)
-        else:
-            ble_floor = None
-        # Every candidate against this person, every cycle: whether both are
-        # home or both away tells people apart (someone leaves, their phone's
-        # Wi-Fi goes with them); on the same floor while home is the bonus.
-        # Not for a pet: a cat owns no phone.
-        for tracker, c in (view.get("candidates") or {}).items() if person in (view.get("people") or ()) else []:
-            same_floor = None
-            if c["home"] and c.get("ap") and ble_floor:
-                info = (view.get("aps") or {}).get(c["ap"]) or {}
-                ap_floor, _room = wifi_mod.best_place(group_wifi._wifi_store, c["ap"], (info.get("floor"), info.get("room")))
-                same_floor = (ap_floor == ble_floor) if ap_floor else None
-            wifi_mod.match_update(group_wifi._wifi_store, tracker, person, wifi_mod.agreement(c["home"], person_home, same_floor), now)
+        source.learn(person, view, presence, best, now)
         for suffix, (shown, attrs) in persons_mod.fuse(best, why if best else held_why, presence, held, gps, ignored, home, wifi_home,
                                                              dog=bool(things) and all(classes.get(t) == "dog" for t in things)).items():
             # What kind of thing speaks for them (phone, watch, cat...), so a card need not guess from its name.
@@ -6183,7 +6192,7 @@ def _update_person_sensors(state, hass):
             hass.bus.async_fire(event, data)
         _event_visits = early
     try:
-        group_wifi._wifi_heat_cycle(hass, layout, view, by_person, rows, classes, now)
+        source.sample(hass, layout, view, by_person, rows, classes, now)
     except Exception as e:  # noqa: BLE001 - the signal map is a picture, never a stop
         _LOGGER.debug("Wi-Fi signal map not sampled: %s", e)
 
@@ -9366,7 +9375,7 @@ def _register_calibration_services(hass) -> None:
                 await hass.async_add_executor_job(_drop_backups, undo)
         if transforms and not dry and any(v["wifi_map_cells_dropped"] for v in kept.values()):
             try:
-                await group_wifi.save_heat(hass)
+                await _presence(_engine).save(hass)
             except Exception as e:  # noqa: BLE001 - kept in memory; the next periodic save writes it
                 _LOGGER.warning("sextant.import_layout: Wi-Fi map not saved: %s", e)
         for entry in report["floors"]:
@@ -9405,9 +9414,8 @@ def _register_calibration_services(hass) -> None:
             return staged
 
         staged = await hass.async_add_executor_job(reframe)
-        cells = group_wifi._wifi_heat.get("cells") or {}
         for name, _t in transforms:
-            counts[name]["wifi_map_cells_dropped"] = sum(k.rsplit("|", 2)[0] == name for k in cells)   # "floor|ix|iy"
+            counts[name]["wifi_map_cells_dropped"] = sum(cells(name) for cells in _engine.hooks["floor_cells"].values())
         return (None if dry or not any(v["truth_marks"] for v in counts.values()) else (staged, store)), counts
 
     def _switch_frames(layout_import, transforms, marks):
@@ -10429,7 +10437,7 @@ async def _start_engine(hass):
         _LOGGER.warning("Truth marks or learned gains not loaded: %s", e)
     # Its own step: a failure above must not leave the saved references unread and overwritable.
     _set_pending_fp_refs(await load_fp_refs(hass))
-    await group_wifi.load_heat(hass)
+    await _presence(_engine).load(hass)
     _engine.habits = habits_mod.clean(await load_habits(hass))
     global _local_tz
     try:
