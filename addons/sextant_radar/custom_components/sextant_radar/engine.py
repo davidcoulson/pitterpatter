@@ -377,6 +377,7 @@ async def _radar_auto_pins(hass, floors, targets, rows, now, seen_by):
     wall included and before merging."""
     still_speed = link.tuning(hass, "stationary_speed")
     row_of = {r["ent"]: r for r in rows}
+    api = link.core(hass)   # whose frame numbers these are
     frames = {f["name"]: link.floor_frame(hass, f["name"]) for f in floors}   # the targets' frame: a floor moved meanwhile pins nothing
     seen = set()
     for t in targets:
@@ -398,15 +399,17 @@ async def _radar_auto_pins(hass, floors, targets, rows, now, seen_by):
             continue
         if now - prev["since"] < AUTO_PIN_STILL_S or now - _radar_last_pin.get(ent, 0.0) < AUTO_PIN_EVERY_S:
             continue
-        if await _add_auto_pin(hass, ent, t, frames.get(t["floor"], 0)):
+        if await _add_auto_pin(hass, ent, t, api, frames.get(t["floor"], 0)):
             _radar_last_pin[ent] = now
     for ent in [e for e in _radar_still if e not in seen]:
         _radar_still.pop(ent, None)
 
 
-async def _add_auto_pin(hass, ent, target, frame):
+async def _add_auto_pin(hass, ent, target, api, frame):
     """Ask the core for an automatic location pin at a radar target. False when it
     takes none: too few recent cycles, a recent pin that close, or a moved floor."""
+    if link.core(hass) is not api:   # Sextant was reloaded at an earlier pin: its numbers start again
+        return False
     x, y = target["cords"]
     # Nothing from before the radar saw them settle here: that is ``since``.
     if not await link.add_pin(hass, ent, target["floor"], x, y, source=f"{AUTO_PIN_SOURCE}:{'+'.join(_radar_names(target))}",

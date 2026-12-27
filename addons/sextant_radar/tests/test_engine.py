@@ -5,6 +5,8 @@ import types
 import pytest
 
 from house import fix, house, office, run, state
+from sextant import hooks
+from sextant.const import ADDON_RADAR
 from sextant_radar import commands, engine, radars
 
 
@@ -134,3 +136,31 @@ def test_the_radars_are_those_devices_that_report_targets(tmp_path, monkeypatch)
     monkeypatch.setattr(engine.dr, "async_get", lambda h: types.SimpleNamespace(async_get=lambda i: device))
     spec = engine._find_radars(hass)["d"]
     assert (spec["name"], spec["model"], spec["area_id"], spec["macs"]) == ("Presence", "LD2450", "office", ["aa:bb"])
+
+
+def test_no_pin_from_a_frame_read_before_sextant_was_reloaded(tmp_path):
+    """Its frame numbers start again at 0, so an old one cannot be told from a new one."""
+    hass, core, _ = house(tmp_path)
+    target = {"floor": "Office Floor", "cords": [500.0, 800.0], "radar": "dev1", "radar_name": "Office Presence"}
+    assert run(engine._add_auto_pin(hass, "phone", target, object(), 0)) is False and core.pins == []
+    assert run(engine._add_auto_pin(hass, "phone", target, core, 0)) is True
+
+
+def test_what_it_puts_in_the_pages_payload_is_plain_json(tmp_path):
+    """The core drops a field that is not the type it shows, or not plain JSON (orjson takes no subclass or shape)."""
+    hass, core, _ = house(tmp_path)
+    core.rows = [fix("phone", (520, 815))]
+    _cycle(hass)
+    tracks = engine.fresh_targets(time.time())
+
+    def odd(value):
+        if type(value) is dict:
+            return [o for k, v in value.items() for o in (odd(k) + odd(v))]
+        if type(value) is list:
+            return [o for v in value for o in odd(v)]
+        return [] if type(value) in (str, int, float, bool, type(None)) else [type(value).__name__]
+
+    assert tracks and tracks[0]["thing"] == "phone" and odd(tracks) == []
+    made = hooks.new()
+    hooks.add(made, "payload", ADDON_RADAR, lambda _what: {"radar_targets": tracks})
+    assert hooks.payload(made, "positions") == {"radar_targets": tracks}

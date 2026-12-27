@@ -86,7 +86,7 @@ def test_the_core_yields_a_group_with_an_add_on_and_takes_it_back(hass):
 
 def test_what_this_core_can_hand_over():
     """The groups whose add-on's part is all in: the rest of this file is as if every one were."""
-    assert HANDED_OVER == frozenset()
+    assert HANDED_OVER == frozenset({ADDON_RADAR})
 
 
 def test_the_loops_of_a_group_this_core_cannot_hand_over_go_on(tmp_path, monkeypatch):
