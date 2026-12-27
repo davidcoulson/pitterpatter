@@ -386,11 +386,16 @@ def kpi_lock(hass) -> asyncio.Lock:
     return hass.data.setdefault(KPI_LOCK, asyncio.Lock())
 
 
-async def load_kpi_baselines(hass) -> dict:
-    """``{name: {"saved_at", "hours", "entities", "summary"}}``; empty when none."""
+async def load_kpi_baselines(hass, strict=False) -> dict:
+    """``{name: {"saved_at", "hours", "entities", "summary"}}``; empty when none. ``strict`` raises a ValueError when
+    they cannot be read instead of answering empty: for a caller that saves what it gets."""
     try:
         data = await _kpi_store(hass).async_load()
+        if strict and data is not None and not isinstance(data, dict):
+            raise ValueError("the file holds something else")
     except Exception as e:
+        if strict:
+            raise ValueError(f"the saved baselines could not be read: {e}") from e
         _LOGGER.warning("Could not load KPI baselines: %s", e)
         return {}
     return rename_thing_keys(data)[0] if isinstance(data, dict) else {}

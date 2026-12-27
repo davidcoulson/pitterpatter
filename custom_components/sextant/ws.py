@@ -1568,7 +1568,10 @@ async def ws_kpi_baseline_save(hass, connection, msg):
     if not result["entities"]:
         return _error(connection, msg, "no zone sensors in the recorder window; nothing to save")
     async with kpi_lock(hass):
-        baselines = await load_kpi_baselines(hass)
+        try:
+            baselines = await load_kpi_baselines(hass, strict=True)
+        except ValueError as e:
+            return _error(connection, msg, str(e))
         baselines[name] = {
             "saved_at": result["generated_at"], "hours": hours,
             "entities": result["entities"], "summary": result["summary"],
@@ -1583,7 +1586,10 @@ async def ws_kpi_baseline_save(hass, connection, msg):
 @_yields
 async def ws_kpi_baseline_delete(hass, connection, msg):
     async with kpi_lock(hass):
-        baselines = await load_kpi_baselines(hass)
+        try:
+            baselines = await load_kpi_baselines(hass, strict=True)
+        except ValueError as e:
+            return _error(connection, msg, str(e))
         if msg["name"] not in baselines:
             return _error(connection, msg, f"no KPI baseline named {msg['name']!r}")
         del baselines[msg["name"]]
