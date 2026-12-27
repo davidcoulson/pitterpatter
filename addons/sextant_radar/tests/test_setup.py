@@ -257,3 +257,32 @@ def test_reloads_do_not_start_the_kept_answer_s_time_again(tmp_path):
         first.cancel()
 
     run(go())
+
+
+@pytest.mark.parametrize("how", ["a remover raises", "it is cancelled while waiting"])
+def test_a_stop_that_goes_wrong_still_lets_go(tmp_path, how):
+    hass, core, _ = house(tmp_path)
+
+    def boom():
+        raise RuntimeError
+
+    async def slow():
+        try:
+            await asyncio.sleep(9)
+        except asyncio.CancelledError:
+            await asyncio.sleep(0.05)
+            raise
+
+    async def go():
+        task = asyncio.get_running_loop().create_task(slow())
+        await asyncio.sleep(0)
+        hass.data[radar.DOMAIN] = {"loop": task, "removers": [boom] if how == "a remover raises" else []}
+        stop = asyncio.get_running_loop().create_task(radar._stop(hass))
+        await asyncio.sleep(0.01)
+        stop.cancel()
+        with pytest.raises((RuntimeError, asyncio.CancelledError)):
+            await stop
+        assert core.pushed[-1] == [] and core.rooms[-1] == {}
+        await asyncio.wait([task])
+
+    run(go())

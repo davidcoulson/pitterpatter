@@ -99,16 +99,19 @@ async def _stop(hass, *, keep_rooms: bool = False) -> None:
     # First, so a remover that fails cannot leave it running beside the core's.
     if task := state.get("loop"):
         task.cancel()
-    for remove in state.get("removers", ()):
-        remove()
-    if task:
-        await asyncio.wait([task])   # does not swallow a cancellation of this one, as awaiting the task would
-        link.push(hass, [])
-        if keep_rooms:
-            _clear_rooms_later(hass)
-        else:
-            _clear_rooms(hass)
-    engine.reset()
+    try:
+        for remove in state.get("removers", ()):
+            remove()
+        if task:
+            await asyncio.wait([task])   # does not swallow a cancellation of this one, as awaiting the task would
+    finally:   # or a room the radars held stays occupied
+        if task:
+            link.push(hass, [])
+            if keep_rooms:
+                _clear_rooms_later(hass)
+            else:
+                _clear_rooms(hass)
+        engine.reset()
 
 
 async def async_setup_entry(hass, entry) -> bool:

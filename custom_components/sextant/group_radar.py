@@ -510,11 +510,16 @@ def let_go(hass, now) -> None:
     global _radar_frame
     _radar_frame = {"t": now, "targets": [], "claims": {}}
     _radar_tracker.clear()
-    for table in (_radar_still, _radar_last_pin, _radar_pet_claims, _room_presence_on):
-        table.clear()
     _core().update_sextant_sensor_state(hass, UNTRACKED_ENTITY_ID, 0, {"rooms": [], "targets": []})
     _core().radar_rooms(hass, {})
     _radar_push(hass, [])
+
+
+def forget_timers() -> None:
+    """For a hand-over to an add-on: kept, a timer from before it had the radars pins at the first reading after it gave
+    them back. Not part of let_go, which the last radar leaving the plan calls too."""
+    for table in (_radar_still, _radar_last_pin, _radar_pet_claims, _room_presence_on):
+        table.clear()
 
 
 def attach(hooks) -> None:

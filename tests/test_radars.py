@@ -1051,11 +1051,9 @@ def test_the_rooms_empty_when_the_last_radar_leaves_the_plan(tmp_path):
     assert run(group_radar._radar_cycle(hass, layout)) is False and hass.data["sextant_radar_rooms"] == {}
 
 
-def test_letting_go_forgets_every_still_timer_too(tmp_path):
-    """Kept, a timer from before an add-on had the radars pins at the first reading after it gave them back."""
+def test_letting_go_keeps_when_a_thing_was_last_pinned(tmp_path):
+    """The last radar taken off the plan lets go too: one put back must not pin again within the half hour."""
     hass, _states = _hass(tmp_path)
-    for table in (group_radar._radar_still, group_radar._radar_last_pin, group_radar._radar_pet_claims, group_radar._room_presence_on):
-        table["x"] = 1.0
+    group_radar._radar_last_pin["x"] = 1.0
     group_radar.let_go(hass, time.time())
-    assert not any((group_radar._radar_still, group_radar._radar_last_pin, group_radar._radar_pet_claims,
-                    group_radar._room_presence_on))
+    assert group_radar._radar_last_pin.pop("x") == 1.0

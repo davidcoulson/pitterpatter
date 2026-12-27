@@ -10,7 +10,7 @@ from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntr
 from homeassistant.exceptions import ConfigEntryNotReady
 
 import sextant
-from sextant import api, hooks, storage, tuning_page, world
+from sextant import api, group_radar, hooks, storage, tuning_page, world
 from sextant.const import ADDON_RADAR
 from test_setup import _Entry, _full_hass
 
@@ -355,5 +355,44 @@ def test_a_code_reload_of_sextant_keeps_the_add_on_s_word_on_the_rooms(house):
         await house.core_down()
         await sextant._reset_runtime_state(house.hass)
         assert house.hass.data["sextant_radar_rooms"]
+
+    asyncio.run(go())
+
+
+def _timers():
+    return group_radar._radar_still, group_radar._radar_last_pin, group_radar._radar_pet_claims, group_radar._room_presence_on
+
+
+@pytest.mark.parametrize("core_is_up", [True, False])
+def test_an_add_on_installed_takes_the_core_s_radar_timers_with_it(house, core_is_up):
+    async def go():
+        await house.core_up()
+        if not core_is_up:
+            await house.core_down()
+        for table in _timers():
+            table["x"] = 1.0
+        house.install()
+        if not core_is_up:
+            await house.core_up()
+        assert not any(_timers())
+        await house.core_down()
+
+    asyncio.run(go())
+
+
+def test_the_time_limit_on_the_kept_rooms_ends_with_the_core_and_with_a_new_answer(house):
+    async def go():
+        await house.core_up()
+        house.install()
+        await house.core_down()
+        for end in ("answer", "unload"):
+            house.hass.data["sextant_radar_rooms"] = {("F", "Den"): {"count": 1, "held": 0}}
+            await house.core_up()
+            timer = house.hass.data["sextant_rooms_timer"]
+            if end == "answer":
+                sextant.radar_rooms(house.hass, {("F", "Den"): {"count": 2, "held": 0}})
+                assert timer.cancelled()
+            await house.core_down()
+            assert timer.cancelled()
 
     asyncio.run(go())
