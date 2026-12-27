@@ -31,6 +31,12 @@ test("show-spots opens the editor on that floor with the spots, from a tab as fr
   Object.assign(el, { requestUpdate() {}, performUpdate() {}, hass: { user: { is_admin: true }, states: {} }, _mode: "advice" });
   const spots = [{ x: 1, y: 2 }];
   const { _onShowSpots } = el;
+  globalThis.sextantAddons = { interface: 1, pictures: [], tabs: [lab] };
+  for (const mode of ["lab", "advice"]) {
+    Object.assign(el, { _mode: mode, _data: { layout: { floor: [] } } });
+    const page = el._renderMode();
+    assert.match(page.strings[page.values.indexOf(_onShowSpots)], /@show-spots=$/, mode);
+  }
   _onShowSpots({ detail: { floor: "Up", spots } });
   assert.deepEqual([el._mode, el._floor], ["edit", "Up"]);
   assert.equal(el._spots, spots);

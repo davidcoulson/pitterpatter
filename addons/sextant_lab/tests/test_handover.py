@@ -16,6 +16,9 @@ DOWN = "Sextant Lab is not installed, or not running"
 HANDLERS = {"sextant/kpi": ws.ws_kpi, "sextant/kpi/baselines": ws.ws_kpi_baselines, "sextant/kpi/baseline/save": ws.ws_kpi_baseline_save,
             "sextant/kpi/baseline/delete": ws.ws_kpi_baseline_delete, "sextant/receiver_report": ws.ws_receiver_report,
             "sextant/advice": ws.ws_advice}
+# What the core's own say in this empty house.
+OWN = {"sextant/kpi": "'entities': {}", "sextant/kpi/baselines": "{'baselines': []}", "sextant/kpi/baseline/save": "nothing to save",
+       "sextant/kpi/baseline/delete": "no KPI baseline named", "sextant/receiver_report": "No floor plan yet", "sextant/advice": "No floor plan yet"}
 
 
 @pytest.fixture
@@ -40,7 +43,8 @@ def _who(house):
     for name, handler in HANDLERS.items():
         conn = _Conn()
         asyncio.run(handler(house.hass, conn, {"id": 1, "type": name, "name": "x", "hours": 6.0}))
-        found.add("lab" if conn.result == {"lab": name} else "down" if conn.error == DOWN else "core")
+        said = str(conn.error or conn.result)
+        found.add("lab" if conn.result == {"lab": name} else "down" if said == DOWN else "core" if OWN[name] in said else said)
     (who,) = found
     return who
 

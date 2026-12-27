@@ -77,10 +77,11 @@ def test_the_advice_is_the_core_s_own(hass, tmp_path, sampled):
         samples = {f"{t}|{r}": [math.dist(PLACES[t], PLACES[r]) / 100 * 1.2] * 10 for t in PLACES for r in PLACES if t != r}
         api._registered(hass, "window")[object()] = lambda: samples
     now = time.time()
-    _log(hass, tmp_path / person_log.LOG_DIRNAME, [{"t": now - s, "p": "ann", "place": p, "floor": "F"}
+    _log(hass, tmp_path / person_log.LOG_DIRNAME, [{"t": now - s, "p": "ann", "place": [p, "F"]}
                                                    for s, p in ((900, "Hall"), (600, "Far"), (550, "Hall"), (10, "Hall"))])
     out = mine(hass, "sextant/advice")
     assert out == theirs(hass, ws.ws_advice, "sextant/advice")
+    assert {r["room"]: r["time_share"] for r in out["rooms"]} == pytest.approx({"Hall": 12 / 13, "Far": 1 / 13}, abs=0.001)   # a step counts for five minutes at most
     assert out["model"]["calibrated"] is sampled and out["maps"]["F"]["grid"]
     assert [u["name"] for u in out["unplaced"]] == ["Spare"] and [u["name"] for u in out["ignored"]] == ["Kiosk"]
 
