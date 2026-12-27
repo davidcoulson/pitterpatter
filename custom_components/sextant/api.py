@@ -9,6 +9,7 @@ import functools
 import json
 import logging
 import math
+import time
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from importlib import import_module
 
@@ -18,7 +19,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.service import async_register_admin_service
 
-from . import calibration, world
+from . import calibration, election_log, history, person_log, world
 from .activity import FAST_WEIGHT
 from .const import ADDON_COMMANDS, ADDON_SECTIONS, ADDON_SERVICES, DOMAIN, FAMILY, GROUP_COMMANDS, GROUP_TAPS, SHARED_SECTIONS
 from .storage import LAYOUT_LOCK, get_layout, get_layout_for_edit, get_layout_version, load_truth, save_layout
@@ -281,6 +282,68 @@ class SextantApi:
             _failing.discard(key)
 
         return remove
+
+    # --- Sextant Lab ------------------------------------------------------------
+
+    def thing_heights(self) -> dict:
+        """How high each thing is carried, in metres: {"things": {slug: height}, "other": every other thing's}."""
+        core, layout = _core(), get_layout(self._hass)
+        layout = layout if isinstance(layout, dict) else {}
+        slugs = {*(layout.get("thing_heights") or {}), *(s for s, kind in (layout.get("thing_classes") or {}).items() if kind == "robot")}
+        return {"things": {s: core._thing_height(layout, s) for s in slugs}, "other": core._thing_height(layout)}
+
+    def log_rows(self, since: float) -> Iterable[dict]:
+        """The election log's rows from this time on, one at a time; call it in the event loop, and read them in the
+        executor. Never the lines of settings between them, which hold the layout with the things' ids."""
+        rows = election_log.iter_rows(election_log.get(self._hass).dirpath, since)
+        return (row for row in rows if not any(head in row for head in election_log._HEADS))
+
+    async def placement_evidence(self) -> dict:
+        """What says how well the proxies are placed. ValueError without a floor plan.
+
+        {"selftest": the self-test's answer, "unplaced" and "ignored": [proxy, ...], "pins": [{"entity", "floor", "x",
+        "y", "error_m"}, ...], "tracks": {slug: its positions}, "pairs": [(tx, rx, true metres, [measured, ...]), ...],
+        "room_log": the people's rooms as {"t", "p", "place"}, oldest first}. Reading room_log reads files: in the executor."""
+        hass, core, ws = self._hass, _core(), import_module(f"{__package__}.ws")
+        layout = get_layout(hass)
+        if not isinstance(layout, dict) or not layout.get("floor"):
+            raise ValueError("No floor plan yet: add a floor and place proxies first")
+        samples = core._range_samples(hass)
+        selftest = await hass.async_add_executor_job(core.run_selftest, hass, samples)
+        unplaced = ws._unplaced_scanners(hass, layout)
+        # shortcut: every request reads the person log's whole window, in the executor with the rest: about 30,000 lines
+        # (12 MB) a person for 48 hours at a six-second cycle, some 3 s for twelve; keep a sum per hour file if that gets slow.
+        since = time.time() - core._tuning(layout, "person_log_hours") * 3600.0
+        # Pins re-solved at the geometric fit alone, one cheap solve each, as truth/health does.
+        pins = []
+        for mark in list((await load_truth(hass)).get("marks", [])):
+            rows = await ws._evaluate_mark(hass, core, mark, weights=(0.0,), gains=(1.0,))
+            if rows and rows[0].get("mean_m") is not None:
+                pins.append({"entity": mark["entity"], "floor": mark["floor"], "x": mark["x"], "y": mark["y"], "error_m": rows[0]["mean_m"]})
+        hist, now = core.get_position_history(hass), time.time()
+        wins = {ent: win[0] for ent in core._truth_buffer.entities() if (win := hist.window(ent, 0.0, now))}
+
+        def measured() -> list:
+            # The solver scales a proxy's distances by its correction, so the noise is judged on corrected ones.
+            # True distances from the plan: a calibration run's own receiver map is
+            # empty after a restart with Auto off, and one floor after a manual run.
+            fade, truth = core._close_fade_params(layout), {"receivers": calibration._build_receiver_map(layout)}
+            corrections = {str(r.get("entity_id")): r.get("correction") for f in layout["floor"] for r in f.get("receivers") or []
+                           if isinstance(r.get("cords"), dict) and r["cords"].get("x") is not None and r["cords"].get("y") is not None}
+            pairs = []
+            for key, ranges in samples.items():
+                tx, _, rx = key.partition("|")
+                if true_m := calibration._true_distance_m(truth, tx, rx):
+                    corr = corrections.get(rx)
+                    k = float(corr) if isinstance(corr, (int, float)) and corr > 0 else 1.0
+                    pairs.append((tx, rx, true_m, [v * core._close_range_correction(k, v, layout, fade) for v in ranges]))
+            return pairs
+
+        log = person_log.rows(hass.config.path(person_log.LOG_DIRNAME), since)
+        return {"selftest": selftest, "unplaced": unplaced, "ignored": ws._ignored_scanner_rows(hass, layout), "pins": pins,
+                "tracks": {ent: history._PointView(w, 0, len(w.t)) for ent, w in wins.items()},
+                "pairs": await hass.async_add_executor_job(measured),
+                "room_log": ({k: row[k] for k in ("t", "p", "place") if k in row} for row in log)}
 
     def proxies(self) -> dict:
         """The placed proxies of each floor and what a calibration run needs of them, as copies: x and y in the

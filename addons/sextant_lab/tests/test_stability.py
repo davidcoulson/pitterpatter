@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+import sextant
 import sextant_lab
 from house import LabApi
 from conftest import make_hass
@@ -136,7 +137,9 @@ def test_todays_key_wins_over_the_old_one():
 def test_the_lock_outlives_a_reload_of_the_code(hass):
     lock = stability._lock(hass)
     importlib.reload(stability)
-    assert stability._lock(hass) is lock
+    assert stability._lock(hass) is lock is st.kpi_lock(hass)   # and is the core's
+    asyncio.run(sextant._reset_runtime_state(hass))   # a reload of the core's
+    assert stability._lock(hass) is lock is st.kpi_lock(hass)
 
 
 def test_two_saves_at_once_keep_both(hass, monkeypatch):

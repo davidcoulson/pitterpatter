@@ -58,9 +58,9 @@ def mine(hass, command, **msg):
     return asyncio.run(sextant_lab._COMMANDS[command](hass, {"id": 1, "type": command, **msg}))
 
 
-def theirs(hass, handler, **msg):
+def theirs(hass, handler, command, **msg):
     conn = _Conn()
-    asyncio.run(handler(hass, conn, {"id": 1, **msg}))
+    asyncio.run(handler(hass, conn, {"id": 1, "type": command, **msg}))
     assert conn.error is None, conn.error
     return conn.result
 
@@ -80,7 +80,7 @@ def test_the_advice_is_the_core_s_own(hass, tmp_path, sampled):
     _log(hass, tmp_path / person_log.LOG_DIRNAME, [{"t": now - s, "p": "ann", "place": p, "floor": "F"}
                                                    for s, p in ((900, "Hall"), (600, "Far"), (550, "Hall"), (10, "Hall"))])
     out = mine(hass, "sextant/advice")
-    assert out == theirs(hass, ws.ws_advice)
+    assert out == theirs(hass, ws.ws_advice, "sextant/advice")
     assert out["model"]["calibrated"] is sampled and out["maps"]["F"]["grid"]
     assert [u["name"] for u in out["unplaced"]] == ["Spare"] and [u["name"] for u in out["ignored"]] == ["Kiosk"]
 
@@ -94,9 +94,23 @@ def test_the_report_is_the_core_s_own(hass):
         for i in range(200) for ent in ("phone", "rocky", "tag")]
     _log(hass, Path(election_log.get(hass).dirpath), rows)
     out = mine(hass, "sextant/receiver_report", hours=6.0)
-    assert out == theirs(hass, ws.ws_receiver_report, hours=6.0)
+    assert out == theirs(hass, ws.ws_receiver_report, "sextant/receiver_report", hours=6.0)
     assert out["rows"][0]["receiver"] == "b" and out["rows"][0]["heard"] == 600
     assert [s["receiver"] for s in out["silent"]] == ["c", "d"]
+
+
+
+def test_the_core_hands_out_no_line_of_settings_and_no_identity(hass, tmp_path):
+    """The election log's settings lines hold the whole layout, with the things' ids."""
+    now = time.time()
+    _log(hass, Path(election_log.get(hass).dirpath), [{"settings": LAYOUT, "t": now}, {"fp": {"phone": IRK}, "t": now}, {"t": now, "ent": "phone"}])
+    _log(hass, tmp_path / person_log.LOG_DIRNAME, [{"t": now, "p": "ann", "place": ["Hall", "F"], "x": 1.0, "why": IRK}])
+    core = api.get(hass)
+    assert [row["ent"] for row in core.log_rows(now - 60)] == ["phone"]
+    found = asyncio.run(core.placement_evidence())
+    assert (found := {**found, "room_log": list(found["room_log"])})["room_log"] == [{"t": now, "p": "ann", "place": ["Hall", "F"]}]
+    assert set(found) == {"selftest", "unplaced", "ignored", "pins", "tracks", "pairs", "room_log"}
+    assert IRK not in json.dumps([found, core.thing_heights()], default=str)
 
 
 def test_no_plan_is_a_refusal(tmp_path):

@@ -439,6 +439,7 @@ reload_code:
             - sextant_vacuums
             - sextant_radar
             - sextant_wifi
+            - sextant_lab
 
 record_cycles:
   name: Record cycles

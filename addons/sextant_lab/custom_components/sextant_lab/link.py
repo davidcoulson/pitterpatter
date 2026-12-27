@@ -43,7 +43,7 @@ def plan(hass) -> dict:
 
 
 def log_rows(hass, since: float):
-    """The election log's rows from this time on. It reads files: for the executor."""
+    """The election log's rows from this time on. Reading them reads files: that is for the executor."""
     return running(hass).log_rows(since)
 
 

@@ -11,7 +11,7 @@ from homeassistant.exceptions import HomeAssistantError
 
 import sextant
 from sextant import api, group_vacuums, hooks, layout_check, storage, tuning_page, world, ws
-from sextant.const import ADDON_NAMES, ADDON_RADAR, ADDON_SECTIONS, ADDON_VACUUMS, ADDON_WIFI, FAMILY, GROUP_COMMANDS, GROUP_TAPS, SHARED_SECTIONS
+from sextant.const import ADDON_LAB, ADDON_NAMES, ADDON_RADAR, ADDON_SECTIONS, ADDON_VACUUMS, ADDON_WIFI, FAMILY, GROUP_COMMANDS, GROUP_TAPS, SHARED_SECTIONS
 from conftest import make_hass
 from test_api import _Entries, _reloaded_api
 from test_setup import _Entry, _full_hass
@@ -273,14 +273,14 @@ def _call(hass, name, **msg):
 
 
 def test_a_group_s_commands_go_to_its_add_on_while_it_has_an_entry(hass):
-    assert set(GROUP_COMMANDS.values()) == set(GROUPS) and set(HANDLERS.values()) <= set(ws.COMMANDS)
+    assert set(GROUP_COMMANDS.values()) == {*GROUPS, ADDON_LAB} and set(HANDLERS.values()) <= set(ws.COMMANDS)
 
     async def answer(_hass, msg):
         return {"asked": msg["type"]}
 
     removers = [api.get(hass).register_command(name, answer) for name in GROUP_COMMANDS]
     assert _call(hass, "sextant/robot/list").results != [(1, {"asked": "sextant/robot/list"})], "no entry: the core's own"
-    _own(hass, *GROUPS)
+    _own(hass, *GROUPS, ADDON_LAB)
     for name in GROUP_COMMANDS:
         assert _call(hass, name).results == [(1, {"asked": name})]
     for remove in removers:

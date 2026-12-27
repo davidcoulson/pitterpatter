@@ -49,10 +49,10 @@ STORAGE_KEY_RUNTIME = "sextant_runtime"              # -> each thing's elections
 # cannot replace still holds the first module's lock.
 LAYOUT_LOCK = vars(sys.modules[__name__.partition(".")[0]]).setdefault("_sextant_layout_lock", asyncio.Lock())
 LAYOUT_CHANGED_EVENT = "sextant_layout_changed"
-# Held across each load-edit-save of the truth marks and of the KPI baselines.
+# Held across each load-edit-save of the truth marks.
 TRUTH_LOCK = asyncio.Lock()
 _TRUTH_READ_LOCK = asyncio.Lock()   # taken after TRUTH_LOCK, never before it
-KPI_LOCK = asyncio.Lock()
+KPI_LOCK = f"{STORAGE_KEY_KPI}_lock"   # in hass.data, on _reset_runtime_state's keep list
 
 # The integration was called "bps" before it became Sextant. Its Store keys,
 # history directory and maps directory all carried that name.
@@ -379,6 +379,11 @@ def _kpi_store(hass) -> Store:
     if store is None:
         store = bucket["_kpi_store"] = Store(hass, STORAGE_VERSION, STORAGE_KEY_KPI)
     return store
+
+
+def kpi_lock(hass) -> asyncio.Lock:
+    """Held across each load-edit-save of the KPI baselines: one lock with Sextant Lab, which takes it by its key."""
+    return hass.data.setdefault(KPI_LOCK, asyncio.Lock())
 
 
 async def load_kpi_baselines(hass) -> dict:

@@ -14,8 +14,10 @@ async def report(hass, msg) -> dict:
     if not plan["floor"]:
         raise ValueError("No floor plan yet")
 
+    rows = link.log_rows(hass, since)
+
     def work():
-        lines = receiver_report.report(link.log_rows(hass, since), plan)
+        lines = receiver_report.report(rows, plan)
         return lines, receiver_report.silent(lines, plan)
 
     lines, quiet = await hass.async_add_executor_job(work)
@@ -28,10 +30,10 @@ async def report(hass, msg) -> dict:
 
 async def advice(hass, msg) -> dict:
     """sextant/advice: the rooms the proxies serve worst, where one would help, and each floor's predicted error."""
-    if not link.plan(hass)["floor"]:
+    plan = link.plan(hass)
+    if not plan["floor"]:
         raise ValueError("No floor plan yet: add a floor and place proxies first")
-    found = await link.placement_evidence(hass)
-    plan = link.plan(hass)   # after the wait, so it is the plan the evidence is about
+    found = await link.placement_evidence(hass)   # of the same plan: the core reads it before it waits for anything
 
     def work() -> dict:
         out = advisor.advise(plan, found["selftest"], found["unplaced"], advisor.room_usage(found["room_log"]))
