@@ -72,11 +72,11 @@ async def _to_addon(hass, connection, msg, not_running: str) -> None:
 
 
 def _yields(func):
-    """A group's command: its add-on's to answer while that has an entry. Put it under require_admin, which stays the core's."""
+    """A group's command: its add-on's to answer while the group is yielded to it. Put it under require_admin, which stays the core's."""
     @functools.wraps(func)
     async def handler(hass, connection, msg):
         addon = GROUP_COMMANDS[msg["type"]]
-        if api.addon_owns(hass, addon):
+        if api.yields(hass, addon):
             return await _to_addon(hass, connection, msg, f"{ADDON_NAMES[addon]} is not installed, or not running")
         return await func(hass, connection, msg)
     return handler
@@ -306,6 +306,7 @@ async def ws_layout_get(hass, connection, msg):
         "scanner_diagnostics": _safe(lambda: core._scanner_diagnostics(hass, layout or ""), {"unmatched_receivers": [], "unplaced_scanners": []}),
         "tuning_spec": _tuning_spec_json(core.TUNING_SPEC),
         "features": sorted(bermuda_source.async_features(hass)),
+        **core.addon_payload("layout"),
     })
 
 

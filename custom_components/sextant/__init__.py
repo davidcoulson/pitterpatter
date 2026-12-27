@@ -58,7 +58,7 @@ except ImportError:  # very old shapely
 from asyncio import wait_for, TimeoutError
 
 from .const import INVALID_RANGE_M
-from .const import ADDON_NAMES, DOMAIN, DEFAULT_UPDATE_INTERVAL, FAMILY, FIT_ATTRIBUTES, OPTION_SHOW_SIDEBAR_PANEL, OPTION_UPDATE_INTERVAL
+from .const import ADDON_NAMES, ADDON_PAYLOAD, DOMAIN, DEFAULT_UPDATE_INTERVAL, FAMILY, FIT_ATTRIBUTES, OPTION_SHOW_SIDEBAR_PANEL, OPTION_UPDATE_INTERVAL
 from .calibration import DUMP_DEVICES_TIMEOUT_S, _scanner_token
 from .storage import (
     KPI_LOCK,
@@ -1388,13 +1388,15 @@ def _sync_addons(hass) -> None:
     recorded tick: a replay has no add-ons, and the groups of the core."""
     made, registered = hooks.new(), api_mod.addon_hooks(hass)
     for addon, (attach, _) in _GROUPS.items():
-        if not api_mod.addon_owns(hass, addon):
+        if not api_mod.yields(hass, addon):
             attach(made)
     for addon, kind, function in registered:
-        if api_mod.addon_owns(hass, addon):
-            hooks.add(made, kind, addon, function)
-    if api_mod.addon_owns(hass, ADDON_VACUUMS) and ADDON_VACUUMS not in made["things"]:
+        hooks.add(made, kind, addon, function)
+    if api_mod.yields(hass, ADDON_VACUUMS) and ADDON_VACUUMS not in made["things"]:
         hooks.add(made, "things", "vacuums", hooks.not_running)
+    for addon in ADDON_PAYLOAD:   # the core's own fields are of a group it no longer runs
+        if api_mod.yields(hass, addon) and addon not in made["payload"]:
+            hooks.add(made, "payload", addon, hooks.no_fields)
     _engine.hooks = made
 
     spec, page = _tuning_with(api_mod.addon_tuning(hass))
@@ -1403,6 +1405,11 @@ def _sync_addons(hass) -> None:
         for key in table.keys() - now.keys():
             del table[key]
         table.update(now)
+
+
+def addon_payload(what: str) -> dict:
+    """The add-ons' fields in what the pages get: {} while every group is the core's."""
+    return hooks.payload(_engine.hooks, what)
 
 
 def _tuning_with(registered) -> tuple[dict, dict]:
@@ -8612,7 +8619,7 @@ def _floor_zone_polygons(hass, data, entity, floor_name):
         if entity_data["entity"] == entity:
             for floor in entity_data["data"]["floor"]:
                 if floor["name"] == floor_name:
-                    for zone in floor["zones"]:
+                    for zone in floor.get("zones") or []:
                         polygon = _zone_polygon(zone)
                         if polygon is None:
                             continue
@@ -8962,6 +8969,7 @@ def _push_payload(hass):
         # panel's signal lines: the layout snapshot's copy goes stale as a
         # phone roams.
         "wifi_aps": {e: c["ap"] for e, c in (group_wifi._wifi_now.get("candidates") or {}).items() if c.get("home") and c.get("ap")},
+        **addon_payload("positions"),
     }
 
 
@@ -10278,7 +10286,7 @@ async def async_setup(hass, config):
         old_task = hass.data.pop("sextant_radar_task", None)
         if old_task:
             old_task.cancel()
-        if not api_mod.addon_owns(hass, ADDON_RADAR):
+        if not api_mod.yields(hass, ADDON_RADAR):
             hass.data["sextant_radar_task"] = hass.async_create_task(group_radar._radar_loop(hass))
 
         await _check_moved_calibration(hass)   # here, where the layout has been read
@@ -10467,9 +10475,9 @@ async def _check_bermuda(hass) -> None:
 
 def _stop_yielded(hass) -> None:
     """Stop the loops of the groups an add-on has taken over. A setup starts them again when it is removed."""
-    if api_mod.addon_owns(hass, ADDON_VACUUMS) and (stop := hass.data.get("sextant_robot_tick_stop")):
+    if api_mod.yields(hass, ADDON_VACUUMS) and (stop := hass.data.get("sextant_robot_tick_stop")):
         stop()
-    if api_mod.addon_owns(hass, ADDON_RADAR) and (task := hass.data.pop("sextant_radar_task", None)):
+    if api_mod.yields(hass, ADDON_RADAR) and (task := hass.data.pop("sextant_radar_task", None)):
         task.cancel()
         group_radar.let_go(hass, time.time())
 
@@ -10592,7 +10600,7 @@ async def _set_up_entry(hass, entry):
         hass.data.setdefault(DOMAIN, {})["api"] = api_mod.SextantApi(hass)
 
         _sync_addons(hass)   # again: one that registered or left since the first had no core to tell
-        if not api_mod.addon_owns(hass, ADDON_VACUUMS):
+        if not api_mod.yields(hass, ADDON_VACUUMS):
             group_vacuums.start(hass, entry)
         # Marketplace raises its repair after it has written the files, so the check then sees the new Python.
         # Listening before the sweep, so a repair raised in between is not missed; a re-download updates it.
