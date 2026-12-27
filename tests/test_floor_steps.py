@@ -133,7 +133,8 @@ def test_a_new_floor_drops_the_old_floors_spot_and_a_first_one_is_no_arrival(clo
 
 
 def test_the_floor_scores_multiply_in_todays_order(clock, monkeypatch):
-    bias, wifi, habit = {"F": 1.1, "Up": 0.7}, {"F": 0.3, "Up": 0.9}, {"F": 0.7, "Up": 1.3}
+    # F's numbers give another last digit in any other order or grouping.
+    bias, wifi, habit = {"F": 1.3, "Up": 0.7}, {"F": 0.85, "Up": 0.9}, {"F": 0.9, "Up": 1.3}
     monkeypatch.setattr(sextant, "_floor_bias", lambda layout, floor, fix: bias[floor])
     monkeypatch.setattr(sextant, "_habit_floor_factors", lambda *_: habit)
     state = engine_state.EngineState()
