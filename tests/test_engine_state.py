@@ -565,7 +565,7 @@ def test_clear_keeps_the_hooks():
 def test_two_engines_share_no_hooks():
     a, b = engine_state.EngineState(), engine_state.EngineState()
     hooks.add(a.hooks, "things", "a", dict)
-    assert b.hooks == hooks.new() == {"things": {}, "adjust_fix": {}, "forget": {}, "floor_moved": {}}
+    assert b.hooks == hooks.new() == {"things": {}, "adjust_fix": {}, "forget": {}, "floor_moved": {}, "floor_factors": {}}
 
 
 class _Poisoned:

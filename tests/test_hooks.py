@@ -110,3 +110,26 @@ def test_every_owner_is_told_to_forget_though_one_fails(kind, error):
     fails[0] = False
     tell(made, "y")
     assert told[1:] == [("a", "y"), ("b", "y")] and api._failing == set()
+
+
+def test_floor_factors_multiply_and_a_missing_floor_is_one():
+    made = _hooks("floor_factors", a=lambda entity, layout, floors: {"F": 0.5, "Up": 0.5}, b=lambda entity, layout, floors: {"F": 0.5, "Gone": 0.1})
+    assert hooks.floor_factors(made, "x", {}, ["F", "Up", "Down"]) == {"F": 0.25, "Up": 0.5, "Down": 1.0}
+    assert hooks.floor_factors(hooks.new(), "x", {}, ["F"]) == {"F": 1.0}
+
+
+def test_one_source_of_floor_factors_gives_its_own_floats():
+    own = {"F": 0.1 + 0.2, "Up": 1.0 / 3.0, "Down": 0}
+    seen = []
+    made = _hooks("floor_factors", a=lambda *asked: seen.append(asked) or own)
+    assert hooks.floor_factors(made, "x", {"name": "l"}, ["F", "Up", "Down"]) == own
+    assert seen == [("x", {"name": "l"}, ["F", "Up", "Down"])]
+
+
+@pytest.mark.parametrize("failed", [lambda *_: _raise(RuntimeError()), lambda *_: _raise(asyncio.CancelledError()), lambda *_: None,
+                                    lambda *_: [], *(lambda *_, bad=bad: {"F": 0.5, "Up": bad} for bad in (
+                                        float("nan"), float("inf"), -1, True, "0.5", None, 10 ** 400))],
+                         ids=["raises", "cancelled", "none", "list", "nan", "infinity", "negative", "bool", "text", "value none", "huge"])
+def test_a_source_that_fails_or_gives_an_unusable_factor_leaves_every_floor_alone(failed):
+    made = _hooks("floor_factors", a=failed, b=lambda *_: {"Up": 0.25})
+    assert hooks.floor_factors(made, "x", {}, ["F", "Up"]) == {"F": 1.0, "Up": 0.25}

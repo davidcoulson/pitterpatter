@@ -4,7 +4,7 @@ import pytest
 from conftest import make_hass
 
 import sextant
-from sextant import engine_state
+from sextant import engine_state, hooks
 
 LAYOUT = {"floor": [{"name": name, "scale": 100.0, "receivers": [], "zones": []} for name in ("F", "Up")]}
 
@@ -130,3 +130,18 @@ def test_a_new_floor_drops_the_old_floors_spot_and_a_first_one_is_no_arrival(clo
     assert not any("x" in table for table in of_a_floor)
     assert state.last_floor["x"] == "Up" and state.floor_since["x"] == 1000.0
     assert state.floor_arrived == ({} if came_from is None else {"x": 1000.0})
+
+
+def test_the_floor_scores_multiply_in_todays_order(clock, monkeypatch):
+    bias, wifi, habit = {"F": 1.1, "Up": 0.7}, {"F": 0.3, "Up": 0.9}, {"F": 0.7, "Up": 1.3}
+    monkeypatch.setattr(sextant, "_floor_bias", lambda layout, floor, fix: bias[floor])
+    monkeypatch.setattr(sextant, "_habit_floor_factors", lambda *_: habit)
+    state = engine_state.EngineState()
+    hooks.add(state.hooks, "floor_factors", "test", lambda entity, layout, floors: wifi)
+    case = _elect(state, None, F=0.61, Up=0.47)[1]
+    assert case.wifi_factors == wifi
+    assert case.scores == {f: s * bias[f] * wifi[f] * habit[f] for f, s in case.prox_scores.items()}
+
+
+def test_the_live_engine_has_the_wifi_floor_hint():
+    assert list(sextant._engine.hooks["floor_factors"]) == ["wifi"]
