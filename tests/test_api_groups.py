@@ -164,6 +164,22 @@ def test_a_setting_of_somebody_else_is_refused_and_nothing_changes(hass, key):
     assert sextant.TUNING_SPEC == spec
 
 
+@pytest.mark.parametrize("entry", [
+    (1.0, float), (1.0, float, None, None), (9.0, float, 0.0, 5.0), (1, bool), ("a", str), ("a", str, ("b",)), ({}, dict, 1), (1.0, list, 0, 2), 5,
+], ids=repr)
+def test_a_setting_the_panel_or_a_save_could_not_take_is_refused(hass, entry):
+    spec = dict(sextant.TUNING_SPEC)
+    with pytest.raises(ValueError):
+        api.get(hass).register_tuning(ADDON_VACUUMS, [("Vacuums", None, {"robot_x": (entry, "a", "b")})])
+    assert sextant.TUNING_SPEC == spec
+
+
+def test_the_groups_own_settings_would_be_taken_from_an_add_on(hass):
+    for addon, (_, blocks) in sextant._GROUPS.items():
+        api.get(hass).register_tuning(addon, blocks)
+    assert sextant.TUNING_SPEC == sextant._CORE_TUNING[0]
+
+
 def test_settings_a_newer_core_has_taken_do_not_stop_its_setup(hass, monkeypatch, caplog):
     api.get(hass).register_tuning(ADDON_VACUUMS, BLOCKS)
     api.get(hass).register_tuning(ADDON_WIFI, [("Wi-Fi", None, {"wifi_x": ((True, bool), "a", "b")})])
@@ -348,8 +364,10 @@ def test_an_install_stops_the_group_s_loops_and_a_removal_starts_them(tmp_path, 
     assert "sextant_robot_tick_stop" in hass.data
     changed("ADDED", ADDON_VACUUMS)
     assert "sextant_robot_tick_stop" not in hass.data and hass.data["sextant_radar_task"] is radar
+    hass.data["sextant_radar_rooms"] = {("F", "Den"): {"count": 1, "held": 0}}
     changed("ADDED", ADDON_RADAR)
     assert "sextant_radar_task" not in hass.data and radar.cancelled
+    assert hass.data["sextant_radar_rooms"] == {}, "or the room stays occupied until the add-on says otherwise"
     assert _owners()["adjust_fix"] == [] and hooks.things(sextant._engine.hooks, LAYOUT) is None
 
     unload()

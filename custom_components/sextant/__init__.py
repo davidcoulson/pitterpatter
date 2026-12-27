@@ -1422,6 +1422,22 @@ def _put_tuning(spec, page, addon, blocks) -> None:
     keys = [key for _, _, settings in blocks for key in settings]
     if gone := sorted(REMOVED_TUNING.intersection(keys)):
         raise ValueError(f"no longer settings, and dropped at every save: {gone}")
+    for _, _, settings in blocks:
+        for key, (declared, _label, _help) in settings.items():
+            try:
+                default, kind, *limits = declared
+                if kind is bool:
+                    good = isinstance(default, bool)
+                elif kind is str:
+                    good = default in list(limits[0])
+                elif kind is dict:
+                    good = isinstance(default, dict) and limits[0] <= limits[1]
+                else:
+                    good = kind in (int, float) and limits[0] <= default <= limits[1]
+            except (TypeError, ValueError, IndexError):
+                good = False
+            if not good:
+                raise ValueError(f"not a declaration of a setting: {key}")
     _, own = _GROUPS.get(addon, (None, ()))
     tuning_page.put(spec, blocks, {key for _, _, settings in own for key in settings}, page)
 
@@ -10453,6 +10469,7 @@ def _stop_yielded(hass) -> None:
         stop()
     if api_mod.addon_owns(hass, ADDON_RADAR) and (task := hass.data.pop("sextant_radar_task", None)):
         task.cancel()
+        group_radar.let_go(hass, time.time())
 
 
 async def _check_addon(hass, addon: str, started: bool = False) -> None:
