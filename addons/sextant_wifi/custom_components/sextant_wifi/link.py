@@ -31,10 +31,15 @@ def floors() -> list:
     return api().sections("floor").get("floor") or []
 
 
+def rooms(floor):
+    """A lookup, (x, y) to the first room drawn there or None, over rings read once: the heat map asks for thousands of
+    points. Stricter than api.room_at, which also takes a point just outside a wall."""
+    drawn = [(name, [tuple(ring) for ring in _rings(shape)]) for name, shape, no_go in api().room_polygons(floor) if not no_go]
+    return lambda x, y: next((name for name, rings in drawn if sum(_inside(x, y, ring) for ring in rings) % 2), None)
+
+
 def room_at(floor, x, y):
-    """The first room drawn there, else None: stricter than api.room_at, which also takes a point just outside a wall."""
-    return next((name for name, shape, no_go in api().room_polygons(floor) if not no_go
-                 and sum(_inside(x, y, ring) for ring in _rings(shape)) % 2), None)
+    return rooms(floor)(x, y)
 
 
 def _rings(shape):

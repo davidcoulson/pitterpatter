@@ -1408,6 +1408,30 @@ def _wifi_state(hass, engine) -> dict | None:
 def _wifi_hand_over(hass, engine) -> None:
     if carried := hass.data.get(_WIFI_SECTION):
         _presence(engine).restore(carried)
+        # An add-on's source drops them now, and saves; the core's waits for its map to be read (_wifi_reclaim).
+        owner = next(iter(engine.hooks["presence"]), None)
+        if owner not in (None, "wifi") and (drop := engine.hooks["floor_moved"].get(owner)):
+            for floor in carried.pop("moved", ()):
+                drop(floor)
+
+
+def _told_visits() -> dict:
+    """The visits as the events are told them, and as they are saved: nobody can say whether those lost with
+    Wi-Fi have left, so theirs stays the one the events last heard of."""
+    return {**_person_visits, **{p: _event_visits[p] for p in _wifi_lost if p in (_event_visits or {})}}
+
+
+def _frame_moved(hass, engine, floor) -> None:
+    """A floor's frame has moved: the groups drop what they keep in the old one."""
+    hooks.floor_moved(engine.hooks, floor)
+    if _presence(engine) is _NO_WIFI:   # its signal map is stored: remembered until somebody is there to drop the cells
+        carried = hass.data.setdefault(_WIFI_SECTION, {"aps": {}, "matches": {}})
+        carried["moved"] = sorted({*carried.get("moved", ()), floor})
+
+
+async def _wifi_reclaim(hass) -> None:
+    """The signal map is the core's again, floors moved while nobody served it and all."""
+    await group_wifi.reclaim(hass, hass.data.get(_WIFI_SECTION, {}).pop("moved", ()))
 
 
 @callback
@@ -5161,6 +5185,12 @@ _person_visits = {}
 # person -> the key of the last row written to the person log (person_log.row).
 _wifi_since = {}
 _person_log_key = {}
+# While Wi-Fi is handed to an add-on that is not serving it: person -> (their last word, when it was given), kept
+# for WIFI_GRACE_S; and person -> when the word was last given, for who was home on Wi-Fi alone when it was
+# dropped: the events still count them home.
+_wifi_held = {}
+_wifi_lost = {}
+WIFI_GRACE_S = 60.0
 # The visits the events were last told from (persons.visit_events), and when
 # telling starts: a restart's first minutes, with GPS and Wi-Fi not loaded yet,
 # can read someone away who never moved, and that must not run a routine.
@@ -5640,7 +5670,7 @@ async def _save_runtime(hass, final=False):
         # a dying tag, was gone entirely after the 15:34 restart.
         rows = _rows_with_last_seen(rows, _last_seen)
         data = runtime_mod.snapshot(time.time(), kf=_engine.kf_position_state, zones=_engine.zone_state,
-                                    spots=_engine.subzone_state, arrivals=_engine.arrivals, rows=rows, visits=_person_visits, sleep=_person_sleep, asked=_gps_asked, wifi=_wifi_state(hass, _engine), charging=_last_charging, anchors=_engine.anchor_state, collars=_engine.minor_counts, activity=_cat_activity,
+                                    spots=_engine.subzone_state, arrivals=_engine.arrivals, rows=rows, visits=_told_visits(), sleep=_person_sleep, asked=_gps_asked, wifi=_wifi_state(hass, _engine), charging=_last_charging, anchors=_engine.anchor_state, collars=_engine.minor_counts, activity=_cat_activity,
                                     doors={"seen": {d: v for d, v in _engine.door_seen.items() if rooms_mod.door_closed(v[0])
                                                     and (_engine.door_kept.get(d) or (0, 0, 0, 1))[3] is not None},   # not one still waiting to be heard: a reload must not renew the wait
                                            "in": _engine.shut_in, "out": _engine.let_out, "away": _engine.away_since},
@@ -5924,6 +5954,10 @@ def _update_person_sensors(state, hass):
         del state.arrivals[ent]
     for person in [p for p in _person_visits if p not in by_person]:
         del _person_visits[person]
+    for person in [p for p in _wifi_held if p not in by_person]:
+        del _wifi_held[person]
+    for person in [p for p in _wifi_lost if p not in by_person]:
+        del _wifi_lost[person]
     for person in [p for p in _person_sleep if p not in by_person]:
         del _person_sleep[person]
     for person in [p for p in _person_log_key if p not in by_person]:
@@ -6112,12 +6146,26 @@ def _update_person_sensors(state, hass):
             }
             if outrun:
                 wifi_home = source.word(person, view, outrun)
+        given = now
+        if source is not _NO_WIFI:
+            if wifi_home:
+                _wifi_held[person] = (wifi_home, now)
+            else:
+                _wifi_held.pop(person, None)
+        elif person in _wifi_held:
+            word, given = _wifi_held[person]
+            if now - given <= WIFI_GRACE_S:
+                wifi_home = word
+            else:
+                del _wifi_held[person]
+                _events_from = now + EVENTS_SETTLE_S   # settle as after a start: Wi-Fi may be back any moment
         wifi_raw = wifi_home
         _wifi_since[person], wifi_home = persons_mod.wifi_gate(
             wifi_home, _wifi_since.get(person), _person_visits.get(person), now,
             # Not while the events settle after a start: the baseline must see Wi-Fi's word, or the
             # hold ends after it and fires an arrival for someone who never left.
-            0.0 if now < _events_from else _tuning(layout, "wifi_confirm_secs"))
+            # Nor for someone lost only because nobody was serving Wi-Fi: nothing said they left.
+            0.0 if now < _events_from or person in _wifi_lost else _tuning(layout, "wifi_confirm_secs"))
         source.learn(person, view, presence, best, now)
         for suffix, (shown, attrs) in persons_mod.fuse(best, why if best else held_why, presence, held, gps, ignored, home, wifi_home,
                                                              dog=bool(things) and all(classes.get(t) == "dog" for t in things)).items():
@@ -6144,6 +6192,13 @@ def _update_person_sensors(state, hass):
                 # A dog's GPS Outside is no room to sleep in or move between.
                 room_ok = attrs.get("room") not in (None, "unknown") and attrs.get("source") != "gps"
                 _person_places[person] = (attrs["room"], attrs.get("floor")) if room_ok else None
+        prev_visit = _person_visits.get(person) or {}
+        # An away fix counts only if made since Wi-Fi last spoke: an older one did not stop it reading them home.
+        gps_gone = gps and not persons_mod.home_via("away", gps) and (gps.get("reported") or 0) > _wifi_lost.get(person, given)
+        if persons_mod.home_via(presence, gps, wifi_home) or gps_gone or (source is not _NO_WIFI and not wifi_raw):
+            _wifi_lost.pop(person, None)   # something says where they are
+        elif source is _NO_WIFI and prev_visit.get("via") == "wifi":
+            _wifi_lost.setdefault(person, given)
         _person_visits[person] = persons_mod.visit(_person_visits.get(person), persons_mod.home_via(presence, gps, wifi_home), last_heard, now)
         _person_sleep[person] = persons_mod.sleep_tally(_person_sleep.get(person), _person_places.get(person), now, _local_tz,
                                                         _tuning(layout, "sleep_start_hour"), _tuning(layout, "sleep_end_hour"))
@@ -6189,16 +6244,17 @@ def _update_person_sensors(state, hass):
     if log_rows:
         hass.async_add_executor_job(person_log_mod.append, hass.config.path(person_log_mod.LOG_DIRNAME), log_rows,
                                     _tuning(layout, "person_log_hours"))
+    told = _told_visits()
     if now >= _events_from:
-        for event, data in persons_mod.visit_events(_event_visits, _person_visits, pets):
+        for event, data in persons_mod.visit_events(_event_visits, told, pets):
             hass.bus.async_fire(event, data)
-        _event_visits = dict(_person_visits)
+        _event_visits = told
         _event_places, _place_pending, moves = persons_mod.room_changes(_event_places, _place_pending, _person_places, pets)
         for event, data in moves:
             hass.bus.async_fire(event, data)
     else:
         # Settling after a start: BLE and GPS arrivals fire now (the garage), the rest when it ends.
-        early = persons_mod.early_arrivals(_event_visits, _person_visits, _events_from - EVENTS_SETTLE_S)
+        early = persons_mod.early_arrivals(_event_visits, told, _events_from - EVENTS_SETTLE_S)
         for event, data in persons_mod.visit_events(_event_visits, early, pets):
             hass.bus.async_fire(event, data)
         _event_visits = early
@@ -9468,7 +9524,7 @@ def _register_calibration_services(hass) -> None:
             for st in _engine.zone_state.values():
                 if isinstance(st, dict) and st.get("floor") == name:
                     st.pop("dot", None), st.pop("with_watch", None)   # metres in the old frame
-            hooks.floor_moved(_engine.hooks, name)
+            _frame_moved(hass, _engine, name)
             for row in apitricords:
                 if isinstance(row, dict) and row.get("floor") == name:
                     for key in ("cords", "raw"):
@@ -10629,7 +10685,7 @@ async def _set_up_entry(hass, entry):
 
         _sync_addons(hass)   # again: one that registered or left since the first had no core to tell
         if not api_mod.yields(hass, ADDON_WIFI):
-            await group_wifi.reclaim(hass)   # removed while this set up, before anyone listened: no reload comes
+            await _wifi_reclaim(hass)   # removed while this set up, before anyone listened: no reload comes
         if not api_mod.yields(hass, ADDON_VACUUMS):
             group_vacuums.start(hass, entry)
         # Marketplace raises its repair after it has written the files, so the check then sees the new Python.

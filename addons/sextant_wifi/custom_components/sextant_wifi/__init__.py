@@ -23,7 +23,6 @@ _LOGGER = logging.getLogger(__name__)
 _CODE_VERSION = json.loads((Path(__file__).parent / "manifest.json").read_text())["version"]
 
 _HALFWAY = (ConfigEntryState.SETUP_IN_PROGRESS, ConfigEntryState.UNLOAD_IN_PROGRESS)
-# The signal map is big and changes slowly.
 
 
 def _parent_entries(hass) -> list:

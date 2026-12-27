@@ -48,7 +48,7 @@ def _house(tmp_path, monkeypatch, tuning=None, wifi_view=None, wifi_clients=None
         "_person_last": {PERSON: (dict(KITCHEN, updated=heard, arrived=heard - 600), [])},
         "_person_visits": visits, "_event_visits": dict(visits), "_events_from": 0.0,
         "_gps_fixes": {}, "_gps_asked": {}, "_exit_door_opened": {}, "_exit_out": {}, "_person_sleep": {}, "_person_places": {}, "_person_log_key": {},
-        "_wifi_since": {}, "_event_places": {}, "_place_pending": {}, "_wifi_now": {}, "_wifi_store": {},
+        "_wifi_since": {}, "_wifi_held": {}, "_wifi_lost": {}, "_event_places": {}, "_place_pending": {}, "_wifi_now": {}, "_wifi_store": {},
         "_wifi_cycle": lambda *a: dict(wifi_view or {}), "_unifi_clients": lambda h: wifi_clients or {},
         "update_sextant_sensor_state": lambda h, e, s, a=None: written.__setitem__(e, (s, a)),
         "_ask_phones_for_location": lambda *a: False,

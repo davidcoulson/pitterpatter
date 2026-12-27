@@ -156,7 +156,7 @@ def snapshot(now, kf=None, zones=None, spots=None, arrivals=None, rows=None, flo
     # What Wi-Fi association has taught (wifi.py): access-point footprints
     # and tracker-to-person scores. Kept whatever the gap: a week's learning
     # is worth more than a fresh start.
-    if isinstance(wifi, dict) and (wifi.get("aps") or wifi.get("matches") or wifi.get("clients")):
+    if isinstance(wifi, dict) and (wifi.get("aps") or wifi.get("matches") or wifi.get("clients") or wifi.get("moved")):
         out["wifi"] = _json(wifi)
     # Each person's night so far (persons.sleep_tally): a restart at 3 am keeps the night's count.
     nights = {str(p): _json(v) for p, v in (sleep or {}).items() if isinstance(v, dict)}
@@ -238,7 +238,10 @@ def _wifi_clean(wifi):
         if isinstance(entity, str) and entity.startswith("device_tracker.") and isinstance(c, dict):
             mac = c.get("mac")
             clients[entity] = {"mac": str(mac).lower() if isinstance(mac, str) and mac else None}
-    return {"aps": aps, "matches": matches, "clients": clients}
+    out = {"aps": aps, "matches": matches, "clients": clients}
+    if isinstance(wifi.get("moved"), list):   # floors whose signal-map cells are still to be dropped
+        out["moved"] = [f for f in wifi["moved"] if isinstance(f, str)]
+    return out
 
 
 def restore(data, now, max_age=DEFAULT_MAX_AGE_SECS):

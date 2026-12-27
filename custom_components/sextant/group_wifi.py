@@ -569,10 +569,14 @@ def disown() -> None:
     _map_is_current = False
 
 
-async def reclaim(hass) -> None:
-    """The map is the core's again: read it, if an add-on had it."""
+async def reclaim(hass, moved=()) -> None:
+    """The map is the core's again: read it, if an add-on had it, and drop the floors that moved with nobody to hear."""
     if not _map_is_current:
         await load_heat(hass)
+    for floor in moved:
+        _wifi_floor_moved(floor)
+    if moved:
+        await save_heat(hass)
 
 
 def _restore(saved) -> None:

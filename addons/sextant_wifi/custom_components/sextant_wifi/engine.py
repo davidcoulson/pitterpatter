@@ -300,7 +300,7 @@ def wifi_heat_report(hass, layout, floor=None, band=None):
         cells = heat_mod.view(_wifi_heat, f["name"], f.get("scale"), band=band)
         if f["name"] == floor:
             out["cells"] = cells
-        for r in heat_mod.rooms(cells, lambda x, y, fl=f["name"]: link.room_at(fl, x, y)):
+        for r in heat_mod.rooms(cells, link.rooms(f["name"])):
             out["rooms"].append({"floor": f["name"], **r})
     out["rooms"].sort(key=lambda r: r["dbm"])
     # Offsets by whose device it is ("Sam's Watch"): the trackers' own
