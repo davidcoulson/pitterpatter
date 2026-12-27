@@ -10609,8 +10609,8 @@ async def _set_up_entry(hass, entry):
         hass.data.setdefault(DOMAIN, {})["api"] = api_mod.SextantApi(hass)
 
         _sync_addons(hass)   # again: one that registered or left since the first had no core to tell
-        if not api_mod.yields(hass, ADDON_WIFI) and not group_wifi._map_is_current:
-            await group_wifi.load_heat(hass)   # Wi-Fi was removed meanwhile, before anyone listened: no reload comes
+        if not api_mod.yields(hass, ADDON_WIFI):
+            await group_wifi.reclaim(hass)   # removed while this set up, before anyone listened: no reload comes
         if not api_mod.yields(hass, ADDON_VACUUMS):
             group_vacuums.start(hass, entry)
         # Marketplace raises its repair after it has written the files, so the check then sees the new Python.
