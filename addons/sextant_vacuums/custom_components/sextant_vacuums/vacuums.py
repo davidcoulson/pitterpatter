@@ -579,6 +579,8 @@ async def _robot_poll(hass, vac):
     try:
         pos, error = await core(hass).tap(
             "reads", "service.roborock.get_vacuum_current_position", _roborock_position, default=(None, None))(hass, vac)
+        if core(hass) is None:
+            return  # Sextant is being reloaded: which map this is of cannot be asked, so it is not kept
         if error is not None:
             raise ReadFailed(error)
         if isinstance(pos, dict) and isinstance(pos.get("x"), (int, float)) and isinstance(pos.get("y"), (int, float)):
@@ -595,8 +597,6 @@ async def _robot_poll(hass, vac):
             except Exception as e:  # noqa: BLE001 - the trail is optional; placing is not
                 _LOGGER.debug("Robot %s: trail not drawn: %s", vac, e)
 
-            if core(hass) is None:
-                return  # Sextant is being reloaded: the read was good, and the next pass publishes it
             # Published now, not on the next timer pass: a short position_timeout could have expired it by then.
             layout = _layout(hass)
             cfg = _robots(layout).get(vac)

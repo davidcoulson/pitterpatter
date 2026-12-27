@@ -302,7 +302,7 @@ def test_the_layout_is_copied_once_a_save_however_often_the_house_changes(house,
     assert len(asked) == 1
 
 
-def test_a_read_that_ends_while_the_core_is_away_raises_nothing(house):
+def test_a_read_that_ends_while_the_core_is_away_is_passed_over(house):
     house.start_core()
     house.add()
     house.hass.states.get = lambda entity_id: types.SimpleNamespace(state="cleaning", attributes={})
@@ -317,7 +317,8 @@ def test_a_read_that_ends_while_the_core_is_away_raises_nothing(house):
     house.hass.services.async_call = async_call
     asyncio.run(reads.pop())
     rs = vacuums._robot_state["vacuum.rocky"]
-    assert rs["inflight"] is False and (rs["reads_ok"], rs["reads_failed"], rs["fails"]) == (1, 0, 0), "the read was good"
+    assert rs["inflight"] is False and (rs.get("reads_ok", 0), rs.get("reads_failed", 0), rs["fails"]) == (0, 0, 0), "no failed read"
+    assert rs["map"] is None, "which map it is on cannot be asked now: not kept, it may be another floor's"
 
 
 @pytest.mark.parametrize("gone", ["add-on", "core"])
