@@ -279,9 +279,41 @@ def test_room_pairs_are_per_floor_drawn_as_positioning_draws_them_and_follow_a_s
         {"name": "Second Floor", "scale": 100.0, "zones": [room("Kitchen", 0), room("Hall", 400 + gap)]}]}
     run = __import__("asyncio").new_event_loop().run_until_complete
     run(st.save_layout(hass, layout(1000)))
-    ground = sextant._room_pairs(hass, layout(1000), "Ground Floor")
+    ground = sextant._room_pairs(hass, st.get_layout(hass), "Ground Floor")
     assert ground == {frozenset(("Kitchen", "Hall"))}            # 2.1 m apart
-    assert sextant._room_pairs(hass, layout(1000), "Ground Floor") is ground
-    assert sextant._room_pairs(hass, layout(1000), "Second Floor") == set()   # 10 m apart there
+    assert sextant._room_pairs(hass, st.get_layout(hass), "Ground Floor") is ground
+    assert sextant._room_pairs(hass, st.get_layout(hass), "Second Floor") == set()   # 10 m apart there
     run(st.save_layout(hass, layout(100)))
-    assert sextant._room_pairs(hass, layout(100), "Second Floor") == {frozenset(("Kitchen", "Hall"))}
+    assert sextant._room_pairs(hass, st.get_layout(hass), "Second Floor") == {frozenset(("Kitchen", "Hall"))}
+
+
+def test_geometry_of_an_older_layout_is_not_kept_for_the_newer_one(tmp_path):
+    """A save does not wait for a cycle, which goes on with the copy of the layout it began with."""
+    run = __import__("asyncio").new_event_loop().run_until_complete
+    hass = make_hass(tmp_path)
+
+    def layout(offset):
+        plan = _layout(offset)
+        plan["floor"][0]["scale"] = 100.0
+        room = plan["floor"][0]["zones"][0]
+        plan["floor"][0]["zones"].append({**room, "zone_id": "z-hall", "entity_id": "Hall",
+                                          "cords": [{**c, "x": c["x"] + 1000 - offset * 2} for c in room["cords"]]})
+        return plan
+
+    def asked(plan, **more):
+        data = [{"entity": "pet", "data": plan, **more}]
+        at = "Ground Floor"
+        return ([z[1].bounds for z in sextant._floor_zone_polygons(hass, data, "pet", at)],
+                [z[2].bounds for z in sextant._floor_sub_zone_polygons(hass, data, "pet", at)],
+                len(sextant._room_pairs(hass, plan, at)))
+
+    run(st.save_layout(hass, layout(0)))
+    old, version = st.get_layout(hass), st.get_layout_version(hass)
+    run(st.save_layout(hass, layout(450)))
+    new = st.get_layout(hass)
+    copied = sextant._thing_layout(old)   # what a cycle hands on
+    before = asked(old)
+    assert asked(copied, version=version)[:2] == before[:2]
+    now = asked(new)
+    assert now[0][0][0] == 450 and now[1][0][0] == 451 and (before[2], now[2]) == (0, 1)
+    assert asked(new) == now
