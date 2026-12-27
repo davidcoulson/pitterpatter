@@ -166,7 +166,8 @@ def test_a_layout_s_floor_frames_and_room_pairs_are_made_once_and_never_of_an_ol
         assert (await cycle())[0] == [60.0]
         now = house.storage.get_layout(hass)
         assert up_scale(now) == 50.0
-        assert sextant._floor_frames(hass, now) == solve(now)["floors"], "not those the cycle made of the older one"
+        sextant._floor_frames(hass, now)
+        assert solved == [60.0, 50.0], "made anew, not those the cycle made of the older one"
         assert (await cycle())[0] == [], "kept, for the cycles after it"
 
     hass = None
