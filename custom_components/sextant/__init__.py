@@ -2764,8 +2764,11 @@ async def _cycle_once(hass):
             # Robots are Sextant's own things, not Bermuda's: keep theirs. None: a source failed, so
             # nothing is taken for gone this cycle.
             own_things = hooks.things(_engine.hooks, get_layout(hass))
-            full_tracked = set(tracked_prefixes) | {ent for ent, placeable in (own_things or {}).items() if placeable} | set(ids or ())
-            if own_things is not None:
+            known = set(tracked_prefixes) | set(ids or ())
+            full_tracked = known | {ent for ent, placeable in (own_things or {}).items() if placeable}
+            # Bermuda reports nothing for a moment while it reloads. A robot must not make that look like an answer.
+            clean_up = own_things is not None and bool(known)
+            if clean_up:
                 prune_sensors_for_untracked(hass, full_tracked)
             # Before the guards below: a tag's battery needs no fix, only an advert.
             from .sensor import publish_tag_batteries  # noqa: PLC0415 - sensor.py imports this package
@@ -2785,7 +2788,7 @@ async def _cycle_once(hass):
             # And what the sensors' reconcile cannot reach - the settings of
             # a slug Bermuda has left for good - goes too, once the grace in
             # sweep_untracked_things has run out. Never without the carry above.
-            if own_things is not None:
+            if clean_up:
                 await sweep_untracked_things(hass, full_tracked)
             unique_values = sorted(tracked_prefixes)
             # One snapshot for the whole cycle (bermuda_source.hold): released below.
@@ -6983,7 +6986,7 @@ def _floor_scores(c):
     # The access point the owner's phone or watch is joined to, through its
     # learned footprint (wifi.py): a floor that access point never means
     # scores less. Only for the owner's phones and watches; see wifi_floor_weight.
-    c.wifi_factors = {f: group_wifi._wifi_floor_factor(entity, layout, f) for f in c.prox_scores}
+    c.wifi_factors = hooks.floor_factors(c.state.hooks, entity, layout, list(c.prox_scores))
     # Where this thing usually is at this hour (habits.py), when switched on for it.
     c.habit_factors = _habit_floor_factors(c.state, c.hass, layout, entity, list(c.prox_scores))
     c.scores = {f: s * c.biases[f] * c.wifi_factors[f] * c.habit_factors.get(f, 1.0) for f, s in c.prox_scores.items()}
