@@ -249,7 +249,7 @@ def test_a_departure_while_nobody_served_wifi_is_told_when_it_is_back(house, cyc
     entry = _set_up(house)
     cycle()
     _unload(house, entry)
-    assert cycle(30)[1] == [] and cycle(3600) == (None, [])
+    assert cycle(30)[1] == [] and cycle(1800) == (None, [])
     cycle.on_wifi[0] = False
     _set_up(house)
     assert cycle(400) == (None, LEFT)
@@ -374,3 +374,24 @@ def test_the_first_cycle_hears_wifi_at_a_start_and_after_a_code_reload(tmp_path,
     assert heard == [True]
     assert sextant._person_visits[PERSON]["arrived"] == since and not sextant._wifi_lost
     asyncio.run(sextant.async_unload_entry(hass, entry))
+
+
+def test_events_hold_nobody_at_home_for_ever_when_the_add_on_is_gone_for_good(house, cycle):
+    entry = _set_up(house)
+    since = cycle()[0]
+    _unload(house, entry)   # disabled, and left so
+    assert cycle(30) == (since, []) and cycle(60) == (None, [])
+    assert sextant._told_visits()[PERSON]["arrived"] == since
+    assert cycle(sextant.WIFI_LOST_S) == (None, [])   # silently: nothing says they moved
+    assert sextant._told_visits()[PERSON]["arrived"] is None and not sextant._wifi_lost
+    assert cycle() == (None, []) and PERSON in sextant._event_visits
+
+
+def test_removing_the_add_on_gives_the_word_back_to_the_core(house, cycle):
+    entry = _set_up(house)
+    since = cycle()[0]
+    _unload(house, entry)
+    cycle(30), cycle(60)
+    del house.entries["sextant_wifi"]
+    sextant._sync_addons(house.hass)
+    assert cycle() == (cycle.clock[0], []) and not sextant._wifi_lost

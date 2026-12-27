@@ -5199,10 +5199,11 @@ _wifi_since = {}
 _person_log_key = {}
 # While Wi-Fi is handed to an add-on that is not serving it: person -> (their last word, when it was given), kept
 # for WIFI_GRACE_S; and person -> when the word was last given, for who was home on Wi-Fi alone when it was
-# dropped: the events still count them home.
+# dropped: the events still count them home, for WIFI_LOST_S at most.
 _wifi_held = {}
 _wifi_lost = {}
 WIFI_GRACE_S = 60.0
+WIFI_LOST_S = 3600.0
 # The visits the events were last told from (persons.visit_events), and when
 # telling starts: a restart's first minutes, with GPS and Wi-Fi not loaded yet,
 # can read someone away who never moved, and that must not run a routine.
@@ -6211,6 +6212,9 @@ def _update_person_sensors(state, hass):
             _wifi_lost.pop(person, None)   # something says where they are
         elif source is _NO_WIFI and prev_visit.get("via") == "wifi":
             _wifi_lost.setdefault(person, given)
+        if source is _NO_WIFI and now - _wifi_lost.get(person, now) > WIFI_LOST_S:
+            del _wifi_lost[person]   # gone for good: the events take up what the sensors say, telling nothing
+            _event_visits.pop(person, None)
         _person_visits[person] = persons_mod.visit(_person_visits.get(person), persons_mod.home_via(presence, gps, wifi_home), last_heard, now)
         _person_sleep[person] = persons_mod.sleep_tally(_person_sleep.get(person), _person_places.get(person), now, _local_tz,
                                                         _tuning(layout, "sleep_start_hour"), _tuning(layout, "sleep_end_hour"))
