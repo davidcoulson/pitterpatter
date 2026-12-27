@@ -327,6 +327,7 @@ class SextantHealth extends LitElement {
     const settings = {};
     for (const [k, v] of Object.entries(this._tuning)) {
       const s = spec[k];
+      if (!s) continue;   // an add-on's that is not running: the server keeps it
       if (s?.type === "map") continue;   // set by service only; the server keeps it on a save
       if (!tuningChanged(v, s?.default)) continue;   // defaults are not stored as overrides
       settings[k] = s?.type === "bool" ? !!v : s?.type === "str" ? String(v) : Number(v);
