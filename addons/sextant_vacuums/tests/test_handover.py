@@ -1,5 +1,6 @@
 """The vacuums change hands between the running core and the add-on, both ways: always one of them at work, never two."""
 import asyncio
+import importlib
 import importlib.util
 import logging
 import sys
@@ -360,3 +361,104 @@ def test_an_ecovacs_change_during_which_the_core_goes_away_raises_nothing_and_an
         asyncio.run(house.sources[-1](change))
     monkeypatch.setattr(vacuums, "_ecovacs_robot_cycle", goes_away)
     asyncio.run(house.sources[-1](change))
+
+
+_MAP = {"active_map_id": "map-1", "maps": [{"id": "map-1", "name": "Main", "active": True}], "rotation": 0,
+        "rooms": [{"id": 1, "name": "Den", "coordinates": [[0, 0], [5000, 0], [5000, 5000], [0, 5000]]}],
+        "positions": [{"type": "charger", "x": 100, "y": 200}]}
+
+
+@pytest.mark.parametrize("who", ["a user", "the vacuum's new map"])
+@pytest.mark.parametrize("stopped", [True, False])
+def test_a_realignment_waiting_for_the_layout_s_lock_when_the_add_on_stops_saves_nothing(house, monkeypatch, who, stopped):
+    house.start_core()
+    house.add()
+    asyncio.run(st.save_layout(house.hass, {**LAYOUT, "robots": {
+        "vacuum.eco": {"provider": "ecovacs", "floor": "G", "map_entity": "sensor.eco_map"}}}))
+    before = st.get_layout(house.hass)["robots"]
+    states = {"sensor.eco_map": types.SimpleNamespace(state="map-1", attributes=_MAP),
+              "vacuum.eco": types.SimpleNamespace(state="docked", attributes={})}
+    house.hass.states.get = states.get
+    monkeypatch.setattr(addon.commands.er, "async_get", lambda _hass: types.SimpleNamespace(async_get=lambda entity_id: types.SimpleNamespace(
+        entity_id=entity_id, platform=addon.commands.ECOVACS_MAP_INTEGRATION, disabled_by=None)))
+
+    async def scenario():
+        monkeypatch.setattr(api, "LAYOUT_LOCK", lock := asyncio.Lock())
+        async with lock:   # somebody else's save
+            task = asyncio.ensure_future(
+                addon.commands._ecovacs_robot_align(house.hass, "vacuum.eco", "G", "sensor.eco_map", None, None, None) if who == "a user"
+                else house.sources[-1](types.SimpleNamespace(data={"entity_id": "sensor.eco_map"})))
+            for _ in range(20):
+                await asyncio.sleep(0)
+            assert lock._waiters and not task.done(), "it waits for the lock"
+            if stopped:
+                addon._stop(house.hass)
+        if not stopped:
+            await task
+        elif who == "a user":
+            with pytest.raises(ValueError, match="stopped"):
+                await task
+        else:
+            with pytest.raises(asyncio.CancelledError):
+                await task
+
+    asyncio.run(scenario())
+    assert (st.get_layout(house.hass)["robots"] == before) is stopped
+
+
+def test_reload_code_swaps_the_core_under_the_running_add_on(house, monkeypatch, caplog):
+    """The real action, with the core's modules really imported again; only Home Assistant's own part is played here."""
+    house.start_core()
+    house.add()
+    (row,) = house.tick()
+    hass, before, events = house.hass, {n: m for n, m in sys.modules.items() if n.partition(".")[0] == "sextant"}, []
+
+    async def async_unload(_entry_id):
+        assert await sextant.async_unload_entry(hass, house.core_entry)
+        house._after(house.core_entry)
+        for timer in house.timers:
+            await timer(None)   # the add-on's own clock goes on with no core there
+        return True
+
+    async def async_setup(_entry_id):
+        new = sys.modules["sextant"]
+        assert await new.async_setup_entry(hass, house.core_entry)
+        hass.data["sextant"]["api"].release = MIN_SEXTANT   # as start_core
+        house.core_entry.state = ConfigEntryState.LOADED
+        return True
+
+    async def rescan(_hass):
+        return {"sextant": "as on disk now"}
+
+    async def executor(function, *args):
+        return function(*args)
+
+    config_entries = hass.config_entries
+    config_entries.async_unload, config_entries.async_setup = async_unload, async_setup
+    config_entries.async_loaded_entries = lambda domain: [
+        e for e in config_entries.async_entries(domain) if e.state is ConfigEntryState.LOADED]
+    house.core_entry.title = "Sextant"
+    hass.async_add_import_executor_job = executor
+    hass.bus.async_fire = lambda event, data=None, context=None: events.append((event, data))
+    hass.data[sextant.DATA_INTEGRATIONS] = {"sextant": "as at the start"}
+    monkeypatch.setattr(sextant, "async_get_custom_components", rescan)
+    monkeypatch.setattr(sextant, "async_invalidate_translations", lambda *_: None)
+    monkeypatch.setattr(sextant, "_import_code", importlib.import_module)   # its own asks the loader, which the stubs lack
+    monkeypatch.setattr(sextant, "persistent_notification", types.SimpleNamespace(
+        async_create=lambda *_a, **_kw: None, async_dismiss=lambda *_: None))
+    try:
+        with caplog.at_level(logging.DEBUG, logger=vacuums.__name__):
+            asyncio.run(sextant.reload_code(hass))
+        new = sys.modules["sextant"]
+        assert new is not sextant and type(api.get(hass)) is new.api_mod.SextantApi is not api.SextantApi, "the new code runs"
+        assert [data["ok"] for event, data in events if event == "hot_reload"] == [True]
+        assert sys.modules[DOMAIN] is addon and house.at_work() == [DOMAIN] and house.reloads == []
+        assert not [r for r in caplog.records if r.name == vacuums.__name__], "the pass without a core said nothing"
+        assert new.hooks.things(new._engine.hooks, new.get_layout(hass)) == {"vacuum_rocky": True}
+        for timer in house.timers:
+            asyncio.run(timer(None))
+        assert [{k: v for k, v in r.items() if k != "updated"} for r in new.apitricords] == [row], "placed as before, in the new code's table"
+    finally:
+        for name in [n for n in sys.modules if n.partition(".")[0] == "sextant"]:
+            del sys.modules[name]
+        sys.modules.update(before)

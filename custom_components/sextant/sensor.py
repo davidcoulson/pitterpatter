@@ -800,7 +800,7 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
     release_prefix = "sextant_release_"
     entity_registry = er.async_get(hass)
     # A vacuum lined up with a floor that Home Assistant does not have now gets no sensors, but keeps their
-    # registry entries, renamed or not, with what the user set on them, until it is taken out of Sextant.
+    # registry entries, renamed or not, with what the user set on them. Not one whose lining up has no fit now.
     away = set(group_vacuums.robot_things(get_layout(hass))) - set(entities)
     if expected_entity_ids:
         stale_sextant_ids = [
