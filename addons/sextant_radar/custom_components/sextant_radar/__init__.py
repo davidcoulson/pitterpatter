@@ -87,8 +87,8 @@ def _clear_rooms(hass) -> None:
 
 
 def _clear_rooms_later(hass) -> None:
-    if until := hass.data.pop(ROOMS_UNTIL, None):
-        until.cancel()
+    if ROOMS_UNTIL in hass.data:   # a reload does not give the kept answer longer
+        return
     hass.data[ROOMS_UNTIL] = asyncio.get_running_loop().call_later(ROOMS_KEEP_S, _clear_rooms, hass)
 
 

@@ -183,3 +183,31 @@ def test_while_sextant_is_away_it_looks_again_at_its_own_tick(tmp_path, monkeypa
     with pytest.raises(asyncio.CancelledError):
         run(engine._radar_loop(hass))
     assert slept == [0.5, 0.5, 0.5]
+
+
+def _keeping(hass):
+    """As after a reload: a kept answer on the rooms, waiting for this one's."""
+    hass.data[engine.ROOMS_UNTIL] = types.SimpleNamespace(cancel=lambda: None)
+
+
+def test_a_kept_answer_waits_for_a_target_that_shows_a_tick_late(tmp_path):
+    hass, core, states = house(tmp_path)
+    core.tuned["mmwave_verify_s"] = 2.0
+    _keeping(hass)
+    on = states["binary_sensor.t1a"]
+    states["binary_sensor.t1a"] = state("off")
+    at = time.time()
+    _cycle(hass, at)
+    states["binary_sensor.t1a"] = on
+    _cycle(hass, at + 1)
+    _cycle(hass, at + 2.5)   # the window is over, the target not yet verified
+    assert core.rooms == []
+    _cycle(hass, at + 3.5)
+    assert core.rooms[-1][("Office Floor", "Office")]["count"] == 1
+
+
+def test_a_kept_answer_is_replaced_when_the_radar_went_during_the_reload(tmp_path):
+    hass, core, _ = house(tmp_path, office(radars=[]))
+    _keeping(hass)
+    _cycle(hass)
+    assert core.rooms == [{}]

@@ -244,3 +244,16 @@ def test_a_stop_cancelled_while_it_waits_for_the_loop_stays_cancelled(tmp_path, 
             await stopping
 
     run(go())
+
+
+def test_reloads_do_not_start_the_kept_answer_s_time_again(tmp_path):
+    hass, _core, _ = house(tmp_path)
+
+    async def go():
+        radar._clear_rooms_later(hass)
+        first = hass.data[radar.ROOMS_UNTIL]
+        radar._clear_rooms_later(hass)
+        assert hass.data[radar.ROOMS_UNTIL] is first and not first.cancelled()
+        first.cancel()
+
+    run(go())

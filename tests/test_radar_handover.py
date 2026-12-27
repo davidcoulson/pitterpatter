@@ -10,7 +10,7 @@ from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntr
 from homeassistant.exceptions import ConfigEntryNotReady
 
 import sextant
-from sextant import api, group_radar, hooks, storage, tuning_page
+from sextant import api, hooks, storage, tuning_page, world
 from sextant.const import ADDON_RADAR
 from test_setup import _Entry, _full_hass
 
@@ -146,6 +146,7 @@ class House:
 def house(tmp_path, monkeypatch):
     was = sextant._engine.hooks, dict(sextant.TUNING_SPEC), {group: dict(rows) for group, rows in tuning_page.PAGE.items()}
     monkeypatch.setattr(api, "_failing", set())
+    monkeypatch.setattr(world, "TICKS", dict(world.TICKS))   # the add-on's loop taps its own
     yield House(tmp_path, monkeypatch)
     sextant._engine.hooks = was[0]
     for table, before in ((sextant.TUNING_SPEC, was[1]), (tuning_page.PAGE, was[2])):

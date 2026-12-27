@@ -290,7 +290,7 @@ async def _radar_cycle(hass, now=None):
                 {}, sensors, _room_presence_on, now, _room_holds(floors), link.tuning(hass, "mmwave_hold_s")))
             return True
         _room_presence_on.clear()
-        if _radar_frame["targets"] or _radar_tracker.tracks or _rooms_told:
+        if _radar_frame["targets"] or _radar_tracker.tracks or _rooms_told or ROOMS_UNTIL in hass.data:
             _radar_frame = {"t": now, "targets": [], "claims": {}}
             _radar_tracker.clear()
             _report_untracked(0, {"rooms": [], "targets": []})
@@ -370,8 +370,8 @@ async def _radar_cycle(hass, now=None):
         by_room = radars_mod.presence_rooms(by_room, _presence_sensors(hass, floors), _room_presence_on, now, holds, _radar_tracker.hold_s)
     if _first_reading is None:
         _first_reading = now
-    # Not before a target can be verified: until then the rooms keep what was said before this start.
-    if now - _first_reading >= _radar_tracker.verify_s:
+    # An answer kept over a reload stands until this one's targets are verified.
+    if ROOMS_UNTIL not in hass.data or (now - _first_reading >= _radar_tracker.verify_s and len(counted) == len(tracks)):
         _tell_rooms(hass, by_room)          # every reading: a hold or "extended" runs out with nothing else changing
     _radar_push(hass, tracks)
     if link.tuning(hass, "mmwave_auto_pins"):
