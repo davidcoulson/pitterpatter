@@ -217,7 +217,7 @@ def _radar_push(hass, tracks):
         return
     _radar_pushed = shape
     try:
-        link.push_live(hass, {"radar": True, "radar_targets": tracks})
+        link.push(hass, tracks)
     except Exception as e:  # noqa: BLE001 - the picture is never the point
         _LOGGER.debug("Radar tracks not pushed: %s", e)
 
@@ -308,7 +308,7 @@ async def _radar_cycle(hass, now=None):
             seen_by[radar.get("radar_id")] = seen_by.get(radar.get("radar_id"), 0) + 1
             if t["outside"]:
                 continue                     # behind a wall: someone else's room
-            if link.in_no_go(hass, floor["name"], *t["cords"]):
+            if any(no_go and polygon.contains(Point(*t["cords"])) for _, polygon, no_go in link.room_polygons(hass, floor["name"])):
                 continue                     # the stairwell, or the garden through the window
             targets.append({"floor": floor["name"], "radar": radar.get("radar_id"), "radar_name": spec.get("name") or radar["device_id"],
                             "index": t["index"], "cords": t["cords"], "speed": t["speed"],

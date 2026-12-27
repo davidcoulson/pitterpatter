@@ -169,11 +169,15 @@ async def async_remove_entry(hass, entry) -> None:
     """Drop its notice, which one removed while it waited would leave until a restart, and give the sensor back."""
     ir.async_delete_issue(hass, DOMAIN, f"needs_{PARENT}")
     # Home Assistant removes the entry whatever its unload said, and the registry does not move a loaded entity.
+    # A step that fails must not skip the hand-back: Home Assistant deletes what is still this entry's afterwards.
     if DOMAIN in hass.data:
-        await _stop(hass)
+        try:
+            await _stop(hass)
+        except Exception:
+            _LOGGER.exception("Could not stop radar while removing it")
     if sensor := hass.data.pop(f"{DOMAIN}_sensor", None):
         try:
             await sensor.async_remove()
-        except Exception:  # noqa: BLE001 - its registry entry must still go back, or it is deleted with this one's
-            _LOGGER.warning("The untracked people sensor was not unloaded", exc_info=True)
+        except Exception:
+            _LOGGER.exception("Could not remove the untracked people sensor cleanly")
     handover.give_back(hass)

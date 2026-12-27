@@ -41,7 +41,7 @@ def test_a_target_nobody_claims_is_untracked_and_its_room_occupied(tmp_path):
     assert count == 1 and attrs["rooms"] == ["Office"] and attrs["targets"][0]["radar"] == "Office Presence"
     assert core.rooms[-1] == {("Office Floor", "Office"): {"count": 1, "held": 0, "unknown": 1, "pets": 0}}
     [push] = core.pushed
-    assert push["radar"] is True and push["radar_targets"][0]["cords"] == [500.0, 800.0]
+    assert push[0]["cords"] == [500.0, 800.0]
     _cycle(hass)
     assert len(core.pushed) == 1, "only changes are pushed"
 

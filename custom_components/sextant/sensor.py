@@ -833,7 +833,7 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
         hass.data["sextant_sensors"][ACCURACY_ENTITY_ID] = accuracy
         new_sensors.append(accuracy)
     # Sextant Radar makes this one while it has an entry, under the same ids.
-    if UNTRACKED_ENTITY_ID not in hass.data["sextant_sensors"] and not api.addon_owns(hass, ADDON_RADAR):
+    if UNTRACKED_ENTITY_ID not in hass.data["sextant_sensors"] and not api.yields(hass, ADDON_RADAR):
         untracked = SextantUntrackedSensor()
         hass.data["sextant_sensors"][UNTRACKED_ENTITY_ID] = untracked
         new_sensors.append(untracked)

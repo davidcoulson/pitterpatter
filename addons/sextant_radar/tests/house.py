@@ -33,7 +33,7 @@ class FakeCore:
         self.hass, self.layout, self.version = hass, layout, 0
         self.tuned = {"mmwave_verify_s": 0.0}   # counted at once
         self.rows, self.frames, self.rooms, self.pushed, self.pins, self.released = [], {}, [], [], [], []
-        self.adjusters, self.forgets, self.moves, self.commands, self.live = [], [], [], {}, {}
+        self.adjusters, self.forgets, self.moves, self.commands, self.payloads = [], [], [], {}, []
 
     def sections(self, *names):
         return {} if self.layout is None else {"floor": copy.deepcopy(self.layout["floor"])}
@@ -51,9 +51,6 @@ class FakeCore:
     def room_at(self, floor, x, y):
         return sextant.find_zone_for_point(self.hass, [{"entity": "_r", "data": self.layout}], "_r", floor, Point(x, y))
 
-    def in_no_go(self, floor, x, y):
-        return sextant._point_in_no_go((x, y), self._polys(floor))
-
     def tuning(self, name):
         return self.tuned[name] if name in self.tuned else sextant._tuning(self.layout, name)
 
@@ -61,7 +58,7 @@ class FakeCore:
         return [dict(r) for r in self.rows]
 
     def floor_frame(self, floor):
-        return self.frames.get(floor, 0)
+        return self.frames.get(floor, 0), 0.0
 
     def state(self, entity_id):
         return self.hass.states.get(entity_id)
@@ -72,8 +69,8 @@ class FakeCore:
     def room_presence(self, rooms):
         self.rooms.append(rooms)
 
-    def push_live(self, payload):
-        self.pushed.append(payload)
+    def push(self, *, radar_targets=None):
+        self.pushed.append(radar_targets)
 
     async def add_pin(self, entity, floor, x, y, *, source, since, frame):
         self.pins.append({"entity": entity, "floor": floor, "x": x, "y": y, "source": source, "since": since, "frame": frame})
@@ -87,12 +84,9 @@ class FakeCore:
         return lambda: table.pop(key, None) and None
 
     def register_hook(self, addon, kind, function):
-        table = {"adjust_fix": self.adjusters, "forget": self.forgets, "floor_moved": self.moves}[kind]
+        table = {"adjust_fix": self.adjusters, "forget": self.forgets, "floor_moved": self.moves, "payload": self.payloads}[kind]
         table.append(function)
         return lambda: table.remove(function) if function in table else None
-
-    def live_source(self, name, snapshot):
-        return self._keep(self.live, name, snapshot)
 
     def register_command(self, name, handler):
         return self._keep(self.commands, name, handler)

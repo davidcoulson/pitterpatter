@@ -91,14 +91,14 @@ def test_set_up_and_unload(tmp_path, monkeypatch):
     async def go():
         assert await radar.async_setup_entry(hass, entry) is True
         assert set(core.commands) == {"sextant/radar/devices", "sextant/radar/targets"}
-        assert set(core.live) == {"radar_targets"} and len(core.adjusters) == len(core.forgets) == len(core.moves) == 1
+        assert len(core.adjusters) == len(core.forgets) == len(core.moves) == len(core.payloads) == 1
         await asyncio.sleep(0.05)   # the loop reads the house
-        assert core.rooms and core.live["radar_targets"]()
+        assert core.rooms and core.payloads[0]("positions")["radar_targets"]
         assert await radar.async_unload_entry(hass, entry) is True
         assert all(t.done() for t in entry.tasks)
 
     run(go())
-    assert core.commands == {} and core.live == {} and core.adjusters == core.forgets == core.moves == []
+    assert core.commands == {} and core.adjusters == core.forgets == core.moves == core.payloads == []
     assert core.rooms[-1] == {}, "its word on the rooms goes with it"
 
 
@@ -160,3 +160,33 @@ def test_a_setup_cancelled_after_the_sensor_keeps_no_reference_to_it(tmp_path, m
     with pytest.raises(asyncio.CancelledError):
         run(radar.async_setup_entry(hass, Entry()))
     assert "sextant_radar_sensor" not in hass.data
+
+
+def test_a_stop_that_fails_still_gives_the_sensor_back(tmp_path, monkeypatch, caplog):
+    hass, _core, _ = _setup_house(tmp_path, monkeypatch)
+    done = []
+    monkeypatch.setattr(radar.ir, "async_delete_issue", lambda h, d, i: None)
+    monkeypatch.setattr(radar.handover, "give_back", lambda h: done.append("given"))
+
+    async def fails(hass):
+        raise RuntimeError("stop failed")
+
+    monkeypatch.setattr(radar, "_stop", fails)
+    hass.data["sextant_radar"] = {}
+    run(radar.async_remove_entry(hass, Entry()))
+    assert done == ["given"] and "stop failed" in caplog.text
+
+
+def test_a_cancelled_removal_is_let_through(tmp_path, monkeypatch):
+    hass, _core, _ = _setup_house(tmp_path, monkeypatch)
+    done = []
+    monkeypatch.setattr(radar.ir, "async_delete_issue", lambda h, d, i: None)
+    monkeypatch.setattr(radar.handover, "give_back", lambda h: done.append("given"))
+
+    async def cancelled():
+        raise asyncio.CancelledError
+
+    hass.data["sextant_radar_sensor"] = types.SimpleNamespace(async_remove=cancelled)
+    with pytest.raises(asyncio.CancelledError):
+        run(radar.async_remove_entry(hass, Entry()))
+    assert done == []

@@ -3,9 +3,7 @@ from .const import DOMAIN, PARENT
 
 # What api.py must have. A core without it keeps doing radar itself and the add-on waits.
 NEEDS = ("sections", "layout_version", "tuning", "state", "tap", "register_hook", "register_command", "release_entities",
-         "fixes", "room_presence", "add_pin",
-         # shortcut: not in api.py yet, named as plans/2026-12-27-lift-radar.md asks; fit them when the core has them.
-         "room_polygons", "room_at", "in_no_go", "floor_frame", "live_source", "push_live")
+         "fixes", "room_presence", "add_pin", "room_polygons", "room_at", "floor_frame", "push")
 # (api, its layout_version) and the floors made of it: sections() copies, and the radars are read several times a second.
 _floors = (None, None, None)
 
@@ -42,10 +40,6 @@ def room_at(hass, floor, x, y):
     return core(hass).room_at(floor, x, y)
 
 
-def in_no_go(hass, floor, x, y):
-    return core(hass).in_no_go(floor, x, y)
-
-
 def tuning(hass, name):
     return core(hass).tuning(name)
 
@@ -55,7 +49,8 @@ def fixes(hass):
 
 
 def floor_frame(hass, floor):
-    return core(hass).floor_frame(floor)
+    """Which plan frame the floor is in: it goes up with every move."""
+    return core(hass).floor_frame(floor)[0]
 
 
 def state(hass, entity_id):
@@ -68,8 +63,8 @@ def room_presence(hass, rooms):
         api.room_presence(rooms)
 
 
-def push_live(hass, payload):
-    core(hass).push_live(payload)
+def push(hass, tracks):
+    core(hass).push(radar_targets=tracks)
 
 
 async def add_pin(hass, entity, floor, x, y, **pin):
@@ -90,6 +85,6 @@ def register(api, keep, *, adjust_fix, forget, floor_moved, radar_targets, comma
     keep(api.register_hook(DOMAIN, "adjust_fix", lambda entity, floor, _layout: adjust_fix(entity, floor)))
     keep(api.register_hook(DOMAIN, "forget", forget))
     keep(api.register_hook(DOMAIN, "floor_moved", floor_moved))
-    keep(api.live_source("radar_targets", radar_targets))
+    keep(api.register_hook(DOMAIN, "payload", lambda _what: {"radar_targets": radar_targets()}))
     for name, handler in commands.items():
         keep(api.register_command(name, handler))
