@@ -1,6 +1,7 @@
 """The real core and the real Sextant Radar: the radars are run by one of them, and by the one that should."""
 import asyncio
 import sys
+import time
 import types
 from pathlib import Path
 
@@ -9,13 +10,40 @@ from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntr
 from homeassistant.exceptions import ConfigEntryNotReady
 
 import sextant
-from sextant import api, hooks, tuning_page
+from sextant import api, group_radar, hooks, storage, tuning_page
 from sextant.const import ADDON_RADAR
 from test_setup import _Entry, _full_hass
 
-sys.path.append(str(Path(__file__).resolve().parents[1] / "addons/sextant_radar/custom_components"))
+_ADDON = Path(__file__).resolve().parents[1] / "addons/sextant_radar"
+sys.path += [str(_ADDON / "custom_components"), str(_ADDON / "tests")]
 import sextant_radar as radar  # noqa: E402
-from sextant_radar import engine, resources  # noqa: E402
+from house import SPEC, office, state  # noqa: E402
+from sextant_radar import engine, handover, resources  # noqa: E402
+from sextant_radar.const import ENTITY_ID  # noqa: E402
+
+_TAKE_OVER, _GIVE_BACK = handover.take_over, handover.give_back   # House stands in for both
+OFFICE = ("Office Floor", "Office")
+
+
+class Registry:
+    """The entity registry's move, keeping the entry: its id is what the user's history and names hang on."""
+
+    def __init__(self):
+        self.entries = {ENTITY_ID: ("sextant", "entry-1")}
+
+    def async_get_entity_id(self, domain, platform, unique_id):
+        return next((e for e, (p, _) in self.entries.items() if p == platform), None)
+
+    def async_update_entity_platform(self, entity_id, platform, *, new_config_entry_id):
+        self.entries[entity_id] = (platform, new_config_entry_id)
+
+
+async def _until(check, seconds=3.0):
+    for _ in range(int(seconds / 0.01)):
+        if check():
+            return
+        await asyncio.sleep(0.01)
+    raise AssertionError("it did not come to that")
 
 
 class _AddOnEntry:
@@ -227,15 +255,104 @@ def test_installed_while_sextant_starts(house, monkeypatch):
     asyncio.run(go())
 
 
-def test_a_sextant_set_up_again_keeps_no_room_the_radars_once_held(house):
-    """Disabled with Sextant down, the add-on had nobody to take its word back from."""
+def test_one_radar_through_install_reading_reloads_and_removal(house, monkeypatch):
+    hass, registry = house.hass, Registry()
+    states = {"sensor.t1x": state(0, "in"), "sensor.t1y": state(39.37, "in"), "sensor.t1s": state(0, "mph"),
+              "binary_sensor.t1a": state("on")}
+    hass.states.get = states.get
+    monkeypatch.setattr(engine, "_find_radars", lambda hass: {"dev1": dict(SPEC)})
+    monkeypatch.setattr(radar.handover, "take_over", _TAKE_OVER)
+    monkeypatch.setattr(radar.handover, "give_back", _GIVE_BACK)
+    monkeypatch.setattr(handover, "er", types.SimpleNamespace(async_get=lambda hass: registry))
+    monkeypatch.setattr(radar, "ROOMS_KEEP_S", 0.6)
+    monkeypatch.setattr(sextant, "apitricords", [])
+    published, pushed = [], []
+    publish = sextant._publish_rooms
+    monkeypatch.setattr(sextant, "_publish_rooms",
+                        lambda hass: (published.append(dict(hass.data.get("sextant_radar_rooms") or {})), publish(hass)))
+    sextant.async_dispatcher_connect(hass, sextant.SIGNAL_BPS_UPDATE, pushed.append)
+
+    def rooms():
+        return hass.data.get("sextant_radar_rooms") or {}
+
+    def targets():
+        return [p["radar_targets"] for p in pushed if p.get("radar")]
+
+    async def go():
+        hass.data["sextant"] = {}
+        await storage.save_layout(hass, {**office(), "tuning": {"mmwave_verify_s": 0.2, "mmwave_tick_s": 0.05}})
+        await house.core_up()
+        house.install()
+        await house.add_on_up()
+        assert registry.entries == {ENTITY_ID: ("sextant_radar", "ra1")}
+        await _until(lambda: rooms().get(OFFICE, {}).get("count") == 1)
+        assert targets()[-1][0]["cords"] == [500.0, 800.0]
+        sextant.apitricords.append({"ent": "phone", "floor": "Office Floor", "raw": [520, 815], "cords": [520, 815],
+                                    "updated": time.time(), "speed": 0.0})
+        fix = sextant._engine.hooks["adjust_fix"][ADDON_RADAR]
+        await _until(lambda: fix("phone", "Office Floor", storage.get_layout(hass)) is not None)
+        assert fix("phone", "Office Floor", storage.get_layout(hass))["cords"] == [500.0, 800.0]
+
+        await house.core_down()
+        await asyncio.sleep(0.1)
+        await house.core_up()
+        assert rooms()[OFFICE]["count"] == 1, "a reload of Sextant does not empty the room"
+
+        del published[:], pushed[:]
+        await house.add_on_down()
+        assert targets()[-1] == [], "the open pages stop drawing them"
+        await house.add_on_up()
+        await asyncio.sleep(0.4)
+        assert rooms()[OFFICE]["count"] == 1 and all(p.get(OFFICE) for p in published), "nor does a reload of the add-on"
+
+        await house.add_on_down()   # and one whose next setup never comes
+        assert rooms()
+        await _until(lambda: not rooms())
+
+        await house.add_on_up()
+        await _until(lambda: rooms())
+        house.entry.disabled_by = "user"   # as Home Assistant marks it before the unload
+        await house.add_on_down()
+        assert not rooms(), "disabled, at once"
+
+        house.entry.disabled_by = None
+        await house.add_on_up()
+        await _until(lambda: rooms())
+        del pushed[:]
+        await house.remove()
+        assert not rooms() and targets()[-1] == []
+        assert registry.entries == {ENTITY_ID: ("sextant", "entry-1")}
+        await house.core_down()
+
+    asyncio.run(go())
+
+
+@pytest.mark.parametrize("disabled", [False, True])
+def test_rooms_kept_over_a_reload_of_sextant_do_not_outlast_a_silent_add_on(house, monkeypatch, disabled):
+    monkeypatch.setattr(sextant, "RADAR_ROOMS_KEEP_S", 0.05)
+
     async def go():
         await house.core_up()
         house.install()
+        house.entry.disabled_by = "user" if disabled else None
         await house.core_down()
         house.hass.data["sextant_radar_rooms"] = {("F", "Den"): {"count": 1, "held": 0}}
         await house.core_up()
+        assert bool(house.hass.data.get("sextant_radar_rooms")) is not disabled
+        await asyncio.sleep(0.15)
         assert not house.hass.data.get("sextant_radar_rooms")
         await house.core_down()
+
+    asyncio.run(go())
+
+
+def test_a_code_reload_of_sextant_keeps_the_add_on_s_word_on_the_rooms(house):
+    async def go():
+        await house.core_up()
+        house.install()
+        house.hass.data["sextant_radar_rooms"] = {("F", "Den"): {"count": 1, "held": 0}}
+        await house.core_down()
+        await sextant._reset_runtime_state(house.hass)
+        assert house.hass.data["sextant_radar_rooms"]
 
     asyncio.run(go())

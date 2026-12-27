@@ -510,6 +510,8 @@ def let_go(hass, now) -> None:
     global _radar_frame
     _radar_frame = {"t": now, "targets": [], "claims": {}}
     _radar_tracker.clear()
+    for table in (_radar_still, _radar_last_pin, _radar_pet_claims, _room_presence_on):
+        table.clear()
     _core().update_sextant_sensor_state(hass, UNTRACKED_ENTITY_ID, 0, {"rooms": [], "targets": []})
     _core().radar_rooms(hass, {})
     _radar_push(hass, [])

@@ -64,7 +64,9 @@ def room_presence(hass, rooms):
 
 
 def push(hass, tracks):
-    core(hass).push(radar_targets=tracks)
+    # Also called while unloading, as room_presence.
+    if (api := core(hass)) is not None and usable(api):
+        api.push(radar_targets=tracks)
 
 
 async def add_pin(hass, entity, floor, x, y, **pin):

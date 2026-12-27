@@ -1,4 +1,5 @@
 """What the radars do, through the core's interface only (moved from tests/test_radars.py)."""
+import asyncio
 import time
 import types
 
@@ -164,3 +165,21 @@ def test_what_it_puts_in_the_pages_payload_is_plain_json(tmp_path):
     made = hooks.new()
     hooks.add(made, "payload", ADDON_RADAR, lambda _what: {"radar_targets": tracks})
     assert hooks.payload(made, "positions") == {"radar_targets": tracks}
+
+
+def test_while_sextant_is_away_it_looks_again_at_its_own_tick(tmp_path, monkeypatch):
+    """Sleeping the idle time, a reload of Sextant left a room off for seconds after it was back."""
+    hass, core, _ = house(tmp_path)
+    core.tuned["mmwave_tick_s"] = 0.5
+    slept = []
+
+    async def sleep(seconds):
+        slept.append(seconds)
+        hass.data["sextant"] = {}
+        if len(slept) == 3:
+            raise asyncio.CancelledError
+
+    monkeypatch.setattr(engine.asyncio, "sleep", sleep)
+    with pytest.raises(asyncio.CancelledError):
+        run(engine._radar_loop(hass))
+    assert slept == [0.5, 0.5, 0.5]

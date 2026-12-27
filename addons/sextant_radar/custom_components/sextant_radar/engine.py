@@ -11,7 +11,9 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from shapely.geometry import Point
 
-from . import link, radars as radars_mod
+from . import link
+from . import radars as radars_mod
+from .const import ROOMS_UNTIL
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -193,8 +195,8 @@ async def _radar_loop(hass):
     crossing a room is a different thing to watch than a phone's Bluetooth
     fix, and the 15 s cycle would show every third step. Idles while no
     radar is placed, and while Sextant is not set up."""
+    tick, placed = RADAR_IDLE_S, False   # while Sextant is away, as at the last look
     while True:
-        tick, placed = RADAR_IDLE_S, False
         try:
             if link.core(hass) is not None:
                 tick = link.tuning(hass, "mmwave_tick_s")
@@ -227,6 +229,7 @@ untracked = [None, {}]
 on_untracked = None
 # Whether the rooms hold an answer of ours, to take back when the last radar and sensor go.
 _rooms_told = False
+_first_reading = None          # when the radars were first read since reset()
 
 
 def _report_untracked(count, attrs):
@@ -237,6 +240,8 @@ def _report_untracked(count, attrs):
 
 def _tell_rooms(hass, rooms):
     global _rooms_told
+    if until := hass.data.pop(ROOMS_UNTIL, None):   # the word kept over a reload is replaced here
+        until.cancel()
     _rooms_told = bool(rooms)
     link.room_presence(hass, rooms)
 
@@ -265,7 +270,7 @@ async def _radar_cycle(hass, now=None):
     """One reading: every placed radar's targets, followed as tracks and
     paired with things; the untracked count, the rooms and the subscribers
     told; automatic pins taken. True when a radar is placed."""
-    global _radar_frame
+    global _radar_frame, _first_reading
     now = time.time() if now is None else now
     floors = link.floors(hass)
     if floors is None:
@@ -363,7 +368,11 @@ async def _radar_cycle(hass, now=None):
                 seen["unknown"] += not t["thing"] and t["id"] not in pets   # no phone, watch, pet tag or robot accounts for it
                 seen["pets"] += t["id"] in pets
         by_room = radars_mod.presence_rooms(by_room, _presence_sensors(hass, floors), _room_presence_on, now, holds, _radar_tracker.hold_s)
-    _tell_rooms(hass, by_room)              # every reading: a hold or "extended" runs out with nothing else changing
+    if _first_reading is None:
+        _first_reading = now
+    # Not before a target can be verified: until then the rooms keep what was said before this start.
+    if now - _first_reading >= _radar_tracker.verify_s:
+        _tell_rooms(hass, by_room)          # every reading: a hold or "extended" runs out with nothing else changing
     _radar_push(hass, tracks)
     if link.tuning(hass, "mmwave_auto_pins"):
         await _radar_auto_pins(hass, floors, tracks, rows, now, seen_by)
@@ -448,11 +457,11 @@ def fresh_targets(now) -> list:
 
 def reset() -> None:
     """Nothing from an earlier setup of the entry."""
-    global _radar_frame, _radar_tracker, _radar_pushed, _rooms_told, on_untracked
+    global _radar_frame, _radar_tracker, _radar_pushed, _rooms_told, _first_reading, on_untracked
     _radar_specs_cache.update(at=0.0, specs={})
     _radar_frame = {"t": 0.0, "targets": [], "claims": {}}
     _radar_tracker = radars_mod.Tracker()
-    _radar_pushed, _rooms_told, on_untracked = None, False, None
+    _radar_pushed, _rooms_told, _first_reading, on_untracked = None, False, None, None
     untracked[:] = None, {}
     for table in (_radar_still, _radar_last_pin, _room_presence_on, _radar_pet_claims):
         table.clear()

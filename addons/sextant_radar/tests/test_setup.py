@@ -15,7 +15,7 @@ from sextant_radar.const import MIN_SEXTANT
 
 
 class Entry:
-    entry_id, state = "ra1", ConfigEntryState.SETUP_IN_PROGRESS
+    entry_id, state, disabled_by = "ra1", ConfigEntryState.SETUP_IN_PROGRESS, None
 
     def __init__(self):
         self.unloads, self.tasks, self.runtime_data = [], [], None
@@ -99,7 +99,23 @@ def test_set_up_and_unload(tmp_path, monkeypatch):
 
     run(go())
     assert core.commands == {} and core.adjusters == core.forgets == core.moves == core.payloads == []
-    assert core.rooms[-1] == {}, "its word on the rooms goes with it"
+    assert core.pushed[-1] == [], "the open pages stop drawing them"
+    assert core.rooms[-1], "a plain unload is a reload: the rooms keep their answer for now"
+
+
+def test_a_disabled_entry_takes_its_word_on_the_rooms_with_it(tmp_path, monkeypatch):
+    hass, core, _ = _setup_house(tmp_path, monkeypatch)
+    monkeypatch.setattr(engine, "_find_radars", lambda h: {"dev1": dict(SPEC)})
+    entry = Entry()
+
+    async def go():
+        assert await radar.async_setup_entry(hass, entry) is True
+        await asyncio.sleep(0.05)
+        entry.disabled_by = "user"
+        assert await radar.async_unload_entry(hass, entry) is True
+
+    run(go())
+    assert core.rooms[-1] == {}
 
 
 def test_a_sensor_that_fails_leaves_nothing_behind(tmp_path, monkeypatch):

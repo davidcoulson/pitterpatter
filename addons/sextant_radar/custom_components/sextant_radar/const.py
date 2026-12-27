@@ -13,3 +13,5 @@ CORE_DEVICE = ("sextant", "sextant_system")
 # The sensor keeps the names it has in the core.
 ENTITY_ID = "sensor.sextant_untracked_people"
 UNIQUE_ID = "sextant_untracked_people"
+# hass.data: the timer that ends the rooms' answer kept over a reload.
+ROOMS_UNTIL = f"{DOMAIN}_rooms_until"

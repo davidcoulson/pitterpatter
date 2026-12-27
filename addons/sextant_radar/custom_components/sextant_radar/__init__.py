@@ -17,7 +17,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from . import commands, engine, handover, link, requires, resources
-from .const import DOMAIN, INTERFACES, MIN_SEXTANT, PARENT, PARENT_NAME, PARENT_URL
+from .const import DOMAIN, INTERFACES, MIN_SEXTANT, PARENT, PARENT_NAME, PARENT_URL, ROOMS_UNTIL
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -76,8 +76,25 @@ def _register(hass, api, state: dict, entry) -> None:
                   commands={"sextant/radar/devices": commands.devices, "sextant/radar/targets": commands.targets})
 
 
-async def _stop(hass) -> None:
-    """Take the registrations back, end the loop, and take the radars' word off the rooms."""
+# How long the rooms keep the radars' last word over a reload of this add-on, when no reading follows.
+ROOMS_KEEP_S = 30.0
+
+
+def _clear_rooms(hass) -> None:
+    if until := hass.data.pop(ROOMS_UNTIL, None):
+        until.cancel()
+    link.room_presence(hass, {})
+
+
+def _clear_rooms_later(hass) -> None:
+    if until := hass.data.pop(ROOMS_UNTIL, None):
+        until.cancel()
+    hass.data[ROOMS_UNTIL] = asyncio.get_running_loop().call_later(ROOMS_KEEP_S, _clear_rooms, hass)
+
+
+async def _stop(hass, *, keep_rooms: bool = False) -> None:
+    """Take the registrations back, end the loop, and take the targets off the pages and the radars' word off the rooms.
+    ``keep_rooms``: for ROOMS_KEEP_S, or until the next setup reads."""
     state = hass.data.pop(DOMAIN, None) or {}
     # First, so a remover that fails cannot leave it running beside the core's.
     if task := state.get("loop"):
@@ -86,7 +103,11 @@ async def _stop(hass) -> None:
         remove()
     if task:
         await asyncio.wait([task])   # does not swallow a cancellation of this one, as awaiting the task would
-        link.room_presence(hass, {})
+        link.push(hass, [])
+        if keep_rooms:
+            _clear_rooms_later(hass)
+        else:
+            _clear_rooms(hass)
     engine.reset()
 
 
@@ -159,7 +180,8 @@ async def async_unload_entry(hass, entry) -> bool:
     # The platform first: when Home Assistant cannot unload it the entry stays loaded, and so the add-on stays at work.
     if not await hass.config_entries.async_unload_platforms(entry, _PLATFORMS):
         return False
-    await _stop(hass)
+    # Home Assistant marks an entry disabled before it unloads it; a removal clears in async_remove_entry.
+    await _stop(hass, keep_rooms=not entry.disabled_by)
     hass.data.pop(f"{DOMAIN}_sensor", None)
     return True
 
@@ -179,4 +201,5 @@ async def async_remove_entry(hass, entry) -> None:
             await sensor.async_remove()
         except Exception:
             _LOGGER.exception("Could not remove the untracked people sensor cleanly")
+    _clear_rooms(hass)
     handover.give_back(hass)

@@ -6375,6 +6375,25 @@ def radar_rooms(hass, rooms: dict) -> None:
     _publish_rooms(hass)
 
 
+# How long a radar add-on has to say the rooms again after a reload of Sextant.
+RADAR_ROOMS_KEEP_S = 30.0
+
+
+def _keep_radar_rooms(hass) -> None:
+    """Keep the radars' last word on the rooms until their add-on says again. One disabled while Sextant was down could not
+    take its word back, so then it goes at once; a silent one's goes after RADAR_ROOMS_KEEP_S."""
+    kept = hass.data.get("sextant_radar_rooms")
+    if not kept or all(entry.disabled_by for entry in hass.config_entries.async_entries(ADDON_RADAR)):
+        hass.data.pop("sextant_radar_rooms", None)
+        return
+
+    def drop() -> None:
+        if hass.data.get("sextant_radar_rooms") is kept:   # every new answer is a new dict
+            radar_rooms(hass, {})
+
+    asyncio.get_running_loop().call_later(RADAR_ROOMS_KEEP_S, drop)
+
+
 def _publish_rooms(hass):
     """Each room's sensor from two answers: the things' (rooms.occupancy, once
     a cycle) and the radars' (the tracks in each room, every reading). A
@@ -9714,7 +9733,8 @@ async def _reset_runtime_state(hass, forget: bool = False) -> list:
                                   LAYOUT_VERSION,  # and may hold a version from before
                                   "sextant_started_requirements")  # installed only at a restart
                     # The mmWave group's rooms are the core's, though the name begins as Sextant Radar's own do.
-                    and (k == "sextant_radar_rooms" or not any(k == addon or str(k).startswith(f"{addon}_") for addon in FAMILY[1:]))]:
+                    and (k == "sextant_radar_rooms" and not api_mod.yields(hass, ADDON_RADAR)  # else the add-on's last word
+                         or k != "sextant_radar_rooms" and not any(k == addon or str(k).startswith(f"{addon}_") for addon in FAMILY[1:]))]:
             hass.data.pop(key, None)
         hass.data.pop(DOMAIN, None)
         return _forget_code(hass, __name__, DOMAIN) if forget else []
@@ -10305,8 +10325,8 @@ async def async_setup(hass, config):
             old_task.cancel()
         if not api_mod.yields(hass, ADDON_RADAR):
             hass.data["sextant_radar_task"] = hass.async_create_task(group_radar._radar_loop(hass))
-        else:   # an add-on disabled while Sextant was down could not take its word back; a running one says it again
-            hass.data.pop("sextant_radar_rooms", None)
+        else:
+            _keep_radar_rooms(hass)
 
         await _check_moved_calibration(hass)   # here, where the layout has been read
 
