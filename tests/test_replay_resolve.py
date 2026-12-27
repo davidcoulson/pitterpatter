@@ -238,3 +238,12 @@ def test_a_log_without_marks_never_borrows_the_live_ones(monkeypatch):
     for marks in (None, [], [{**live[0], "slug": "mark:logged"}]):
         replay.fp_references(sextant, {"tuning": {"fingerprint_marks_scope": "all"}}, "cat", 1.0, {}, marks)
     assert given == [None, None, [{**live[0], "slug": "mark:logged"}]]
+
+
+def test_resolving_a_logged_cycle_asks_no_floor_factor(tmp_path, monkeypatch):
+    _layout_, rows = _logged(tmp_path, monkeypatch)
+    logged = [out for _row, out in replay.resolve_rows(sextant, rows)]
+    asked = []
+    monkeypatch.setitem(sextant._engine.hooks["floor_factors"], "test", lambda *a: asked.append(a) or {})
+    assert [out for _row, out in replay.resolve_rows(sextant, rows)] == logged
+    assert logged and not asked

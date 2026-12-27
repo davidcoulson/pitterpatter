@@ -6927,7 +6927,7 @@ def _floor_scores(c):
     # The access point the owner's phone or watch is joined to, through its
     # learned footprint (wifi.py): a floor that access point never means
     # scores less. Only for the owner's phones and watches; see wifi_floor_weight.
-    c.wifi_factors = {f: group_wifi._wifi_floor_factor(entity, layout, f) for f in c.prox_scores}
+    c.wifi_factors = hooks.floor_factors(c.state.hooks, entity, layout, list(c.prox_scores))
     # Where this thing usually is at this hour (habits.py), when switched on for it.
     c.habit_factors = _habit_floor_factors(c.state, c.hass, layout, entity, list(c.prox_scores))
     c.scores = {f: s * c.biases[f] * c.wifi_factors[f] * c.habit_factors.get(f, 1.0) for f, s in c.prox_scores.items()}
