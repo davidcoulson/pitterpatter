@@ -13,7 +13,7 @@ from sextant_wifi import engine
 from sextant_wifi.config_flow import WifiConfigFlow
 from sextant_wifi.const import DOMAIN
 
-REGISTERED = {"tuning", "runtime wifi", "floor_factors", "floor_moved", "floor_cells", "presence", "layout", "positions",
+REGISTERED = {"tuning", "floor_factors", "floor_moved", "floor_cells", "presence", "layout", "positions",
               "sextant/person/wifi/set", "sextant/wifi/heat", "sextant/wifi/heat/clear"}
 
 
@@ -60,7 +60,7 @@ def test_it_hands_sextant_everything_and_takes_it_back(tmp_path):
     assert api.registered == {}
 
 
-@pytest.mark.parametrize("missing", ["presence_source", "edit_sections"])
+@pytest.mark.parametrize("missing", ["register_hook", "edit_sections"])
 def test_a_sextant_without_what_it_asks_for_is_too_old(tmp_path, missing):
     api = Api()
     api.release = "2027.1.1.1"

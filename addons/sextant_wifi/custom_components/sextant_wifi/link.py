@@ -1,10 +1,10 @@
 """The only module that reaches Sextant: hass.data["sextant"]["api"], fetched anew at every use, so a reload of
 Sextant's code never leaves this holding the old one. The method names are the interface this add-on asks for."""
 
-# What the api must have for this add-on to run.
-NEEDS = ("tuning", "floors", "rooms", "room_at", "layout_version", "frame_moved_at", "state", "device_trackers", "read",
-         "edit_sections", "add_hook", "presence_source", "runtime_section", "register_command", "layout_extras",
-         "positions_extras", "tuning_settings")
+# What the api must have for this add-on to run. The last line is not in Sextant's interface yet, so for now it waits.
+NEEDS = ("tuning", "sections", "layout_version", "state", "device_trackers", "tap", "edit_sections", "register_hook",
+         "register_tuning", "register_command",
+         "rooms", "room_at", "frame_moved_at", "layout_extras", "positions_extras")
 
 _hass = None
 
@@ -24,7 +24,12 @@ def ready(found) -> bool:
 
 
 def tuning(layout, name):
-    return api().tuning(layout, name)
+    """The setting as the stored layout has it: ``layout`` is what the core's code read it from, and has none here."""
+    return api().tuning(name)
+
+
+def floors() -> list:
+    return api().sections("floor").get("floor") or []
 
 
 def rooms(layout):
@@ -52,9 +57,9 @@ def device_trackers():
 
 
 def reads(name, default=None):
-    """Sextant's recorder tap (its world.reads) around a read of this add-on's, under the name the core used."""
+    """Sextant's recorder tap around a read of this add-on's, under the name the core's group had."""
     def wrap(fn):
         def call(*args):
-            return api().read(name, fn, default, *args)
+            return api().tap("reads", name, fn, default=default)(*args)
         return call
     return wrap

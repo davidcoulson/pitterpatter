@@ -17,17 +17,12 @@ class Api:
         self.registered[name] = value
         return lambda: self.registered.pop(name, None)
 
-    def tuning_settings(self, settings):
-        return self._keep("tuning", settings)
+    def register_tuning(self, addon, blocks):
+        return self._keep("tuning", blocks)
 
-    def runtime_section(self, name, save, restore):
-        return self._keep(f"runtime {name}", (save, restore))
-
-    def add_hook(self, kind, fn):
+    def register_hook(self, addon, kind, fn):
+        assert addon == "sextant_wifi"
         return self._keep(kind, fn)
-
-    def presence_source(self, source):
-        return self._keep("presence", source)
 
     def layout_extras(self, fn):
         return self._keep("layout", fn)
@@ -38,11 +33,11 @@ class Api:
     def register_command(self, kind, handler):
         return self._keep(kind, handler)
 
-    def tuning(self, layout, name):
+    def tuning(self, name):
         return self.values[name]
 
-    def floors(self):
-        return self.layout.get("floor", [])
+    def sections(self, *names):
+        return {n: self.layout[n] for n in names if n in self.layout}
 
     def rooms(self, layout):
         return {}
@@ -62,10 +57,11 @@ class Api:
     def device_trackers(self):
         return self.trackers
 
-    def read(self, name, fn, default, *args):
-        return fn(*args)
+    def tap(self, kind, name, fn, default=None):
+        return fn
 
-    async def edit_sections(self, keys, change):
+    async def edit_sections(self, addon, change):
+        keys = ("person_wifi", "wifi_ignored")
         sections = {k: self.layout[k] for k in keys if k in self.layout}
         change(sections)
         for k in keys:

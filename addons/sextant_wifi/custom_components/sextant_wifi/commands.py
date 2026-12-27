@@ -2,6 +2,7 @@
 A ValueError is a refusal: Sextant sends it to the caller."""
 import logging
 
+from .const import DOMAIN
 from . import engine, heat as heat_mod, link
 
 _LOGGER = logging.getLogger(__name__)
@@ -39,14 +40,14 @@ async def person_set(hass, msg) -> dict:
                 sections.pop(key, None)
         out.update(person=person, trackers=trackers, ignored=ignored)
 
-    await link.api().edit_sections(("person_wifi", "wifi_ignored"), change)
+    await link.api().edit_sections(DOMAIN, change)
     return out
 
 
 async def heat(hass, msg) -> dict:
     """The Wi-Fi signal map: one floor's cells when ``floor`` is given, every floor's rooms weakest first; with
     ``field``, also the estimated field for that floor. ``band`` keeps to one Wi-Fi band."""
-    layout = {"floor": link.api().floors()}
+    layout = {"floor": link.floors()}
     out = engine.wifi_heat_report(hass, layout, msg.get("floor"), msg.get("band"))
     if msg.get("field"):
         squares = engine.wifi_field_squares(layout)

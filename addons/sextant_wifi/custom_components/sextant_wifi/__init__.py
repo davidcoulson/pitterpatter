@@ -5,7 +5,6 @@ so a reload of Sextant's code never leaves it holding the old one.
 """
 import json
 import logging
-import time
 from pathlib import Path
 
 from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange, ConfigEntryState
@@ -25,7 +24,6 @@ _CODE_VERSION = json.loads((Path(__file__).parent / "manifest.json").read_text()
 
 _HALFWAY = (ConfigEntryState.SETUP_IN_PROGRESS, ConfigEntryState.UNLOAD_IN_PROGRESS)
 # The signal map is big and changes slowly.
-HEAT_SAVE_EVERY_S = 600.0
 
 
 def _parent_entries(hass) -> list:
@@ -73,30 +71,27 @@ async def _save_heat(hass) -> None:
 
 
 class PresenceSource:
-    """What Sextant's person cycle asks of Wi-Fi, in the order it asks."""
-
-    def __init__(self) -> None:
-        self._saved_at = time.time()
+    """What Sextant asks of Wi-Fi: in its person cycle, and at its own saves of the signal map and runtime state."""
 
     begin = staticmethod(engine.begin)
     word = staticmethod(engine._wifi_for)
     learn = staticmethod(engine.learn)
+    sample = staticmethod(engine._wifi_heat_cycle)
+    save = staticmethod(_save_heat)
 
     @staticmethod
     def clients(hass) -> dict:
         """{mac: its record} for the trackers matched to people this cycle."""
         return engine._unifi_clients(hass) or {}
 
-    def sample(self, hass, layout, view, by_person, rows, classes, now) -> None:
-        engine._wifi_heat_cycle(hass, layout, view, by_person, rows, classes, now)
-        if now - self._saved_at >= HEAT_SAVE_EVERY_S:
-            self._saved_at = now
-            hass.async_create_task(_save_heat(hass))
+    @staticmethod
+    def state() -> dict:
+        return engine._wifi_store
 
-
-def _restore(saved) -> None:
-    if saved:
-        engine._wifi_store.update(saved)
+    @staticmethod
+    def restore(saved) -> None:
+        if saved:
+            engine._wifi_store.update(saved)
 
 
 def _register(hass, api, entry, removers: list) -> None:
@@ -109,12 +104,11 @@ def _register(hass, api, entry, removers: list) -> None:
         engine._wifi_floor_moved(floor)
         hass.async_create_task(_save_heat(hass))
 
-    keep(api.tuning_settings(engine.TUNING))
-    keep(api.runtime_section("wifi", lambda: engine._wifi_store, _restore))
-    keep(api.add_hook("floor_factors", engine._wifi_floor_factors))
-    keep(api.add_hook("floor_moved", floor_moved))
-    keep(api.add_hook("floor_cells", engine.floor_cells))
-    keep(api.presence_source(PresenceSource()))
+    keep(api.register_tuning(DOMAIN, engine.TUNING))
+    keep(api.register_hook(DOMAIN, "floor_factors", engine._wifi_floor_factors))
+    keep(api.register_hook(DOMAIN, "floor_moved", floor_moved))
+    keep(api.register_hook(DOMAIN, "floor_cells", engine.floor_cells))
+    keep(api.register_hook(DOMAIN, "presence", PresenceSource()))   # and is handed what was learned before it came
     keep(api.layout_extras(lambda: engine.layout_extras(hass)))
     keep(api.positions_extras(engine.positions_extras))
     keep(api.register_command("sextant/person/wifi/set", commands.person_set))
