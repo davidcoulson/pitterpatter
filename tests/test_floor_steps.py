@@ -20,7 +20,7 @@ def _elect(state, incumbent, replay_in=None, **scores):
     """One floor election for "x", each floor solved with the fit it is given: (the answer, the case)."""
     solved = {f: {"fix": (100.0, 100.0), "conf": conf} for f, conf in scores.items()}
     candidates = [{"name": f, "nearest_m": 3.0} for f in scores]
-    case = sextant._FloorCase(state, make_hass(), "x", LAYOUT, candidates, solved, {}, replay_in, incumbent)
+    case = sextant._FloorCase(state, make_hass(), "x", LAYOUT, candidates, solved, replay_in, incumbent)
     return sextant._run_steps(sextant.FLOOR_STEPS, case), case
 
 

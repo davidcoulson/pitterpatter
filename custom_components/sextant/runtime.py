@@ -118,8 +118,8 @@ def snapshot(now, kf=None, zones=None, spots=None, arrivals=None, rows=None, flo
             continue
         slot(entity)["kf"] = {"x": x, "P": P, "ts": state.get("ts"), "floor": state.get("floor")}
     for entity, state in (zones or {}).items():
-        # Not the dot and phone-beside-watch window: seconds old at most, and in the frame of the day.
-        slot(entity)["zone"] = _json({k: v for k, v in state.items() if k not in ("dot", "with_watch")})
+        # Not the dot, the phone-beside-watch window and the time out of the room: seconds old at most, and in the frame of the day.
+        slot(entity)["zone"] = _json({k: v for k, v in state.items() if k not in ("dot", "with_watch", "out")})
     for entity, state in (spots or {}).items():
         slot(entity)["spot"] = _json(state)
     for entity, state in (arrivals or {}).items():
