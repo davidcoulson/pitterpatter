@@ -5,5 +5,5 @@ DOMAIN = "sextant_vacuums"
 PARENT = "sextant"
 PARENT_NAME = "Sextant"
 PARENT_URL = "https://github.com/davidcoulson/sextant"
-MIN_SEXTANT = "2026.12.28.1"
+MIN_SEXTANT = "2026.12.28.2"
 INTERFACES = (1,)
