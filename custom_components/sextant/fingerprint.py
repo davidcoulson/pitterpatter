@@ -500,7 +500,7 @@ def match(thing, refs, k=3, missing_m=12.0):
     if not isinstance(refs, References):   # plain dicts, their vectors complete and to scale
         refs = References(_Table([(r.get("slug"), r.get("address"), r["x"], r["y"], r["vector"]) for r in refs], self_entry=False))
     scores = _scores(thing, refs, missing_m)
-    order = np.argsort(scores, kind="stable")   # equals keep their order
+    order = np.argsort(np.round(scores, 12), kind="stable")   # equals keep their order, whatever the last digits say
     scored = [(float(scores[i]), int(i)) for i in order[: max(1, int(k))] if scores[i] < np.inf]
     if not scored:
         return None

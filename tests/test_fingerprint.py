@@ -225,6 +225,16 @@ def test_references_as_far_off_by_the_same_factor_tie_and_the_first_one_wins():
             assert fp.match({"rx": d}, some, k=1)["refs"][0][0] == some[0]["slug"]
 
 
+def test_equally_far_off_over_several_proxies_ties_too():
+    """The same three differences on other proxies: added up in another order the last digits differ."""
+    for far in (16.0, 7.0, 3.3, 0.6):
+        one, other = {"a": 2.0, "b": 2.0, "c": far}, {"c": 2.0, "b": 2.0, "a": far}
+        refs = [{"slug": s, "address": None, "x": x, "y": 0.0, "vector": v} for s, x, v in (("one", 0.0, one), ("other", 900.0, other))]
+        for some in (refs, refs[::-1]):
+            for d in (1.0, 1.3, 5.0):
+                assert fp.match({"a": d, "b": d, "c": d}, some, k=1)["refs"][0][0] == some[0]["slug"]
+
+
 def test_another_layout_asked_for_half_way_does_not_swap_the_references():
     """The truth evaluation asks from a worker while the cycle does. Here the other one comes in
     just as the kept references are found to fit: the answer must still be this layout's."""
