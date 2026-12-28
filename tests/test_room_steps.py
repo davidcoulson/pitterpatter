@@ -275,3 +275,14 @@ def test_a_moving_collar_off_its_spot_drops_it_at_once(state, slot, x, gone, loc
         spot(t, 50)
     assert spot(120, 50) == "Bed"
     assert spot(124, x, locked) == ("unknown" if gone else "Bed")
+
+
+def test_dropping_a_spot_does_not_restart_the_wait_of_the_next(state):
+    """On the Couch from 4 s, and past 2.5 m from the Bed only at 20 s: the Couch at 24 s, not at 44 s."""
+    layout = {"tuning": {"subzone_switch_secs": 20.0, "zone_prob_smoothing": 0.0}}
+    square = lambda a, b: Polygon([(a, 0), (b, 0), (b, 100), (a, 100)])
+    spots = [("Bed", "Hall", square(0, 100), frozenset()), ("Couch", "Hall", square(250, 400), frozenset())]
+    spot = lambda t, at: sextant._elect_subzone(state, "x", "F", "Hall", False, Point(at, 50), None, spots, 100.0, layout, now=float(t), slot="shake")[0]
+    for t in range(-80, 4, 4):
+        spot(t, 50)
+    assert [spot(t, 300 if t < 20 else 390) for t in range(4, 28, 4)] == ["Bed"] * 4 + ["unknown", "Couch"]

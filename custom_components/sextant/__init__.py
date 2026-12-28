@@ -8448,7 +8448,7 @@ def _elect_subzone(state, entity, floor_name, zone, zone_locked, point, kf_state
     # out, locked or not, and the smoothed share is of where it was. The next spot is entered as ever.
     if slot in TAG_MOVED and away_px is not None and away_px > release_px > 0 and shares.get(current, 0.0) < enter_for(current):
         probs.pop(current, None)
-        st["value"], st["pending"], st["since"] = ("unknown", zone), None, now
+        st["value"], st["since"] = ("unknown", zone), now   # a spot already waiting keeps its wait
         return st["value"]
     if current != "unknown" and zone_locked and away_px is not None and away_px <= release_px and not on_other:
         st["pending"] = None
