@@ -40,7 +40,7 @@ class House:
 
     def start(self, visits):
         """A start of the engine, with these visits restored."""
-        for name, value in {"_person_visits": visits, "_settle_visits": None, "_events_from": 0.0, "_gps_held": {},
+        for name, value in {"_person_visits": visits, "_settle_visits": None, "_events_from": 0.0, "_served_at": 0.0, "_gps_held": {},
                             "_wifi_since": {}, "_wifi_held": {}, "_wifi_lost": {}, "_wifi_settle": {}, "_person_places": {},
                             "_person_last": {}, "_last_seen": {}}.items():
             self.patch.setattr(sextant, name, value)
@@ -335,3 +335,111 @@ def test_each_source_is_told_once_that_it_serves(house, monkeypatch):
     assert syncs() == ["add-on"]
     house.remove()
     assert syncs() == ["core"]
+
+
+# --- what happens while nobody serves ----------------------------------------------- #
+
+@pytest.fixture
+def proxies(house, wifi):
+    """The person's phone is heard by the proxies and not on Wi-Fi."""
+    wifi.home, said = False, types.SimpleNamespace(home=True)
+    cycle = house.cycle
+
+    def heard(later=10):
+        if said.home:
+            sextant._last_seen["phone"] = {"updated": house.clock[0] + later}
+        return cycle(later)
+
+    house.cycle = heard
+    house.start({PERSON: {"arrived": house.clock[0] - 9000, "departed": None, "via": "ble"}})
+    house.settled()
+    return said
+
+
+def _gap(house, reload):
+    """Nobody serves from here: the add-on is new, or goes. The function brings it (back)."""
+    house.install()
+    if reload:
+        house.up(), house.cycle(), house.down()
+    return house.up
+
+
+def _away(house, there):
+    there.home = False
+    assert [e for later in (10, 1000, 10) for e in house.cycle(later)] == LEFT
+
+
+@pytest.mark.parametrize("reload", [False, True])
+@pytest.mark.parametrize("comes", [True, False])
+@pytest.mark.parametrize("long", [False, True])
+def test_who_comes_or_goes_in_a_short_gap_is_told_once_after_it(house, request, reload, comes, long):
+    there = request.getfixturevalue("wifi" if comes else "proxies")
+    if comes:
+        _away(house, there)
+    else:   # quiet for nearly away_after_secs, which end in the gap
+        there.home = False
+        assert house.cycle(880) == []
+    back = _gap(house, reload)
+    there.home = comes
+    assert [e for later in (10, 10, 10, sextant.EVENTS_SETTLE_S if long else 10) for e in house.cycle(later)] == []
+    assert (sextant._person_visits[PERSON]["arrived"] is not None) == comes
+    back()
+    assert house.cycle() == ([] if long else ARRIVED if comes else LEFT)
+    assert [e for later in (10, 10, 400) for e in house.cycle(later)] == []
+
+
+@pytest.mark.parametrize("reload", [False, True])
+def test_who_comes_and_goes_again_within_the_gap_is_not_told(house, wifi, reload):
+    _away(house, wifi)
+    back = _gap(house, reload)
+    for wifi.home in (True, False):
+        house.cycle(), house.cycle()
+        assert (sextant._person_visits[PERSON]["arrived"] is not None) == wifi.home
+    back()
+    assert [e for later in (10, 10, 400) for e in house.cycle(later)] == []
+
+
+@pytest.mark.parametrize("reload", [False, True])
+def test_someone_lost_with_wifi_through_the_gap_is_not_told_when_it_returns(house, wifi, reload):
+    wifi.serve(False), house.cycle(), house.cycle(sextant.WIFI_GRACE_S + 1)
+    back = _gap(house, reload)
+    house.cycle(), house.cycle()
+    assert PERSON in sextant._wifi_lost
+    back()
+    assert house.cycle() == []
+    wifi.serve(True)
+    assert [e for later in (10, 10, 400) for e in house.cycle(later)] == []
+
+
+def test_someone_who_came_in_a_long_gap_and_was_then_lost_with_wifi_is_not_told_either(house, wifi):
+    _away(house, wifi)
+    back = _gap(house, True)
+    wifi.home = True
+    house.cycle(sextant.EVENTS_SETTLE_S + 1), house.cycle()
+    wifi.serve(False), house.cycle(), house.cycle(sextant.WIFI_GRACE_S + 1)
+    assert PERSON in sextant._wifi_lost
+    back()
+    assert house.cycle() == []
+    wifi.serve(True)
+    assert [e for later in (10, 10, 400) for e in house.cycle(later)] == []
+
+
+def test_someone_who_appears_in_the_gap_is_taken_as_found(house, wifi):
+    back = _gap(house, True)
+    sextant._person_visits.pop(PERSON), sextant._settle_visits.pop(PERSON)
+    house.cycle()
+    assert sextant._person_visits[PERSON]["arrived"]
+    back()
+    assert [e for later in (10, 10, 400) for e in house.cycle(later)] == []
+
+
+@pytest.mark.parametrize("home", [True, False])
+def test_someone_only_gps_knows_is_told_after_a_long_gap_too(house, home):
+    """Their visit waits for a reader of GPS, however long that takes."""
+    house.settled()
+    house.go(not home), house.cycle()
+    back = _gap(house, True)
+    house.go(home)
+    assert [e for later in (10, 400, 10) for e in house.cycle(later)] == []
+    back()
+    assert house.cycle() == (ARRIVED if home else LEFT) and house.cycle() == []

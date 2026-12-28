@@ -5263,6 +5263,8 @@ WIFI_LOST_S = 3600.0
 # last told from (the first cycle's, until something is told), for a source of them that comes late or cannot say.
 _settle_visits = None
 _events_from = 0.0
+# When somebody last served People: what changes in a gap shorter than EVENTS_SETTLE_S is told by the next to serve.
+_served_at = 0.0
 # person -> (the last GPS evidence, when): it stands for EVENTS_SETTLE_S while add-on and core change places and nobody
 # reads GPS, or someone home by it alone would read away.
 _gps_held = {}
@@ -5969,7 +5971,7 @@ def _update_person_sensors(state, hass):
         _person_log_key.pop(person, None)
         _wifi_since.pop(person, None)
     log_rows = []
-    global _settle_visits, _events_from, _exit_doors
+    global _settle_visits, _events_from, _served_at, _exit_doors
     people, adverts = _people(state), _adverts(state)
     if not by_person:
         people.begin(hass, layout, by_person, {}, _events_from)   # the nights of those who are gone
@@ -6003,7 +6005,8 @@ def _update_person_sensors(state, hass):
                   if c.get("ssid") and isinstance(c["ssid"], str)}   # a router may say a number, or worse
     if _settle_visits is None:
         _settle_visits, _events_from = dict(_person_visits), now + EVENTS_SETTLE_S
-    people.begin(hass, layout, by_person, _settle_visits if now < _events_from else _told_visits(people), _events_from)
+    untold = now < _events_from or now - _served_at < EVENTS_SETTLE_S
+    people.begin(hass, layout, by_person, _settle_visits if untold else _told_visits(people), _events_from)
     near = (lambda floor, a, b: frozenset((a, b)) in _room_pairs(hass, layout, floor)) if _tuning(layout, "together_hold") else None
     for person, things in by_person.items():
         candidates, heard, presence_by_ent, locked = [], {}, {}, set()
@@ -6264,7 +6267,9 @@ def _update_person_sensors(state, hass):
                                     _tuning(layout, "person_log_hours"))
     told = _told_visits(people)
     people.events(hass, told, _person_places, pets, now)
-    if now >= _events_from:
+    if people is not _NO_PEOPLE:
+        _served_at = now
+    if now >= _events_from and (people is not _NO_PEOPLE or not untold):
         _settle_visits = told
     elif people is not _NO_PEOPLE:   # so that whoever takes over while settling tells no arrival twice
         _settle_visits = {p: v for p in _person_visits if (v := people.told(p) or _settle_visits.get(p)) is not None}

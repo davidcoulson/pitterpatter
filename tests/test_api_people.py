@@ -83,6 +83,7 @@ def test_the_core_s_own_sources_give_all_of_it(house):
 def _start(monkeypatch, visit):
     """A start of the engine, with this visit restored."""
     monkeypatch.setattr(sextant, "_settle_visits", None)
+    monkeypatch.setattr(sextant, "_served_at", 0.0)
     monkeypatch.setattr(sextant, "_person_visits", {PERSON: visit})
 
 
@@ -149,7 +150,8 @@ def test_the_core_s_group_that_comes_back_tells_nothing_of_what_it_missed(house,
     assert group_people._event_visits is baseline and group_people._event_places and group_people._place_pending
     _own(hass, ADDON_PEOPLE)
     hass.config_entries.by_domain.clear()
-    sextant._person_visits[PERSON] = {"arrived": None, "departed": time.time(), "via": "ble"}   # they left meanwhile
+    # They left meanwhile, and the add-on told it.
+    sextant._person_visits[PERSON] = sextant._settle_visits[PERSON] = {"arrived": None, "departed": time.time(), "via": "ble"}
     sextant._sync_addons(hass)
     assert not group_people._event_places and not group_people._place_pending
     assert cycle()[3] == ARRIVED, "from the visit it was given, not from the home it last knew itself"
