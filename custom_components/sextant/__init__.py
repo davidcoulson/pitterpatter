@@ -85,7 +85,7 @@ from .storage import (
     save_layout,
 )
 from .const import BERMUDA_FEATURES, BERMUDA_URL, MIN_BERMUDA_FORK
-from .const import ACCURACY_ENTITY_ID, ADDON_CALIBRATION, ADDON_PEOPLE, ADDON_RADAR, ADDON_TOYBOX, ADDON_VACUUMS, ADDON_WIFI, CAT_ACTIVITY_ENTITY_ID, HABIT_PAUSES_ENTITY_ID, HOLIDAY_ENTITY_ID, HOUSEHOLD_FLOOR_ENTITY_ID, PEOPLE_HOME_ENTITY_ID
+from .const import ACCURACY_ENTITY_ID, ADDON_CALIBRATION, ADDON_PEOPLE, ADDON_PEOPLE_APPLE, ADDON_RADAR, ADDON_TOYBOX, ADDON_VACUUMS, ADDON_WIFI, CAT_ACTIVITY_ENTITY_ID, HABIT_PAUSES_ENTITY_ID, HOLIDAY_ENTITY_ID, HOUSEHOLD_FLOOR_ENTITY_ID, PEOPLE_HOME_ENTITY_ID
 from . import history as history_mod
 from . import habits as habits_mod
 from . import bermuda_source
@@ -740,7 +740,8 @@ group_people.attach(_engine.hooks)
 group_apple.attach(_engine.hooks)
 # Each group by the add-on it is yielded to: what it attaches, and its settings. In the order they are asked.
 _GROUPS = {ADDON_RADAR: (group_radar.attach, group_radar.TUNING), ADDON_VACUUMS: (group_vacuums.attach, group_vacuums.TUNING),
-           ADDON_WIFI: (group_wifi.attach, group_wifi.TUNING), ADDON_PEOPLE: (group_people.attach, group_people.TUNING)}
+           ADDON_WIFI: (group_wifi.attach, group_wifi.TUNING), ADDON_PEOPLE: (group_people.attach, group_people.TUNING),
+           ADDON_PEOPLE_APPLE: (group_apple.attach, group_apple.TUNING)}
 
 _local_tz = None                    # the house's time zone, for the hour of the day
 HABIT_CONFIDENT_SHARE = 0.8         # an election counts toward the habits only when this sure
@@ -1467,7 +1468,6 @@ def _sync_addons(hass) -> None:
     for addon, (attach, _) in _GROUPS.items():
         if not api_mod.yields(hass, addon):
             attach(made)
-    group_apple.attach(made)
     for addon, kind, function in registered:
         hooks.add(made, kind, addon, function)
     if api_mod.yields(hass, ADDON_VACUUMS) and ADDON_VACUUMS not in made["things"]:
@@ -1481,6 +1481,8 @@ def _sync_addons(hass) -> None:
     kept = _people_state(hass, _engine)
     if api_mod.yields(hass, ADDON_PEOPLE):
         group_people.disown()
+    if api_mod.yields(hass, ADDON_PEOPLE_APPLE):
+        group_apple.disown()
     _engine.hooks = made
     _wifi_hand_over(hass, _engine)
     _people(_engine).restore(kept)
@@ -10627,6 +10629,14 @@ def _stop_yielded(hass) -> None:
         task.cancel()
         group_radar.let_go(hass, time.time())
         group_radar.forget_timers()
+    if api_mod.yields(hass, ADDON_PEOPLE_APPLE):
+        _stop_watch_log(hass)
+
+
+def _stop_watch_log(hass) -> None:
+    """Once: an add-on that takes over does it before the entry's unload."""
+    if stop := hass.data.pop("sextant_watch_log_stop", None):
+        stop()
 
 
 async def _check_addon(hass, addon: str, started: bool = False) -> None:
@@ -10710,8 +10720,9 @@ async def _set_up_entry(hass, entry):
     # (the sensor platform removes legacy duplicated-name entities as it sets up)
     await hass.config_entries.async_forward_entry_setups(entry, _PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(async_update_options))
-    if (stop := group_apple.setup(hass)) is not None:
-        entry.async_on_unload(stop)
+    if not api_mod.yields(hass, ADDON_PEOPLE_APPLE) and (stop := group_apple.setup(hass)) is not None:
+        hass.data["sextant_watch_log_stop"] = stop
+        entry.async_on_unload(lambda: _stop_watch_log(hass))
     if (stop := tag_battery.setup_frame_log(hass)) is not None:
         entry.async_on_unload(stop)
 

@@ -219,3 +219,8 @@ def test_an_advert_home_assistant_drops_is_read_from_the_scanners(monkeypatch):
     near.raw, near.manufacturer_data = b"\x02\x01\x06", {}
     assert wa.in_use_now(hass, "p", 120) is True          # kept: a later packet without it does not undo it
     assert wa.in_use_now(hass, "p", 1) is None            # far has no raw bytes to prove its packet carried it
+
+
+def test_a_tracker_is_its_own():
+    """Sextant People: Apple is given the tracker (api._shown_adverts), never the id."""
+    assert wa.tracker_of(None, "device_tracker.ipad") == "device_tracker.ipad"

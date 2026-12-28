@@ -75,6 +75,8 @@ def in_use(data: bytes):
 
 def tracker_of(hass, irk) -> str | None:
     """The tracker of the Private BLE Device entry with this id, or None."""
+    if str(irk).startswith("device_tracker."):   # an add-on is given that, never the id
+        return irk
     try:
         from homeassistant.helpers import entity_registry as er
         reg = er.async_get(hass)

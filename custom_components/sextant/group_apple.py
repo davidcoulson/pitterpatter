@@ -19,6 +19,12 @@ def attributes(watches, phones, screens, now, before) -> dict:
             "phones_since": watch_adverts.since(_phone_use, phones, now, before, key="phones")}
 
 
+def disown() -> None:
+    """An add-on has the group: a watch may be taken off and put on again before it is the core's once more."""
+    _watch_worn.clear()
+    _phone_use.clear()
+
+
 def setup(hass):
     """Start hearing them, and their log; returns what stops it, or None."""
     return watch_adverts.setup(hass)

@@ -6,10 +6,12 @@ import types
 import pytest
 
 import sextant
-from sextant import api, group_people, sensor, storage as st, watch_adverts
-from sextant.const import ADDON_PEOPLE, ADDON_SECTIONS, ADDON_WIFI, SHARED_SECTIONS
+from sextant import api, group_apple, group_people, sensor, storage as st, watch_adverts
+from homeassistant.config_entries import ConfigEntryChange, ConfigEntryState, SIGNAL_CONFIG_ENTRY_CHANGED
+from sextant.const import ADDON_PEOPLE, ADDON_PEOPLE_APPLE, ADDON_SECTIONS, ADDON_WIFI, SHARED_SECTIONS
 from conftest import make_hass
 from test_api_groups import LAYOUT, SECRET, _core_as_it_was, _own, hass  # noqa: F401 - the fixtures
+from test_setup import _Entry, _full_hass
 from test_person_cycle import APP, ARRIVED, LEFT, LOCATION, OTHER, PERSON, _house, _tracker
 
 SLEEP = "sensor.robin_sextant_person_sleep"
@@ -370,3 +372,68 @@ def test_a_new_source_is_given_what_the_last_one_kept(hass, monkeypatch):
     _own(hass, ADDON_PEOPLE)
     api.get(hass).register_hook(ADDON_PEOPLE, "people", source)
     assert given == [{"sleep": {PERSON: NIGHT}, "asked": {PERSON: AT}}]
+
+
+# --- the core yields Apple --------------------------------------------------------------- #
+
+def test_with_apple_s_add_on_not_running_every_bit_is_unknown_and_then_the_add_on_s(hass):
+    _own(hass, ADDON_PEOPLE_APPLE)
+    adverts = sextant._adverts(sextant._engine)
+    assert adverts.worn(hass, "watch", 60) is None and adverts.in_use(hass, "phone", 60) is None and adverts.attributes({}, {}, {}, AT, None) == {}
+    remove = api.get(hass).register_hook(ADDON_PEOPLE_APPLE, "adverts", _source(api.ADVERT_CALLS, worn=False))
+    assert sextant._adverts(sextant._engine).worn(hass, "watch", 60) is False
+    remove()
+    assert sextant._adverts(sextant._engine).worn(hass, "watch", 60) is None
+    hass.config_entries.by_domain.clear()
+    sextant._sync_addons(hass)
+    assert sextant._adverts(sextant._engine) is group_apple.SOURCE
+
+
+def test_taken_back_since_when_a_watch_is_worn_is_the_sensor_s_word_not_the_core_s_old_one(hass):
+    watches = {"watch": True}
+    group_apple.attributes(watches, {"phone": True}, {}, AT, None)
+    _own(hass, ADDON_PEOPLE_APPLE)
+    hass.config_entries.by_domain.clear()
+    sextant._sync_addons(hass)
+    told = {"watches": watches, "watches_since": {"watch": [AT + 500, False]}}   # taken off and put on again meanwhile
+    found = group_apple.attributes(watches, {}, {}, AT + 900, told)
+    group_apple.disown()
+    assert found["watches_since"] == {"watch": [AT + 500, False]}
+
+
+def test_the_watch_log_is_the_core_s_only_while_it_has_the_group(tmp_path, monkeypatch):
+    async def register_panel(_hass, **_kw):
+        pass
+
+    log, entry = [], _Entry()
+    monkeypatch.setattr(sextant.panel_custom, "async_register_panel", register_panel)
+    monkeypatch.setattr(group_apple, "setup", lambda hass: log.append("on") or (lambda: log.append("off")))
+    hass = _full_hass(tmp_path, entry)
+    before, apple, reloads = hass.config_entries.async_entries, [], []
+    hass.config_entries.async_entries = lambda domain=None: apple if domain == ADDON_PEOPLE_APPLE else before(domain)
+    hass.config_entries.async_schedule_reload = reloads.append
+    changed = types.SimpleNamespace(entry_id="apple", domain=ADDON_PEOPLE_APPLE, state=ConfigEntryState.NOT_LOADED, disabled_by=None)
+
+    def tell(change):
+        sextant.async_dispatcher_send(hass, SIGNAL_CONFIG_ENTRY_CHANGED, change, changed)
+
+    def unload():
+        asyncio.run(sextant.async_unload_entry(hass, entry))
+        while entry.on_unload:
+            entry.on_unload.pop()()
+
+    asyncio.run(sextant.async_setup_entry(hass, entry))
+    assert log == ["on"]
+    apple.append(changed)
+    tell(ConfigEntryChange.ADDED)
+    assert log == ["on", "off"], "before the add-on is set up"
+    unload()
+    asyncio.run(sextant.async_setup_entry(hass, entry))
+    assert log == ["on", "off"], "closed once, and not opened beside the add-on's"
+    apple.clear()
+    tell(ConfigEntryChange.REMOVED)
+    assert reloads == [entry.entry_id] and sextant._adverts(sextant._engine) is group_apple.SOURCE
+    unload()
+    asyncio.run(sextant.async_setup_entry(hass, entry))
+    unload()
+    assert log == ["on", "off", "on", "off"]
