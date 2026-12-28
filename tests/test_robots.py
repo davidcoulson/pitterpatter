@@ -681,3 +681,19 @@ def test_lining_up_records_which_map_it_was(tmp_path):
     run(ws.ws_robot_align(hass, conn, {"id": 1, "type": "sextant/robot/align", "vacuum": "vacuum.rocky", "floor": "G"}))
     assert not conn.errors, conn.errors
     assert st.get_layout(hass)["robots"]["vacuum.rocky"]["map_flag"] == 1
+
+
+def test_a_dock_is_marked_for_a_vacuum_only(tmp_path):
+    from sextant import ws
+
+    hass, conn, asked = make_hass(tmp_path), _Conn(), []
+
+    async def async_call(*args, **_kw):
+        asked.append(args)
+        return {"light.den": {"rooms": [], "charger": {"x": 1, "y": 2}}}
+
+    hass.services = types.SimpleNamespace(async_call=async_call, has_service=lambda d, s: True)
+    hass.states = types.SimpleNamespace(get=lambda e: None)
+    run(st.save_layout(hass, {"floor": [{"name": "G", "scale": 100.0, "zones": []}]}))
+    run(ws.ws_robot_dock(hass, conn, {"id": 1, "type": "sextant/robot/dock", "vacuum": "light.den", "floor": "G", "x": 1.0, "y": 2.0}))
+    assert "vacuum.*" in conn.errors[0][2] and not asked and "robots" not in st.get_layout(hass)

@@ -601,3 +601,34 @@ def test_start_places_a_docked_robot_on_the_timer_and_stops_in_order(tmp_path, m
         assert wired["pass"].cancelled() and len(pushes) == 2
 
     _run(scenario())
+
+
+def test_a_change_still_at_work_when_the_vacuums_are_stopped_goes_no_further(tmp_path, monkeypatch):
+    """Another may place them from then on: this one, waiting for its layout to be saved, must not publish or read again."""
+    hass, *_ = _runtime_setup(tmp_path)
+    wired, went_on = {}, []
+
+    def wire(name, callback):
+        wired[name] = callback
+        return lambda: None
+
+    monkeypatch.setattr(sys.modules["homeassistant.helpers.event"], "async_track_time_interval", lambda _hass, callback, _every: wire("timer", callback))
+    hass.bus = types.SimpleNamespace(async_listen=wire)
+
+    async def scenario():
+        saved = asyncio.Event()
+
+        async def waits(*_args):
+            await saved.wait()
+            went_on.append(1)
+
+        monkeypatch.setattr(group_vacuums, "_ecovacs_robot_cycle", waits)
+        group_vacuums.start(hass, types.SimpleNamespace(async_on_unload=lambda _stop: None))
+        change = asyncio.ensure_future(wired["state_changed"](types.SimpleNamespace(data={"entity_id": "vacuum.eco"})))
+        await asyncio.sleep(0)
+        hass.data["sextant_robot_tick_stop"]()
+        saved.set()
+        await asyncio.wait([change], timeout=5)
+        assert change.cancelled() and went_on == []
+
+    _run(scenario())
