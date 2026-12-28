@@ -29,7 +29,7 @@ The sensors you placed stay where they are, in Sextant's floor plan. `sensor.sex
 entity id, its history and your changes to it. The mmWave tool, map layers and room settings look as before. The
 settings on **Settings → Tuning → Robots and mmWave** stay with Sextant.
 
-To change its code without a restart, call Sextant's `sextant.reload_code` action with `domain: sextant_radar`.
+To change its code without a restart, call Sextant's `sextant.reload_code` action with `integration: sextant_radar`.
 
 ## Disabling or removing
 
