@@ -295,12 +295,11 @@ class SextantApi:
 
     def _its_things(self, addon: str) -> dict | None:
         """What the add-on's "things" hook says now of the vacuums in the layout, None while it is not running."""
-        things = _core()._engine.hooks["things"].get(_handed_over(addon))
-        if things is None:
+        hook, layout = _core()._engine.hooks["things"].get(_handed_over(addon)), get_layout(self._hass)
+        if hook is None or (things := hook(layout)) is None:
             return None
-        layout = get_layout(self._hass)
         vacuums = _core().group_vacuums._vacuum_things(layout)   # not on its word alone: a faulty one could name a phone
-        return {thing: places for thing, places in things(layout).items() if thing in vacuums}
+        return {thing: places for thing, places in things.items() if thing in vacuums}
 
     def robot_timeout(self) -> float:
         """Seconds a vacuum's position counts after it was read."""
