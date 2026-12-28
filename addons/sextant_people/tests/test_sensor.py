@@ -99,6 +99,18 @@ def test_the_registry_is_read_when_the_owners_change_and_not_every_cycle(house, 
     assert len(asked) == 2
 
 
+def test_a_removal_that_failed_is_tried_again(house, monkeypatch):
+    hass, _platform, nights = house
+    _device(hass, "robin")
+    nights.show(PERSON, False, *DEN)
+    with monkeypatch.context() as patch:
+        patch.setattr(er.async_get(hass), "async_remove", lambda entity_id: 1 / 0)
+        with pytest.raises(ZeroDivisionError):
+            nights.owners({})
+    nights.owners({})
+    assert SLEEP not in er.async_get(hass).entities
+
+
 def test_what_the_cycle_says_stands_over_the_last_state(house):
     hass, platform, _nights = house
     made = sensor.SleptInSensor("robin", "Robin", False)

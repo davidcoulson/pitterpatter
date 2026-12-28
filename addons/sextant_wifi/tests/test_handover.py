@@ -684,7 +684,7 @@ def _saved_visit(house, monkeypatch):
     saved = {}
     monkeypatch.setattr(sextant.runtime_mod, "snapshot", lambda now, **kwargs: saved.update(kwargs) or {})
     asyncio.run(sextant._save_runtime(house.hass))
-    return saved["visits"][PERSON]
+    return saved["visits"].get(PERSON)
 
 
 @pytest.mark.parametrize("first", ["people", "wifi"])
@@ -715,7 +715,7 @@ def test_someone_gone_past_the_hour_is_forgotten_with_nobody_serving_people_too(
     _people_go(house)
     assert cycle()[1] == [] and _saved_visit(house, monkeypatch)["arrived"] == since
     cycle(sextant.WIFI_LOST_S)
-    assert _saved_visit(house, monkeypatch)["arrived"] is None
+    assert _saved_visit(house, monkeypatch) is None, "neither home nor gone"
 
 
 def test_a_people_source_whose_told_fails_does_not_lose_who_wifi_lost(house, cycle):

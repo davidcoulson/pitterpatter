@@ -13,6 +13,8 @@ async def trackers_set(hass, msg) -> dict:
     if len(trackers) > MAX_PERSON_TRACKERS:
         # Each is tried in turn and listed on the person's sensor: hundreds would overrun its attributes.
         raise ValueError(f"At most {MAX_PERSON_TRACKERS} trackers per person")
+    if (sextant := link.api()) is None:
+        raise ValueError("Sextant is not running")
     asked = []
 
     def change(sections) -> None:
@@ -26,7 +28,7 @@ async def trackers_set(hass, msg) -> dict:
             del sections["person_trackers"]
 
     try:
-        await link.api().edit_sections(DOMAIN, change)
+        await sextant.edit_sections(DOMAIN, change)
     except ValueError as err:
         if asked:
             raise

@@ -40,7 +40,7 @@ class House:
 
     def start(self, visits):
         """A start of the engine, with these visits restored."""
-        for name, value in {"_person_visits": visits, "_settle_visits": None, "_events_from": 0.0, "_served_at": 0.0, "_gps_held": {},
+        for name, value in {"_person_visits": visits, "_settle_visits": None, "_events_from": 0.0, "_served_at": 0.0, "_gps_held": {}, "_gps_unknown": set(),
                             "_wifi_since": {}, "_wifi_held": {}, "_wifi_lost": {}, "_wifi_settle": {}, "_person_places": {},
                             "_person_last": {}, "_last_seen": {}}.items():
             self.patch.setattr(sextant, name, value)
@@ -433,16 +433,127 @@ def test_someone_who_appears_in_the_gap_is_taken_as_found(house, wifi):
     assert [e for later in (10, 10, 400) for e in house.cycle(later)] == []
 
 
+def _unread(house, fails, monkeypatch):
+    """Nobody reads GPS from here, as the add-on is away or as it keeps failing. The function ends that."""
+    if not fails:
+        return _gap(house, True)
+    house.install(), house.up(), house.cycle()
+    usable = engine.people.usable_gps
+    monkeypatch.setattr(engine.people, "usable_gps", lambda *args: 1 / 0)
+    return lambda: monkeypatch.setattr(engine.people, "usable_gps", usable)
+
+
+@pytest.mark.parametrize("fails", [False, True])
 @pytest.mark.parametrize("home", [True, False])
-def test_someone_only_gps_knows_is_told_after_a_long_gap_too(house, home):
-    """Their visit waits for a reader of GPS, however long that takes."""
+def test_who_comes_or_goes_by_gps_alone_in_a_long_gap_is_not_told(house, monkeypatch, home, fails):
     house.settled()
     house.go(not home), house.cycle()
-    back = _gap(house, True)
+    back = _unread(house, fails, monkeypatch)
     house.go(home)
     assert [e for later in (10, 400, 10) for e in house.cycle(later)] == []
     back()
-    assert house.cycle() == (ARRIVED if home else LEFT) and house.cycle() == []
+    assert [e for later in (10, 10, 400) for e in house.cycle(later)] == []
+    house.go(not home)   # what follows is told once
+    assert house.cycle() == (LEFT if home else ARRIVED) and house.cycle() == []
+
+
+@pytest.mark.parametrize("home", [True, False])
+@pytest.mark.parametrize("after", [10, 400])
+def test_someone_the_proxies_lose_in_a_long_gap_is_taken_as_gps_finds_them(house, proxies, monkeypatch, home, after):
+    """GPS alone can say that they never left. Whether BLE's silence or the end of the held GPS comes first is no matter."""
+    monkeypatch.setitem(house.hass.data["sextant"], "layout", {
+        **house.hass.data["sextant"]["layout"], "person_trackers": {PERSON: [APP]}})
+    house.cycle()
+    back = _gap(house, True)
+    assert house.cycle(after) == []
+    proxies.home = False
+    house.go(home)
+    assert [e for later in (10, 1000, 10) for e in house.cycle(later)] == []
+    back()
+    assert [e for later in (10, 10, 400) for e in house.cycle(later)] == []
+    house.go(not home)
+    assert house.cycle() == (LEFT if home else ARRIVED) and house.cycle() == []
+
+
+@pytest.mark.parametrize("gps", [True, False])
+def test_a_phone_that_is_only_quiet_says_nothing_of_who_left_in_a_long_gap(house, proxies, monkeypatch, gps):
+    """GPS would have told it minutes ago. Without a tracker the quiet decides, and ends after the gap as at any time."""
+    if gps:
+        monkeypatch.setitem(house.hass.data["sextant"], "layout", {
+            **house.hass.data["sextant"]["layout"], "person_trackers": {PERSON: [APP]}})
+    house.cycle()
+    back = _gap(house, True)
+    assert house.cycle(400) == []
+    proxies.home = False
+    house.go(home=False)
+    assert [e for later in (10, 400) for e in house.cycle(later)] == []
+    back()
+    assert house.cycle() == [] and house.cycle() == []
+    assert house.cycle(600) == ([] if gps else LEFT)
+
+
+@pytest.mark.parametrize("home", [True, False])
+def test_what_the_tracker_says_of_a_visit_nobody_can_judge_stays(house, monkeypatch, home):
+    """arrived_at and departed_at run automations when they leave None."""
+    seen = []
+    monkeypatch.setitem(house.hass.data, "sextant_trackers", {
+        PERSON.split(".")[1]: types.SimpleNamespace(set_fix=lambda fix: seen.append((fix["arrived_at"], fix["departed_at"])))})
+    house.settled()
+    house.go(home), house.cycle(), seen.clear()
+    back = _gap(house, True)
+    house.cycle(), house.cycle(400), house.cycle()
+    back()
+    house.cycle(), house.cycle()
+    assert len(seen) >= 5 and len(set(seen)) == 1
+
+
+@pytest.mark.parametrize("home", [True, False])
+def test_a_restart_while_nobody_can_say_tells_nothing_old(house, home):
+    house.settled()
+    house.go(not home), house.cycle()
+    _gap(house, True)
+    house.go(home), house.cycle(), house.cycle(400)
+    saved = sextant._told_visits(sextant._people(sextant._engine))
+    assert PERSON not in saved, "neither home nor gone"
+    house.start(saved)
+    house.up()
+    assert [e for later in (10, 10, 400, 10) for e in house.cycle(later)] == []
+    house.go(not home)
+    assert house.cycle() == (LEFT if home else ARRIVED) and house.cycle() == []
+
+
+def test_a_restart_with_the_add_on_later_than_the_settling_tells_nothing_old(house):
+    house.settled()
+    house.install()
+    house.start({PERSON: {"arrived": 5.0, "departed": None, "via": "gps"}})
+    house.go(home=False)
+    assert [e for later in (10, 400, 10) for e in house.cycle(later)] == []
+    house.up()
+    assert house.cycle() == [] and house.cycle() == []
+
+
+def test_a_gps_that_failed_before_the_gap_counts_from_its_last_reading(house, monkeypatch):
+    house.settled()
+    back = _unread(house, True, monkeypatch)
+    house.cycle(), house.cycle(200)
+    house.down()
+    house.go(home=False), house.cycle(110)
+    back(), house.up()
+    assert house.cycle() == [] and house.cycle() == []
+
+
+@pytest.mark.parametrize("home", [True, False])
+def test_someone_lost_with_wifi_too_in_a_long_gap_is_taken_up_silently(house, wifi, home):
+    wifi.serve(False)
+    back = _gap(house, True)
+    house.cycle(), house.cycle(90), house.cycle(400)
+    back()
+    assert house.cycle() == [] and house.cycle() == [], "GPS is read again and knows nothing of them"
+    wifi.home = home
+    wifi.serve(True)
+    assert [e for later in (10, 10, 400) for e in house.cycle(later)] == []
+    wifi.home = not home
+    assert [e for _ in range(3) for e in house.cycle()] == (LEFT if home else ARRIVED)
 
 
 # --- an add-on that fails, and a Sextant that is away ----------------------------------- #

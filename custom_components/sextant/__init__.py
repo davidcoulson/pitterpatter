@@ -1441,11 +1441,13 @@ def _wifi_hand_over(hass, engine) -> None:
 
 def _told_visits(people) -> dict:
     """The visits as the events are told them, and as they are saved: nobody can say whether those lost with
-    Wi-Fi have left, so theirs stays the one the events last heard of."""
+    Wi-Fi have left, so theirs stays the one the events last heard of. Those in _gps_unknown are left out: whoever
+    reads GPS next takes them as found."""
     now, last = time.time(), _settle_visits or {}   # the core's own memory, for when nobody serves or cannot say
     held = [p for p, v in _person_visits.items()
             if p in _wifi_lost or (now < _wifi_settle.get(p, 0.0) and v.get("arrived") is None)]
-    return {**_person_visits, **{p: told for p in held if (told := people.told(p) or last.get(p)) is not None}}
+    visits = {**_person_visits, **{p: told for p in held if (told := people.told(p) or last.get(p)) is not None}}
+    return {p: v for p, v in visits.items() if p not in _gps_unknown}
 
 
 def _frame_moved(hass, engine, floor) -> None:
@@ -5271,6 +5273,9 @@ _served_at = 0.0
 # person -> (the last GPS evidence, when): it stands for EVENTS_SETTLE_S while add-on and core change places and nobody
 # reads GPS, or someone home by it alone would read away.
 _gps_held = {}
+# After that: those whom neither BLE nor Wi-Fi reads home, also while BLE has only gone quiet (GPS would end that).
+# They may be home by GPS or gone, so their visit stands still.
+_gps_unknown = set()
 # person -> (room, floor) while in a real room.
 _person_places = {}
 EVENTS_SETTLE_S = 300.0
@@ -5970,6 +5975,7 @@ def _update_person_sensors(state, hass):
         del _wifi_settle[person]
     for person in [p for p in _wifi_lost if p not in by_person]:
         del _wifi_lost[person]
+    _gps_unknown.intersection_update(by_person)
     for person in [p for p in _person_log_key if p not in by_person]:
         _person_log_key.pop(person, None)
         _wifi_since.pop(person, None)
@@ -6228,8 +6234,16 @@ def _update_person_sensors(state, hass):
             _wifi_lost.setdefault(person, given)
         via = persons_mod.home_via(presence, gps, wifi_home)
         # Nobody reads GPS: no word that who was home by it has left, and the next source would tell an arrival.
-        if via or gps_read or prev_visit.get("via") != "gps":
-            _person_visits[person] = persons_mod.visit(_person_visits.get(person), via, last_heard, now)
+        read_at = _gps_held[person][1] if person in _gps_held else 0.0
+        if not (presence == "here" or wifi_home) and not gps_read and prev_visit and now >= max(_events_from, read_at + EVENTS_SETTLE_S):
+            _gps_unknown.add(person)
+            _settle_visits.pop(person, None)
+            if person in _wifi_lost:   # nor does Wi-Fi's return tell anything: as after its hour
+                _wifi_lost[person] = now - WIFI_LOST_S - 1
+        else:
+            _gps_unknown.discard(person)
+            if via or gps_read or prev_visit.get("via") != "gps":
+                _person_visits[person] = persons_mod.visit(_person_visits.get(person), via, last_heard, now)
         people.rest(hass, layout, person, _person_places.get(person), person in pets, now)
         try:
             if _tuning(layout, "person_log_hours") > 0:

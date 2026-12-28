@@ -48,3 +48,10 @@ def test_the_refusals_are_the_core_s(house, monkeypatch):
     with pytest.raises(ValueError, match="^No layout yet$"):
         _set(hass, [APP])
     assert api.saved == 0
+
+
+def test_a_sextant_that_stops_meanwhile_is_a_refusal(house):
+    hass, _api = house
+    hass.data["sextant"] = {}
+    with pytest.raises(ValueError, match="^Sextant is not running$"):
+        _set(hass, [APP])

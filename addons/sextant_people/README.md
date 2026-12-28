@@ -35,9 +35,10 @@ already has. The Slept In sensors move over with their names and history.
 ## While it is not loaded
 
 No events are told and the Slept In sensors are unavailable. Who arrived or left
-in the meantime is told when it is back within five minutes; after a longer time
-only for someone placed by GPS alone, who reads away on their tracker after
-those five minutes. A room change in the meantime is never told.
+in the meantime is told when it is back within five minutes, and never after a
+longer time. Someone placed by GPS alone reads away on their tracker after those
+five minutes, or at once if Home Assistant was restarted. A room change in the
+meantime is never told, nor may one be that falls in the moment of a reload.
 
 ## Removing
 
