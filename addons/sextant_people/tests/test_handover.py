@@ -12,7 +12,7 @@ from conftest import make_hass
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.helpers import entity_registry as er
 from house import APP, PERSON, PET, PET_SLEEP, SLEEP, Entry, Platform, fix, with_platform
-from sextant import api, group_people, people, tuning_page
+from sextant import api, group_people, group_wifi, people, tuning_page
 from sextant_people import engine
 from sextant_people.const import DOMAIN
 
@@ -40,11 +40,13 @@ class House:
 
     def start(self, visits):
         """A start of the engine, with these visits restored."""
-        for name, value in {"_person_visits": visits, "_settle_visits": None, "_events_from": 0.0, "_people_at": 0.0, "_gps_held": {},
+        for name, value in {"_person_visits": visits, "_settle_visits": None, "_events_from": 0.0, "_gps_held": {},
                             "_wifi_since": {}, "_wifi_held": {}, "_wifi_lost": {}, "_wifi_settle": {}, "_person_places": {},
                             "_person_last": {}, "_last_seen": {}}.items():
             self.patch.setattr(sextant, name, value)
-        group_people.disown()
+        for table in (group_people._person_sleep, group_people._gps_asked, group_people._gps_fixes):
+            table.clear()
+        group_people.restore({})
 
     def cycle(self, later=10):
         """The events of the cycle, and how the person's place is known."""
@@ -96,7 +98,9 @@ def house(tmp_path, monkeypatch):
     for table, before in ((sextant.TUNING_SPEC, was[1]), (tuning_page.PAGE, was[2])):
         table.clear()
         table.update(before)
-    group_people.disown()
+    for table in (group_people._person_sleep, group_people._gps_asked, group_people._gps_fixes):
+        table.clear()
+    group_people.restore({})
     engine.nights = None
     engine.reset()
 
@@ -213,3 +217,110 @@ def test_someone_who_owns_nothing_any_more_loses_the_sensor(house, monkeypatch):
     monkeypatch.setitem(house.hass.data["sextant"], "layout", None)   # one that could not be read says nothing
     house.cycle()
     assert house.sleepers() == {SLEEP: DOMAIN}
+
+
+# --- someone only Wi-Fi hears ------------------------------------------------------ #
+
+@pytest.fixture
+def wifi(house, monkeypatch):
+    """The person has a phone and no GPS tracker. wifi.home: what the router says; wifi.serve(False): nobody reads the router."""
+    said = types.SimpleNamespace(home=True)
+    monkeypatch.setitem(house.hass.data["sextant"], "layout", {
+        "floor": [], "thing_owners": {"phone": PERSON}, "thing_classes": {"phone": "phone"},
+        "tuning": {"person_log_hours": 0.0, "wifi_confirm_secs": 0.0}})
+    monkeypatch.setattr(group_wifi, "_unifi_clients", lambda *args: {})
+    monkeypatch.setattr(group_wifi, "_wifi_cycle", lambda *args: {
+        "assigned": {PERSON: [{"entity": "device_tracker.router"}]}, "aps": {},
+        "candidates": {"device_tracker.router": {"home": said.home, "ap": "ap1", "mac": "aa"}}})
+
+    def serve(on):
+        house.entries.pop("sextant_wifi", None)
+        if not on:
+            house.entries["sextant_wifi"] = [types.SimpleNamespace(entry_id="wifi")]
+        sextant._sync_addons(house.hass)
+
+    said.serve = serve
+    house.start({PERSON: {"arrived": house.clock[0] - 9000, "departed": None, "via": "wifi"}})
+    house.settled()
+    return said
+
+
+def _hand_over(house, back):
+    """The add-on takes over, or gives back what it had: a function that does it."""
+    if not back:
+        return lambda: (house.install(), house.up())
+    house.install(), house.up(), house.cycle()
+    return house.remove
+
+
+@pytest.mark.parametrize("home", [True, False])
+@pytest.mark.parametrize("back", [False, True])
+def test_someone_lost_with_wifi_stays_so_across_a_change_of_hands(house, wifi, back, home):
+    change = _hand_over(house, back)
+    wifi.serve(False)
+    assert house.cycle(30) == [] and house.cycle(60) == [] and PERSON in sextant._wifi_lost
+    change()
+    assert house.cycle() == [] and house.cycle() == [] and PERSON in sextant._wifi_lost
+    wifi.home = home
+    wifi.serve(True)
+    told = [event for later in (10, 10, sextant.EVENTS_SETTLE_S + 1, 10) for event in house.cycle(later)]
+    assert told == ([] if home else LEFT)
+
+
+@pytest.mark.parametrize("home", [True, False])
+@pytest.mark.parametrize("back", [False, True])
+def test_after_the_hour_someone_lost_with_wifi_is_forgotten_silently(house, wifi, back, home):
+    change = _hand_over(house, back)
+    wifi.serve(False)
+    house.cycle(30), house.cycle(60)
+    change()
+    assert house.cycle() == [] and house.cycle(sextant.WIFI_LOST_S) == [] and house.cycle() == []
+    wifi.home = home
+    wifi.serve(True)
+    assert [event for later in (10, 10, sextant.EVENTS_SETTLE_S + 1, 10) for event in house.cycle(later)] == []
+
+
+@pytest.mark.parametrize("by", ["gps", "wifi"])
+@pytest.mark.parametrize("home", [True, False])
+@pytest.mark.parametrize("back", [False, True])
+def test_who_comes_or_goes_in_the_cycle_of_the_change_is_told_once(house, request, back, home, by):
+    router = request.getfixturevalue("wifi") if by == "wifi" else None
+
+    def go(there):
+        house.go(there)
+        if router:
+            router.home = there
+
+    house.settled()
+    change = _hand_over(house, back)
+    if home:
+        go(False)
+        assert [e for _ in range(3) for e in house.cycle()] == LEFT
+    go(home)
+    change()
+    assert house.cycle() == (ARRIVED if home else LEFT)
+    assert [e for later in (10, 10, 400) for e in house.cycle(later)] == []
+
+
+def test_each_source_is_told_once_that_it_serves(house, monkeypatch):
+    told, theirs, ours = [], group_people.restore, engine.restore
+    monkeypatch.setattr(group_people, "restore", lambda saved: (told.append("core"), theirs(saved)))
+    monkeypatch.setattr(sextant_people.SOURCE, "restore", lambda saved: (told.append("add-on"), ours(saved)))
+
+    def syncs():
+        for _ in range(2):
+            sextant._sync_addons(house.hass)
+            house.cycle()
+        seen, told[:] = list(told), []
+        return seen
+
+    assert syncs() == []
+    house.install()
+    assert syncs() == []
+    house.up()
+    assert syncs() == ["add-on"]
+    house.down()
+    house.up()
+    assert syncs() == ["add-on"]
+    house.remove()
+    assert syncs() == ["core"]

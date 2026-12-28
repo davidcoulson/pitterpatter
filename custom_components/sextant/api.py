@@ -20,7 +20,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.service import async_register_admin_service
 
-from . import calibration, election_log, history, person_log, watch_adverts, world
+from . import calibration, election_log, history, person_log, runtime, watch_adverts, world
 from .activity import FAST_WEIGHT
 from .const import (
     ADDON_COMMANDS, ADDON_NAMES, ADDON_RADAR, ADDON_SECTIONS, ADDON_SERVICES, DOMAIN, FAMILY, GROUP_COMMANDS, GROUP_TAPS, HANDED_OVER,
@@ -201,7 +201,9 @@ class SextantApi:
         their phones}; ask(hass, layout, person, presence, placed, last_heard) -> whether it asked a phone where it is;
         told(person) -> the visit the events last told from, or None; unknown(person): drop that;
         rest(hass, layout, person, (room, floor) or None, is_pet, now): the night. Then events(hass, visits, places, pets, now).
-        And state() -> {"sleep", "asked"}, which is saved, and restore(that). Visits and places are the core's: never change them.
+        And state() -> {"sleep", "asked"}, which is saved (a part left out keeps its last), and restore(that): you begin
+        serving now, so forget the visits, rooms and pending changes the events were told from; begin() gives the visits.
+        The core's own group is asked first until the core yields it.
         "adverts" is an object with ADVERT_CALLS, as group_apple.SOURCE: worn(hass, thing, max_age) -> bool or None;
         in_use(hass, thing, max_age, tracker) -> bool or None, ``tracker`` the device_tracker of a thing not named after
         its own, else None; attributes(watches, phones, screens, now, before) -> the location sensor's ADVERT_FIELDS.
@@ -820,18 +822,26 @@ def _number_or_none(value) -> bool:
     return value is None or _number(value)
 
 
+def _is_accuracy(value) -> bool:
+    """As people.judge_source has it: whatever reads as a finite number, a text too."""
+    try:
+        return value is None or math.isfinite(float(value))
+    except (TypeError, ValueError, OverflowError):
+        return False
+
+
 def _is_source(row) -> bool:
-    """Whether this is a fix as people.judge_source gives it: a tracker, its zone, and a place on the globe or none."""
+    """Whether this is a fix as people.usable_gps gives it: a tracker, its zone, and a place on the globe or none."""
     if not (isinstance(row, dict) and isinstance(row.get("entity"), str) and isinstance(row.get("zone"), str)):
         return False
     lat, lon = row.get("latitude"), row.get("longitude")
     return ((lat is None and lon is None or _number(lat, -90, 90) and _number(lon, -180, 180))
-            and all(_number_or_none(row.get(name)) for name in ("accuracy", "reported", "fix_at")))
+            and _is_accuracy(row.get("accuracy")) and all(_number_or_none(row.get(name)) for name in ("reported", "fix_at"))
+            and isinstance(row.get("stationary", False), bool) and isinstance(row.get("out"), (str, bool, type(None))))   # out: the reason
 
 
 def _is_evidence(answer) -> bool:
     return (isinstance(answer, dict) and all(isinstance(answer.get(name), list) for name in ("sources", "ignored", "networks"))
-            and all(map(_is_source, answer["sources"]))
             and all(isinstance(row, dict) and all(map(_text_or_none, row.values())) for row in answer["ignored"])
             and _number(answer.get("leave_m"))
             and all(isinstance(pair, (tuple, list)) and len(pair) == 2 and _text_or_none(pair[0]) and _number_or_none(pair[1])
@@ -839,12 +849,10 @@ def _is_evidence(answer) -> bool:
 
 
 def _is_visit(answer) -> bool:
+    """Whether this is a visit as persons.visit gives it: exactly one of the two holds a time, as runtime.restore has it."""
     return answer is None or (isinstance(answer, dict) and _text_or_none(answer.get("via"))
-                              and _number_or_none(answer.get("arrived")) and _number_or_none(answer.get("departed")))
-
-
-def _is_kept(answer) -> bool:
-    return answer is None or isinstance(answer, dict) and all(isinstance(answer.get(part), (dict, type(None))) for part in ("sleep", "asked"))
+                              and all(answer.get(name) is None or runtime._epoch(answer[name]) is not None for name in ("arrived", "departed"))
+                              and (answer.get("arrived") is None) != (answer.get("departed") is None))
 
 
 def _shown_people(addon: str, source):
@@ -857,11 +865,24 @@ def _shown_people(addon: str, source):
         ask = guard(name, *how)
         return lambda hass, layout, *rest: ask(hass, _shown(layout, SHARED_SECTIONS), *rest)
 
+    begin, found, tell, events = shown("begin"), shown("evidence", nobody.evidence, _is_evidence), guard("told", good=_is_visit), guard("events")
+
+    def evidence(*args) -> dict:
+        answer = found(*args)   # a bad fix is left out alone: the rest still stands
+        return {**answer, "sources": [dict(row) for row in answer["sources"] if _is_source(row)], "ignored": [dict(row) for row in answer["ignored"]]}
+
+    def told(person):
+        visit = tell(person)
+        return visit and {name: visit.get(name) for name in ("arrived", "departed", "via")}
+
+    # The core's own tables are handed on as copies; ``source`` tells _sync_addons whether another one serves.
     return types.SimpleNamespace(
-        begin=shown("begin"), evidence=shown("evidence", nobody.evidence, _is_evidence),
-        ask=shown("ask", lambda: False, lambda answer: isinstance(answer, bool)), rest=shown("rest"),
-        told=guard("told", good=_is_visit), unknown=guard("unknown"), events=guard("events"),
-        state=guard("state", good=_is_kept), restore=guard("restore"))
+        source=source, evidence=evidence, told=told, unknown=guard("unknown"), rest=shown("rest"),
+        begin=lambda hass, layout, by_person, visits, settles: begin(
+            hass, layout, {p: list(things) for p, things in by_person.items()}, {p: dict(v) for p, v in visits.items()}, settles),
+        ask=shown("ask", lambda: False, lambda answer: isinstance(answer, bool)),
+        events=lambda hass, visits, places, *rest: events(hass, {p: dict(v) for p, v in visits.items()}, dict(places), *rest),
+        state=guard("state", good=lambda answer: answer is None or isinstance(answer, dict)), restore=guard("restore"))
 
 
 # What an adverts source's attributes() may give, and whether each value is good.

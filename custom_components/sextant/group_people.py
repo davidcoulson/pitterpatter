@@ -71,14 +71,6 @@ _place_pending = {}
 _person_sleep = {}
 
 
-def disown() -> None:
-    """An add-on tells the events and keeps the nights now. What is here goes stale: the group begins anew if it is asked again."""
-    global _settles
-    _settles = None
-    for table in (_gps_asked, _gps_fixes, _event_visits, _event_places, _place_pending, _person_sleep):
-        table.clear()
-
-
 def begin(hass, layout, by_person, visits, settles) -> None:
     global _event_visits, _settles
     for person in [p for p in _person_sleep if p not in by_person]:
@@ -131,6 +123,9 @@ def state() -> dict:
 
 
 def restore(saved) -> None:
+    """Serving begins now: begin() gives the visits, and the rooms are taken as found."""
+    global _event_visits, _settles, _event_places, _place_pending
+    _event_visits, _settles, _event_places, _place_pending = {}, None, {}, {}
     _person_sleep.update(saved.get("sleep") or {})
     _gps_asked.update(saved.get("asked") or {})
 
