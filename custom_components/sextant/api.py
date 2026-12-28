@@ -869,7 +869,8 @@ def _shown_people(addon: str, source):
 
     def evidence(*args) -> dict:
         answer = found(*args)   # a bad fix is left out alone: the rest still stands
-        return {**answer, "sources": [dict(row) for row in answer["sources"] if _is_source(row)], "ignored": [dict(row) for row in answer["ignored"]]}
+        return {**answer, "sources": [dict(row) for row in answer["sources"] if _is_source(row)], "ignored": [dict(row) for row in answer["ignored"]],
+                "networks": [tuple(pair) for pair in answer["networks"]]}
 
     def told(person):
         visit = tell(person)

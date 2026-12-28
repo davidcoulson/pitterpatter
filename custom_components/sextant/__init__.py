@@ -1486,7 +1486,7 @@ def _sync_addons(hass) -> None:
     _wifi_hand_over(hass, _engine)
     has = _people(_engine)
     if getattr(has, "source", has) is not getattr(had, "source", had):   # an add-on's is wrapped anew at every sync
-        has.restore(kept)
+        has.restore(copy.deepcopy(kept))
 
     spec, page = _tuning_with(api_mod.addon_tuning(hass))
     # In place, where others hold them, and never without a setting that stays: another thread may be reading.
@@ -5583,7 +5583,7 @@ async def _restore_runtime(hass):
             _wifi_lost[person] = v.pop("wifi_lost")
     hass.data[_PEOPLE_SECTION] = {part: back.get(part) or {} for part in ("sleep", "asked")}
     if _settle_visits is None:   # else only the entry was reloaded: whoever serves goes on, and restore() would start them anew
-        _people(_engine).restore(hass.data[_PEOPLE_SECTION])
+        _people(_engine).restore(copy.deepcopy(hass.data[_PEOPLE_SECTION]))
     _last_charging.update(back.get("charging") or {})
     # Doors and who was shut in behind them: without these every reload made a closed door one
     # nobody saw shut, which a long lead through the wall may enter.

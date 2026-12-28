@@ -1,5 +1,6 @@
 """The person stage with its people and adverts sources away, late, or an add-on's: what it goes on doing, and what it takes from them."""
 import asyncio
+import copy
 import time
 import types
 
@@ -237,11 +238,11 @@ def test_whatever_the_core_s_own_group_answers_is_a_good_fix(over):
 
 
 def test_the_answers_are_copies_of_the_add_on_s_own_rows():
-    fix, visit = dict(FIX), {"arrived": AT, "departed": None, "via": "gps", "secret": 1}
-    people = _people_source(evidence=_evidence(sources=[fix]), told=visit)
+    fix, pair, visit = dict(FIX), ["net", AT], {"arrived": AT, "departed": None, "via": "gps", "secret": 1}
+    people = _people_source(evidence=_evidence(sources=[fix], networks=[pair]), told=visit)
     given, told = people.evidence(None, {}, PERSON, AT), people.told(PERSON)
-    fix["zone"], visit["arrived"] = 5, "x"
-    assert given["sources"] == [FIX] and told == {"arrived": AT, "departed": None, "via": "gps"}
+    fix["zone"], pair[1], visit["arrived"] = 5, "now", "x"
+    assert given["sources"] == [FIX] and given["networks"] == [("net", AT)] and told == {"arrived": AT, "departed": None, "via": "gps"}
 
 
 @pytest.mark.parametrize("call, answers", [("told", [{"arrived": "x"}, {"departed": float("inf")}, {"via": 1}, "home", {}, {"arrived": None, "departed": None},
@@ -361,3 +362,30 @@ def test_what_a_source_says_is_kept_section_by_section_and_cleaned(hass, monkeyp
     hass.data[sextant._PEOPLE_SECTION] = {"sleep": {PERSON: NIGHT}, "asked": {PERSON: AT}}
     _serve(monkeypatch, people=_people_source(state=state))
     assert sextant._people_state(hass, sextant._engine) == {"sleep": sleep, "asked": asked}
+
+
+def test_a_source_that_changes_what_it_was_given_changes_nothing_the_core_keeps(hass, monkeypatch):
+    def restore(saved):
+        saved["sleep"][PERSON]["rooms"].clear(), saved["asked"].clear()
+    _own(hass, ADDON_WIFI)
+    monkeypatch.setattr(group_people, "attach", lambda hooks: None)
+    _serve(monkeypatch, people=None)
+    hass.data[sextant._PEOPLE_SECTION] = {"sleep": {PERSON: copy.deepcopy(NIGHT)}, "asked": {PERSON: AT}}
+    source = _source(api.PEOPLE_CALLS)
+    source.restore = restore
+    api.get(hass).register_hook(ADDON_WIFI, "people", source)
+    assert sextant._people_state(hass, sextant._engine) == {"sleep": {PERSON: NIGHT}, "asked": {PERSON: AT}}
+    asyncio.run(sextant._save_runtime(hass))
+    monkeypatch.setattr(sextant, "_settle_visits", None)
+    asyncio.run(sextant._restore_runtime(hass))   # and at a start
+    assert sextant._people_state(hass, sextant._engine) == {"sleep": {PERSON: NIGHT}, "asked": {PERSON: AT}}
+
+
+def test_the_core_s_group_takes_the_saved_nights_in_place_of_its_own(monkeypatch):
+    nights, asked = {PERSON: NIGHT, "person.gone": NIGHT}, {PERSON: AT, "person.gone": AT}
+    monkeypatch.setattr(group_people, "_person_sleep", nights)
+    monkeypatch.setattr(group_people, "_gps_asked", asked)
+    for name in ("_event_visits", "_settles", "_event_places", "_place_pending"):
+        monkeypatch.setattr(group_people, name, getattr(group_people, name))   # restore() rebinds them
+    group_people.restore({"sleep": {PERSON: NIGHT}, "asked": {}})
+    assert (nights, asked) == ({PERSON: NIGHT}, {}) and group_people._person_sleep is nights
