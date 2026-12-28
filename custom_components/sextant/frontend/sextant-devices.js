@@ -13,6 +13,7 @@ import * as lit from "./lit.js";
 import * as ui from "./sextant-ui.js";
 import { Sections, thingDraft, optionRows, saveSettings, personRows } from "./sextant-settings.js";
 import "./sextant-section-robots.js";
+import "./sextant-person-gps.js";
 import "./sextant-person-wifi.js";
 import "./sextant-option-battery.js";
 import { pointInPolygon, thingColor } from "./sextant-map.js";
@@ -970,31 +971,14 @@ class SextantDevices extends LitElement {
     </div>`;
   }
 
-  /** Each owner, where they read as being, and their GPS sources in order:
-   * their things place them while home; away, the first source that is
-   * neither broken nor stale (people.judge_source) gives the zone, or
-   * another whose newer fix shows them gone, or back (persons.choose_gps). */
   _people() {
     return [...new Set(Object.values(this.data?.layout?.thing_owners || {}).filter((p) => typeof p === "string" && p.startsWith("person.")))].sort();
   }
 
-  _gpsTrackerOptions(chosen) {
-    return Object.values(this.hass?.states || {})
-      .filter((s) => s.entity_id.startsWith("device_tracker.") && !s.entity_id.endsWith("_sextant") && !chosen.includes(s.entity_id)
-        && (s.attributes?.source_type === "gps" || s.attributes?.latitude != null))
-      .map((s) => ({ value: s.entity_id, label: `${s.attributes?.friendly_name || s.entity_id} · ${s.state}` }))
-      .sort((a, b) => a.label.localeCompare(b.label));
-  }
-
-  async _setPersonTrackers(person, trackers) {
-    const r = await callWS(this, this.hass, { type: "sextant/person/trackers/set", person, trackers });
-    if (r) { toast(this, "Saved; the person's location follows on the next cycle"); this.dispatchEvent(new CustomEvent("layout-changed")); }
-  }
-
+  /** Each owner and where they read as being: their things place them while home, else GPS or Wi-Fi, each with a row here. */
   _renderPeople() {
     const people = this._people();
     if (!people.length) return nothing;
-    const table = this.data?.layout?.person_trackers || {};
     const section = this._sectionContext();
     return html`<section class="card wide">
       <h3>People <span class="muted small">placed by what they carry, then Wi-Fi, then GPS</span></h3>
@@ -1003,8 +987,6 @@ class SextantDevices extends LitElement {
         const name = this.hass?.states?.[p]?.attributes?.friendly_name || slug;
         const loc = this.hass?.states?.[`sensor.${slug}_sextant_person_location`] || this.hass?.states?.[`sensor.${slug}_sextant_pet_location`];
         const a = loc?.attributes || {};
-        const chosen = Array.isArray(table[p]) ? table[p] : [];
-        const ignored = Array.isArray(a.gps_ignored) ? a.gps_ignored : [];
         // A pet is a person to Home Assistant, but carries no phone.
         const ownersAll = this.data?.layout?.thing_owners || {}, classesAll = this.data?.layout?.thing_classes || {};
         const owned = Object.keys(ownersAll).filter((t) => ownersAll[t] === p);
@@ -1014,12 +996,6 @@ class SextantDevices extends LitElement {
             <span class="muted small">${loc ? html`${loc.state}${a.source ? ` · via ${a.source === "ble" ? (a.with ? `Sextant (${thingName(this.data, a.via)} with ${thingName(this.data, a.with)})` : "Sextant") : a.source === "held" ? "Sextant (last known place)" : a.source === "wifi" ? `Wi-Fi (${this.hass?.states?.[a.via]?.attributes?.friendly_name || a.via} on ${a.access_point || "an access point"})` : a.source === "gps" ? (this.hass?.states?.[a.tracker]?.attributes?.friendly_name || a.tracker) : "nothing usable"}` : ""}${a.distance_m != null && a.source === "gps" ? ` · ${a.distance_m >= 1000 ? `${(a.distance_m / 1000).toFixed(1)} km` : `${a.distance_m} m`} from home` : ""}` : "no location yet"}</span>
             <span class="grow"></span>
             <span class="muted small" ?hidden=${!this.expert}>device_tracker.${slug}_sextant</span></div>
-          <div class="row"><span class="muted small">GPS, first that works wins; a newer fix from another can mark a departure or a return</span>
-            ${chosen.map((t, i) => html`<span class="pill">${i + 1}. ${this.hass?.states?.[t]?.attributes?.friendly_name || t}
-              <button class="iconbtn" title="Remove this source" aria-label="Remove this source" @click=${() => this._setPersonTrackers(p, chosen.filter((x) => x !== t))}><ha-icon icon="mdi:close" style="--mdc-icon-size: 14px"></ha-icon></button></span>`)}
-            ${uiSelect({ label: chosen.length ? "Add another" : "Add a source", value: "", options: [{ value: "", label: "…" }, ...this._gpsTrackerOptions(chosen)], onChange: (v) => { if (v) this._setPersonTrackers(p, [...chosen, v]); }, style: "width: 280px" })}
-          </div>
-          ${ignored.length ? html`<div class="muted small">Ignored now: ${ignored.map((g) => `${this.hass?.states?.[g.entity]?.attributes?.friendly_name || g.entity} (${g.reason})`).join(", ")}</div>` : nothing}
           ${personRows(this._isAdmin(), { ...section, person: p, name, pet: isPet, expert: !!this.expert })}
         </div>`;
       })}
