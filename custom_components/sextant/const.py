@@ -56,7 +56,7 @@ ADDON_NAMES = {ADDON_TOYBOX: "Sextant Pets Toybox", ADDON_CALIBRATION: "Sextant 
 FAMILY = ("sextant", ADDON_TOYBOX, ADDON_CALIBRATION, ADDON_VACUUMS, ADDON_RADAR, ADDON_WIFI, ADDON_LAB)
 # The groups whose every part this core can leave to the add-on: only these are yielded to one that has an entry. An
 # add-on made for a newer core has an entry here too, and refuses to run. Each add-on's own branch puts its group in.
-HANDED_OVER = frozenset({ADDON_LAB})
+HANDED_OVER = frozenset({ADDON_VACUUMS, ADDON_LAB})
 # The websocket commands and the sextant.* services an add-on may answer (api.py): no others.
 ADDON_COMMANDS = frozenset({"sextant/calibration/status", "sextant/calibration/action"})
 # The commands of the groups, and whose each is: the add-on answers while the group is yielded to it, else the core.
@@ -85,6 +85,8 @@ GROUP_TAPS = frozenset({
 # write with what each is. A floor's radars and access points are saved with the floor, by the panel.
 SHARED_SECTIONS = ("floor", "robots", "thing_classes", "thing_owners", "person_wifi", "wifi_ignored")
 ADDON_SECTIONS = {ADDON_VACUUMS: {"robots": dict, "thing_classes": dict}, ADDON_WIFI: {"person_wifi": dict, "wifi_ignored": list}}
+# What an add-on may add to the row and to the location sensor of a thing it places, text or None each: every user sees both.
+PLACED_FIELDS = {ADDON_VACUUMS: {"row": ("robot", "robot_state"), "location": ("vacuum_state", "trail_d")}}
 ADDON_SERVICES = frozenset({"start_calibration", "cancel_calibration", "apply_corrections", "reset_corrections", "set_auto_calibration"})
 # On while a calibration run samples, which the light proxies follow.
 CALIBRATING_ENTITY_ID = "binary_sensor.sextant_calibrating"
