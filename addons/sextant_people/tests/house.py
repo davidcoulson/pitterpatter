@@ -1,4 +1,5 @@
 """A Sextant as the add-on sees it, answered by a fake, and enough of Home Assistant's entity platform for its sensors."""
+import asyncio
 import types
 
 import pytest
@@ -13,7 +14,7 @@ class Api:
     interface, release = 1, "2026.12.29.1"
 
     def __init__(self):
-        self.registered, self.layout, self.saved, self.released, self.states = {}, {"floor": []}, 0, [], {}
+        self.registered, self.layout, self.saved, self.released, self.states, self.taps = {}, {"floor": []}, 0, [], {}, {}
         self.values = {"gps_stale_secs": 7200.0, "gps_leave_m": 200.0, "sleep_start_hour": 0.0, "sleep_end_hour": 24.0}
 
     def _keep(self, name, value):
@@ -38,6 +39,7 @@ class Api:
         return self.states.get(entity_id)
 
     def tap(self, kind, name, fn, **how):
+        self.taps[kind, name] = how
         return fn
 
     async def release_entities(self, entity_ids):
@@ -102,6 +104,9 @@ class Entry:
 
     def async_on_unload(self, stop):
         self.on_unload.append(stop)
+
+    def async_create_background_task(self, hass, coroutine, name):
+        asyncio.run(coroutine)
 
     def unload(self):
         while self.on_unload:

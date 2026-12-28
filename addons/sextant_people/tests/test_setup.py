@@ -1,21 +1,27 @@
 """The add-on's setup: what it waits for, what it hands Sextant, and that it takes all of it back."""
 import asyncio
+import json
+import string
 import types
+from pathlib import Path
 
 import pytest
 
 import sextant_people
 from conftest import make_hass
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange, ConfigEntryState
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from house import PERSON, SLEEP, Api, Entry, Platform, with_platform
 from sextant_people import engine
 from sextant_people.config_flow import PeopleConfigFlow
-from sextant_people.const import DOMAIN
+from sextant_people.const import DOMAIN, MIN_SEXTANT
 
 REGISTERED = {"tuning", "people", "sextant/person/trackers/set"}
+NOTICE = (DOMAIN, "needs_sextant")
+HOME, GONE = {"arrived": 5.0, "departed": None, "via": "ble"}, {"arrived": None, "departed": 9.0, "via": None}
 
 
 @pytest.fixture
@@ -24,9 +30,12 @@ def house(tmp_path):
     hass.data["sextant"] = {"api": api}
     core = types.SimpleNamespace(entry_id="core", domain="sextant", state=ConfigEntryState.LOADED, disabled_by=None)
     platform = Platform(hass, DOMAIN, "people")
-    with_platform(hass, platform, {"sextant": [core]})
+    entries, reloads, listeners = {"sextant": [core]}, [], {}
+    with_platform(hass, platform, entries)
+    hass.config_entries.async_schedule_reload = reloads.append
+    hass.bus.async_listen = lambda event, target: (listeners.update({event: target}), lambda: listeners.pop(event))[1]
     dr.async_get(hass).add({("sextant", "person_robin")})
-    yield types.SimpleNamespace(hass=hass, api=api, platform=platform, core=core, entry=Entry())
+    yield types.SimpleNamespace(hass=hass, api=api, platform=platform, core=core, entry=Entry(), entries=entries, reloads=reloads, listeners=listeners)
     engine.nights = None
     engine.reset()
 
@@ -53,6 +62,102 @@ def test_a_sextant_without_what_it_asks_for_is_too_old(house, missing):
     with pytest.raises(ConfigEntryNotReady):
         _up(house)
     assert house.api.registered == {} and house.hass.data["issues"][(DOMAIN, "needs_sextant")]["translation_key"] == "needs_too_old"
+
+
+def _notice(house):
+    """What Repairs says once it did not set up."""
+    with pytest.raises(ConfigEntryNotReady):
+        _up(house)
+    assert house.api.registered == {}
+    return house.hass.data.get("issues", {}).get(NOTICE, {}).get("translation_key")
+
+
+def test_what_repairs_says_of_the_sextant_it_finds(house, tmp_path):
+    house.core.state = ConfigEntryState.SETUP_IN_PROGRESS
+    assert _notice(house) is None, "no verdict on one that is starting"
+    house.core.state, house.api.interface = ConfigEntryState.LOADED, 2
+    assert _notice(house) == "needs_too_new"
+    house.api.interface, house.api.release = 1, "2026.12.1.1"
+    assert _notice(house) == "needs_too_old"
+    manifest = tmp_path / "custom_components/sextant/manifest.json"
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text(json.dumps({"version": MIN_SEXTANT}))
+    assert _notice(house) == "needs_not_loaded"
+    house.entries.clear()
+    assert _notice(house) == "needs_missing"
+    house.entries["sextant"], house.api.release = [house.core], MIN_SEXTANT
+    assert _up(house) is True and NOTICE not in house.hass.data["issues"]
+
+
+def test_every_notice_has_a_text_that_uses_only_what_is_filled_in():
+    issues = json.loads((Path(sextant_people.__file__).parent / "translations/en.json").read_text())["issues"]
+    assert set(issues) == {"needs_missing", "needs_too_old", "needs_not_loaded", "needs_too_new"}
+    assert {field for issue in issues.values() for text in issue.values() for _t, field, _s, _c in string.Formatter().parse(text) if field} \
+        <= {"name", "installed", "minimum", "url"}
+
+
+def test_a_sextant_that_goes_or_no_longer_does_makes_it_wait_again(house):
+    def changed(change="UPDATED", entry=None):
+        async_dispatcher_send(house.hass, SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange[change], entry or house.core)
+
+    def hot_reload(domain="sextant"):
+        house.listeners["hot_reload"](types.SimpleNamespace(data={"domain": domain}))
+
+    _up(house)
+    house.api.release = "2026.12.1.1"
+    changed(entry=types.SimpleNamespace(domain="bermuda", state=ConfigEntryState.LOADED, disabled_by=None)), hot_reload("bermuda")
+    for state in ("UNLOAD_IN_PROGRESS", "SETUP_IN_PROGRESS"):   # a reload of it is no verdict
+        house.core.state = ConfigEntryState[state]
+        changed(), hot_reload()
+    assert house.reloads == []
+    house.core.state = ConfigEntryState.LOADED
+    changed()
+    hot_reload()
+    assert house.reloads == ["people"] * 2
+    house.entries.clear()
+    changed("REMOVED")
+    assert house.reloads == ["people"] * 3
+    house.entry.unload()
+    changed("REMOVED")
+    assert house.reloads == ["people"] * 3 and house.listeners == {}
+
+
+def test_a_sextant_that_goes_while_the_sensors_are_moved_makes_it_wait(house, monkeypatch):
+    async def take_over(hass, entry):
+        del hass.data["sextant"]["api"]
+
+    monkeypatch.setattr(sextant_people.handover, "take_over", take_over)
+    with pytest.raises(ConfigEntryNotReady):
+        _up(house)
+    assert DOMAIN not in house.hass.data
+
+
+def test_it_clears_the_restart_notice_of_the_version_that_runs(house, monkeypatch):
+    monkeypatch.setattr(sextant_people, "_CODE_VERSION", "2026.12.25.1")
+    notices = {("marketplace", f"restart_required_1_tags/2026.12.25.{n}"): types.SimpleNamespace(issue_domain=domain)
+               for n, domain in ((1, DOMAIN), (2, DOMAIN))}
+    house.hass.data["issues"] = dict(notices)
+    _up(house)
+    assert list(house.hass.data["issues"]) == [("marketplace", "restart_required_1_tags/2026.12.25.2")]
+
+
+def test_removed_while_it_waits_it_takes_its_notice_along(house):
+    house.api.release = "2026.12.1.1"
+    assert _notice(house)
+    asyncio.run(sextant_people.async_remove_entry(house.hass, house.entry))
+    assert house.hass.data["issues"] == {}
+
+
+def test_sextant_can_ask_what_was_told_and_have_it_forgotten(house):
+    _up(house)
+    source = house.api.registered["people"]
+    source.begin(house.hass, {}, {PERSON: []}, {PERSON: HOME}, 1.0)
+    source.events(house.hass, {PERSON: GONE}, {}, set(), 10.0)
+    assert source.told(PERSON) == GONE and len(house.hass.events) == 2
+    source.unknown(PERSON)
+    assert source.told(PERSON) is None
+    source.events(house.hass, {PERSON: HOME}, {}, set(), 20.0)
+    assert len(house.hass.events) == 2, "no event for someone it knows nothing of"
 
 
 def test_a_setup_that_fails_leaves_nothing_behind(house):
@@ -96,6 +201,66 @@ def test_a_removal_after_an_unload_that_failed_still_gives_the_sensors_back(hous
     asyncio.run(sextant_people.async_remove_entry(house.hass, house.entry))
     entry = er.async_get(house.hass).entities[SLEEP]
     assert (entry.platform, entry.config_entry_id) == ("sextant", "core") and house.api.registered == {}
+
+
+@pytest.mark.parametrize("fails", ["a remover", "a sensor"])
+def test_a_removal_where_a_step_fails_still_gives_the_sensors_back(house, fails):
+    def broken(*args):
+        raise RuntimeError(fails)
+
+    _up(house)
+    for person in (PERSON, "person.jo"):
+        dr.async_get(house.hass).add({("sextant", f"person_{person[7:]}")})
+        engine.rest(house.hass, {}, person, ("Den", "Up"), False, 1_800_000_000.0)
+    first, second = house.platform.live
+    if fails == "a remover":
+        house.hass.data[DOMAIN]["removers"].insert(0, broken)
+    else:
+        first.async_remove = broken
+    try:
+        asyncio.run(sextant_people.async_remove_entry(house.hass, house.entry))
+    except ValueError:   # from the registry: one that could not be taken off is loaded still, and only that one stays
+        assert fails == "a sensor"
+    platforms = {e.entity_id: e.platform for e in er.async_get(house.hass).entities.values()}
+    assert platforms == {first.entity_id: DOMAIN if fails == "a sensor" else "sextant", second.entity_id: "sextant"}
+    assert engine.nights is None and engine.state() == {"sleep": {}, "asked": {}}
+
+
+def test_a_disabled_sensor_is_no_trouble_at_the_removal(house, caplog):
+    _up(house)
+    engine.rest(house.hass, {}, PERSON, ("Den", "Up"), False, 1_800_000_000.0)
+    house.platform.live[0].hass = None   # never added, so it has no state
+    er.async_get(house.hass).states.clear()
+    house.platform.live[0].async_remove = None   # nor can it be taken off
+    house.hass.config_entries.async_unload_platforms = None   # not reached: the unload had failed
+    asyncio.run(sextant_people.async_remove_entry(house.hass, house.entry))
+    assert not caplog.records
+
+
+def test_with_sextant_removed_first_the_removal_leaves_the_entries(house, caplog):
+    _up(house)
+    engine.rest(house.hass, {}, PERSON, ("Den", "Up"), False, 1_800_000_000.0)
+    house.entries.clear()
+    asyncio.run(sextant_people.async_remove_entry(house.hass, house.entry))
+    assert [e.platform for e in er.async_get(house.hass).entities.values()] == [DOMAIN] and not caplog.records
+
+
+def test_its_module_is_loaded_until_it_goes_and_its_folder_served_once(house, monkeypatch):
+    loaded, served = [], []
+
+    async def serve(configs):
+        served.extend(config.url_path for config in configs)
+
+    house.hass.http.async_register_static_paths = serve
+    monkeypatch.setattr(sextant_people.resources, "add_extra_js_url", lambda hass, url: loaded.append(url))
+    monkeypatch.setattr(sextant_people.resources, "remove_extra_js_url", lambda hass, url: loaded.remove(url))
+    path = f"/{DOMAIN}/{sextant_people._CODE_VERSION}"
+    for _ in range(2):
+        _up(house)
+        assert loaded == [f"{path}/sextant-people.js"]
+        assert asyncio.run(sextant_people.async_unload_entry(house.hass, house.entry)) is True
+        house.entry.unload()
+        assert loaded == [] and served == [path], "Home Assistant cannot take a path back"
 
 
 def test_the_config_flow_asks_once():

@@ -127,7 +127,6 @@ async def async_setup_entry(hass, entry) -> bool:
     except Exception as err:  # noqa: BLE001 - whatever stopped it, setup waits
         raise ConfigEntryNotReady(f"Could not take the Slept In sensors over from Sextant: {err}") from err
 
-    engine.reset()
     state = hass.data[DOMAIN] = {}
     forwarded = False
     try:

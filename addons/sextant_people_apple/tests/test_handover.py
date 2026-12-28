@@ -63,7 +63,7 @@ def test_the_bits_are_the_add_on_s_and_then_the_core_s_again(house):
     house.bluetooth.hear(WATCH_AT, WORN)
     assert house.adverts() is group_apple.SOURCE and house.adverts().worn(house.hass, WATCH, 60) is True
     house.install()
-    assert house.adverts().worn(house.hass, WATCH, 60) is None, "nobody serves yet"
+    assert house.adverts().worn(house.hass, WATCH, 60) is api.UNREAD, "nobody serves yet"
     house.up()
     house.bluetooth.hear(WATCH_AT, LOCKED)
     house.bluetooth.hear(IPAD_AT, IN_USE)
@@ -164,3 +164,31 @@ def test_sextant_s_own_reload_leaves_the_add_on_serving(house):
     house.core_up()
     house.tell(PARENT, "LOADED")
     assert house.adverts().worn(house.hass, WATCH, 60) is True and len(house.bluetooth.listeners) == 1 and house.reloads == []
+
+
+@pytest.mark.parametrize("removed", [True, False])
+def test_a_sextant_that_was_disabled_meanwhile_leaves_one_reader_and_one_log(house, removed):
+    house.install()
+    house.up()
+    house.bluetooth.hear(WATCH_AT, WORN)
+    sextant._stop_serving(house.hass)   # its unload; the add-on's own reload is refused
+    house.entries[PARENT][0].disabled_by = "user"
+    house.tell(PARENT, "NOT_LOADED")
+    assert house.reloads == [DOMAIN] and house.issues() == {"needs_sextant": "needs_missing"}
+    house.down()
+    assert house.bluetooth.listeners == house.bluetooth.followers == [] and len(house.logged()) == 1
+    if removed:
+        house.entries[DOMAIN] = []
+        asyncio.run(sextant_people_apple.async_remove_entry(house.hass, house.entry))
+    house.entries[PARENT][0].disabled_by = None
+    house.entries[PARENT][0].state = type(house.entries[PARENT][0].state).LOADED
+    sextant._serve_addons(house.hass)
+    house.core_up()
+    if not removed:
+        assert house.bluetooth.listeners == []
+        house.up()
+    house.bluetooth.hear(WATCH_AT, LOCKED)
+    assert (house.adverts() is group_apple.SOURCE) == removed and house.adverts().worn(house.hass, WATCH, 60) is False
+    assert len(house.bluetooth.listeners) == 1
+    told = house.adverts().attributes({WATCH: False}, {}, {}, 900.0, None)
+    assert told["watches_since"] == {WATCH: [900.0, True]}, "nothing from before"

@@ -31,8 +31,9 @@ or settings of its own.
 
 ## While it is not loaded
 
-Sextant does not know whether a watch is worn or a phone is in use, and the rules
-that need to know stay off. Since when each was so is counted anew afterwards.
+Sextant goes by what it last knew for five minutes. After that it does not know
+whether a watch is worn or a phone is in use, and the rules that need to know stay
+off: a watch left at home can then make its owner read home. Since when each was so is counted anew afterwards.
 
 ## The watch log
 

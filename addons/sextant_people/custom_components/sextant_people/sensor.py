@@ -39,7 +39,6 @@ class Nights:
         owning = {person.split(".", 1)[1] for person in by_person}
         if self._owners == owning:
             return
-        self._owners = owning
         registry = er.async_get(self._hass)
         for entry in handover.registered(self._hass, DOMAIN):
             slug = entry.unique_id.removeprefix(f"{SLEEP}_")
@@ -51,6 +50,7 @@ class Nights:
             device = _device(self._hass, slug)
             if device is not None and not any(e.device_id == device.id for e in registry.entities.values()):
                 dr.async_get(self._hass).async_remove_device(device.id)
+        self._owners = owning   # last: a removal that failed is tried again
 
     @callback
     def show(self, person, is_pet, state, attributes) -> None:

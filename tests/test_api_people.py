@@ -1,5 +1,6 @@
 """The person stage with its people and adverts sources away, late, or an add-on's: what it goes on doing, and what it takes from them."""
 import asyncio
+import copy
 import time
 import types
 
@@ -84,6 +85,7 @@ def test_the_core_s_own_sources_give_all_of_it(house):
 def _start(monkeypatch, visit):
     """A start of the engine, with this visit restored."""
     monkeypatch.setattr(sextant, "_settle_visits", None)
+    monkeypatch.setattr(sextant, "_served_at", 0.0)
     monkeypatch.setattr(sextant, "_person_visits", {PERSON: visit})
 
 
@@ -125,6 +127,68 @@ def test_a_source_that_comes_after_settling_tells_nothing_old_but_what_happens_f
     assert cycle()[3] == LEFT
 
 
+def test_a_first_cycle_that_fails_uses_up_none_of_the_settling(house, monkeypatch):
+    _states, cycle, _written = house
+    _start(monkeypatch, AWAY)
+    clock, doors = [time.time()], sextant.persons_mod.exit_doors
+    monkeypatch.setattr(time, "time", lambda: clock[0])
+    monkeypatch.setattr(sextant.persons_mod, "exit_doors", lambda layout: 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        cycle()
+    monkeypatch.setattr(sextant.persons_mod, "exit_doors", doors)
+    clock[0] += 200
+    cycle()
+    assert sextant._events_from == group_people._settles == clock[0] + sextant.EVENTS_SETTLE_S
+
+
+def test_the_core_s_group_that_comes_back_tells_nothing_of_what_it_missed(house, hass, monkeypatch):
+    _states, cycle, _written = house
+    sextant._sync_addons(hass)
+    cycle()
+    group_people._event_places[PERSON] = ("Kitchen", "F")
+    group_people._place_pending[PERSON] = (("Den", "F"), 1)
+    baseline = group_people._event_visits
+    sextant._sync_addons(hass)   # still the one that serves
+    assert group_people._event_visits is baseline and group_people._event_places and group_people._place_pending
+    _own(hass, ADDON_PEOPLE)
+    hass.config_entries.by_domain.clear()
+    # They left meanwhile, and the add-on told it.
+    sextant._person_visits[PERSON] = sextant._settle_visits[PERSON] = {"arrived": None, "departed": time.time(), "via": "ble"}
+    sextant._sync_addons(hass)
+    assert not group_people._event_places and not group_people._place_pending
+    assert cycle()[3] == ARRIVED, "from the visit it was given, not from the home it last knew itself"
+
+
+def test_restore_is_called_when_the_source_changes_and_not_at_every_sync(hass, monkeypatch):
+    given, source = [], _source(api.PEOPLE_CALLS)
+    source.restore = given.append
+    _own(hass, ADDON_PEOPLE)
+    forget = api.get(hass).register_hook(ADDON_PEOPLE, "people", source)
+    sextant._sync_addons(hass), sextant._sync_addons(hass)
+    assert len(given) == 1
+    forget()
+    api.get(hass).register_hook(ADDON_PEOPLE, "people", source)   # back again
+    assert len(given) == 2
+
+
+def test_a_reload_of_the_core_s_entry_is_no_new_source(house, hass, monkeypatch):
+    _states, cycle, _written = house
+    cycle()
+    group_people._event_places[PERSON] = ("Kitchen", "F")
+    asyncio.run(sextant._restore_runtime(hass))
+    assert group_people._event_places == {PERSON: ("Kitchen", "F")} and PERSON in group_people._event_visits
+
+
+def test_a_told_that_fails_leaves_the_visit_that_was_last_told(house, monkeypatch):
+    _states, cycle, _written = house
+    _start(monkeypatch, AWAY)
+    _serve(monkeypatch, people=_people_source(told=AWAY))
+    cycle()
+    _serve(monkeypatch, people=_people_source(told=RuntimeError("broken")))
+    cycle()
+    assert sextant._settle_visits[PERSON]["departed"] == AWAY["departed"]
+
+
 # --- a change of hands: some cycles with nobody serving between the two ------------ #
 
 @pytest.fixture
@@ -144,7 +208,7 @@ def gps_only(house, monkeypatch):
 
 def _next_source(monkeypatch):
     """The core's group again, knowing nothing: as an add-on's is when it comes, and the core's when it takes back."""
-    group_people.disown()
+    group_people.restore({})
     _serve(monkeypatch, people=group_people.SOURCE)
 
 
@@ -154,6 +218,15 @@ def test_someone_home_by_gps_alone_is_not_told_to_come_home_when_the_source_chan
     assert cycle()[1:] == ("gps", APP, []), "their tracker must not flip to away either"
     _next_source(monkeypatch)
     assert cycle()[1:] == ("gps", APP, []) and cycle()[3] == []
+
+
+def test_an_add_on_whose_gps_fails_reads_as_nobody_serving(gps_only, monkeypatch):
+    _states, cycle = gps_only
+    _serve(monkeypatch, people=_people_source(evidence=RuntimeError("broken")))
+    evidence, at = sextant._gps_held[PERSON]
+    assert cycle()[1:3] == ("gps", APP) and sextant._gps_held[PERSON] == (evidence, at)
+    monkeypatch.setitem(sextant._gps_held, PERSON, (evidence, at - sextant.EVENTS_SETTLE_S))
+    assert cycle()[1] != "gps" and sextant._person_visits[PERSON]["arrived"] == 5.0
 
 
 def test_someone_who_goes_while_nobody_serves_is_told_to_have_left_once(gps_only, monkeypatch):
@@ -169,7 +242,8 @@ def test_someone_who_goes_while_nobody_serves_is_told_to_have_left_once(gps_only
 def test_after_a_long_time_with_nobody_serving_nothing_old_is_told_and_what_follows_is(gps_only, monkeypatch):
     states, cycle = gps_only
     _serve(monkeypatch, people=None)
-    monkeypatch.setattr(sextant, "_people_at", time.time() - sextant.EVENTS_SETTLE_S - 1)
+    evidence, at = sextant._gps_held[PERSON]
+    monkeypatch.setitem(sextant._gps_held, PERSON, (evidence, at - sextant.EVENTS_SETTLE_S))
     assert cycle()[1] != "gps", "an old fix is no word of where they are"
     assert sextant._person_visits[PERSON]["arrived"] == 5.0, "nobody said they left: a restart now must not tell them as come home"
     _next_source(monkeypatch)
@@ -196,17 +270,11 @@ def test_a_source_that_changes_while_settling_starts_from_what_was_told(house, m
 
 # --- the core yields to the add-on --------------------------------------------------- #
 
-def test_the_group_forgets_when_the_add_on_has_it_and_gets_the_nights_back(hass, monkeypatch):
+def test_the_nights_go_to_the_add_on_and_come_back(hass, monkeypatch):
     monkeypatch.setattr(group_people, "_person_sleep", {PERSON: NIGHT})
     monkeypatch.setattr(group_people, "_gps_asked", {PERSON: AT})
-    for name, value in {"_event_visits": {PERSON: AWAY}, "_settles": 5.0, "_event_places": {PERSON: ("Kitchen", "F")},
-                        "_place_pending": {PERSON: ("Office", "F")}, "_gps_fixes": {APP: ()}}.items():
-        monkeypatch.setattr(group_people, name, value)
     _own(hass, ADDON_PEOPLE)
     assert sextant._engine.hooks["people"] == {}
-    assert group_people.state() == {"sleep": {}, "asked": {}} and group_people._settles is None
-    assert not (group_people._event_visits or group_people._event_places or group_people._place_pending or group_people._gps_fixes)
-
     given, later = [], {"sleep": {PERSON: {**NIGHT, "rooms": {"Kitchen (F)": 90.0}}}, "asked": {PERSON: AT + 60}}
     source = _source(api.PEOPLE_CALLS, state=later)
     source.restore = given.append
@@ -262,11 +330,11 @@ def _evidence(**over):
     return {"sources": [FIX], "ignored": [{"entity": OTHER, "reason": "stale"}], "leave_m": 200.0, "networks": [("net", AT), (None, None)], **over}
 
 
-def test_good_answers_are_passed_on_as_they_are():
+def test_good_answers_are_passed_on():
     visit, kept = {"arrived": AT, "departed": None, "via": "gps"}, {"sleep": {PERSON: {}}, "asked": None}
     people = _people_source(evidence=_evidence(), ask=True, told=visit, state=kept)
     assert people.evidence(None, {}, PERSON, AT) == _evidence()
-    assert people.ask(None, {}, PERSON, "quiet", False, AT) is True and people.told(PERSON) is visit and people.state() is kept
+    assert people.ask(None, {}, PERSON, "quiet", False, AT) is True and people.told(PERSON) == visit and people.state() is kept
     said = {"watches": {"watch": True}, "phones": {}, "watches_since": {"watch": [AT, False]}}
     adverts = _adverts_source(worn=False, in_use=True, attributes=said)
     assert adverts.worn(None, "watch", 60) is False and adverts.in_use(None, "phone", 60) is True
@@ -274,17 +342,37 @@ def test_good_answers_are_passed_on_as_they_are():
 
 
 @pytest.mark.parametrize("over", [
-    {"sources": None}, {"sources": ({},)}, {"sources": ["x"]}, {"ignored": ["x"]}, {"ignored": [{"entity": 5}]},
-    {"leave_m": None}, {"leave_m": True}, {"leave_m": float("nan")}, {"networks": None}, {"networks": ["net"]}, {"networks": [("net", "now")]},
-    *({"sources": [{**FIX, **wrong}]} for wrong in (
-        {"entity": None}, {"zone": 5}, {"latitude": None}, {"latitude": 91.0}, {"longitude": float("inf")}, {"longitude": "1"},
-        {"accuracy": float("nan")}, {"reported": "now"}, {"fix_at": True}))])
+    {"sources": None}, {"sources": ({},)}, {"ignored": ["x"]}, {"ignored": [{"entity": 5}]},
+    {"leave_m": None}, {"leave_m": True}, {"leave_m": float("nan")}, {"networks": None}, {"networks": ["net"]}, {"networks": [("net", "now")]}])
 def test_evidence_of_another_shape_is_none_at_all(over):
-    assert _people_source(evidence=_evidence(**over)).evidence(None, {}, PERSON, AT) == {"sources": [], "ignored": [], "leave_m": 0.0, "networks": []}
+    assert _people_source(evidence=_evidence(**over)).evidence(None, {}, PERSON, AT) is None
 
 
-@pytest.mark.parametrize("call, answers", [("told", [{"arrived": "x"}, {"departed": float("inf")}, {"via": 1}, "home"]),
-                                           ("state", [{"sleep": []}, {"asked": 5}, []]), ("ask", [None, 1, "yes"])])
+@pytest.mark.parametrize("bad", ["x", {}, *({**FIX, **wrong} for wrong in (
+    {"entity": None}, {"zone": 5}, {"latitude": None}, {"latitude": 91.0}, {"longitude": float("inf")}, {"longitude": "1"},
+    {"accuracy": float("nan")}, {"accuracy": "wide"}, {"accuracy": 10 ** 400}, {"accuracy": [1]}, {"reported": "now"}, {"fix_at": True},
+    {"stationary": "yes"}, {"out": ["unavailable"]}))])
+def test_a_bad_fix_is_left_out_alone(bad):
+    assert _people_source(evidence=_evidence(sources=[bad, FIX])).evidence(None, {}, PERSON, AT) == _evidence()
+
+
+@pytest.mark.parametrize("over", [{"accuracy": "15.5"}, {"accuracy": 15.5}, {"accuracy": None}, {"stationary": True}, {"out": "unavailable"},
+                                  {"latitude": None, "longitude": None}])
+def test_whatever_the_core_s_own_group_answers_is_a_good_fix(over):
+    assert _people_source(evidence=_evidence(sources=[{**FIX, **over}])).evidence(None, {}, PERSON, AT)["sources"] == [{**FIX, **over}]
+
+
+def test_the_answers_are_copies_of_the_add_on_s_own_rows():
+    fix, pair, visit = dict(FIX), ["net", AT], {"arrived": AT, "departed": None, "via": "gps", "secret": 1}
+    people = _people_source(evidence=_evidence(sources=[fix], networks=[pair]), told=visit)
+    given, told = people.evidence(None, {}, PERSON, AT), people.told(PERSON)
+    fix["zone"], pair[1], visit["arrived"] = 5, "now", "x"
+    assert given["sources"] == [FIX] and given["networks"] == [("net", AT)] and told == {"arrived": AT, "departed": None, "via": "gps"}
+
+
+@pytest.mark.parametrize("call, answers", [("told", [{"arrived": "x"}, {"departed": float("inf")}, {"via": 1}, "home", {}, {"arrived": None, "departed": None},
+                                                     {"arrived": AT, "departed": AT}, {"arrived": -1.0, "departed": None}, {"arrived": AT, "via": 1}]),
+                                           ("state", [5, []]), ("ask", [None, 1, "yes"])])
 def test_the_other_answers_of_a_wrong_shape_are_none(call, answers):
     arguments = {"told": (PERSON,), "state": (), "ask": (None, {}, PERSON, "quiet", False, AT)}[call]
     for answer in answers:
@@ -339,6 +427,21 @@ def test_an_add_on_s_people_source_is_shown_the_shared_sections_only():
     assert seen == [{name: LAYOUT[name] for name in SHARED_SECTIONS if name in LAYOUT}]
 
 
+def test_an_add_on_s_people_source_can_change_none_of_the_core_s_own():
+    source, places = _source(api.PEOPLE_CALLS), {PERSON: ("Kitchen", "F")}
+    by_person, visits = {PERSON: ["phone"]}, {PERSON: dict(AWAY)}
+
+    def begin(hass, layout, by_person, visits, settles):
+        by_person[PERSON].clear(), visits[PERSON].clear(), by_person.clear(), visits.clear()
+
+    def events(hass, visits, places, pets, now):
+        visits[PERSON].clear(), visits.clear(), places.clear()
+    source.begin, source.events = begin, events
+    people = api._shown_people(ADDON_WIFI, source)
+    people.begin(None, {}, by_person, visits, 0.0), people.events(None, visits, places, set(), AT)
+    assert (by_person, visits, places) == ({PERSON: ["phone"]}, {PERSON: AWAY}, {PERSON: ("Kitchen", "F")})
+
+
 # --- the two runtime sections ----------------------------------------------------- #
 
 NIGHT = {"night": "2027-01-15", "rooms": {"Kitchen (F)": 60.0}, "places": {"Kitchen (F)": ["Kitchen", "F"]}, "place": None, "at": None}
@@ -379,14 +482,42 @@ def test_a_new_source_is_given_what_the_last_one_kept(hass, monkeypatch):
 def test_with_apple_s_add_on_not_running_every_bit_is_unknown_and_then_the_add_on_s(hass):
     _own(hass, ADDON_PEOPLE_APPLE)
     adverts = sextant._adverts(sextant._engine)
-    assert adverts.worn(hass, "watch", 60) is None and adverts.in_use(hass, "phone", 60) is None and adverts.attributes({}, {}, {}, AT, None) == {}
+    assert adverts.worn(hass, "watch", 60) is adverts.in_use(hass, "phone", 60) is api.UNREAD and adverts.attributes({}, {}, {}, AT, None) == {}
     remove = api.get(hass).register_hook(ADDON_PEOPLE_APPLE, "adverts", _source(api.ADVERT_CALLS, worn=False))
     assert sextant._adverts(sextant._engine).worn(hass, "watch", 60) is False
     remove()
-    assert sextant._adverts(sextant._engine).worn(hass, "watch", 60) is None
+    assert sextant._adverts(sextant._engine).worn(hass, "watch", 60) is api.UNREAD
     hass.config_entries.by_domain.clear()
     sextant._sync_addons(hass)
     assert sextant._adverts(sextant._engine) is group_apple.SOURCE
+
+
+@pytest.fixture
+def watch_at_home(tmp_path, monkeypatch):
+    """(cycle, serve): somebody away without GPS, whose locked watch the proxies still hear at home."""
+    _states, cycle = _house(tmp_path, monkeypatch, watch=True)
+    sextant._last_seen["phone"]["updated"] = time.time() - 5000
+    _serve(monkeypatch, adverts=_adverts_source(worn=False))
+    assert cycle()[3] == LEFT and cycle()[3] == []
+    return cycle
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_a_watch_left_at_home_brings_nobody_back_while_its_reader_is_away_for_a_moment(watch_at_home, monkeypatch, fails):
+    cycle = watch_at_home
+    _serve(monkeypatch, adverts=_adverts_source(worn=RuntimeError("broken")) if fails else None)
+    assert cycle()[3] == [] and not sextant._carried(sextant._engine, None, {"thing_classes": {"watch": "watch"}}, "watch")
+    _serve(monkeypatch, adverts=_adverts_source(worn=False))
+    assert cycle()[3] == []
+    _serve(monkeypatch, adverts=None)
+    for key, (answer, at) in list(sextant._adverts_held.items()):
+        sextant._adverts_held[key] = answer, at - sextant.EVENTS_SETTLE_S
+    assert cycle()[3] == ARRIVED, "not for ever: then it is unknown, as before anything read it"
+
+
+def test_a_reader_that_does_not_know_is_believed_at_once(watch_at_home, monkeypatch):
+    _serve(monkeypatch, adverts=_adverts_source(worn=None))
+    assert watch_at_home()[3] == ARRIVED
 
 
 def test_taken_back_since_when_a_watch_is_worn_is_the_sensor_s_word_not_the_core_s_old_one(hass):
@@ -437,3 +568,42 @@ def test_the_watch_log_is_the_core_s_only_while_it_has_the_group(tmp_path, monke
     asyncio.run(sextant.async_setup_entry(hass, entry))
     unload()
     assert log == ["on", "off", "on", "off"]
+
+
+@pytest.mark.parametrize("state, sleep, asked", [
+    ({}, {PERSON: NIGHT}, {PERSON: AT}), ({"sleep": [], "asked": 5}, {PERSON: NIGHT}, {PERSON: AT}),
+    ({"sleep": {}, "asked": {}}, {PERSON: NIGHT}, {PERSON: AT}),   # as an add-on that has stopped says
+    ({"sleep": {}, "asked": {PERSON: AT}}, {}, {PERSON: AT}),
+    ({"sleep": {PERSON: NIGHT, "person.a": {"night": 5}, "person.b": 1, "person.c": {**NIGHT, "rooms": {"Kitchen (F)": "long"}}},
+      "asked": {PERSON: AT, "person.a": "now"}}, {PERSON: NIGHT}, {PERSON: AT})])
+def test_what_a_source_says_is_kept_section_by_section_and_cleaned(hass, monkeypatch, state, sleep, asked):
+    hass.data[sextant._PEOPLE_SECTION] = {"sleep": {PERSON: NIGHT}, "asked": {PERSON: AT}}
+    _serve(monkeypatch, people=_people_source(state=state))
+    assert sextant._people_state(hass, sextant._engine) == {"sleep": sleep, "asked": asked}
+
+
+def test_a_source_that_changes_what_it_was_given_changes_nothing_the_core_keeps(hass, monkeypatch):
+    def restore(saved):
+        saved["sleep"][PERSON]["rooms"].clear(), saved["asked"].clear()
+    _own(hass, ADDON_WIFI)
+    monkeypatch.setattr(group_people, "attach", lambda hooks: None)
+    _serve(monkeypatch, people=None)
+    hass.data[sextant._PEOPLE_SECTION] = {"sleep": {PERSON: copy.deepcopy(NIGHT)}, "asked": {PERSON: AT}}
+    source = _source(api.PEOPLE_CALLS)
+    source.restore = restore
+    api.get(hass).register_hook(ADDON_WIFI, "people", source)
+    assert sextant._people_state(hass, sextant._engine) == {"sleep": {PERSON: NIGHT}, "asked": {PERSON: AT}}
+    asyncio.run(sextant._save_runtime(hass))
+    monkeypatch.setattr(sextant, "_settle_visits", None)
+    asyncio.run(sextant._restore_runtime(hass))   # and at a start
+    assert sextant._people_state(hass, sextant._engine) == {"sleep": {PERSON: NIGHT}, "asked": {PERSON: AT}}
+
+
+def test_the_core_s_group_takes_the_saved_nights_in_place_of_its_own(monkeypatch):
+    nights, asked = {PERSON: NIGHT, "person.gone": NIGHT}, {PERSON: AT, "person.gone": AT}
+    monkeypatch.setattr(group_people, "_person_sleep", nights)
+    monkeypatch.setattr(group_people, "_gps_asked", asked)
+    for name in ("_event_visits", "_settles", "_event_places", "_place_pending"):
+        monkeypatch.setattr(group_people, name, getattr(group_people, name))   # restore() rebinds them
+    group_people.restore({"sleep": {PERSON: NIGHT}, "asked": {}})
+    assert (nights, asked) == ({PERSON: NIGHT}, {}) and group_people._person_sleep is nights

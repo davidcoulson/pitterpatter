@@ -244,6 +244,26 @@ def _wifi_clean(wifi):
     return out
 
 
+def clean_asked(asked) -> dict:
+    """Who was asked for a location (people.should_ask_gps), those with a good time only."""
+    return {p: t for p, t in asked.items() if _epoch(t) is not None} if isinstance(asked, dict) else {}
+
+
+def clean_sleep(nights) -> dict:
+    """Each person's night (people.sleep_tally), the well-formed ones only."""
+    out = {}
+    for person, v in nights.items() if isinstance(nights, dict) else ():
+        try:
+            rooms = {str(k): float(t) for k, t in v["rooms"].items() if 0 <= float(t) <= 86400}
+            places = {str(k): [str(p[0]), str(p[1])] for k, p in v["places"].items() if k in rooms}
+            place = [str(v["place"][0]), str(v["place"][1])] if v.get("place") else None
+            if isinstance(v["night"], str) and set(rooms) <= set(places):
+                out[person] = {"night": v["night"], "rooms": rooms, "places": places, "place": place, "at": _epoch(v.get("at"))}
+        except (AttributeError, KeyError, TypeError, ValueError, IndexError, OverflowError):
+            continue   # one person's damaged night, not the rest
+    return out
+
+
 def restore(data, now, max_age=DEFAULT_MAX_AGE_SECS):
     """``{"kf", "zone", "spot", "arrivals", "floors", "last", "age"}`` from a snapshot.
 
@@ -264,24 +284,14 @@ def restore(data, now, max_age=DEFAULT_MAX_AGE_SECS):
             out["collars"][str(ent)] = kept
     # Kept whatever the gap: a week's leaderboard outlasts any downtime.
     out["activity"] = activity_mod.restore(data.get("activity"))
-    asked = data.get("asked")
-    if isinstance(asked, dict):
-        out["asked"] = {p: t for p, t in asked.items() if _epoch(t) is not None}
+    out["asked"] = clean_asked(data.get("asked"))
     charging = data.get("charging")
     if isinstance(charging, dict):
         out["charging"] = {e: t for e, t in charging.items() if _epoch(t) is not None}
     wifi = data.get("wifi")
     if isinstance(wifi, dict) and isinstance(wifi.get("aps"), dict) and isinstance(wifi.get("matches"), dict):
         out["wifi"] = _wifi_clean(wifi)
-    for person, v in (data.get("sleep") or {}).items() if isinstance(data.get("sleep"), dict) else ():
-        try:
-            rooms = {str(k): float(t) for k, t in v["rooms"].items() if 0 <= float(t) <= 86400}
-            places = {str(k): [str(p[0]), str(p[1])] for k, p in v["places"].items() if k in rooms}
-            place = [str(v["place"][0]), str(v["place"][1])] if v.get("place") else None
-            if isinstance(v["night"], str) and set(rooms) <= set(places):
-                out["sleep"][person] = {"night": v["night"], "rooms": rooms, "places": places, "place": place, "at": _epoch(v.get("at"))}
-        except (AttributeError, KeyError, TypeError, ValueError, IndexError, OverflowError):
-            continue   # one person's damaged night, not the restore
+    out["sleep"] = clean_sleep(data.get("sleep"))
     people = data.get("people")
     if isinstance(people, dict):
         for person, v in people.items():
