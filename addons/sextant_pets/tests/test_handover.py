@@ -121,6 +121,22 @@ def test_set_up_late_a_cat_stays_in_and_a_dog_stays_in_the_garden(house, caplog)
     assert not [r for r in caplog.records if r.levelname in ("WARNING", "ERROR")]
 
 
+def test_with_its_entry_disabled_a_dog_goes_by_the_distance_rule_after_five_minutes(house):
+    house.install(), house.up()
+    assert house.cycle(rex=OUT)["rex"] == "Outside"
+    house.down()
+    house.entries[DOMAIN][0].disabled_by = "user"
+    sextant._sync_addons(house.hass)
+    assert house.cycle(rex=IN)["rex"] == "Outside"
+    state = sextant._engine.outside_state["rex"]
+    state["unread_since"] -= 299
+    assert house.cycle(rex=IN)["rex"] == "Outside"
+    state["unread_since"] -= 1
+    assert house.cycle(rex=OUT)["rex"] != "Outside", "few and far proxies say nothing now"
+    house.beyond.add("rex")
+    assert house.cycle(rex=OUT)["rex"] == "Outside"
+
+
 def test_after_a_restart_with_the_add_on_late_both_start_inside_until_it_is_there(house):
     """The core keeps no outside state over a restart, whoever has the pets."""
     house.beyond.add("meg")

@@ -45,11 +45,14 @@ The settings and the points so far are the ones Sextant already has.
 
 ## While it is not loaded
 
-A pet that was outside stays outside, and one that was inside stays inside, until
-Sextant Pets is back. After a restart of Home Assistant every pet starts inside, so
-a dog in the garden reads Outside only once Sextant Pets has run for as long as
-`outside_secs`. No points are earned in the meantime; the points so far stay, as
+For five minutes a pet that was outside stays outside, and one that was inside
+stays inside. After that a cat reads inside, and a dog goes by its position
+alone: outside only when that is well past the outer walls. Collars earn no
+activity points in that time; the points already earned are safe, because
 Sextant keeps them. The same holds while its entry is disabled.
+
+After a restart of Home Assistant every pet starts inside, so a dog in the garden
+near the house reads Outside only once Sextant Pets has run for `outside_secs`.
 
 ## Removing
 
