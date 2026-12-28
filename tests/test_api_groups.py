@@ -15,6 +15,7 @@ from sextant.const import (
     ADDON_NAMES, ADDON_RADAR, ADDON_SECTIONS, ADDON_VACUUMS, ADDON_WIFI, FAMILY, GROUP_COMMANDS, GROUP_TAPS, HANDED_OVER, SHARED_SECTIONS,
 )
 from conftest import make_hass
+import test_floor_steps
 from test_api import _Entries, _reloaded_api
 from test_setup import _Entry, _full_hass
 from test_ws import _Conn
@@ -186,6 +187,21 @@ def test_a_hook_never_sees_an_id_or_a_section_that_is_not_shared(hass):
         hooks.adjusted_fix(sextant._engine.hooks, "socks", "F", layout)
     assert SECRET not in repr(seen)
     assert seen[0] == seen[1] == {key: LAYOUT[key] for key in ("floor", "robots", "thing_classes")} and seen[2] == seen[3] == {}
+
+
+def test_an_add_on_s_floor_factors_reach_the_floor_scores_and_see_only_the_shared_sections(hass, monkeypatch):
+    layout = {**LAYOUT, "floor": test_floor_steps.LAYOUT["floor"]}
+    monkeypatch.setattr(test_floor_steps, "LAYOUT", layout)
+    _own(hass, ADDON_WIFI)
+    seen = []
+    api.get(hass).register_hook(ADDON_WIFI, "floor_factors", lambda *asked: seen.append(asked) or {"Up": 0.5})
+    assert _owners()["floor_factors"] == [ADDON_WIFI], "and not the core's Wi-Fi beside it"
+    state = sextant.engine_state.EngineState()
+    state.hooks = sextant._engine.hooks
+    case = test_floor_steps._elect(state, None, F=0.6, Up=0.6)[1]
+    assert seen == [("x", {key: layout[key] for key in ("floor", "robots", "thing_classes")}, ["F", "Up"])]
+    assert case.scores["F"] == case.prox_scores["F"] * case.biases["F"]
+    assert case.scores["Up"] == case.prox_scores["Up"] * case.biases["Up"] * 0.5
 
 
 @pytest.mark.parametrize("kind", hooks.KINDS)

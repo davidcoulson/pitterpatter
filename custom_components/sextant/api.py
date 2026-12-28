@@ -177,10 +177,11 @@ class SextantApi:
 
         things(layout) -> {thing: whether it may have sensors now}, every thing the add-on places itself;
         adjust_fix(entity, floor, layout) -> {"cords": (x, y), "conf": 0 to 1, "by": who says so} or None;
-        forget(entity); floor_moved(floor); floor_factors(entity, layout, floors) -> {floor: factor on its score};
-        floor_cells(floor) -> how many squares of a signal map a move of its frame drops; payload(what) -> {field: value}
-        of what the pages get, ``what`` and the fields as in const.ADDON_PAYLOAD, of the type there and plain JSON, and to every user. Plain functions and
-        quick ones. ``layout`` has the sections() an add-on may see, not copied: read it, never change or keep it.
+        floor_factors(entity, layout, floors) -> {floor: what its score there is multiplied by, from 0 up}, 1 if absent;
+        floor_cells(floor) -> how many squares of a signal map a move of its frame drops;
+        forget(entity); floor_moved(floor); payload(what) -> {field: value} of what the pages get, ``what`` and the
+        fields as in const.ADDON_PAYLOAD, of the type there and plain JSON, and to every user. Plain functions and quick ones. ``layout`` has the sections() an add-on may
+        see, not copied: read it, never change or keep it.
         "presence" is instead an object with PRESENCE_CALLS, as group_wifi.SOURCE: it keeps its own signal map, is
         handed by restore() what was learned before it came, and is asked by state() for what is to be kept.
         Like after_cycle's it stays across a reload of Sextant."""
