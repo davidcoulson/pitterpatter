@@ -59,7 +59,7 @@ def _owners():
 
 
 def test_the_vacuums_are_handed_over():
-    assert const.HANDED_OVER == {ADDON_VACUUMS, ADDON_LAB}
+    assert const.HANDED_OVER == {ADDON_VACUUMS, ADDON_LAB, ADDON_RADAR}
 
 
 # --- hooks ----------------------------------------------------------------------

@@ -1049,3 +1049,11 @@ def test_the_rooms_empty_when_the_last_radar_leaves_the_plan(tmp_path):
     assert run(group_radar._radar_cycle(hass, layout)) is True and hass.data["sextant_radar_rooms"]
     layout["floor"][0]["radars"] = []
     assert run(group_radar._radar_cycle(hass, layout)) is False and hass.data["sextant_radar_rooms"] == {}
+
+
+def test_letting_go_keeps_when_a_thing_was_last_pinned(tmp_path):
+    """The last radar taken off the plan lets go too: one put back must not pin again within the half hour."""
+    hass, _states = _hass(tmp_path)
+    group_radar._radar_last_pin["x"] = 1.0
+    group_radar.let_go(hass, time.time())
+    assert group_radar._radar_last_pin.pop("x") == 1.0
