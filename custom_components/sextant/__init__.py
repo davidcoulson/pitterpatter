@@ -61,6 +61,7 @@ from .const import INVALID_RANGE_M
 from .const import ADDON_NAMES, ADDON_PAYLOAD, DOMAIN, DEFAULT_UPDATE_INTERVAL, FAMILY, FIT_ATTRIBUTES, OPTION_SHOW_SIDEBAR_PANEL, OPTION_UPDATE_INTERVAL
 from .calibration import DUMP_DEVICES_TIMEOUT_S, _scanner_token
 from .storage import (
+    KPI_LOCK,
     maps_dir,
     migrate_maps_out_of_www,
     LAYOUT_LOCK,
@@ -9777,6 +9778,7 @@ async def _reset_runtime_state(hass, forget: bool = False) -> list:
                                   "sextant_reload_blocked", cycle_recorder.LOCK, cycle_recorder.STOPS,
                                   "sextant_rooms_until",  # or each code reload gives the kept rooms longer
                                   api_mod.AFTER_CYCLE, api_mod.REGISTERED,  # the add-ons stay loaded and register once
+                                  KPI_LOCK,  # an add-on may be holding it
                                   LAYOUT_VERSION,  # and may hold a version from before
                                   "sextant_started_requirements")  # installed only at a restart
                     # The mmWave group's rooms are the core's, though the name begins as Sextant Radar's own do.

@@ -13,6 +13,7 @@ import { Sections } from "./sextant-settings.js";
 import "./sextant-section-wifi.js";
 import { pointInPolygon, SextantMap, errorRgb } from "./sextant-map.js";
 import { debugInfo, reportUrl, copyText } from "./sextant-debug.js";
+import { tabs } from "./sextant-addons.js";
 import { sharedStyles, widgetStyles, fmtAge, fmtNum, toast, callWS, confirmAsync, uiField, uiSelect, uiSwitch, uiButton, sortFloors, thingName, proxyName, fmtLen, isImperial, mapUrlFor } from "./sextant-ui.js";
 
 // A far move is a room change to a room on the same floor whose outline is
@@ -343,15 +344,16 @@ class SextantHealth extends LitElement {
   }
 
   render() {
+    const lab = tabs().some((t) => t.id === "lab");   // Sextant Lab's tab has the cards left out here
     switch (this.section) {
       case "tuning":
-        return html`<div class="page"><div class="cols">${this._renderKpi()}${this._renderTuning()}
-          <details class="fold"><summary>Experiments and history: accuracy against pins, try a setting, forget history</summary><div class="cols">${this._renderAccuracy()}${this._renderReplay()}${this._renderHistory()}</div></details></div></div>`;
+        return html`<div class="page"><div class="cols">${lab ? nothing : this._renderKpi()}${this._renderTuning()}
+          <details class="fold"><summary>${lab ? "History" : "Experiments and history: accuracy against pins, try a setting, forget history"}</summary><div class="cols">${lab ? nothing : [this._renderAccuracy(), this._renderReplay()]}${this._renderHistory()}</div></details></div></div>`;
       case "advice":
         return html`<div class="page"><div class="cols">${this._renderAdvice()}${this._isAdmin() ? this._renderPinHealth() : nothing}</div></div>`;
       default:
         return html`<div class="page"><div class="cols">${this._renderReceivers()}${this._renderProblem()}
-          <details class="fold" ?hidden=${!this.expert}><summary>Diagnostics: proxy self-test, proxies against real fixes, Wi-Fi signal by room</summary><div class="cols">${this._renderSelftest()}${this._renderReport()}${this._sections.render(this._isAdmin())}</div></details></div></div>`;
+          <details class="fold" ?hidden=${!this.expert}><summary>${lab ? "Diagnostics: Wi-Fi signal by room" : "Diagnostics: proxy self-test, proxies against real fixes, Wi-Fi signal by room"}</summary><div class="cols">${lab ? nothing : [this._renderSelftest(), this._renderReport()]}${this._sections.render(this._isAdmin())}</div></details></div></div>`;
     }
   }
 

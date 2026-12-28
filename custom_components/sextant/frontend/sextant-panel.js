@@ -16,6 +16,7 @@ import * as lit from "./lit.js";
 import * as ui from "./sextant-ui.js";
 import { LitElement, html, css, nothing } from "./lit.js";
 import { distanceColour, SextantMap, thingColor, thingHue, staleness, shortAge, heatCells, pointInPolygon, polygonCentroid } from "./sextant-map.js";
+import * as map from "./sextant-map.js";   // whole, for the add-ons' tabs
 import { sharedStyles, widgetStyles, fmtAge, fmtNum, toast, confirmAsync, ensureHaComponents, uiSelect, uiButton, callWS, sortFloors, thingName, proxyName, fmtLen, fmtSpeed, classIcon, pronounsFor, uiIconButton, uiSegmented, uiMenu, expertMode, setExpertMode, isImperial, mapOverlayStyles, renderScaleBar, signalLegend, mapUrlFor, retryWait, loadLayout, subscribePositions } from "./sextant-ui.js";
 import { personGroups, petBattery, PET_CLASSES } from "./sextant-groups.js";
 import { batteryLevel, BATTERY_LOW, BATTERY_CRITICAL } from "./sextant-live-battery.js";
@@ -217,6 +218,9 @@ class SextantPanel extends LitElement {
   _isAdmin() { return this.hass?.user?.is_admin !== false; }
 
   /** The tables of the tabs, with the add-ons' in them. */
+  /** The Advice page's "Show on plan": the spots it proposes, marked in the editor. */
+  _onShowSpots = ({ detail: { spots, floor } }) => { this._floor = floor; this._setMode("edit"); this._spots = spots; };
+
   _tabs() { return panelTabs({ modes: MODES, setup: SETUP_MODES, floors: FLOOR_MODES, admin: ADMIN_MODES }); }
 
   _modes() {
@@ -438,7 +442,7 @@ class SextantPanel extends LitElement {
     const tab = this._tabs().addon.get(this._mode);
     if (tab) {
       return html`<sextant-addon-tab .tab=${tab} .expert=${this._expert} .hass=${this.hass} .data=${this._data} .floor=${this._floor} .narrow=${this.narrow}
-                                     @layout-changed=${() => this._onLayoutChanged()}></sextant-addon-tab>`;
+                                     @layout-changed=${() => this._onLayoutChanged()} @show-spots=${this._onShowSpots}></sextant-addon-tab>`;
     }
     switch (this._mode) {
       case "edit":
@@ -458,7 +462,7 @@ class SextantPanel extends LitElement {
       case "advice":
         return html`<sextant-health .expert=${this._expert} .hass=${this.hass} .data=${this._data} .positions=${this._positions} .floor=${this._floor} .section=${this._mode}
                                     @layout-changed=${() => this._onLayoutChanged()}
-                                    @show-spots=${(e) => { this._spots = e.detail.spots; this._floor = e.detail.floor; this._setMode("edit"); this._spots = e.detail.spots; }}></sextant-health>`;
+                                    @show-spots=${this._onShowSpots}></sextant-health>`;
       default:
         if (this._property) {
           return html`<sextant-property .hass=${this.hass} .data=${this._data} .positions=${this._positions}
@@ -2476,7 +2480,7 @@ class SextantAddonTab extends LitElement {
   async _open(tab) {
     this._page = this._error = null;
     try {
-      const tag = await tabTag(tab, { lit, ui });
+      const tag = await tabTag(tab, { lit, ui, map });
       if (this.tab === tab) this._page = document.createElement(tag);
     } catch (err) { this._failed(tab, err); }
   }

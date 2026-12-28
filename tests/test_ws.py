@@ -341,10 +341,10 @@ def test_kpi_baselines_are_saved_listed_compared_and_deleted(tmp_path, monkeypat
     hass = _hass_with_layout(tmp_path, _layout())
     windows = iter([
         {"hours": 12.0, "generated_at": "2026-09-17T05:00:00+00:00",
-         "entities": {"sensor.a_sextant_zone": {"changes_per_hour": 10.0, "flip_ratio": 0.5, "median_dwell_s": 100.0, "dead": 0}},
+         "entities": {"sensor.a_sextant_zone": {"states": 2, "changes_per_hour": 10.0, "flip_ratio": 0.5, "median_dwell_s": 100.0, "dead": 0}},
          "summary": {"sextant_zone": {"changes_per_thing_hour": 10.0, "flip_ratio": 0.5, "median_of_median_dwell_s": 100.0}}},
         {"hours": 12.0, "generated_at": "2026-09-17T17:00:00+00:00",
-         "entities": {"sensor.a_sextant_zone": {"changes_per_hour": 4.0, "flip_ratio": 0.2, "median_dwell_s": 300.0, "dead": 0}},
+         "entities": {"sensor.a_sextant_zone": {"states": 2, "changes_per_hour": 4.0, "flip_ratio": 0.2, "median_dwell_s": 300.0, "dead": 0}},
          "summary": {"sextant_zone": {"changes_per_thing_hour": 4.0, "flip_ratio": 0.2, "median_of_median_dwell_s": 300.0}}},
     ])
 
@@ -374,6 +374,44 @@ def test_kpi_baselines_are_saved_listed_compared_and_deleted(tmp_path, monkeypat
     run(ws.ws_kpi_baseline_delete(hass, conn, {"id": 7, "type": "sextant/kpi/baseline/delete", "name": "geometric"}))
     assert conn.errors[-1][2].startswith("no KPI baseline")
     assert run(st.load_kpi_baselines(hass)) == {}
+
+
+def test_a_window_with_no_usable_state_replaces_no_baseline(tmp_path, monkeypatch):
+    hass = _hass_with_layout(tmp_path, _layout())
+    saved = {"good": {"saved_at": "2026-09-01T00:00:00+00:00", "hours": 12, "entities": {}, "summary": {}}}
+    run(st.save_kpi_baselines(hass, saved))
+
+    async def fake_compute(_hass, hours):   # the sensors are there, and were unavailable throughout
+        return {"hours": hours, "generated_at": "2026-09-17T05:00:00+00:00", "entities": {"sensor.a_sextant_room": {"states": 0}}, "summary": {}}
+    monkeypatch.setattr(ws, "_compute_kpi", fake_compute)
+    conn = _Conn()
+    run(ws.ws_kpi_baseline_save(hass, conn, {"id": 1, "type": "sextant/kpi/baseline/save", "name": "good", "hours": 12}))
+    assert run(st.load_kpi_baselines(hass)) == saved
+    assert conn.results == [] and "nothing to save" in conn.errors[-1][2]
+
+
+@pytest.mark.parametrize("broken", [OSError("disk"), ["not", "baselines"]])
+def test_baselines_that_cannot_be_read_are_never_written_over(tmp_path, monkeypatch, broken):
+    hass = _hass_with_layout(tmp_path, _layout())
+    saved = {"old": {"saved_at": "2026-09-01T00:00:00+00:00", "hours": 12, "entities": {}, "summary": {}}}
+    run(st.save_kpi_baselines(hass, saved))
+
+    async def fake_compute(_hass, hours):
+        return {"hours": hours, "generated_at": "2026-09-17T05:00:00+00:00", "entities": {"sensor.a_sextant_room": {"states": 1}}, "summary": {}}
+    monkeypatch.setattr(ws, "_compute_kpi", fake_compute)
+
+    async def fails():
+        if isinstance(broken, Exception):
+            raise broken
+        return broken
+    conn = _Conn()
+    with monkeypatch.context() as patch:
+        patch.setattr(st._kpi_store(hass), "async_load", fails)
+        run(ws.ws_kpi_baseline_save(hass, conn, {"id": 1, "type": "sextant/kpi/baseline/save", "name": "new", "hours": 12}))
+        run(ws.ws_kpi_baseline_delete(hass, conn, {"id": 2, "type": "sextant/kpi/baseline/delete", "name": "old"}))
+    assert run(st.load_kpi_baselines(hass)) == saved
+    assert conn.results == [] and [e[0] for e in conn.errors] == [1, 2]
+    assert all("could not be read" in e[2] for e in conn.errors)
 
 
 def test_scanner_ranging_passes_through_and_explains_a_missing_api(tmp_path, monkeypatch):
