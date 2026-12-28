@@ -46,14 +46,17 @@ ADDON_CALIBRATION = "sextant_calibration"
 ADDON_VACUUMS = "sextant_vacuums"
 ADDON_RADAR = "sextant_radar"
 ADDON_WIFI = "sextant_wifi"
+# The diagnostic tools: only commands and pages, no rule of the cycle.
+ADDON_LAB = "sextant_lab"
 # What the user knows each as.
 ADDON_NAMES = {ADDON_TOYBOX: "Sextant Pets Toybox", ADDON_CALIBRATION: "Sextant Calibration",
-               ADDON_VACUUMS: "Sextant Vacuums", ADDON_RADAR: "Sextant Radar", ADDON_WIFI: "Sextant Wi-Fi"}
+               ADDON_VACUUMS: "Sextant Vacuums", ADDON_RADAR: "Sextant Radar", ADDON_WIFI: "Sextant Wi-Fi",
+               ADDON_LAB: "Sextant Lab"}
 # Sextant itself first, then its add-ons: all that sextant.reload_code will reload.
-FAMILY = ("sextant", ADDON_TOYBOX, ADDON_CALIBRATION, ADDON_VACUUMS, ADDON_RADAR, ADDON_WIFI)
+FAMILY = ("sextant", ADDON_TOYBOX, ADDON_CALIBRATION, ADDON_VACUUMS, ADDON_RADAR, ADDON_WIFI, ADDON_LAB)
 # The groups whose every part this core can leave to the add-on: only these are yielded to one that has an entry. An
 # add-on made for a newer core has an entry here too, and refuses to run. Each add-on's own branch puts its group in.
-HANDED_OVER = frozenset({ADDON_VACUUMS})
+HANDED_OVER = frozenset({ADDON_VACUUMS, ADDON_LAB})
 # The websocket commands and the sextant.* services an add-on may answer (api.py): no others.
 ADDON_COMMANDS = frozenset({"sextant/calibration/status", "sextant/calibration/action"})
 # The commands of the groups, and whose each is: the add-on answers while the group is yielded to it, else the core.
@@ -62,6 +65,8 @@ GROUP_COMMANDS = {
     "sextant/robot/dock": ADDON_VACUUMS, "sextant/robot/remove": ADDON_VACUUMS,
     "sextant/radar/devices": ADDON_RADAR, "sextant/radar/targets": ADDON_RADAR,
     "sextant/person/wifi/set": ADDON_WIFI, "sextant/wifi/heat": ADDON_WIFI, "sextant/wifi/heat/clear": ADDON_WIFI,
+    "sextant/kpi": ADDON_LAB, "sextant/kpi/baselines": ADDON_LAB, "sextant/kpi/baseline/save": ADDON_LAB,
+    "sextant/kpi/baseline/delete": ADDON_LAB, "sextant/receiver_report": ADDON_LAB, "sextant/advice": ADDON_LAB,
 }
 # The fields a "payload" hook may fill, of "positions" (the live push) and "layout" (sextant/layout/get), and what the
 # pages get while the add-on gives none.

@@ -11,7 +11,9 @@ from homeassistant.exceptions import HomeAssistantError
 
 import sextant
 from sextant import api, const, group_vacuums, hooks, layout_check, storage, tuning_page, world, ws
-from sextant.const import ADDON_NAMES, ADDON_RADAR, ADDON_SECTIONS, ADDON_VACUUMS, ADDON_WIFI, FAMILY, GROUP_COMMANDS, GROUP_TAPS, SHARED_SECTIONS
+from sextant.const import (
+    ADDON_LAB, ADDON_NAMES, ADDON_RADAR, ADDON_SECTIONS, ADDON_VACUUMS, ADDON_WIFI, FAMILY, GROUP_COMMANDS, GROUP_TAPS, SHARED_SECTIONS,
+)
 from conftest import make_hass
 import test_floor_steps
 from test_api import _Entries, _reloaded_api
@@ -28,7 +30,7 @@ GROUPS = {ADDON_VACUUMS: "vacuums", ADDON_RADAR: "radar", ADDON_WIFI: "wifi"}
 @pytest.fixture(autouse=True)
 def _core_as_it_was(monkeypatch):
     monkeypatch.setattr(api, "_failing", set())
-    monkeypatch.setattr(api, "HANDED_OVER", frozenset(GROUPS))   # as on a core with every add-on's own part in
+    monkeypatch.setattr(api, "HANDED_OVER", frozenset({*GROUPS, ADDON_LAB}))   # as on a core with every add-on's own part in
     was = sextant._engine.hooks, dict(sextant.TUNING_SPEC), {group: dict(rows) for group, rows in tuning_page.PAGE.items()}
     yield
     sextant._engine.hooks = was[0]
@@ -57,7 +59,7 @@ def _owners():
 
 
 def test_the_vacuums_are_handed_over():
-    assert const.HANDED_OVER == {ADDON_VACUUMS}
+    assert const.HANDED_OVER == {ADDON_VACUUMS, ADDON_LAB}
 
 
 # --- hooks ----------------------------------------------------------------------
@@ -512,14 +514,14 @@ def _call(hass, name, **msg):
 
 
 def test_a_group_s_commands_go_to_its_add_on_while_it_has_an_entry(hass):
-    assert set(GROUP_COMMANDS.values()) == set(GROUPS) and set(HANDLERS.values()) <= set(ws.COMMANDS)
+    assert set(GROUP_COMMANDS.values()) == {*GROUPS, ADDON_LAB} and set(HANDLERS.values()) <= set(ws.COMMANDS)
 
     async def answer(_hass, msg):
         return {"asked": msg["type"]}
 
     removers = [api.get(hass).register_command(name, answer) for name in GROUP_COMMANDS]
     assert _call(hass, "sextant/robot/list").results != [(1, {"asked": "sextant/robot/list"})], "no entry: the core's own"
-    _own(hass, *GROUPS)
+    _own(hass, *GROUPS, ADDON_LAB)
     for name in GROUP_COMMANDS:
         assert _call(hass, name).results == [(1, {"asked": name})]
     for remove in removers:
