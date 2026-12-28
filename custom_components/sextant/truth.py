@@ -79,7 +79,7 @@ class Buffer:
                 "min_wr": float(job.get("min_wr") or 1e-3),
                 "scale": float(job.get("scale") or 0.0),
             }
-            borrowed = ((cross or {}).get(job["floor"]) or ((),))[0]
+            borrowed = (cross or {}).get(job["floor"])
             if borrowed:
                 floors[job["floor"]]["cross"] = tuple(tuple(float(v) for v in pt) for pt in borrowed)
         if not floors:

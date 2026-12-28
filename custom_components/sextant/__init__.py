@@ -616,7 +616,7 @@ UNDER_LEG_THING_MAX_M = 0.5  # only things this low (pets, robots): a carried ph
 # smoothed per-floor probability, and the elected floor only changes when a
 # challenger clearly and persistently outscores the incumbent.
 FLOOR_CANDIDATES = 3         # solve at most this many floors per cycle
-# Cross-floor shadow fix (logged only, see _cross_floor_points): a slant longer
+# Cross-floor points (kept for truth marks only, see _cross_floor_points): a slant longer
 # than this through a slab says little, and a borrowed reading counts for half
 # because the slab's own loss is not corrected yet.
 CROSS_FLOOR_MAX_M = 6.0
@@ -3948,8 +3948,8 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
             },
         })
     # Keep this cycle's inputs so a truth mark can re-solve it under other settings.
-    # The other floors' proxies as points on each floor's plan: kept with the
-    # mark's inputs, and solved as a shadow below while the election log records.
+    # The other floors' proxies as points on each floor's plan are kept with the
+    # mark's inputs: truth.evaluate solves them as a comparison.
     # Donors are every floor that heard it, not just the solved ones: one
     # basement light is exactly the reading worth borrowing.
     borrowed = {}
@@ -3976,14 +3976,6 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
         results = await hass.async_add_executor_job(_solve_floor_jobs, jobs)
     else:
         results = []
-    # Shadow only, and only while the election log records: what each floor's
-    # fix would be with the other floors' proxies helping. Nothing reads it.
-    shadows = {}
-    if results and borrowed and _tuning(layout, "election_log_hours") > 0:
-        try:
-            shadows = await hass.async_add_executor_job(_solve_cross_floor, jobs, results, borrowed)
-        except Exception as e:  # noqa: BLE001 - a log line must never cost the thing its position
-            _LOGGER.debug("Cross-floor shadow fix skipped for %s: %s", entity, e)
     for job, outcome in zip(jobs, results, strict=False):
         if outcome is None:
             continue  # this floor's readings don't converge; not a contender
@@ -4017,7 +4009,7 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
         # behavior: sensors keep their last value until pruned).
         return
 
-    c = _FloorCase(state, hass, entity, layout, candidates, solved, shadows, replay_in, incumbent,
+    c = _FloorCase(state, hass, entity, layout, candidates, solved, replay_in, incumbent,
                    _version_of_data(hass, new_global_data))
     (lowest_floor_name,) = _run_steps(FLOOR_STEPS, c)
     if lowest_floor_name is None:
@@ -4153,7 +4145,7 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
         sub_zone, parent_zone = _elect_subzone(
             state, entity, lowest_floor_name, zone, zone_locked, test_point, kf_for_election,
             _floor_sub_zone_polygons(hass, new_global_data, entity, lowest_floor_name), scale, layout, now=now,
-            fp=elected.get("fp"),
+            fp=elected.get("fp"), slot=_slot_says(activity, state.tag_beacons.get(entity)),
         )
         # Spot habits: the same step _elect_zone just counted into this spot's room, and only then.
         step = state.habits_step.pop(entity, None)
@@ -6647,7 +6639,7 @@ def _cross_floor_points(layout, frames, targets, donors, thing_h):
     most of the ground floor's own proxies. Its plan position goes through
     the house frame (registration.py) onto the other floor's plan, and the
     slant loses its vertical leg: the two floors' elevations plus the mount
-    height against the thing's. Returns ``{floor: (points, heard)}`` for the
+    height against the thing's. Returns ``{floor: points}`` for the
     registered floors that have anything to borrow.
     """
     floors = {f.get("name"): f for f in (layout or {}).get("floor", []) if isinstance(f, dict)}
@@ -6656,7 +6648,7 @@ def _cross_floor_points(layout, frames, targets, donors, thing_h):
         home = frames.get(cand["name"])
         if not home or not home.get("ok"):
             continue
-        points, heard = [], []
+        points = []
         own = {slug for slug, _m in cand.get("heard") or ()}  # a proxy placed on both floors counts once
         for other in donors:
             frame = frames.get(other["name"])
@@ -6675,44 +6667,8 @@ def _cross_floor_points(layout, frames, targets, donors, thing_h):
                 # Floored like a same-floor mount height (see the slant correction).
                 horizontal = math.sqrt(max(metres * metres - dz * dz, min(metres * metres, MIN_WEIGHT_RADIUS_M ** 2)))
                 points.append((x, y, horizontal * home["scale"], CROSS_FLOOR_WEIGHT, metres * home["scale"]))
-                heard.append([slug, round(horizontal, 2)])
         if points:
-            out[cand["name"]] = (points, heard)
-    return out
-
-
-def _solve_cross_floor(jobs, results, borrowed):
-    """The shadow fix per solved floor: its own points plus the borrowed ones.
-
-    Pure CPU, executor-safe. ``{floor: {"fix", "own", "rms_m", "own_rms_m", "n"}}``
-    (``own`` is the same solve without the borrowed points, ``n`` how many
-    were borrowed; which ones is in the other floors' own ``heard``):
-    rms over every point, and over the floor's own points alone so it pairs
-    with the floor's own ``rms_m``.
-    """
-    out = {}
-    for job, outcome in zip(jobs, results, strict=False):
-        points, heard = borrowed.get(job["floor"]) or ((), ())
-        if outcome is None or not points or len(job["weighted"]) < 3:
-            continue
-        every = list(job["weighted"]) + list(points)
-        fix = trilaterate(every, bounds=job["bounds"], min_weight_radius=job["min_wr"], stable_hint=job["stable_hint"])
-        if fix is None:
-            continue
-        # The like-for-like partner: the floor's published fix may be fused with
-        # the fingerprint, which the shadow is not.
-        own = outcome[3]["geo"] if outcome[3] else outcome[0]  # no match: the fix is the geometric one
-        rms_m = _score_floor_fit(fix, every, job["scale"])[1]
-        own_rms_m = _score_floor_fit(fix, job["weighted"], job["scale"])[1]
-        if own is None or not all(math.isfinite(v) for v in (fix[0], fix[1], own[0], own[1], rms_m, own_rms_m)):
-            continue  # this goes out as JSON
-        out[job["floor"]] = {
-            "fix": [round(float(fix[0]), 1), round(float(fix[1]), 1)],
-            "own": [round(float(own[0]), 1), round(float(own[1]), 1)],
-            "rms_m": round(rms_m, 3),
-            "own_rms_m": round(own_rms_m, 3),
-            "n": len(heard),   # not the list: it tripled the election log
-        }
+            out[cand["name"]] = points
     return out
 
 
@@ -6937,14 +6893,14 @@ def _update_floor_probabilities(state, entity, scores, valid_floors=None, now=No
 
 class _FloorCase:
     """One thing's floor election in one cycle: what it is given, and below that what its steps work out."""
-    __slots__ = ("state", "hass", "entity", "layout", "candidates", "solved", "shadows", "replay_in", "incumbent", "version",
+    __slots__ = ("state", "hass", "entity", "layout", "candidates", "solved", "replay_in", "incumbent", "version",
                  "valid_floors", "prox_scores", "biases", "wifi_factors", "habit_factors", "scores", "floor_cands", "now", "probs",
                  "margin", "switch_secs", "shut_in", "held", "companion", "collar", "parked", "floor", "came_from")
 
-    def __init__(self, state, hass, entity, layout, candidates, solved, shadows, replay_in, incumbent, version=None):
+    def __init__(self, state, hass, entity, layout, candidates, solved, replay_in, incumbent, version=None):
         self.version = version   # the layout's, which is a copy
         self.state, self.hass, self.entity, self.layout = state, hass, entity, layout
-        self.candidates, self.solved, self.shadows, self.replay_in, self.incumbent = candidates, solved, shadows, replay_in, incumbent
+        self.candidates, self.solved, self.replay_in, self.incumbent = candidates, solved, replay_in, incumbent
 
 
 def _floor_gone(c):
@@ -7049,8 +7005,6 @@ def _floor_report(c):
             "heard": [[name, metres] for name, metres in (c.solved[f].get("heard") or [])],
             # The voters beyond the cap that the fit was also scored on (_extra_voters).
             **({"voters": [[name, metres] for name, metres in c.solved[f]["vote_heard"]]} if c.solved[f].get("vote_heard") else {}),
-            # The shadow fix with the other floors' proxies borrowed (logged only).
-            **({"cross": c.shadows[f]} if f in c.shadows else {}),
         }
         for f in c.scores
     }
@@ -7921,6 +7875,38 @@ def _room_agree(c):
         return _take_room(c, gz)
 
 
+def _room_left(c):
+    """A moving collar well out of its room, whichever room it is in. May decide."""
+    # zone_unlock_margin out of the room for zone_clear_secs on a collar that says moving: it has left,
+    # though no one room has the lead yet, so it takes the room its fix is in, lock or not. The smoothed
+    # shares forget the old room slowly and split the rest among the rooms walked through: Fry,
+    # 2026-12-27 22:56, 10 m from the Sewing Room, was shown in it for 47 s while Kitchen, Morning Room
+    # and Great Room shared the evidence. Phones and watches have no such word and keep to the rules below:
+    # replayed, they flipped more for the same wait.
+    was = c.st.pop("out", None)   # (room left, since, last seen out, room the fix is in, since)
+    if (c.slot not in TAG_MOVED or c.hold or c.still or c.lone_secs or c.parked or c.incumbent == c.home
+            or not isinstance(c.scale, (int, float)) or c.scale <= 0 or _point_in_no_go(c.center, c.zone_polys)):
+        return None
+    here = Point(c.center[0], c.center[1])
+    rooms = [(zid, p) for zid, p, _b, no_go in c.zone_polys if not no_go]
+    left = next((p for zid, p in rooms if zid == c.incumbent), None)
+    if left is None or left.distance(here) <= _tuning(c.layout, "zone_unlock_margin") * c.scale:
+        return None
+    room = next((zid for zid, p in rooms if p.covers(here)), None)
+    # A silence is not time spent out of it.
+    if not was or was[0] != c.incumbent or c.now - was[2] > max(CROSS_GAP_S, 2.0 * float(secToUpdate)):
+        was = (c.incumbent, c.now, c.now, None, c.now)
+    c.st["out"] = out = (c.incumbent, was[1], c.now, room, was[4] if room == was[3] else c.now)
+    if room is None or room in c.barred:
+        return None
+    # Not next door: the fix has to have been in that room itself for far_move_secs.
+    if _far_move(c.zone_polys, c.incumbent, room, c.scale) and c.now - out[4] < _tuning(c.layout, "far_move_secs"):
+        return None
+    if c.now - out[1] >= (_tuning(c.layout, "zone_clear_secs") or _tuning(c.layout, "zone_switch_secs")):
+        c.st.pop("out")
+        return _take_room(c, room)
+
+
 def _room_habits(c):
     """Learn where it is now, when sure."""
     if c.best == c.incumbent and c.probs[c.best] >= HABIT_CONFIDENT_SHARE and not habits_mod.paused(c.layout, c.entity, c.now):
@@ -8096,8 +8082,8 @@ def _room_challenge(c):
 
 ROOM_STEPS = (_room_evidence, _room_shut_in_ends, _room_pet_out, _room_phone_out, _room_shut_in,
               _room_barred, _room_let_in, _room_best, _room_first_pick, _room_put_down,
-              _room_anchor, _room_clear, _room_agree, _room_habits, _room_still, _room_lock, _room_parked,
-              _room_unlock, _room_challenge)
+              _room_anchor, _room_clear, _room_agree, _room_left, _room_habits, _room_still, _room_lock,
+              _room_parked, _room_unlock, _room_challenge)
 
 
 def _inset_m(zone_polys, zone, point, scale):
@@ -8397,7 +8383,7 @@ def _subzone_probs(state, entity):
     return {name: round(p, 3) for name, p in probs.items()}
 
 
-def _elect_subzone(state, entity, floor_name, zone, zone_locked, point, kf_state, sub_polys, scale, layout, now=None, fp=None):
+def _elect_subzone(state, entity, floor_name, zone, zone_locked, point, kf_state, sub_polys, scale, layout, now=None, fp=None, slot=None):
     """The (sub_zone, parent_zone) pair to publish. parent_zone is always the
     elected main zone; sub_zone is one of its sub-zones or "unknown".
 
@@ -8482,6 +8468,12 @@ def _elect_subzone(state, entity, floor_name, zone, zone_locked, point, kf_state
     # 1.8 m apart are both within the release distance, so Sam's phone
     # stayed on Alex's table all night (2026-11-06).
     on_other = any(poly.contains(Point(*center)) for sid, _p, poly in polys if sid != current)
+    # Well off it on a collar that says moving, with no proxy or pin of the spot saying otherwise: not a wander to wait
+    # out, locked or not, and the smoothed share is of where it was. The next spot is entered as ever.
+    if slot in TAG_MOVED and away_px is not None and away_px > release_px > 0 and shares.get(current, 0.0) < enter_for(current):
+        probs.pop(current, None)
+        st["value"], st["since"] = ("unknown", zone), now   # a spot already waiting keeps its wait
+        return st["value"]
     if current != "unknown" and zone_locked and away_px is not None and away_px <= release_px and not on_other:
         st["pending"] = None
         # A still thing stays on its couch / table / hook: its fix wanders
