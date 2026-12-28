@@ -162,6 +162,15 @@ def test_serving_again_it_begins_from_what_it_is_given(house):
     assert [e for later in (20, 400) for e in _events(hass, {PERSON: GONE}, NOW + later, 1.0, there)] == []
 
 
+def test_what_it_is_given_takes_the_place_of_what_it_kept(house):
+    hass, _api = house
+    engine.rest(hass, LAYOUT, PET, ("Den", "Up"), True, NOW)
+    kept = {"sleep": {PERSON: engine.state()["sleep"][PET]}, "asked": {PERSON: 7.0}}
+    engine._gps_asked[PET] = 5.0
+    engine.restore(kept)
+    assert engine.state() == kept
+
+
 def test_the_nights_and_who_was_asked_are_handed_on_and_taken(house):
     hass, _api = house
     engine.rest(hass, LAYOUT, PET, ("Den", "Up"), True, NOW)
