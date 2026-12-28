@@ -1,5 +1,6 @@
 """The real core and the real Sextant Radar: the radars are run by one of them, and by the one that should."""
 import asyncio
+import logging
 import sys
 import time
 import types
@@ -126,9 +127,13 @@ class House:
             self.entry.unloads.pop()()
 
     async def remove(self):
+        """In Home Assistant's order: unload, the entry deleted, then async_remove_entry, whose error it only logs."""
         await self.add_on_down()
-        await radar.async_remove_entry(self.hass, self.entry)
         self.owned.pop(ADDON_RADAR)
+        try:
+            await radar.async_remove_entry(self.hass, self.entry)
+        except Exception:  # noqa: BLE001 - as ConfigEntry.async_remove does
+            logging.getLogger(__name__).exception("Error calling entry remove callback")
         self._changed("REMOVED")
 
     def running(self) -> list[str]:
@@ -183,6 +188,25 @@ def test_installed_on_a_running_sextant_then_reloaded_and_removed(house):
         await house.core_down()
         await house.core_up()   # the reload it asked for
         assert house.running() == ["core"]
+        await house.core_down()
+
+    asyncio.run(go())
+
+
+def test_removal_after_the_entry_has_gone_hands_the_sensor_and_the_rooms_back(house, monkeypatch):
+    registry = Registry()
+    monkeypatch.setattr(radar.handover, "give_back", _GIVE_BACK)
+    monkeypatch.setattr(handover, "er", types.SimpleNamespace(async_get=lambda hass: registry))
+
+    async def go():
+        await house.core_up()
+        house.install()
+        await house.add_on_up()
+        registry.entries[ENTITY_ID] = (ADDON_RADAR, "ra1")
+        house.hass.data["sextant_radar_rooms"] = {OFFICE: {"count": 1, "held": 0}}
+        await house.remove()
+        assert registry.entries == {ENTITY_ID: ("sextant", "entry-1")}
+        assert not house.hass.data.get("sextant_radar_rooms")
         await house.core_down()
 
     asyncio.run(go())

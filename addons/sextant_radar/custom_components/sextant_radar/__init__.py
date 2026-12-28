@@ -204,5 +204,8 @@ async def async_remove_entry(hass, entry) -> None:
             await sensor.async_remove()
         except Exception:
             _LOGGER.exception("Could not remove the untracked people sensor cleanly")
-    _clear_rooms(hass)
+    try:
+        _clear_rooms(hass)
+    except Exception:
+        _LOGGER.exception("Could not clear the rooms while removing radar")
     handover.give_back(hass)

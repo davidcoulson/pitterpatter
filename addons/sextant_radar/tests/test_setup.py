@@ -193,6 +193,20 @@ def test_a_stop_that_fails_still_gives_the_sensor_back(tmp_path, monkeypatch, ca
     assert done == ["given"] and "stop failed" in caplog.text
 
 
+def test_a_clear_of_the_rooms_that_fails_still_gives_the_sensor_back(tmp_path, monkeypatch, caplog):
+    hass, _core, _ = _setup_house(tmp_path, monkeypatch)
+    done = []
+    monkeypatch.setattr(radar.ir, "async_delete_issue", lambda h, d, i: None)
+    monkeypatch.setattr(radar.handover, "give_back", lambda h: done.append("given"))
+
+    def fails(hass):
+        raise RuntimeError("clear failed")
+
+    monkeypatch.setattr(radar, "_clear_rooms", fails)
+    run(radar.async_remove_entry(hass, Entry()))
+    assert done == ["given"] and "clear failed" in caplog.text
+
+
 def test_a_cancelled_removal_is_let_through(tmp_path, monkeypatch):
     hass, _core, _ = _setup_house(tmp_path, monkeypatch)
     done = []

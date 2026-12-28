@@ -447,7 +447,8 @@ class SextantApi:
     def room_presence(self, addon: str, rooms: dict) -> None:
         """Which rooms the radars hold occupied, {(floor, room): {"count", "held", "unknown", "pets"}}: published at once.
         Each room has numbers for "count" and "held", or none of them is taken."""
-        _radar(self._hass, addon)
+        if rooms or addon != ADDON_RADAR:   # no rooms is taken back after its entry has gone, as its removal does
+            _radar(self._hass, addon)
         rooms = {key: dict(seen) for key, seen in rooms.items()}
         for seen in rooms.values():
             for name in ("count", "held", "unknown", "pets"):
@@ -460,6 +461,8 @@ class SextantApi:
         ``source`` is "mmwave:<radar names>" and ``frame`` the floor's frame when x and y were read. False with too few
         cycles, a recent such pin that close, or a floor moved since."""
         _radar(self._hass, addon)
+        if type(frame) is not int:   # without it a floor moved since the reading would go unnoticed
+            raise ValueError(f"frame is not the floor's, a whole number: {frame!r}")
         core, layout = _core(), get_layout(self._hass)
         if not isinstance(source, str) or len(source) > SOURCE_MAX or not source.startswith(f"{core.group_radar.AUTO_PIN_SOURCE}:"):
             raise ValueError(f"not the source of an automatic pin: {source!r}")

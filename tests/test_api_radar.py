@@ -50,6 +50,25 @@ def test_only_the_radar_add_on_that_has_the_group_says_the_rooms_and_pins(pinnab
     assert not published and not run(storage.load_truth(hass))["marks"]
 
 
+def test_no_rooms_is_taken_from_the_radar_add_on_whose_entry_has_gone(tmp_path, monkeypatch):
+    hass, core = _api(tmp_path)
+    _hand_over(monkeypatch, owned=False)
+    published = []
+    monkeypatch.setattr(sextant, "_publish_rooms", lambda h: published.append(dict(h.data["sextant_radar_rooms"])))
+    core.room_presence(ADDON_RADAR, {})
+    assert published == [{}]
+    with pytest.raises(ValueError, match="radar"):
+        core.room_presence("sextant_vacuums", {})
+
+
+@pytest.mark.parametrize("frame", [None, "0", 0.0, True])
+def test_a_pin_needs_the_floor_frame_it_was_read_in(pinnable, frame):
+    hass, core, now = pinnable
+    with pytest.raises(ValueError, match="frame"):
+        _pin(core, now, frame=frame)
+    assert run(storage.load_truth(hass))["marks"] == []
+
+
 @pytest.mark.parametrize("seen", [{"held": 0}, {"count": "1", "held": 0}, {"count": 1}, {"count": 1, "held": None},
                                   {"count": float("nan"), "held": 0}, {"count": 1, "held": 0, "pets": "x"},
                                   {"count": 1, "held": 0, "unknown": []}])
