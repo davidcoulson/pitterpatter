@@ -15,6 +15,7 @@ from sextant.const import (
     ADDON_NAMES, ADDON_RADAR, ADDON_SECTIONS, ADDON_VACUUMS, ADDON_WIFI, FAMILY, GROUP_COMMANDS, GROUP_TAPS, HANDED_OVER, SHARED_SECTIONS,
 )
 from conftest import make_hass
+import test_floor_steps
 from test_api import _Entries, _reloaded_api
 from test_setup import _Entry, _full_hass
 from test_ws import _Conn
@@ -69,7 +70,8 @@ def test_without_an_add_on_every_group_is_the_core_s(hass):
 def test_the_core_yields_a_group_with_an_add_on_and_takes_it_back(hass):
     before = _owners()
     _own(hass, *GROUPS)
-    assert _owners() == {"things": ["vacuums"], "adjust_fix": [], "forget": [], "floor_moved": [], "payload": [ADDON_RADAR, ADDON_WIFI]}
+    assert _owners() == {"things": ["vacuums"], "adjust_fix": [], "forget": [], "floor_moved": [], "floor_factors": [],
+                         "payload": [ADDON_RADAR, ADDON_WIFI]}
     assert hooks.things(sextant._engine.hooks, LAYOUT) is None, "vacuums nobody answers for are unknown, not gone"
     assert api._failing == set(), "an add-on that is still starting is no failure to warn of"
 
@@ -188,6 +190,21 @@ def test_a_hook_never_sees_an_id_or_a_section_that_is_not_shared(hass):
     assert seen[0] == seen[1] == {key: LAYOUT[key] for key in ("floor", "robots", "thing_classes")} and seen[2] == seen[3] == {}
 
 
+def test_an_add_on_s_floor_factors_reach_the_floor_scores_and_see_only_the_shared_sections(hass, monkeypatch):
+    layout = {**LAYOUT, "floor": test_floor_steps.LAYOUT["floor"]}
+    monkeypatch.setattr(test_floor_steps, "LAYOUT", layout)
+    _own(hass, ADDON_WIFI)
+    seen = []
+    api.get(hass).register_hook(ADDON_WIFI, "floor_factors", lambda *asked: seen.append(asked) or {"Up": 0.5})
+    assert _owners()["floor_factors"] == [ADDON_WIFI], "and not the core's Wi-Fi beside it"
+    state = sextant.engine_state.EngineState()
+    state.hooks = sextant._engine.hooks
+    case = test_floor_steps._elect(state, None, F=0.6, Up=0.6)[1]
+    assert seen == [("x", {key: layout[key] for key in ("floor", "robots", "thing_classes")}, ["F", "Up"])]
+    assert case.scores["F"] == case.prox_scores["F"] * case.biases["F"]
+    assert case.scores["Up"] == case.prox_scores["Up"] * case.biases["Up"] * 0.5
+
+
 @pytest.mark.parametrize("kind", hooks.KINDS)
 def test_no_kind_of_hook_is_handed_an_id(hass, kind):
     _own(hass, *GROUPS)
@@ -196,6 +213,7 @@ def test_no_kind_of_hook_is_handed_an_id(hass, kind):
     # As the positioning calls them, not by what LAYOUT_ARGUMENT says: that may be wrong.
     asked = {"things": lambda all_: hooks.things(all_, LAYOUT), "adjust_fix": lambda all_: hooks.adjusted_fix(all_, "socks", "F", LAYOUT),
              "forget": lambda all_: hooks.forget(all_, "socks"), "floor_moved": lambda all_: hooks.floor_moved(all_, "F"),
+             "floor_factors": lambda all_: hooks.floor_factors(all_, "socks", LAYOUT, ["F"]),
              "payload": lambda all_: hooks.payload(all_, "positions")}
     asked[kind](sextant._engine.hooks)
     assert seen and SECRET not in repr(seen)

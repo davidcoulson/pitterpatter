@@ -2764,8 +2764,11 @@ async def _cycle_once(hass):
             # Robots are Sextant's own things, not Bermuda's: keep theirs. None: a source failed, so
             # nothing is taken for gone this cycle.
             own_things = hooks.things(_engine.hooks, get_layout(hass))
-            full_tracked = set(tracked_prefixes) | {ent for ent, placeable in (own_things or {}).items() if placeable} | set(ids or ())
-            if own_things is not None:
+            known = set(tracked_prefixes) | set(ids or ())
+            full_tracked = known | {ent for ent, placeable in (own_things or {}).items() if placeable}
+            # Bermuda reports nothing for a moment while it reloads. A robot must not make that look like an answer.
+            clean_up = own_things is not None and bool(known)
+            if clean_up:
                 prune_sensors_for_untracked(hass, full_tracked)
             # Before the guards below: a tag's battery needs no fix, only an advert.
             from .sensor import publish_tag_batteries  # noqa: PLC0415 - sensor.py imports this package
@@ -2785,7 +2788,7 @@ async def _cycle_once(hass):
             # And what the sensors' reconcile cannot reach - the settings of
             # a slug Bermuda has left for good - goes too, once the grace in
             # sweep_untracked_things has run out. Never without the carry above.
-            if own_things is not None:
+            if clean_up:
                 await sweep_untracked_things(hass, full_tracked)
             unique_values = sorted(tracked_prefixes)
             # One snapshot for the whole cycle (bermuda_source.hold): released below.
@@ -3957,7 +3960,8 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
         if jobs and _tuning(layout, "election_log_hours") > 0 else None
     if jobs:
         try:
-            borrowed = _cross_floor_points(layout, _floor_frames(hass, layout), to_solve, candidates, _thing_height(layout, entity))
+            borrowed = _cross_floor_points(layout, _floor_frames(hass, layout, _version_of_data(hass, new_global_data)),
+                                           to_solve, candidates, _thing_height(layout, entity))
         except Exception as e:  # noqa: BLE001 - a comparison must never cost the thing its position
             _LOGGER.debug("Cross-floor points skipped for %s: %s", entity, e)
         _truth_buffer.remember(entity, jobs, thing_vec if estimator != "geometric" else fingerprint.thing_vector(layout), fp_gain, estimator,
@@ -4013,7 +4017,8 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
         # behavior: sensors keep their last value until pruned).
         return
 
-    c = _FloorCase(state, hass, entity, layout, candidates, solved, shadows, replay_in, incumbent)
+    c = _FloorCase(state, hass, entity, layout, candidates, solved, shadows, replay_in, incumbent,
+                   _version_of_data(hass, new_global_data))
     (lowest_floor_name,) = _run_steps(FLOOR_STEPS, c)
     if lowest_floor_name is None:
         return  # held dark, or nothing electable this cycle: keep last values
@@ -6753,10 +6758,11 @@ def _score_floor_fit(fix, weighted, scale):
     return 0.5 * coverage + 0.5 * quality, rms_m, coverage
 
 
-def _floor_frames(hass, layout):
-    """Each floor's frame into house metres, cached per layout version."""
+def _floor_frames(hass, layout, version=None):
+    """Each floor's frame into house metres, cached per layout version: ``version`` where ``layout`` is a cycle's copy."""
     cache = _zone_poly_cache(hass)
-    version = _version_of(hass, layout)
+    if version is None:
+        version = _version_of(hass, layout)
     cached = cache.get(("registration",))
     if cached is not None and cached[0] == version:
         return cached[1]
@@ -6931,11 +6937,12 @@ def _update_floor_probabilities(state, entity, scores, valid_floors=None, now=No
 
 class _FloorCase:
     """One thing's floor election in one cycle: what it is given, and below that what its steps work out."""
-    __slots__ = ("state", "hass", "entity", "layout", "candidates", "solved", "shadows", "replay_in", "incumbent",
+    __slots__ = ("state", "hass", "entity", "layout", "candidates", "solved", "shadows", "replay_in", "incumbent", "version",
                  "valid_floors", "prox_scores", "biases", "wifi_factors", "habit_factors", "scores", "floor_cands", "now", "probs",
                  "margin", "switch_secs", "shut_in", "held", "companion", "collar", "parked", "floor", "came_from")
 
-    def __init__(self, state, hass, entity, layout, candidates, solved, shadows, replay_in, incumbent):
+    def __init__(self, state, hass, entity, layout, candidates, solved, shadows, replay_in, incumbent, version=None):
+        self.version = version   # the layout's, which is a copy
         self.state, self.hass, self.entity, self.layout = state, hass, entity, layout
         self.candidates, self.solved, self.shadows, self.replay_in, self.incumbent = candidates, solved, shadows, replay_in, incumbent
 
@@ -7007,7 +7014,7 @@ def _floor_scores(c):
     # The access point the owner's phone or watch is joined to, through its
     # learned footprint (wifi.py): a floor that access point never means
     # scores less. Only for the owner's phones and watches; see wifi_floor_weight.
-    c.wifi_factors = {f: group_wifi._wifi_floor_factor(entity, layout, f) for f in c.prox_scores}
+    c.wifi_factors = hooks.floor_factors(c.state.hooks, entity, layout, list(c.prox_scores))
     # Where this thing usually is at this hour (habits.py), when switched on for it.
     c.habit_factors = _habit_floor_factors(c.state, c.hass, layout, entity, list(c.prox_scores))
     c.scores = {f: s * c.biases[f] * c.wifi_factors[f] * c.habit_factors.get(f, 1.0) for f, s in c.prox_scores.items()}
@@ -7024,7 +7031,7 @@ def _floor_report(c):
     # each fix is also given in the shared house frame, in metres. Two floors
     # that both hear a thing line-of-sight should put it in the same place;
     # how far apart they put it is evidence no single floor's fit contains.
-    frames = _floor_frames(c.hass, c.layout)
+    frames = _floor_frames(c.hass, c.layout, c.version)
     c.floor_cands = {
         f: {
             "fix": [round(float(c.solved[f]["fix"][0]), 1), round(float(c.solved[f]["fix"][1]), 1)],

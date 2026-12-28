@@ -175,6 +175,7 @@ class SextantApi:
 
         things(layout) -> {thing: whether it may have sensors now}, every thing the add-on places itself;
         adjust_fix(entity, floor, layout) -> {"cords": (x, y), "conf": 0 to 1, "by": who says so} or None;
+        floor_factors(entity, layout, floors) -> {floor: what its score there is multiplied by, from 0 up}, 1 if absent;
         forget(entity); floor_moved(floor); payload(what) -> {field: value} of what the pages get, ``what`` and the
         fields as in const.ADDON_PAYLOAD, of the type there and plain JSON, and to every user. Plain functions and quick ones. ``layout`` has the sections() an add-on may
         see, not copied: read it, never change or keep it. Like after_cycle's it stays across a reload of Sextant."""
@@ -492,7 +493,7 @@ _TAPS = {"reads": "READERS", "tick": "TICKS", "pushes": "PUSHES"}
 
 
 # Which argument of a kind of hook (hooks.KINDS) is the layout, None for no argument. A kind not in here is refused.
-LAYOUT_ARGUMENT = {"things": 0, "adjust_fix": 2, "forget": None, "floor_moved": None, "payload": None}
+LAYOUT_ARGUMENT = {"things": 0, "adjust_fix": 2, "forget": None, "floor_moved": None, "floor_factors": 1, "payload": None}
 
 
 def _addon(addon: str) -> str:
