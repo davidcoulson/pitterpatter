@@ -395,10 +395,13 @@ def test_an_add_on_installed_takes_the_core_s_radar_timers_with_it(house, core_i
             await house.core_down()
         for table in _timers():
             table["x"] = 1.0
+        group_radar._radar_tracker.tracks = [{"floor": "F"}]
+        group_radar._radar_frame = {"t": 1.0, "targets": [{"floor": "F"}], "claims": {"phone": {}}}
         house.install()
         if not core_is_up:
             await house.core_up()
         assert not any(_timers())
+        assert not group_radar._radar_tracker.tracks and not group_radar._radar_frame["claims"], "nor what it last saw"
         await house.core_down()
 
     asyncio.run(go())

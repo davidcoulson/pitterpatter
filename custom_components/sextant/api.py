@@ -577,13 +577,14 @@ class SextantApi:
 
     def room_presence(self, addon: str, rooms: dict) -> None:
         """Which rooms the radars hold occupied, {(floor, room): {"count", "held", "unknown", "pets"}}: published at once.
-        Each room has numbers for "count" and "held", or none of them is taken."""
+        Each room has numbers, none below zero, for "count" and "held", or none of the rooms is taken."""
         if rooms or addon != ADDON_RADAR:   # no rooms is taken back after its entry has gone, as its removal does
             _radar(self._hass, addon)
         rooms = {key: dict(seen) for key, seen in rooms.items()}
         for seen in rooms.values():
             for name in ("count", "held", "unknown", "pets"):
-                _finite(seen.get(name, None if name in ("count", "held") else 0), name)
+                if _finite(seen.get(name, None if name in ("count", "held") else 0), name) < 0:
+                    raise ValueError(f"{name} is below zero: {seen[name]!r}")
         _core().radar_rooms(self._hass, rooms)
 
     async def add_pin(self, addon: str, entity: str, floor: str, x: float, y: float, *, source: str, since: float, frame: int) -> bool:

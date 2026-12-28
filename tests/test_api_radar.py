@@ -71,7 +71,7 @@ def test_a_pin_needs_the_floor_frame_it_was_read_in(pinnable, frame):
 
 @pytest.mark.parametrize("seen", [{"held": 0}, {"count": "1", "held": 0}, {"count": 1}, {"count": 1, "held": None},
                                   {"count": float("nan"), "held": 0}, {"count": 1, "held": 0, "pets": "x"},
-                                  {"count": 1, "held": 0, "unknown": []}])
+                                  {"count": 1, "held": 0, "unknown": []}, {"count": 0, "held": 0, "pets": -1}])
 def test_a_room_without_numbers_is_refused_whole(tmp_path, monkeypatch, seen):
     hass, core = _api(tmp_path)
     _hand_over(monkeypatch)
