@@ -734,10 +734,9 @@ def _is_view(view) -> bool:
             and _mapping_of_rows(view.get("candidates")) and _mapping_of_rows(view.get("aps"))):
         return False
     assigned = view.get("assigned")
-    return (all(_text_or_none(c.get("ssid")) for c in (view.get("candidates") or {}).values())
-            and (assigned is None or isinstance(assigned, dict) and all(
-                isinstance(mine, list) and all(isinstance(a, dict) and isinstance(a.get("entity"), str) for a in mine)
-                for mine in assigned.values())))
+    return assigned is None or isinstance(assigned, dict) and all(
+        isinstance(mine, list) and all(isinstance(a, dict) and isinstance(a.get("entity"), str) for a in mine)
+        for mine in assigned.values())
 
 
 def _shown_presence(addon: str, source):

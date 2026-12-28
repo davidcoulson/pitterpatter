@@ -289,12 +289,26 @@ def test_a_floor_moved_while_the_add_on_is_not_loaded_loses_its_cells(house, mon
         _set_up(house)
     assert list(module._wifi_heat["cells"]) == ["G|0|0"] and house.wrote == ["core" if removed else "addon"]
     assert "moved" not in sextant._wifi_state(house.hass, sextant._engine)
+    module._wifi_store["clients"] = {"device_tracker.a": {}}   # from here its own store is what is carried
+    assert "moved" not in sextant._wifi_state(house.hass, sextant._engine), "or it would drop them once more"
 
 
 def _gps(cycle, state="not_home", lat=51.54, accuracy=15):
     when = datetime.fromtimestamp(cycle.clock[0], timezone.utc)
     at = {} if lat is None else {"latitude": lat, "longitude": -0.10, "gps_accuracy": accuracy}
     return types.SimpleNamespace(state=state, attributes=at, last_updated=when, last_reported=when, last_changed=when)
+
+
+@pytest.mark.parametrize("installed", [False, True])
+@pytest.mark.parametrize("ssid", [12345, ["home"]])
+def test_a_network_that_is_no_text_stops_nobody_s_wi_fi(house, cycle, monkeypatch, installed, ssid):
+    seen = {"assigned": {PERSON: [{"entity": ROUTER}]}, "aps": {}, "candidates": {
+        ROUTER: {"home": True, "ap": "ap1", "mac": "aa"}, "device_tracker.odd": {"home": True, "ap": "ap1", "mac": "bb", "ssid": ssid}}}
+    monkeypatch.setattr(engine if installed else group_wifi, "_wifi_cycle", lambda *args: seen)
+    if installed:
+        _set_up(house)
+    cycle()
+    assert not api._failing and not sextant._wifi_lost
 
 
 def test_only_a_gps_fix_made_since_the_last_word_says_they_left(house, cycle):

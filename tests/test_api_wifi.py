@@ -191,6 +191,16 @@ def test_an_empty_store_takes_nothing_from_an_add_on(hass, monkeypatch):
     assert mine.store == {"aps": {"n": {}}, "matches": {}}
 
 
+def test_a_floor_moved_is_kept_until_the_core_has_read_its_map(hass):
+    """A snapshot between the hand-back and the read must not lose it."""
+    sextant._sync_addons(hass)
+    _own(hass, ADDON_WIFI)
+    sextant._frame_moved(hass, sextant._engine, "F")
+    hass.config_entries.by_domain.clear()
+    sextant._sync_addons(hass)
+    assert sextant._wifi_state(hass, sextant._engine)["moved"] == ["F"]
+
+
 def test_a_source_that_is_cancelled_stops_nothing(hass):
     _own(hass, ADDON_WIFI)
     mine = Source()

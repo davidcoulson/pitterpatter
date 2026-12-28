@@ -1404,7 +1404,10 @@ def _presence(engine):
 def _wifi_state(hass, engine) -> dict | None:
     state = _presence(engine).state()
     if state and any(state.get(part) for part in ("aps", "matches", "clients")):   # an empty one has nothing to hand over
-        hass.data[_WIFI_SECTION] = state
+        # The floors that moved with nobody there stay in this section alone: in a source's own store they would be
+        # dropped again at every hand-over.
+        moved = (hass.data.get(_WIFI_SECTION) or {}).get("moved")
+        hass.data[_WIFI_SECTION] = {**state, **({"moved": moved} if moved else {})}
     return hass.data.get(_WIFI_SECTION)
 
 
@@ -1413,7 +1416,7 @@ def _wifi_hand_over(hass, engine) -> None:
     if owner not in (None, "wifi") and (heat := hass.data.pop(_WIFI_HEAT, None)):
         _presence(engine).restore({"heat": heat})
     if carried := hass.data.get(_WIFI_SECTION):
-        _presence(engine).restore(carried)
+        _presence(engine).restore({part: value for part, value in carried.items() if part != "moved"})
         # An add-on's source drops them now, and saves; the core's waits for its map to be read (_wifi_reclaim).
         if owner not in (None, "wifi") and (drop := engine.hooks["floor_moved"].get(owner)):
             for floor in carried.pop("moved", ()):
@@ -6053,7 +6056,8 @@ def _update_person_sensors(state, hass):
         if (st := world.state(hass, door)) is not None:   # a door standing open
             _exit_door_reads(door, st.state)   # not note_exit_door: the cycle's own reading is no push
     # The networks the router's clients are on: the house's own (persons.ssid_left).
-    home_ssids = {c["ssid"] for c in (view.get("candidates") or {}).values() if c.get("ssid")}
+    home_ssids = {c["ssid"] for c in (view.get("candidates") or {}).values()
+                  if c.get("ssid") and isinstance(c["ssid"], str)}   # a router may say a number, or worse
     if _event_visits is None:
         _event_visits, _events_from = dict(_person_visits), now + EVENTS_SETTLE_S
     near = (lambda floor, a, b: frozenset((a, b)) in _room_pairs(hass, layout, floor)) if _tuning(layout, "together_hold") else None
