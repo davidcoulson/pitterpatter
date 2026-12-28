@@ -174,6 +174,14 @@ and `zone_clear_inset_m` in from that room's walls, for `zone_clear_secs`,
 changes the room at once: no smoothing, dwell or lock to wait out. A thing
 resting by a wall splits its evidence and stays under the rules above.
 
+**Moving, and out of its room.** Clear moves want one room to have most of
+the fix, and a fix between two rooms never gives it. A tag that reports its
+own motion helps: while it says moving and its fix is more than
+`zone_unlock_margin` outside the room, for `zone_clear_secs`, it is shown in
+the room the fix is in, though no room leads yet. It also gives up its spot as
+soon as it is `subzone_unlock_margin` off it. A tag at rest, or one that says
+nothing about motion, keeps to the rules above.
+
 **Put down.** A carried thing - a bag, a wallet, a laptop, AirPods in their
 case - with no person's phone or watch placed on its floor is sitting where
 someone left it. It changes room only after another room has led for

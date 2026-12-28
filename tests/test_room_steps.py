@@ -32,7 +32,7 @@ def test_the_room_steps_and_their_order():
     assert [step.__name__ for step in sextant.ROOM_STEPS] == [
         "_room_evidence", "_room_shut_in_ends", "_room_pet_out", "_room_phone_out", "_room_shut_in",
         "_room_barred", "_room_let_in", "_room_best", "_room_first_pick", "_room_put_down",
-        "_room_anchor", "_room_clear", "_room_agree", "_room_habits", "_room_still", "_room_lock", "_room_parked",
+        "_room_anchor", "_room_clear", "_room_agree", "_room_left", "_room_habits", "_room_still", "_room_lock", "_room_parked",
         "_room_unlock", "_room_challenge"]
 
 
@@ -172,3 +172,82 @@ def test_a_shake_on_the_cycle_of_the_first_pick_does_not_restart_the_still_clock
     assert not state.zone_state["x"]["locked"]
     _put_down(state, 40, OFFICE)
     assert state.zone_state["x"]["locked"]   # 30 s after the first pick
+
+
+CLOCKS = {"zone_switch_secs": 10.0, "zone_clear_secs": 5.0, "far_move_margin": 0.0, "far_move_secs": 0.0}
+
+
+def _left_the_office(state, slot=None, xs=(95, 105), since=0, until=60, tuning=None, **given):
+    """(seconds, room) of the room change after the dot leaves the Office, None without one: every 4 s it is at the
+    next of ``xs``, by default either side of the Kitchen wall, 3 m out of the Office."""
+    how = {"tuning": {**CLOCKS, **(tuning or {})}, **given}
+    for t in (-8, -4):
+        assert _elect(state, since + t, OFFICE, **how) == "Office"
+    for i, t in enumerate(range(0, until, 4)):
+        if (room := _elect(state, since + t, xs[i % len(xs)], slot=slot, **how)) != "Office":
+            return t, room
+    return None
+
+
+def test_a_moving_collar_well_out_of_its_room_changes_it_though_no_other_room_leads(state):
+    """Fry, 2026-12-27 22:56: well out of the Sewing Room, on the line between Kitchen and Morning Room, shown in it 47 s."""
+    assert _left_the_office(state, "shake") == (8, "Kitchen")
+
+
+def test_it_waits_the_full_dwell_with_the_clear_move_off(state):
+    assert _left_the_office(state, "shake", tuning={"zone_clear_secs": 0.0}) == (12, "Hall")
+
+
+def test_a_thing_that_says_nothing_about_motion_waits_for_a_room_to_lead(state):
+    assert _left_the_office(state, until=24) is None
+
+
+@pytest.mark.parametrize("given", [
+    {"slot": "still", "still": True},    # the collar has not moved
+    {"hold": True},                      # a floor change is being decided
+    {"unattended": True},                # a put-down thing nobody is with
+    {"xs": (395, 95)},                   # 5 cm over the wall every other cycle: never clearly out
+    {"doors_shut": {"Office": -100.0}},  # shut in: door_leave_secs
+])
+def test_what_keeps_a_room_still_does(state, given):
+    assert _left_the_office(state, until=24, **{"slot": "shake", **given}) is None
+
+
+def test_a_dot_that_came_back_starts_again(state):
+    assert _left_the_office(state, "shake", until=4) is None
+    assert _left_the_office(state, "shake", since=16) == (8, "Kitchen")
+
+
+def test_a_silence_is_not_time_spent_out_of_the_room(state):
+    assert _left_the_office(state, "shake", until=4) is None
+    assert _elect(state, 60, 105, slot="shake", tuning=CLOCKS) == "Office"
+
+
+def test_a_far_room_waits_the_far_dwell(state):
+    assert _left_the_office(state, "shake", tuning={"far_move_secs": 45.0}) == (12, "Hall")   # not the Kitchen at 8 s
+
+
+def test_a_shut_room_is_not_the_one_it_went_to(state):
+    assert _left_the_office(state, "shake", closed={"Kitchen"}) == (12, "Hall")
+
+
+def test_a_lock_gives_way_to_a_moving_collar(state):
+    _elect(state, -20, OFFICE)
+    state.zone_state["x"]["locked"] = True
+    assert _left_the_office(state, "shake") == (8, "Kitchen")
+
+
+@pytest.mark.parametrize("slot, x, gone", [
+    ("shake", 250, True),    # 1.5 m off the bed and moving
+    (None, 250, False),      # nobody says it moved: it waits the dwell
+    ("shake", 180, False),   # 0.8 m off: a dot's ordinary wander, moving or not
+    ("still", 250, False),   # the collar says it never got up
+])
+def test_a_moving_collar_off_its_spot_drops_it_at_once(state, slot, x, gone):
+    layout = {"tuning": {"zone_prob_smoothing": 0.0, "subzone_switch_secs": 20.0}}
+    bed = [("Bed", "Hall", Polygon([(0, 0), (100, 0), (100, 100), (0, 100)]), frozenset())]
+    spot = lambda t, at: sextant._elect_subzone(state, "x", "F", "Hall", False, Point(at, 50), None, bed, 100.0, layout, now=float(t), slot=slot)[0]
+    for t in (0, 20):
+        spot(t, 50)
+    assert spot(24, 50) == "Bed"
+    assert spot(28, x) == ("unknown" if gone else "Bed")

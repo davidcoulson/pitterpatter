@@ -4145,7 +4145,7 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
         sub_zone, parent_zone = _elect_subzone(
             state, entity, lowest_floor_name, zone, zone_locked, test_point, kf_for_election,
             _floor_sub_zone_polygons(hass, new_global_data, entity, lowest_floor_name), scale, layout, now=now,
-            fp=elected.get("fp"),
+            fp=elected.get("fp"), slot=_slot_says(activity, state.tag_beacons.get(entity)),
         )
         # Spot habits: the same step _elect_zone just counted into this spot's room, and only then.
         step = state.habits_step.pop(entity, None)
@@ -7851,6 +7851,36 @@ def _room_agree(c):
         return _take_room(c, gz)
 
 
+def _room_left(c):
+    """A moving collar well out of its room, whichever room it is in. May decide."""
+    # zone_unlock_margin out of the room for zone_clear_secs on a collar that says moving: it has left,
+    # though no one room has the lead yet, so it takes the room its fix is in, lock or not. The smoothed
+    # shares forget the old room slowly and split the rest among the rooms walked through: Fry,
+    # 2026-12-27 22:56, 10 m from the Sewing Room, was shown in it for 47 s while Kitchen, Morning Room
+    # and Great Room shared the evidence. Phones and watches have no such word and
+    # keep to the rules below: replayed, they flipped more for the same wait.
+    out = None
+    if (c.slot in TAG_MOVED and not c.hold and not c.still and not c.lone_secs and not c.parked and c.incumbent != c.home
+            and isinstance(c.scale, (int, float)) and c.scale > 0 and not _point_in_no_go(c.center, c.zone_polys)):
+        poly = next((p for zid, p, _b, _n in c.zone_polys if zid == c.incumbent), None)
+        if poly is not None and poly.distance(Point(c.center)) > _tuning(c.layout, "zone_unlock_margin") * c.scale:
+            was = c.st.get("out")
+            # A silence is not time spent out of it.
+            kept_on = was and was[0] == c.incumbent and c.now - was[2] <= max(CROSS_GAP_S, 2.0 * float(secToUpdate))
+            out = (c.incumbent, was[1] if kept_on else c.now, c.now)
+    c.st.pop("out", None)   # only there while it is out: the saved form is as it was
+    if out:
+        c.st["out"] = out
+    top = max((z for z in c.shares if z != c.incumbent and z not in c.barred), key=c.shares.get, default=None)
+    if out is None or top is None:
+        return None
+    dwell = _tuning(c.layout, "zone_clear_secs") or _tuning(c.layout, "zone_switch_secs")
+    if _far_move(c.zone_polys, c.incumbent, top, c.scale):
+        dwell = max(dwell, _tuning(c.layout, "far_move_secs"))
+    if c.now - out[1] >= dwell:
+        return _take_room(c, top)
+
+
 def _room_habits(c):
     """Learn where it is now, when sure."""
     if c.best == c.incumbent and c.probs[c.best] >= HABIT_CONFIDENT_SHARE and not habits_mod.paused(c.layout, c.entity, c.now):
@@ -8026,8 +8056,8 @@ def _room_challenge(c):
 
 ROOM_STEPS = (_room_evidence, _room_shut_in_ends, _room_pet_out, _room_phone_out, _room_shut_in,
               _room_barred, _room_let_in, _room_best, _room_first_pick, _room_put_down,
-              _room_anchor, _room_clear, _room_agree, _room_habits, _room_still, _room_lock, _room_parked,
-              _room_unlock, _room_challenge)
+              _room_anchor, _room_clear, _room_agree, _room_left, _room_habits, _room_still, _room_lock,
+              _room_parked, _room_unlock, _room_challenge)
 
 
 def _inset_m(zone_polys, zone, point, scale):
@@ -8327,7 +8357,7 @@ def _subzone_probs(state, entity):
     return {name: round(p, 3) for name, p in probs.items()}
 
 
-def _elect_subzone(state, entity, floor_name, zone, zone_locked, point, kf_state, sub_polys, scale, layout, now=None, fp=None):
+def _elect_subzone(state, entity, floor_name, zone, zone_locked, point, kf_state, sub_polys, scale, layout, now=None, fp=None, slot=None):
     """The (sub_zone, parent_zone) pair to publish. parent_zone is always the
     elected main zone; sub_zone is one of its sub-zones or "unknown".
 
@@ -8431,6 +8461,10 @@ def _elect_subzone(state, entity, floor_name, zone, zone_locked, point, kf_state
                 candidate = st["value"]
             else:
                 candidate = ("unknown", zone)
+        # Off it on a collar that says moving: not a wander to wait out.
+        if candidate[0] == "unknown" and slot in TAG_MOVED:
+            st["value"], st["pending"], st["since"] = candidate, None, now
+            return candidate
     else:
         # Each spot against its own threshold: the best one that clears it.
         cleared = {s: p for s, p in contenders.items() if p >= enter_for(s)}
