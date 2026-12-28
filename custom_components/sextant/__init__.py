@@ -85,7 +85,7 @@ from .storage import (
     save_layout,
 )
 from .const import BERMUDA_FEATURES, BERMUDA_URL, MIN_BERMUDA_FORK
-from .const import ACCURACY_ENTITY_ID, ADDON_CALIBRATION, ADDON_PEOPLE, ADDON_PEOPLE_APPLE, ADDON_RADAR, ADDON_TOYBOX, ADDON_VACUUMS, ADDON_WIFI, CAT_ACTIVITY_ENTITY_ID, HABIT_PAUSES_ENTITY_ID, HOLIDAY_ENTITY_ID, HOUSEHOLD_FLOOR_ENTITY_ID, PEOPLE_HOME_ENTITY_ID
+from .const import ACCURACY_ENTITY_ID, ADDON_CALIBRATION, ADDON_PEOPLE, ADDON_PEOPLE_APPLE, ADDON_PETS, ADDON_RADAR, ADDON_TOYBOX, ADDON_VACUUMS, ADDON_WIFI, CAT_ACTIVITY_ENTITY_ID, HABIT_PAUSES_ENTITY_ID, HOLIDAY_ENTITY_ID, HOUSEHOLD_FLOOR_ENTITY_ID, PEOPLE_HOME_ENTITY_ID
 from . import history as history_mod
 from . import habits as habits_mod
 from . import bermuda_source
@@ -95,6 +95,7 @@ from . import api as api_mod
 from . import hooks
 from . import group_apple
 from . import group_people
+from . import group_pets
 from . import group_radar
 from . import group_vacuums
 from . import group_wifi
@@ -738,10 +739,11 @@ group_vacuums.attach(_engine.hooks)
 group_wifi.attach(_engine.hooks)
 group_people.attach(_engine.hooks)
 group_apple.attach(_engine.hooks)
+group_pets.attach(_engine.hooks)
 # Each group by the add-on it is yielded to: what it attaches, and its settings. In the order they are asked.
 _GROUPS = {ADDON_RADAR: (group_radar.attach, group_radar.TUNING), ADDON_VACUUMS: (group_vacuums.attach, group_vacuums.TUNING),
            ADDON_WIFI: (group_wifi.attach, group_wifi.TUNING), ADDON_PEOPLE: (group_people.attach, group_people.TUNING),
-           ADDON_PEOPLE_APPLE: (group_apple.attach, group_apple.TUNING)}
+           ADDON_PEOPLE_APPLE: (group_apple.attach, group_apple.TUNING), ADDON_PETS: (group_pets.attach, group_pets.TUNING)}
 
 _local_tz = None                    # the house's time zone, for the hour of the day
 HABIT_CONFIDENT_SHARE = 0.8         # an election counts toward the habits only when this sure
@@ -750,7 +752,6 @@ ACTIVITY_KEEP_S = 120.0     # how long the last activity stays shown with no fra
 STILL_SHOW_S = 300.0        # still is shown once it has lasted this long; nothing before (David, 2026-11-29)
 COLLAR_QUIET_S = 60.0       # a collar unheard this long says nothing: its still run starts again (_collar_holds_floor)
 SHARE_WINDOW_S = 120.0
-_cat_activity: dict = {}  # slug -> {hour start: points} (activity.py), which Sextant Pets Toybox reads (api.pet_activity)
 SHARE_MOVING = 0.25   # Willow 2026-12-01: 0 on the couch, 0.5-0.9 at dinner
 SHARE_FAST = 0.10     # her running about: 0.13-0.23 of cycles heard Fall
 SHARE_MIN_N = 5       # framed cycles (about 20 s) before the share speaks
@@ -926,24 +927,6 @@ def _still_hold(state, entity, activity, now, layout, point=None, scale=None, fl
             and (released is None or now - released > max(release_secs, _tuning(layout, "zone_unlock_secs") + cycle)))
 
 
-def _faint_signal(n_prox, nearest_m, max_prox, far_m, near_m):
-    """How a dog's fit reads, for _outside_election: ``"out"`` when few
-    proxies hear it and the nearest is far (``n_prox <= max_prox`` and
-    ``nearest_m >= far_m``), ``"in"`` once one is close (``nearest_m <
-    near_m``), ``"between"`` otherwise. Primrose's day: inside, 8-19 proxies
-    and the nearest 0.25-1.5 m; in the garden, 1-6 proxies and the nearest
-    2.3-10 m. A garden fix lands inside the Garage or Kitchen polygon all
-    the same (there is no proxy out there to pull it out), so the distance
-    rule alone never fired for her."""
-    if not isinstance(nearest_m, (int, float)):
-        return "between"
-    if nearest_m >= far_m and (n_prox or 0) <= max_prox:
-        return "out"
-    if nearest_m < near_m:
-        return "in"
-    return "between"
-
-
 def _outside_election(state, entity, dist_m, margin_m, secs, now, faint=None):
     """Whether a thing reads "outside the house": its smoothed fix has been more
     than ``margin_m`` beyond every room for ``secs`` (and is back inside the
@@ -951,7 +934,7 @@ def _outside_election(state, entity, dist_m, margin_m, secs, now, faint=None):
     there is no plan to measure against. Snapping a far-off fix into the
     nearest room is what said "Kitchen" for a pet in the garden.
 
-    ``faint`` is a dog's second way out (_faint_signal): ``"out"`` counts
+    ``faint`` is a dog's second way out (pets.faint_signal): ``"out"`` counts
     like a far fix, ``"in"`` like a near one, and ``"between"`` holds an
     outside dog outside until a proxy is close again. None for everything
     that is not a dog."""
@@ -1080,13 +1063,6 @@ TUNING_SPEC = {
     # snapped into the nearest room. 0 metres = never.
     "outside_margin_m": (1.0, float, 0.0, 30.0),
     "outside_secs": (45.0, float, 0.0, 600.0),
-    # A dog's second way out (see _faint_signal): heard by no more than
-    # outside_faint_prox proxies with the nearest outside_faint_m or more
-    # away, for outside_secs, reads "Outside" even when the fix lands in a
-    # room; back inside once a proxy is within outside_near_m. 0 proxies = off.
-    "outside_faint_prox": (6.0, float, 0.0, 50.0),
-    "outside_faint_m": (3.0, float, 0.5, 30.0),
-    "outside_near_m": (1.5, float, 0.1, 10.0),
     "zone_unlock_margin": (1.0, float, 0.0, 20.0),      # m outside the locked zone...
     "zone_unlock_secs": (30.0, float, 0.0, 600.0),      # ...for this long -> unlocked
     # No lock until a thing has been tracked this long since Sextant started
@@ -1327,14 +1303,6 @@ TUNING_SPEC = {
     # door, the door shut, and the fix sat in his room 2 h while he was published on the Catwalk. Over
     # that day's log no other phone or watch read inside a shut room 10 min. Not pets. 0 is off.
     "door_let_in_secs": (600.0, float, 0.0, 7200.0),
-    # A pet shut in a room is let out once, over this long, its dot was out of the room or its floor
-    # outvoted by the floor margin on most cycles (DOOR_PET_OUT_SHARE) and its collar moved: a cat
-    # walking about is not shut in a room the evidence keeps leaving. Socks, 2026-12-19 10:40: put
-    # in Eilee's Room on a 0.03 floor lead three minutes before its door shut, he walked about the
-    # Sewing Room below for 58 minutes, held there by every brief read back inside. Over two nights
-    # of shut-ins (9) only his two ended sooner (39 and 2 min); a still collar (a cat asleep on the
-    # bed, read through the floor) or none never lets one out. 0 is off.
-    "door_pet_out_secs": (600.0, float, 0.0, 7200.0),
     # A thing in a room when its door shut is only placed outside it once other rooms have led
     # clearly and without a break this long; until then a blip through the wall changes nothing.
     # 300: Fry, really shut in the Office, read outside it for 3.4 minutes at most (2026-12-01).
@@ -1362,7 +1330,7 @@ TUNING_SPEC = {
 # never an error: an automation may still send it, and the Tuning page sends every stored key back.
 REMOVED_TUNING = frozenset({"zone_cross_secs", "zone_cross_floor", "zone_cross_stay_secs", "zone_cross_still_secs",
                             "zone_circle_exit_m", "zone_circle_exit_secs"})
-tuning_page.add(TUNING_SPEC, group_vacuums.TUNING + group_radar.TUNING + group_wifi.TUNING + group_people.TUNING)   # in the order of the page
+tuning_page.add(TUNING_SPEC, group_vacuums.TUNING + group_radar.TUNING + group_wifi.TUNING + group_people.TUNING + group_pets.TUNING)   # in the order of the page
 # The two as they are with no add-on: _sync_addons starts from them.
 _CORE_TUNING = dict(TUNING_SPEC), {group: dict(rows) for group, rows in tuning_page.PAGE.items()}
 
@@ -1397,6 +1365,14 @@ _NO_ADVERTS = types.SimpleNamespace(worn=lambda *args: api_mod.UNREAD, in_use=la
 _PEOPLE_SECTION = "sextant_runtime_people"
 
 
+# While nobody serves the pets they are things like any other. An add-on that has their place and does not serve yet will
+# say otherwise in a moment: until then nobody can.
+_NO_PETS = types.SimpleNamespace(outside=lambda *args: None, moved=lambda *args: None, activity=lambda: None, renamed=lambda *args: None,
+                                 forget=lambda thing: None, state=lambda: None, restore=lambda saved: None)
+_PETS_LATE = types.SimpleNamespace(**{**vars(_NO_PETS), "outside": lambda *args: api_mod.UNREAD})
+_PETS_SECTION = "sextant_runtime_pets"
+
+
 def _people(engine):
     """Who gives the person stage its GPS, tells its events and keeps the nights: api.PEOPLE_CALLS."""
     return next(iter(engine.hooks["people"].values()), _NO_PEOPLE)
@@ -1426,6 +1402,23 @@ def _people_state(hass, engine) -> dict:
         if isinstance(state.get(part), dict):
             kept[part] = clean(state[part])
     return kept
+
+
+def _pets(engine):
+    """Who has the rules of the pets and keeps their activity points: api.PET_CALLS."""
+    return next(iter(engine.hooks["pets"].values()), _NO_PETS)
+
+
+def _pets_state(hass, engine) -> dict:
+    """The activity points from whoever keeps them, the last known while nobody says or theirs is empty."""
+    if points := activity_mod.restore((_pets(engine).state() or {}).get("activity")):
+        hass.data[_PETS_SECTION] = points
+    return hass.data.setdefault(_PETS_SECTION, {})
+
+
+def _pet_activity(hass) -> dict:
+    """{"fast_weight", "things": {thing: {hour: points}}} as it is now, or the last known. Not a copy."""
+    return _pets(_engine).activity() or {"fast_weight": activity_mod.FAST_WEIGHT, "things": hass.data.get(_PETS_SECTION, {})}
 
 
 def _wifi_state(hass, engine) -> dict | None:
@@ -1490,6 +1483,8 @@ def _sync_addons(hass) -> None:
         group_vacuums.attach(made)   # the layout says which there are, whoever places them
     if api_mod.yields(hass, ADDON_WIFI) and (heat := group_wifi.disown()):
         hass.data[_WIFI_HEAT] = heat
+    if api_mod.yields(hass, ADDON_PETS) and not made["pets"]:
+        hooks.add(made, "pets", ADDON_PETS, _PETS_LATE)
     for addon in ADDON_PAYLOAD:   # the core's own fields are of a group it no longer runs
         if api_mod.yields(hass, addon) and addon not in made["payload"]:
             hooks.add(made, "payload", addon, hooks.no_fields)
@@ -1497,12 +1492,16 @@ def _sync_addons(hass) -> None:
     if api_mod.yields(hass, ADDON_PEOPLE_APPLE):
         group_apple.disown()
     kept, had = _people_state(hass, _engine), _people(_engine)
+    points, had_pets = _pets_state(hass, _engine), _pets(_engine)
     _engine.hooks = made
     _wifi_hand_over(hass, _engine)
     has = _people(_engine)
     if getattr(has, "source", has) is not getattr(had, "source", had):   # an add-on's is wrapped anew at every sync
         has.restore(copy.deepcopy(kept))
         hass.data.pop("sextant_person_owners", None)   # the sensors that came with it may be of somebody who owns nothing now
+    has = _pets(_engine)
+    if getattr(has, "source", has) is not getattr(had_pets, "source", had_pets):
+        has.restore({"activity": copy.deepcopy(points)})
 
     spec, page = _tuning_with(api_mod.addon_tuning(hass))
     # In place, where others hold them, and never without a setting that stays: another thread may be reading.
@@ -4180,25 +4179,24 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
         incumbent_room = zst.get("zone") if isinstance(zst, dict) and zst.get("floor") == lowest_floor_name else None
         outside_m = None
         valid = zone_polys.snap[0] if isinstance(zone_polys, _FloorZones) else None
-        # Cats stay in: a cat's fix is only ever snapped into the nearest room.
         # Only the ground floor has a way out: a fix past an upstairs wall is BLE noise, not a balcony.
         walk_out = _ground_floor(layout, lowest_floor_name)
-        if walk_out and valid is not None and thing_class(layout, entity) != "cat" and isinstance(scale, (int, float)) and scale > 0:
+        n_prox = len(weighted)
+        nearest_m = (round(min(pt[2] for pt in weighted) / scale, 2) if weighted and scale else None)
+        cls = thing_class(layout, entity)
+        way_out = _pets(state).outside(hass, layout, entity, cls, n_prox, nearest_m) if walk_out and cls in rooms_mod.PET_CLASSES else None
+        if walk_out and valid is not None and way_out not in ("exempt", api_mod.UNREAD) and isinstance(scale, (int, float)) and scale > 0:
             outside_m = float(valid.distance(test_point)) / scale
         # The unsmoothed fix's distance too: the filter clips to the floor's
         # bounds, which can hide how far out a thing really is.
         outside_raw_m = None
         if outside_m is not None and ble_fix is not None:
             outside_raw_m = float(valid.distance(Point(float(ble_fix[0]), float(ble_fix[1])))) / scale
-        n_prox = len(weighted)
-        nearest_m = (round(min(pt[2] for pt in weighted) / scale, 2) if weighted and scale else None)
-        # A dog in the garden is heard faintly, by few: its second way out.
-        faint = None
-        if walk_out and thing_class(layout, entity) == "dog" and _tuning(layout, "outside_faint_prox") > 0:
-            faint = _faint_signal(n_prox, nearest_m, _tuning(layout, "outside_faint_prox"),
-                                  _tuning(layout, "outside_faint_m"), _tuning(layout, "outside_near_m"))
-        is_outside = _outside_election(state, entity, outside_m, _tuning(layout, "outside_margin_m"),
-                                       _tuning(layout, "outside_secs"), now, faint)
+        if way_out == api_mod.UNREAD:   # nobody can say: it stays as it was, its times too
+            is_outside = bool((state.outside_state.get(entity) or {}).get("outside"))
+        else:
+            is_outside = _outside_election(state, entity, outside_m, _tuning(layout, "outside_margin_m"),
+                                           _tuning(layout, "outside_secs"), now, None if way_out == "exempt" else way_out)
         snapped = snap_point_into_zones(
             zone_polys, test_point, prefer=incumbent_room,
             prefer_margin_px=NO_GO_SNAP_STICK_M * (scale if isinstance(scale, (int, float)) and scale > 0 else 0.0),
@@ -4230,7 +4228,7 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
         share = _slot_share(state, entity, state.tag_beacons.get(entity), now)
         if share is not None:   # this cycle heard a framed advert: credit the time since the last one
             runs = state.slot_runs[entity]
-            activity_mod.add(_cat_activity, entity, runs[-2][0] if len(runs) > 1 else None, now, runs[-1][1], runs[-1][2])
+            _pets(state).moved(entity, runs[-2][0] if len(runs) > 1 else None, now, runs[-1][1], runs[-1][2])
         zone, zone_locked, zone_speed = _elect_zone(
             state, entity, lowest_floor_name, instant_zone, test_point,
             kf_for_election, zone_polys, scale, layout, now=now,
@@ -4762,9 +4760,10 @@ async def carry_renamed_thing_settings(hass, tracked, ids):
             if seen is not None:
                 _last_seen[receiver] = dict(seen)
             for donor in donors:
-                for runtime in (_fingerprint_db.thing_gain, _range_scale, _engine.minor_counts, _cat_activity):
+                for runtime in (_fingerprint_db.thing_gain, _range_scale, _engine.minor_counts, hass.data.get(_PETS_SECTION, {})):
                     if donor in runtime and receiver not in runtime:
                         runtime[receiver] = runtime.pop(donor)
+                _pets(_engine).renamed(donor, receiver)
                 _forget_thing_state(donor)
             _LOGGER.info("%s is a device Bermuda renamed (%s); its settings followed it across",
                          receiver, ", ".join(donors))
@@ -4805,7 +4804,8 @@ async def forget_thing_settings(hass, ents):
     had = [t.pop(ent, None) for ent in ents for t in (_fingerprint_db.thing_gain, _range_scale)]
     for ent in ents:   # a new tag under the same name must not inherit a collar's motion slots
         _engine.forget_identity(ent)
-        _cat_activity.pop(ent, None)
+        _pets(_engine).forget(ent)
+        hass.data.get(_PETS_SECTION, {}).pop(ent, None)
     if any(v is not None for v in had):
         # Saved now, not at the next periodic save: a reload before then would
         # read the old values back, and a thing re-added under the same name
@@ -5628,7 +5628,9 @@ async def _restore_runtime(hass):
     _engine.shut_in.update(doors.get("in") or {})
     _engine.let_out.update(doors.get("out") or {})
     _engine.away_since.update({e: t for e, t in (doors.get("away") or {}).items() if isinstance(t, (int, float))})
-    _cat_activity.update(back.get("activity") or {})
+    points = activity_mod.restore((_pets(_engine).state() or {}).get("activity"))   # theirs, not the kept: the store has those
+    points = hass.data[_PETS_SECTION] = {**points, **(back.get("activity") or {})}
+    _pets(_engine).restore({"activity": copy.deepcopy(points)})
     for ent, counts in (back.get("collars") or {}).items():
         _engine.minor_counts[ent] = collections.Counter(counts)   # the saved counts are the whole truth: a second restore must not add them again
     if back.get("wifi"):
@@ -5778,7 +5780,7 @@ async def _save_runtime(hass, final=False):
                 if v.get("via") == "wifi":
                     marks.setdefault(person, _wifi_held.get(person, (None, time.time()))[1])
         data = runtime_mod.snapshot(time.time(), kf=_engine.kf_position_state, zones=_engine.zone_state,
-                                    spots=_engine.subzone_state, arrivals=_engine.arrivals, rows=rows, visits={p: {**v, "wifi_lost": marks[p]} if p in marks else v for p, v in visits.items()}, sleep=kept.get("sleep"), asked=kept.get("asked"), wifi=_wifi_state(hass, _engine), charging=_last_charging, anchors=_engine.anchor_state, collars=_engine.minor_counts, activity=_cat_activity,
+                                    spots=_engine.subzone_state, arrivals=_engine.arrivals, rows=rows, visits={p: {**v, "wifi_lost": marks[p]} if p in marks else v for p, v in visits.items()}, sleep=kept.get("sleep"), asked=kept.get("asked"), wifi=_wifi_state(hass, _engine), charging=_last_charging, anchors=_engine.anchor_state, collars=_engine.minor_counts, activity=_pets_state(hass, _engine),
                                     doors={"seen": {d: v for d, v in _engine.door_seen.items() if rooms_mod.door_closed(v[0])
                                                     and (_engine.door_kept.get(d) or (0, 0, 0, 1))[3] is not None},   # not one still waiting to be heard: a reload must not renew the wait
                                            "in": _engine.shut_in, "out": _engine.let_out, "away": _engine.away_since},
@@ -7801,7 +7803,7 @@ def _room_pet_out(c):
         # A dot in another room, not one in no room: a cat by an outside wall reads "unknown".
         elsewhere = c.instant_zone not in (None, "unknown", c.shut[1]) and c.instant_zone in c.valid
         if _pet_door_out(c.state, c.entity, c.shut, c.now, elsewhere or (lead > 0 and lead >= margin),
-                         c.state.tag_activity.get(c.entity) not in (None, "still"), _tuning(c.layout, "door_pet_out_secs")):
+                         c.state.tag_activity.get(c.entity) not in (None, "still"), _tuning_or_off(c.layout, "door_pet_out_secs")):
             _release_shut_in(c.state, c.entity)   # this shutting does not hold it again
             c.state.door_out.pop(c.entity, None)
             c.shut = None
@@ -10895,9 +10897,10 @@ async def _used_toybox(hass) -> bool:
     layout = get_layout(hass)
     layout = layout if isinstance(layout, dict) else {}
     owners, week_ago = layout.get("thing_owners") or {}, time.time() - activity_mod.KEEP_S
+    points = _pet_activity(hass)["things"]
     # The panel's pop-up looked the pet's person slug up among the board's things: only a cat whose thing has its
     # person's slug had its points shown there. And points within the board's week, not "0 pts" or old buckets.
-    if any(cls == "cat" and owners.get(slug) == f"person.{slug}" and any(float(hour) > week_ago for hour in _cat_activity.get(slug) or ())
+    if any(cls == "cat" and owners.get(slug) == f"person.{slug}" and any(float(hour) > week_ago for hour in points.get(slug) or ())
            for slug, cls in (layout.get("thing_classes") or {}).items()):
         return True
     lovelace = hass.data.get("lovelace")

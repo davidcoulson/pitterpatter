@@ -48,6 +48,7 @@ ADDON_RADAR = "sextant_radar"
 ADDON_WIFI = "sextant_wifi"
 ADDON_PEOPLE = "sextant_people"
 ADDON_PEOPLE_APPLE = "sextant_people_apple"
+ADDON_PETS = "sextant_pets"   # not in the lists below yet: nothing is yielded to it
 # The diagnostic tools: only commands and pages, no rule of the cycle.
 ADDON_LAB = "sextant_lab"
 # What the user knows each as.

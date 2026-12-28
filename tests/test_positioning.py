@@ -2765,12 +2765,12 @@ def test_a_dog_heard_faintly_by_few_is_in_the_garden():
     """Primrose, 2026-10-21: inside 8-19 proxies hear her, the nearest within
     1.5 m; in the garden 1-6 do, the nearest 2.3-10 m away, while her fix
     still lands in the Garage polygon."""
-    import sextant as s
-    assert s._faint_signal(11, 0.8, 6, 3.0, 1.5) == "in"
-    assert s._faint_signal(4, 4.2, 6, 3.0, 1.5) == "out"
-    assert s._faint_signal(8, 4.2, 6, 3.0, 1.5) == "between"     # far, but too many hear her
-    assert s._faint_signal(3, 2.0, 6, 3.0, 1.5) == "between"     # few, but not far enough
-    assert s._faint_signal(0, None, 6, 3.0, 1.5) == "between"
+    from sextant import pets
+    assert pets.faint_signal(11, 0.8, 6, 3.0, 1.5) == "in"
+    assert pets.faint_signal(4, 4.2, 6, 3.0, 1.5) == "out"
+    assert pets.faint_signal(8, 4.2, 6, 3.0, 1.5) == "between"     # far, but too many hear her
+    assert pets.faint_signal(3, 2.0, 6, 3.0, 1.5) == "between"     # few, but not far enough
+    assert pets.faint_signal(0, None, 6, 3.0, 1.5) == "between"
 
 
 def test_a_faint_dog_reads_outside_with_its_fix_in_a_room_and_comes_back_near_a_proxy():

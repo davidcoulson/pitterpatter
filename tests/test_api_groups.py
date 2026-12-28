@@ -12,7 +12,7 @@ from homeassistant.exceptions import HomeAssistantError
 import sextant
 from sextant import api, const, group_vacuums, group_wifi, hooks, layout_check, storage, tuning_page, world, ws
 from sextant.const import (
-    ADDON_LAB, ADDON_NAMES, ADDON_PEOPLE, ADDON_PEOPLE_APPLE, ADDON_RADAR, ADDON_SECTIONS, ADDON_VACUUMS, ADDON_WIFI, FAMILY, GROUP_COMMANDS, GROUP_TAPS, SHARED_SECTIONS,
+    ADDON_LAB, ADDON_NAMES, ADDON_PEOPLE, ADDON_PEOPLE_APPLE, ADDON_PETS, ADDON_RADAR, ADDON_SECTIONS, ADDON_VACUUMS, ADDON_WIFI, FAMILY, GROUP_COMMANDS, GROUP_TAPS, SHARED_SECTIONS,
 )
 from conftest import make_hass
 import test_floor_steps
@@ -75,7 +75,7 @@ def test_without_an_add_on_every_group_is_the_core_s(hass):
 def test_the_core_yields_a_group_with_an_add_on_and_takes_it_back(hass):
     before = _owners()
     _own(hass, *GROUPS)
-    assert _owners() == {**dict.fromkeys(hooks.KINDS, []), "things": ["vacuums"], "payload": [ADDON_RADAR, ADDON_WIFI]}
+    assert _owners() == {**dict.fromkeys(hooks.KINDS, []), "things": ["vacuums"], "payload": [ADDON_RADAR, ADDON_WIFI], "pets": ["pets"]}
     assert hooks.things(sextant._engine.hooks, LAYOUT) == {"vacuum_rocky": False}, "the layout still says which vacuums there are"
     assert api._failing == set(), "an add-on that is still starting is no failure to warn of"
 
@@ -232,6 +232,12 @@ def test_no_kind_of_hook_is_handed_an_id(hass, kind):
             assert seen[1:] == ["ipad", 60.0, None]   # no such entry: no tracker, and never the id asked with
         assert SECRET not in repr([arg for arg in seen if arg is not hass])
         return
+    if kind == "pets":
+        source = types.SimpleNamespace(**{name: hook for name in api.PET_CALLS})
+        api.get(hass).register_hook(ADDON_WIFI, kind, source)
+        sextant._engine.hooks[kind][ADDON_WIFI].outside(hass, LAYOUT, "socks", "cat", 1, 2.0)
+        assert [arg for arg in seen if isinstance(arg, dict) and "floor" in arg] and SECRET not in repr([arg for arg in seen if arg is not hass])
+        return
     api.get(hass).register_hook(ADDON_WIFI, kind, hook)
     # As the positioning calls them, not by what LAYOUT_ARGUMENT says: that may be wrong.
     asked = {"things": lambda all_: hooks.things(all_, LAYOUT), "adjust_fix": lambda all_: hooks.adjusted_fix(all_, "socks", "F", LAYOUT),
@@ -311,8 +317,8 @@ def test_a_setting_the_panel_or_a_save_could_not_take_is_refused(hass, entry):
 
 
 def test_the_groups_own_settings_would_be_taken_from_an_add_on(hass):
-    for addon, (_, blocks) in sextant._GROUPS.items():
-        api.get(hass).register_tuning(addon, blocks)
+    for addon in GROUPS:
+        api.get(hass).register_tuning(addon, sextant._GROUPS[addon][1])
     _own(hass, *GROUPS)
     assert sextant.TUNING_SPEC == sextant._CORE_TUNING[0]
 
@@ -716,7 +722,7 @@ def test_every_tap_of_a_group_may_be_an_add_on_s():
 
 
 def test_the_groups_add_ons_are_of_the_family():
-    assert set(GROUPS) <= set(FAMILY) and set(sextant._GROUPS) == set(GROUPS) and set(ADDON_SECTIONS) <= set(GROUPS)
+    assert set(GROUPS) <= set(FAMILY) and set(sextant._GROUPS) == {*GROUPS, ADDON_PETS} and set(ADDON_SECTIONS) <= set(GROUPS)
     assert "thing_ids" not in SHARED_SECTIONS and _reloaded_api().INTERFACE == 1
 
 
