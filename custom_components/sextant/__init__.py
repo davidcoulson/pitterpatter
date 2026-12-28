@@ -4551,6 +4551,8 @@ def _forget_thing_state(ent, keep_sighting=False):
     if not keep_sighting:
         for table in (_last_seen, _presence_published, _thing_error_counts):
             table.pop(ent, None)
+        for key in [k for k in _adverts_held if k[1] == ent]:
+            del _adverts_held[key]
         hooks.forget(_engine.hooks, ent)
 
 
@@ -4746,6 +4748,11 @@ async def carry_renamed_thing_settings(hass, tracked, ids):
                 for donor in donors:
                     if donor in settings:
                         settings[receiver] = settings.pop(donor)
+            # Under a slug another device has taken, nobody can say whose held answer it is: dropped.
+            for key in [k for k in _adverts_held if k[1] in donors]:
+                held, new = _adverts_held.pop(key), (key[0], receiver, key[2])
+                if key[1] not in tracked:
+                    _adverts_held[new] = max(held, _adverts_held.get(new, held), key=lambda h: h[1])
             # The sighting and the learned scales are the same device's; the
             # newest sighting wins if more than one old name carried one. A
             # donor still tracked is another device's now: its live state is that one's.

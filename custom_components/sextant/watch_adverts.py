@@ -325,25 +325,26 @@ def setup(hass):
         if (info := bluetooth.async_last_service_info(hass, addr, False)) is not None:
             seen(info, None)
 
-    def stop(*unsubs):
-        def _stop():
-            for u in unsubs:
-                u()
-            for addr in list(subs):
-                subs.pop(addr)()
-                _heard.pop(addr, None)
-            flush()
-        return _stop
+    unsubs = []
+
+    def stop():
+        while unsubs:
+            unsubs.pop()()
+        for addr in list(subs):
+            subs.pop(addr)()
+            _heard.pop(addr, None)
+        flush()
 
     refresh(time.time())
     follow()
     try:
         # connectable=False: every scanner, as Private BLE Device listens.
-        return stop(bluetooth.async_register_callback(
+        unsubs.append(bluetooth.async_register_callback(
             hass, seen, bluetooth.BluetoothCallbackMatcher(manufacturer_id=APPLE, connectable=False),
-            bluetooth.BluetoothScanningMode.PASSIVE), hass.bus.async_listen("state_changed", moved, event_filter=is_move))
+            bluetooth.BluetoothScanningMode.PASSIVE))
+        unsubs.append(hass.bus.async_listen("state_changed", moved, event_filter=is_move))
+        return stop
     except Exception as e:  # noqa: BLE001
         _LOGGER.warning("Watch advertisement log not started: %s", e)
-        for addr in list(subs):
-            subs.pop(addr)()
+        stop()
         return None
