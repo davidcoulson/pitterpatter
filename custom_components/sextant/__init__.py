@@ -5965,8 +5965,6 @@ def _update_person_sensors(state, hass):
         del _wifi_settle[person]
     for person in [p for p in _wifi_lost if p not in by_person]:
         del _wifi_lost[person]
-    for person in [p for p in _gps_held if p not in by_person]:
-        del _gps_held[person]
     for person in [p for p in _person_log_key if p not in by_person]:
         _person_log_key.pop(person, None)
         _wifi_since.pop(person, None)

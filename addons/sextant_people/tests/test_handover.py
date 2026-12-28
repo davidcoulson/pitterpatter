@@ -267,6 +267,17 @@ def test_someone_lost_with_wifi_stays_so_across_a_change_of_hands(house, wifi, b
     assert told == ([] if home else LEFT)
 
 
+def test_nobody_is_told_as_left_when_gps_and_wifi_both_go_unread_at_once(house, wifi):
+    house.install()
+    wifi.serve(False)
+    assert [event for later in (10, 30, 60, 400) for event in house.cycle(later)] == []
+    house.up()
+    wifi.serve(True)
+    assert [event for later in (10, 10, 400) for event in house.cycle(later)] == []
+    wifi.home = False
+    assert [event for _ in range(3) for event in house.cycle()] == LEFT
+
+
 @pytest.mark.parametrize("home", [True, False])
 @pytest.mark.parametrize("back", [False, True])
 def test_after_the_hour_someone_lost_with_wifi_is_forgotten_silently(house, wifi, back, home):

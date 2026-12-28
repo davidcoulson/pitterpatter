@@ -22,19 +22,28 @@ def _set(hass, trackers, person=PERSON):
 
 def test_trackers_are_saved_in_their_order_and_cleared(house):
     hass, api = house
-    assert _set(hass, [OTHER, APP, OTHER, "sensor.x"]) == {"person": PERSON, "trackers": [OTHER, APP]}
+    assert _set(hass, [OTHER, APP, OTHER, "sensor.x", 5]) == {"person": PERSON, "trackers": [OTHER, APP]}
     assert _set(hass, [APP], "person.meg") and api.layout["person_trackers"] == {PERSON: [OTHER, APP], "person.meg": [APP]}
     assert _set(hass, [])["trackers"] == [] and api.layout["person_trackers"] == {"person.meg": [APP]}
     _set(hass, [], "person.meg")
     assert api.layout == {"floor": []}
 
 
-def test_the_refusals_are_the_core_s(house):
+def test_the_refusals_are_the_core_s(house, monkeypatch):
     hass, api = house
     with pytest.raises(ValueError, match=r"^person must be a person\.\* entity$"):
         _set(hass, [], "device_tracker.x")
     with pytest.raises(ValueError, match="^At most 20 trackers per person$"):
         _set(hass, [f"device_tracker.t{i}" for i in range(21)])
+
+    async def refuse(addon, change):
+        change({})
+        raise ValueError("The layout is too large")
+
+    monkeypatch.setattr(api, "edit_sections", refuse)
+    with pytest.raises(ValueError, match="^The layout is too large$"):
+        _set(hass, [APP])
+    monkeypatch.undo()
     api.layout = {}
     with pytest.raises(ValueError, match="^No layout yet$"):
         _set(hass, [APP])
