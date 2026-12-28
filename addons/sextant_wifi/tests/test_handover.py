@@ -827,13 +827,14 @@ def test_one_tracker_gone_quiet_is_waited_for_beside_one_that_is_away(cycle, rou
     router[ROUTER] = "not_home"
     since = cycle()[0]
     router[WATCH_WIFI] = "unavailable"
-    assert since and _during(cycle, 590) == []
+    assert since and _during(cycle, 50) == []
     router[WATCH_WIFI] = "home"
     assert _during(cycle, 600) == []
 
 
 @pytest.mark.parametrize("learned", [False, True], ids=["picked", "learned"])
 def test_leaving_with_one_tracker_unavailable_for_good_is_told_after_the_wait(house, cycle, router, learned):
+    """The wait ends within WIFI_GRACE_S: past it the events would settle first, for five minutes more."""
     if learned:
         _learned(house)
     router[WATCH_WIFI] = "home"
@@ -841,18 +842,18 @@ def test_leaving_with_one_tracker_unavailable_for_good_is_told_after_the_wait(ho
     router[ROUTER] = "not_home"
     cycle()
     router[WATCH_WIFI] = "unavailable"
-    assert _during(cycle, 600) == [] and _during(cycle, 30) == LEFT
+    assert _during(cycle, 50) == [] and _during(cycle, 20) == LEFT
     assert "sextant_everyone_left" in LEFT and _during(cycle, 7200) == []
 
 
 def test_the_first_tracker_back_after_an_outage_does_not_say_it_alone(cycle, router):
-    """However long the outage was, the wait for the other one starts here."""
+    """A controller restores its trackers within seconds of each other. However long the outage was, the wait starts here."""
     router[WATCH_WIFI] = "home"
     cycle()
     router[ROUTER] = router[WATCH_WIFI] = "unavailable"
     assert _during(cycle, 1200) == []
     router[ROUTER] = "not_home"
-    assert _during(cycle, 300) == []
+    assert _during(cycle, 30) == []
     router[WATCH_WIFI] = "home"
     assert _during(cycle, 900) == []
 
@@ -863,7 +864,7 @@ def test_leaving_in_an_outage_that_one_tracker_does_not_come_back_from_is_told(c
     router[ROUTER] = router[WATCH_WIFI] = "unavailable"
     assert _during(cycle, 1200) == []
     router[ROUTER] = "not_home"
-    assert _during(cycle, 600) == [] and _during(cycle, 30) == LEFT
+    assert _during(cycle, 50) == [] and _during(cycle, 20) == LEFT
 
 
 def test_a_tracker_unavailable_for_good_hides_no_departure(cycle, router):
