@@ -1392,7 +1392,7 @@ def _sync_addons(hass) -> None:
     for addon, kind, function in registered:
         hooks.add(made, kind, addon, function)
     if api_mod.yields(hass, ADDON_VACUUMS) and ADDON_VACUUMS not in made["things"]:
-        hooks.add(made, "things", "vacuums", hooks.not_running)
+        group_vacuums.attach(made)   # the layout says which there are, whoever places them
     for addon in ADDON_PAYLOAD:   # the core's own fields are of a group it no longer runs
         if api_mod.yields(hass, addon) and addon not in made["payload"]:
             hooks.add(made, "payload", addon, hooks.no_fields)
@@ -5094,6 +5094,35 @@ async def drop_thing(hass, thing) -> None:
     """A placed thing is known to be elsewhere: its row goes now, not at the position timeout."""
     if any(r.get("ent") == thing for r in apitricords):
         await prune_stale_positions(_engine, hass, left={thing})
+
+
+def record_path(hass, layout, thing, floor, points, since, at, *, new) -> None:
+    """Keep the line a placed thing drew itself between two reads: plan points, None where it breaks."""
+    scale = next((f.get("scale") for f in layout.get("floor", []) if f.get("name") == floor), None)
+    if not isinstance(scale, (int, float)) or scale <= 0:
+        return
+    history = get_position_history(hass)
+    # Not before a fix kept since that read, or appending would step back through it. And it stops one
+    # min_interval short of this read, or the placement at `at`, which comes next, would not be kept.
+    since = max(since, history.last_ts(thing) or since)
+    span = max(at - float(history.cfg.get("min_interval") or 0.0) - since, 0.0)
+    if new:
+        history.mark_gap(thing)
+    data = [{"entity": thing, "data": layout}]
+    zone_polys = _floor_zone_polygons(hass, data, thing, floor)
+    # As place_thing: out of a no-go area, into the room it was in when that is about as near.
+    room = next((r.get("zone") for r in apitricords if r.get("ent") == thing), None)
+    drawn, total = 0, sum(1 for point in points if point is not None)
+    for xy in points:
+        if xy is None:
+            history.mark_gap(thing)
+            continue
+        drawn += 1
+        point = Point(*xy)
+        point = snap_point_into_zones(zone_polys, point, prefer=room, prefer_margin_px=NO_GO_SNAP_STICK_M * scale) or point
+        room = find_zone_for_point(hass, data, thing, floor, point)
+        history.record_path(thing, since + span * drawn / total, xy[0] / scale, xy[1] / scale, floor, scale, room,
+                            find_sub_zone_for_point(hass, data, thing, floor, point)[0])
 
 
 # Where each thing was last heard, kept across restarts: {ent: last dict}.
@@ -10547,6 +10576,7 @@ def _stop_yielded(hass) -> None:
     """Stop the loops of the groups an add-on has taken over. A setup starts them again when it is removed."""
     if api_mod.yields(hass, ADDON_VACUUMS) and (stop := hass.data.get("sextant_robot_tick_stop")):
         stop()
+        group_vacuums._robot_state.clear()   # or, taking them back, it would draw again what the add-on drew meanwhile
     if api_mod.yields(hass, ADDON_RADAR) and (task := hass.data.pop("sextant_radar_task", None)):
         task.cancel()
         group_radar.let_go(hass, time.time())

@@ -386,6 +386,35 @@ def test_a_list_layout_and_a_deleted_vacuum_do_not_break_robot_sensors(tmp_path,
     sn.ensure_sensors_for_entity(hass, "dog", {}, [])        # must not raise
 
 
+def test_a_vacuum_home_assistant_does_not_have_now_keeps_its_sensors_registry_entries(tmp_path, monkeypatch):
+    """Its integration may come back: the names, areas and history belong to these. Taken out of Sextant, they go."""
+    hass = _hass(tmp_path, tracked={"cat"})
+    _patch_bermuda(monkeypatch, hass)
+    reg = er.async_get(hass)
+    reg.add("sensor.vacuum_robo_sextant_room", unique_id="sextant_room_vacuum_robo")
+    run(st.save_layout(hass, {"robots": {"vacuum.robo": {"floor": "G", "fit": {"transform": {"scale": 1}}}}}))
+    run(sn.async_setup_entry(hass, None, _added()[1]))
+    assert reg.async_get("sensor.vacuum_robo_sextant_room") is not None
+    assert "sensor.vacuum_robo_sextant_room" not in hass.data["sextant_sensors"]
+    run(st.save_layout(hass, {"robots": {}}))
+    run(sn.async_setup_entry(hass, None, _added()[1]))
+    assert reg.async_get("sensor.vacuum_robo_sextant_room") is None
+
+
+@pytest.mark.parametrize("entity_id", ["sensor.vacuum_robo_sextant_room", "sensor.where_robo_is"])
+@pytest.mark.parametrize("tracked", [{"cat"}, set()])
+def test_an_absent_vacuum_keeps_a_renamed_sensor_too_and_costs_no_other_thing_its_own(tmp_path, monkeypatch, entity_id, tracked):
+    """With nothing reported by Bermuda yet, nothing is swept: a vacuum that is away does not change that."""
+    hass = _hass(tmp_path, tracked=tracked)
+    _patch_bermuda(monkeypatch, hass)
+    reg = er.async_get(hass)
+    reg.add(entity_id, unique_id="sextant_room_vacuum_robo")
+    reg.add("sensor.cat_sextant_room", unique_id="sextant_room_cat")
+    run(st.save_layout(hass, {"robots": {"vacuum.robo": {"floor": "G", "fit": {"transform": {"scale": 1}}}}}))
+    run(sn.async_setup_entry(hass, None, _added()[1]))
+    assert reg.async_get(entity_id) is not None and reg.async_get("sensor.cat_sextant_room") is not None
+
+
 def test_the_battery_sensors_made_before_come_back_in_the_registrys_order_and_in_a_replay_as_recorded(tmp_path, monkeypatch):
     def setup(*things):
         hass = _hass(tmp_path, tracked={"ann", "cat", "dog"})

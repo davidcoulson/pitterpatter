@@ -39,8 +39,8 @@ GROUP_NAMES = {
         "ws.py": {"_radar_specs", "_radar_targets", "_radar_room"},
     },
     "vacuums": {
-        "__init__.py": {"TUNING", "attach", "start"},
-        "sensor.py": {"_robots", "robot_thing", "robot_vacuums"},
+        "__init__.py": {"TUNING", "_robot_state", "attach", "start"},
+        "sensor.py": {"_robots", "robot_thing", "robot_things", "robot_vacuums"},
         "ws.py": {"_robot_state", "robot_thing"},
     },
     "wifi": {

@@ -800,6 +800,9 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
     # The things' Release buttons (button.py), renamed or not; an untracked thing's goes in prune_sensors_for_untracked.
     release_prefix = "sextant_release_"
     entity_registry = er.async_get(hass)
+    # A vacuum lined up with a floor that Home Assistant does not have now gets no sensors, but keeps their
+    # registry entries, renamed or not, with what the user set on them. Not one whose lining up has no fit now.
+    away = set(group_vacuums.robot_things(get_layout(hass))) - set(entities)
     # Bermuda's own answer: it reports nothing for a moment while it reloads, and None when it could not load.
     if known:
         stale_sextant_ids = [
@@ -807,6 +810,7 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
             for entry in entity_registry.entities.values()
             if entry.platform == "sextant" and entry.entity_id not in expected_entity_ids
             and entry.entity_id not in _KEPT_ENTITY_IDS  # keep the global sensors
+            and not (away and thing_of_unique_id(entry.unique_id) in away)
             # One the user renamed: a global one gets its fixed id back below, with everything set on its registry entry.
             and not (entry.entity_id.startswith("sensor.") and f"sensor.{entry.unique_id}" in _KEPT_ENTITY_IDS)
             and not (isinstance(entry.unique_id, str) and (
