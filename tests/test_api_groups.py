@@ -25,7 +25,7 @@ LAYOUT = {"floor": [{"name": "F", "scale": 50.0, "receivers": []}], "robots": {"
           "thing_classes": {"socks": "cat"}, "thing_ids": {"socks": SECRET}, "something_else": SECRET,
           "tuning": {"zone_switch_secs": 12}}
 GROUPS = {ADDON_VACUUMS: "vacuums", ADDON_RADAR: "radar", ADDON_WIFI: "wifi", ADDON_PEOPLE: "people",
-          ADDON_PEOPLE_APPLE: "apple"}
+          ADDON_PEOPLE_APPLE: "apple", ADDON_PETS: "pets"}
 
 
 @pytest.fixture(autouse=True)
@@ -60,7 +60,7 @@ def _owners():
 
 
 def test_the_vacuums_are_handed_over():
-    assert const.HANDED_OVER == {ADDON_VACUUMS, ADDON_LAB, ADDON_RADAR, ADDON_WIFI, ADDON_PEOPLE, ADDON_PEOPLE_APPLE}
+    assert const.HANDED_OVER == {ADDON_VACUUMS, ADDON_LAB, ADDON_RADAR, ADDON_WIFI, ADDON_PEOPLE, ADDON_PEOPLE_APPLE, ADDON_PETS}
 
 
 # --- hooks ----------------------------------------------------------------------
@@ -75,7 +75,7 @@ def test_without_an_add_on_every_group_is_the_core_s(hass):
 def test_the_core_yields_a_group_with_an_add_on_and_takes_it_back(hass):
     before = _owners()
     _own(hass, *GROUPS)
-    assert _owners() == {**dict.fromkeys(hooks.KINDS, []), "things": ["vacuums"], "payload": [ADDON_RADAR, ADDON_WIFI], "pets": ["pets"]}
+    assert _owners() == {**dict.fromkeys(hooks.KINDS, []), "things": ["vacuums"], "payload": [ADDON_RADAR, ADDON_WIFI], "pets": [ADDON_PETS]}
     assert hooks.things(sextant._engine.hooks, LAYOUT) == {"vacuum_rocky": False}, "the layout still says which vacuums there are"
     assert api._failing == set(), "an add-on that is still starting is no failure to warn of"
 
@@ -545,7 +545,7 @@ def _call(hass, name, **msg):
 
 
 def test_a_group_s_commands_go_to_its_add_on_while_it_has_an_entry(hass):
-    assert set(GROUP_COMMANDS.values()) == {*GROUPS, ADDON_LAB} - {ADDON_PEOPLE_APPLE} and set(HANDLERS.values()) <= set(ws.COMMANDS)
+    assert set(GROUP_COMMANDS.values()) == {*GROUPS, ADDON_LAB} - {ADDON_PEOPLE_APPLE, ADDON_PETS} and set(HANDLERS.values()) <= set(ws.COMMANDS)
 
     async def answer(_hass, msg):
         return {"asked": msg["type"]}
@@ -722,7 +722,7 @@ def test_every_tap_of_a_group_may_be_an_add_on_s():
 
 
 def test_the_groups_add_ons_are_of_the_family():
-    assert set(GROUPS) <= set(FAMILY) and set(sextant._GROUPS) == {*GROUPS, ADDON_PETS} and set(ADDON_SECTIONS) <= set(GROUPS)
+    assert set(GROUPS) <= set(FAMILY) and set(sextant._GROUPS) == set(GROUPS) and set(ADDON_SECTIONS) <= set(GROUPS)
     assert "thing_ids" not in SHARED_SECTIONS and _reloaded_api().INTERFACE == 1
 
 

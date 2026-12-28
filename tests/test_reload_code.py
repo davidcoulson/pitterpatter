@@ -677,7 +677,7 @@ def test_an_add_on_reload_fires_its_own_domain_and_version(tmp_path, monkeypatch
                     ("hot_reload", ADDON, False, "1.2.0", "1.2.0", "ctx")]   # the old code runs, whatever the disk says
 
 
-@pytest.mark.parametrize("name", ["bermuda", "sextant_pets", "../sextant_pets_toybox", ""])
+@pytest.mark.parametrize("name", ["bermuda", "sextant_pet", "../sextant_pets_toybox", ""])
 def test_an_unknown_integration_is_refused_before_anything_is_unloaded(tmp_path, monkeypatch, name):
     house = _addon_fixture(tmp_path, monkeypatch)
     before = dict(house.hass.data)
@@ -705,7 +705,7 @@ def test_a_core_reset_keeps_the_add_ons_own_data():
     import asyncio
 
     hass = types.SimpleNamespace(data=dict.fromkeys(
-        ("sextant", "sextant_sensors", "sextant_pets", "sextant_pets_toyboxes", "sextant_reloading", ADDON, f"{ADDON}_x"), 1))
+        ("sextant", "sextant_sensors", "sextant_pet", "sextant_petses", "sextant_reloading", ADDON, f"{ADDON}_x"), 1))
     asyncio.run(sextant._reset_runtime_state(hass))
     assert set(hass.data) == {"sextant_reloading", ADDON, f"{ADDON}_x"}
 

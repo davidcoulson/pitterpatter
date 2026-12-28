@@ -442,6 +442,7 @@ reload_code:
             - sextant_lab
             - sextant_people
             - sextant_people_apple
+            - sextant_pets
 
 record_cycles:
   name: Record cycles
