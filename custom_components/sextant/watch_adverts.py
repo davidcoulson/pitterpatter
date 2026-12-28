@@ -73,6 +73,21 @@ def in_use(data: bytes):
     return None if ni is None else bool(ni[0] & IN_USE)
 
 
+def tracker_of(hass, irk) -> str | None:
+    """The tracker of the Private BLE Device entry with this id, or None."""
+    try:
+        from homeassistant.helpers import entity_registry as er
+        reg = er.async_get(hass)
+        for entry in hass.config_entries.async_entries("private_ble_device"):
+            if entry.data.get("irk") == irk:
+                for e in er.async_entries_for_config_entry(reg, entry.entry_id):
+                    if e.entity_id.startswith("device_tracker."):
+                        return e.entity_id
+    except Exception:  # noqa: BLE001 - no registry: nothing found
+        pass
+    return None
+
+
 def _tracker(hass, ent: str, irk=None):
     """Private BLE Device's tracker for ``ent``: ``device_tracker.<ent>``, or when only the sensors
     were renamed (Michelle's sensor.private_ble_michelle_phone_* beside
@@ -87,12 +102,8 @@ def _tracker(hass, ent: str, irk=None):
         reg = er.async_get(hass)
         dist = reg.async_get(f"sensor.{ent}_estimated_distance")
         if dist is None or dist.platform != "private_ble_device" or not dist.device_id:
-            for entry in hass.config_entries.async_entries("private_ble_device") if irk else ():
-                if entry.data.get("irk") == irk:
-                    for e in er.async_entries_for_config_entry(reg, entry.entry_id):
-                        if e.entity_id.startswith("device_tracker."):
-                            return hass.states.get(e.entity_id)
-            return None
+            eid = tracker_of(hass, irk) if irk else None
+            return hass.states.get(eid) if eid else None
         for e in er.async_entries_for_device(reg, dist.device_id):
             if e.entity_id.startswith("device_tracker.") and e.platform == "private_ble_device":
                 return hass.states.get(e.entity_id)

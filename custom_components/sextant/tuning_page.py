@@ -131,6 +131,10 @@ PAGE = {
 }
 
 
+def _row(label, text):
+    return None if label is None else (label, text)
+
+
 def put(spec, blocks, replaces, page=PAGE):
     """add() an add-on's settings, where one named in ``replaces`` that is there already is replaced, in its place."""
     new = []
@@ -138,7 +142,7 @@ def put(spec, blocks, replaces, page=PAGE):
         rest = {}
         for key, (entry, label, text) in settings.items():
             if key in replaces and key in page.get(group, {}):
-                spec[key], page[group][key] = entry, (label, text)
+                spec[key], page[group][key] = entry, _row(label, text)
             else:
                 rest[key] = entry, label, text
                 if key in replaces:   # it moves to another group of the page
@@ -152,14 +156,15 @@ def put(spec, blocks, replaces, page=PAGE):
 def add(spec, blocks, page=PAGE):
     """Put a group's settings into ``spec`` (TUNING_SPEC) and their texts into ``page``.
 
-    A block is (group on the page, the setting it follows or None for the end, {key: (as in TUNING_SPEC, label, help)})."""
+    A block is (group on the page, the setting it follows, "" for the start or None for the end,
+    {key: (as in TUNING_SPEC, label, help)}); a label of None: the setting has no text yet."""
     keys = [key for _, _, settings in blocks for key in settings]
     if taken := [key for key in keys if key in spec or keys.count(key) > 1]:
         raise ValueError(f"settings declared twice: {taken}")
     for group, follows, settings in blocks:
         # Without its own keys: after a failed import the package runs again over the same PAGE.
         rows = [(key, text) for key, text in page.get(group, {}).items() if key not in settings]
-        at = next((i for i, (key, _) in enumerate(rows, 1) if key == follows), len(rows))
-        rows[at:at] = [(key, (label, text)) for key, (_, label, text) in settings.items()]
+        at = 0 if follows == "" else next((i for i, (key, _) in enumerate(rows, 1) if key == follows), len(rows))
+        rows[at:at] = [(key, _row(label, text)) for key, (_, label, text) in settings.items()]
         page[group] = dict(rows)
         spec.update({key: entry for key, (entry, _, _) in settings.items()})
