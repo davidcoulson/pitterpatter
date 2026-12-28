@@ -104,7 +104,7 @@ MOVED = {
         "_person_sleep", "_phone_entities", "_phone_notifier", "_phone_ssids", "_place_pending",
     },
     "apple": {"_phone_use", "_watch_worn"},
-    "pets": {"_cat_activity", "_faint_signal"},
+    "pets": {"_faint_signal"},
 }
 
 

@@ -1,9 +1,8 @@
 """The rules of the pets: cats stay in, a dog's second way outside, a walking pet let out of a shut room (its setting;
-the step itself is the core's), and the activity points."""
+the step itself is the core's), and what motion earns."""
 import types
 from importlib import import_module
 
-from . import activity as activity_mod
 from . import hooks as hooks_mod
 from . import pets
 
@@ -29,8 +28,6 @@ TUNING = [
     }),
 ]
 
-_points: dict = {}   # slug -> {hour start: points} (activity.py)
-
 
 def _core():
     return import_module(__package__)
@@ -46,21 +43,8 @@ def outside(hass, layout, thing, cls, n_prox, nearest_m):
                              _core()._tuning(layout, "outside_faint_m"), _core()._tuning(layout, "outside_near_m"))
 
 
-def renamed(old, new) -> None:
-    if old in _points and new not in _points:
-        _points[new] = _points.pop(old)
-
-
-def restore(saved) -> None:
-    _points.clear()
-    _points.update(saved.get("activity") or {})
-
-
 # Looked up as they are called, as the presence source's are.
-SOURCE = types.SimpleNamespace(
-    outside=lambda *args: outside(*args), moved=lambda *args: activity_mod.add(_points, *args),
-    activity=lambda: {"fast_weight": activity_mod.FAST_WEIGHT, "things": _points}, renamed=lambda *args: renamed(*args),
-    forget=lambda thing: _points.pop(thing, None), state=lambda: {"activity": _points}, restore=lambda saved: restore(saved))
+SOURCE = types.SimpleNamespace(outside=lambda *args: outside(*args), moved=lambda _thing, *stretch: pets.earned(*stretch))
 
 
 def attach(hooks):

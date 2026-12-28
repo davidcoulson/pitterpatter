@@ -1,4 +1,5 @@
-"""What a pet's fix says that a person's does not. Pure: nothing of the core is imported here."""
+"""What a pet's fix says that a person's does not, and what its motion earns. Pure."""
+from .activity import BUCKET_S, FAST_WEIGHT, MAX_STEP_S
 
 
 def faint_signal(n_prox, nearest_m, max_prox, far_m, near_m):
@@ -17,3 +18,12 @@ def faint_signal(n_prox, nearest_m, max_prox, far_m, near_m):
     if nearest_m < near_m:
         return "in"
     return "between"
+
+
+def earned(before, now, shake, fall):
+    """{hour's start: points} for the time since the last framed cycle (``before``) at this cycle's weight, or None."""
+    weight = FAST_WEIGHT if fall else 1 if shake else 0
+    if before is None or not weight:
+        return None
+    dt = min(max(0.0, now - before), MAX_STEP_S)
+    return {str(int(now // BUCKET_S * BUCKET_S)): weight * dt / 60.0} if dt > 0 else None

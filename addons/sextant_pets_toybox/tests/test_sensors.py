@@ -20,7 +20,7 @@ CATS = {"thing_classes": {"socks": "cat", "meg": "cat"}}
 def _house(tmp_path, monkeypatch, points):
     """Home Assistant with the core's own interface over this activity."""
     hass = make_hass(tmp_path)
-    monkeypatch.setattr(sextant.group_pets, "_points", points)
+    monkeypatch.setattr(sextant, "_cat_activity", points)
     monkeypatch.setattr(sensor.time, "time", lambda: 1000.0)
     hass.data["sextant"] = {"layout": CATS, "api": api.SextantApi(hass)}
     core = SimpleNamespace(entry_id="core")

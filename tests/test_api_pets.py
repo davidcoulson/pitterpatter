@@ -6,7 +6,7 @@ import pytest
 
 import sextant
 import cycle_house
-from sextant import activity, api, group_pets, storage as st
+from sextant import api, group_pets, storage as st
 from sextant.const import ADDON_PETS, ADDON_WIFI, FAMILY, SHARED_SECTIONS
 from conftest import make_hass
 from test_api_groups import LAYOUT, SECRET, _core_as_it_was, _own, hass  # noqa: F401 - the fixtures
@@ -24,7 +24,7 @@ def _pets_source(**answers):
 def points(monkeypatch):
     """The core's own table, POINTS in it."""
     table = {thing: dict(hours) for thing, hours in POINTS.items()}
-    monkeypatch.setattr(group_pets, "_points", table)
+    monkeypatch.setattr(sextant, "_cat_activity", table)
     return table
 
 
@@ -128,149 +128,74 @@ def test_the_core_s_rule_of_each_class(hass):
 # --- an add-on that has the place, before it serves ------------------------------- #
 
 def test_the_core_waits_for_an_add_on_with_an_entry_and_takes_the_pets_back(hass, points, monkeypatch):
-    assert sextant._pets(sextant._engine) is group_pets.SOURCE
     monkeypatch.setattr(api, "HANDED_OVER", api.HANDED_OVER | {ADDON_PETS})
+    monkeypatch.setattr(api, "FAMILY", (*FAMILY, ADDON_PETS))
+    assert sextant._pets(sextant._engine) is group_pets.SOURCE
     _own(hass, ADDON_PETS)
-    pets = sextant._pets(sextant._engine)
-    assert pets.outside(hass, {}, "meg", "cat", 4, 1.0) == api.UNREAD and pets.moved("meg", 0.0, 10.0, True, False) is None
-    assert points == POINTS and sextant._pet_activity(hass)["things"] == POINTS
-    points.clear()   # what the core's own kept in the meantime is not looked at
+    late = sextant._pets(sextant._engine)
+    assert late.outside(hass, {}, "meg", "cat", 4, 1.0) == api.UNREAD and late.moved("meg", 0.0, 10.0, True, False) is None
+    remove = api.get(hass).register_hook(ADDON_PETS, "pets", _source(api.PET_CALLS, moved={"0": 1.0}))
+    assert sextant._pets(sextant._engine).moved("meg", 0.0, 10.0, True, False) == {"0": 1.0}
+    remove()
+    assert sextant._pets(sextant._engine) is sextant._PETS_LATE
     hass.config_entries.by_domain.clear()
     sextant._sync_addons(hass)
-    assert sextant._pets(sextant._engine) is group_pets.SOURCE and points == POINTS
+    assert sextant._pets(sextant._engine) is group_pets.SOURCE
+    assert points == POINTS, "whoever comes and goes"
 
 
 def test_with_no_add_on_and_nobody_serving_there_is_no_opinion(hass, monkeypatch):
     _serve(monkeypatch, pets=None)
-    assert sextant._pets(sextant._engine).outside(hass, {}, "meg", "cat", 4, 1.0) is None
+    pets = sextant._pets(sextant._engine)
+    assert pets.outside(hass, {}, "meg", "cat", 4, 1.0) is None and pets.moved("meg", 0.0, 10.0, True, False) is None
 
 
 # --- the points --------------------------------------------------------------------- #
 
-@pytest.mark.parametrize("how", ["nobody", "late", "raises", "wrong"])
-def test_the_points_stand_through_every_save_and_a_restart_while_nobody_can_say(tmp_path, points, monkeypatch, how):
-    hass = make_hass(tmp_path)
-    asyncio.run(sextant._save_runtime(hass))
-    points.clear()
-    broken = RuntimeError("broken")
-    _serve(monkeypatch, pets={"nobody": None, "late": sextant._PETS_LATE,
-                              "raises": _pets_source(state=broken, activity=broken, restore=broken),
-                              "wrong": _pets_source(state=[1], activity={"fast_weight": 4, "things": {"meg": 3}})}[how])
+@pytest.mark.parametrize("how", ["core", "add-on", "nobody", "late", "raises", "wrong", "too much"])
+def test_the_core_adds_what_a_moving_collar_earned_to_the_points_it_keeps(garden, points, monkeypatch, how):
+    cycle, _beyond = garden
+    asked, hour = [], []
 
-    def kept():
-        return hass._store_backing[st.STORAGE_KEY_RUNTIME]["activity"], sextant._pet_activity(hass)
-    assert kept() == (POINTS, {"fast_weight": activity.FAST_WEIGHT, "things": POINTS})
-    hass.data.pop(sextant._PETS_SECTION)
-    asyncio.run(sextant._restore_runtime(hass))
-    for _ in range(2):
-        asyncio.run(sextant._save_runtime(hass))
-        assert kept() == (POINTS, {"fast_weight": activity.FAST_WEIGHT, "things": POINTS})
+    def moved(thing, before, now, shake, fall):
+        asked.append((thing, now - before, shake, fall))
+        hour.append(str(int(now // 3600 * 3600)))
+        return {hour[-1]: 0.5}
+    theirs = _source(api.PET_CALLS)
+    theirs.moved = moved
+    if how != "core":
+        _serve(monkeypatch, pets={
+            "add-on": api._shown_pets(ADDON_WIFI, theirs), "nobody": None, "late": sextant._PETS_LATE,
+            "raises": _pets_source(moved=RuntimeError("broken")), "wrong": _pets_source(moved=[1]),
+            "too much": _pets_source(moved={HOUR: 1e9})}[how])
 
-
-def test_a_new_server_is_given_the_points_and_gives_them_back(hass, points, monkeypatch):
-    given, theirs = [], _source(api.PET_CALLS)
-    theirs.restore, theirs.state = given.append, lambda: {"activity": {"meg": {HOUR: 9.0}}}
-    monkeypatch.setattr(api, "HANDED_OVER", api.HANDED_OVER | {ADDON_PETS})
-    monkeypatch.setattr(api, "FAMILY", (*FAMILY, ADDON_PETS))
-    _own(hass, ADDON_PETS)
-    api.get(hass).register_hook(ADDON_PETS, "pets", theirs)
-    assert given == [{"activity": POINTS}]
-    given[0]["activity"]["meg"][HOUR] = 0.0
-    assert points == hass.data[sextant._PETS_SECTION] == POINTS, "a copy"
-    sextant._sync_addons(hass)
-    assert len(given) == 1, "the same one goes on serving"
-    hass.config_entries.by_domain.clear()
-    sextant._sync_addons(hass)
-    assert points == {"meg": {HOUR: 9.0}}, "as the add-on had them, none added to the core's old ones"
-
-
-def test_an_emptied_server_takes_no_points_with_it(hass, points, monkeypatch):
-    sextant._pets_state(hass, sextant._engine)
-    _serve(monkeypatch, pets=_pets_source(state={"activity": {}}))
-    assert sextant._pets_state(hass, sextant._engine) == POINTS
-
-
-def test_the_pages_of_the_toybox_get_the_server_s_points(hass, monkeypatch):
-    theirs = {"fast_weight": 7, "things": {"socks": {HOUR: 3.0}, "gone": {HOUR: 1.0}}}
-    _serve(monkeypatch, pets=_pets_source(activity=theirs))
-    got = api.get(hass).pet_activity()
-    assert got == {"fast_weight": 7, "things": {"socks": {"class": "cat", "owner": None, "buckets": {HOUR: 3.0}}}}
-    got["things"]["socks"]["buckets"].clear()
-    assert theirs["things"]["socks"] == {HOUR: 3.0}
-
-
-@pytest.mark.parametrize("wrong", [
-    [], {"things": {}}, {"fast_weight": 4}, {"fast_weight": True, "things": {}}, {"fast_weight": 4, "things": {"meg": {"noon": 1.0}}},
-    {"fast_weight": 4, "things": {"meg": {HOUR: float("nan")}}}, {"fast_weight": 4, "things": {"meg": {HOUR: -1.0}}},
-    {"fast_weight": 4, "things": {3: {}}},
-])
-def test_points_of_the_wrong_shape_are_no_answer(wrong):
-    assert _pets_source(activity=wrong).activity() is None
+    def runs(state, thing, _beacon, now):
+        state.slot_runs[thing] = [(now - 30.0, True, False), (now, True, False)]
+        return {"n": 5, "shake": 1.0, "fall": 0.0} if thing == "meg" else None
+    monkeypatch.setattr(sextant, "_slot_share", runs)
+    cycle("meg")
+    earned = {hour_: value for hour_, value in points["meg"].items() if hour_ != HOUR}
+    assert list(earned.values()) == {"core": [0.5], "add-on": [0.5]}.get(how, []) and points["rex"] == POINTS["rex"]
+    assert how != "add-on" or asked == [("meg", 30.0, True, False)] and list(earned) == hour
 
 
 def test_a_call_that_fails_is_contained_and_told_once_for_each_thing(hass, caplog):
-    broken = _pets_source(**dict.fromkeys(api.PET_CALLS, RuntimeError("broken")))
-    good = _source(api.PET_CALLS)
-    def outside(_hass, _layout, thing, *_rest):
-        if thing == "meg":
-            raise RuntimeError("broken")
-    good.outside = outside
-    one_bad = api._shown_pets(ADDON_WIFI, good)
+    def bad_for_meg(answer):
+        def call(*args):
+            if "meg" in args:
+                raise RuntimeError("broken")
+            return answer
+        return call
+    shown = api._shown_pets(ADDON_WIFI, types.SimpleNamespace(outside=bad_for_meg("in"), moved=bad_for_meg({"0": 1.0})))
     for _ in range(3):   # another thing it works for is no news of this one
-        assert [one_bad.outside(hass, LAYOUT, thing, "cat", 1, 1.0) for thing in ("meg", "rex")] == [api.UNREAD, None]
-    assert len([r for r in caplog.records if r.levelname in ("WARNING", "ERROR")]) == 1
-    api._failing.clear()
-    assert broken.outside(hass, LAYOUT, "meg", "cat", 1, 1.0) == api.UNREAD
-    assert [broken.moved("meg", 0.0, 1.0, True, False), broken.activity(), broken.renamed("a", "b"), broken.forget("a"),
-            broken.state(), broken.restore({})] == [None] * 6
+        assert [shown.outside(hass, LAYOUT, thing, "dog", 1, 1.0) for thing in ("meg", "rex")] == [api.UNREAD, "in"]
+        assert [shown.moved(thing, 0.0, 10.0, True, False) for thing in ("meg", "rex")] == [None, {"0": 1.0}]
+    assert len([r for r in caplog.records if r.levelname in ("WARNING", "ERROR")]) == 2
 
 
-def test_a_source_that_lacks_a_call_is_refused(hass, monkeypatch):
-    monkeypatch.setattr(api, "HANDED_OVER", api.HANDED_OVER | {ADDON_PETS})
+def test_a_source_that_lacks_a_call_is_refused(hass):
     with pytest.raises(ValueError, match="moved"):
-        api.get(hass).register_hook(ADDON_WIFI, "pets", _source([call for call in api.PET_CALLS if call != "moved"]))
-
-
-# --- rename and forget --------------------------------------------------------------- #
-
-RENAMED = {"thing_ids": {"old": "device 1"}, "thing_names": {"old": "Meg"}}
-
-
-def _told():
-    told, source = [], _source(api.PET_CALLS)
-    source.renamed, source.forget = lambda *args: told.append(args), lambda thing: told.append(thing)
-    return told, api._shown_pets(ADDON_WIFI, source)
-
-
-def test_a_rename_reaches_the_server_and_the_kept_points(tmp_path, monkeypatch):
-    hass = make_hass(tmp_path)
-    asyncio.run(st.save_layout(hass, {"floor": [], **RENAMED}))
-    hass.data[sextant._PETS_SECTION] = {"old": {HOUR: 1.0}}
-    told, source = _told()
-    _serve(monkeypatch, pets=source)
-    asyncio.run(sextant.carry_renamed_thing_settings(hass, {"new"}, {"new": "device 1"}))
-    assert told == [("old", "new")] and hass.data[sextant._PETS_SECTION] == {"new": {HOUR: 1.0}}
-
-
-def test_a_forgotten_thing_s_points_go_and_do_not_come_back(tmp_path, monkeypatch):
-    hass = make_hass(tmp_path)
-    asyncio.run(st.save_layout(hass, {"floor": []}))
-    hass.data[sextant._PETS_SECTION] = {"old": {HOUR: 1.0}}
-    told, source = _told()
-    _serve(monkeypatch, pets=source)
-    sextant._forget_thing_state("old")   # as for a pet that is still tracked: only its sighting goes
-    assert told == [] and hass.data[sextant._PETS_SECTION]
-    asyncio.run(sextant.forget_thing_settings(hass, ["old"]))
-    assert told == ["old"] and not hass.data[sextant._PETS_SECTION]
-
-
-def test_the_core_s_own_points_follow_a_rename_but_never_replace_another_s(points):
-    group_pets.SOURCE.renamed("meg", "rex")
-    assert points == POINTS
-    group_pets.SOURCE.renamed("meg", "tom")
-    assert points == {"tom": {HOUR: 2.5}, "rex": {HOUR: 1.0}}
-    group_pets.SOURCE.forget("tom"), group_pets.SOURCE.forget("nobody")
-    assert points == {"rex": {HOUR: 1.0}}
+        api.get(hass).register_hook(ADDON_WIFI, "pets", _source(["outside"]))
 
 
 # --- the let-out ------------------------------------------------------------------------ #

@@ -71,7 +71,7 @@ BOARDS = [
 @pytest.mark.parametrize("now", [NOW, HOUR, HOUR + 3599.9])   # the window's edge, on and off the hour
 @pytest.mark.parametrize("activity_of, expected", BOARDS)
 def test_the_board_from_the_core_s_activity_is_what_the_core_s_own_was(tmp_path, monkeypatch, activity_of, expected, now):
-    monkeypatch.setattr(sextant.group_pets, "_points", activity_of)
+    monkeypatch.setattr(sextant, "_cat_activity", activity_of)
     cats = ["willow_tag", "leela_tag", "socks_tag", "meg_tag", "fry_tag", "lilibet_tag"]
     layout = {"thing_classes": {**dict.fromkeys(cats, "cat"), "primrose_tag": "dog"},
               "thing_owners": {"willow_tag": "person.willow", "leela_tag": "person.leela", "socks_tag": "person.nameless",

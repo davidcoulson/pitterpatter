@@ -20,7 +20,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.service import async_register_admin_service
 
-from . import calibration, election_log, history, person_log, runtime, watch_adverts, wifi, world
+from . import activity, calibration, election_log, history, person_log, runtime, watch_adverts, wifi, world
 from .const import (
     ADDON_COMMANDS, ADDON_NAMES, ADDON_RADAR, ADDON_SECTIONS, ADDON_SERVICES, DOMAIN, FAMILY, GROUP_COMMANDS, GROUP_TAPS, HANDED_OVER,
     PLACED_FIELDS, SHARED_SECTIONS)
@@ -54,7 +54,7 @@ _SERVICE_SCHEMAS = {
 PRESENCE_CALLS = ("begin", "clients", "word", "learn", "sample", "state", "restore", "save")
 PEOPLE_CALLS = ("begin", "evidence", "ask", "told", "unknown", "rest", "events", "state", "restore")
 ADVERT_CALLS = ("worn", "in_use", "attributes")
-PET_CALLS = ("outside", "moved", "activity", "renamed", "forget", "state", "restore")
+PET_CALLS = ("outside", "moved")
 # The kinds of hook that are an object, and the calls each has.
 OBJECTS = {"presence": PRESENCE_CALLS, "people": PEOPLE_CALLS, "adverts": ADVERT_CALLS, "pets": PET_CALLS}
 # What placed() gives of a row, with the add-on's own fields.
@@ -100,9 +100,9 @@ class SextantApi:
         if not isinstance(layout, dict):   # a fresh install's is an empty list
             layout = {}
         owners = layout.get("thing_owners") or {}
-        activity = _core()._pet_activity(self._hass)
-        return {"fast_weight": activity["fast_weight"],
-                "things": {slug: {"class": cls, "owner": owners.get(slug), "buckets": dict(activity["things"].get(slug) or {})}
+        points = _core()._cat_activity
+        return {"fast_weight": activity.FAST_WEIGHT,
+                "things": {slug: {"class": cls, "owner": owners.get(slug), "buckets": dict(points.get(slug) or {})}
                            for slug, cls in (layout.get("thing_classes") or {}).items()}}
 
     def after_cycle(self, callback: Callable[[], None]) -> Callable[[], None]:
@@ -210,10 +210,9 @@ class SextantApi:
         "pets" is an object with PET_CALLS, as group_pets.SOURCE: outside(hass, layout, thing, class, proxies that hear it,
         metres to the nearest or None), for a cat, dog or paw on the ground floor each cycle -> "exempt" (never outside),
         "out", "in" or "between" (counts as outside, as inside, stays as it is), "unread" (cannot say: nothing changes) or
-        None (only the distance rule); moved(thing, since or None, now, shake, fall): its collar was heard, credit that time;
-        activity() -> {"fast_weight", "things": {thing: {hour's start as text: points}}}; renamed(old, new); forget(thing);
-        state() -> {"activity": those points}, which is saved (an empty one keeps the last), and restore(that): you begin
-        serving now.
+        None (only the distance rule); moved(thing, when its collar was heard before or None, now, shake, fall) ->
+        {hour's start as text: points} that this stretch earns, or None: at most activity.MAX_STEP_S of fast motion. The
+        core keeps the points.
         Like after_cycle's it stays across a reload of Sextant."""
         if lacks := [n for n in OBJECTS.get(kind, ()) if not callable(getattr(function, n, None))]:
             raise ValueError(f"{'an' if kind == 'adverts' else 'a'} {kind} source also has {lacks}")
@@ -919,22 +918,19 @@ def _shown_adverts(addon: str, source):
         attributes=guard("attributes", dict, _are_adverts))
 
 
-def _is_activity(answer) -> bool:
-    return (answer is None or isinstance(answer, dict) and _number(answer.get("fast_weight")) and isinstance(answer.get("things"), dict)
-            and all(isinstance(thing, str) and isinstance(hours, dict)
-                    and all(isinstance(hour, str) and hour.isdecimal() and _number(points, 0) for hour, points in hours.items())
-                    for thing, hours in answer["things"].items()))
-
-
 def _shown_pets(addon: str, source):
     """An add-on's rules of the pets as the core asks them. Where outside() fails, a pet stays as it was: UNREAD."""
-    guard = functools.partial(_guard, "pets", addon, source)
-    outside = guard("outside", lambda: UNREAD, lambda answer: answer is None or isinstance(answer, str)
-                    and answer in ("exempt", "out", "in", "between", UNREAD), each=2)
+    @functools.wraps(source.moved)
+    def moved(thing, before, now, *how):
+        if not activity.can_be_earned(earned := source.moved(thing, before, now, *how), now):
+            raise ValueError("answered points that stretch cannot have earned")
+        return earned
+
+    outside = _guard("pets", addon, source, "outside", lambda: UNREAD, lambda answer: answer is None or isinstance(answer, str)
+                     and answer in ("exempt", "out", "in", "between", UNREAD), each=2)
     return types.SimpleNamespace(
-        source=source, outside=lambda hass, layout, *rest: outside(hass, _shown(layout, SHARED_SECTIONS), *rest),
-        moved=guard("moved", each=0), activity=guard("activity", good=_is_activity), renamed=guard("renamed"), forget=guard("forget"),
-        state=guard("state", good=lambda answer: answer is None or isinstance(answer, dict)), restore=guard("restore"))
+        outside=lambda hass, layout, *rest: outside(hass, _shown(layout, SHARED_SECTIONS), *rest),
+        moved=_guard("pets", addon, types.SimpleNamespace(moved=moved), "moved", each=0))
 
 
 def _counted(addon: str, function):

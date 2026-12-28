@@ -752,6 +752,7 @@ ACTIVITY_KEEP_S = 120.0     # how long the last activity stays shown with no fra
 STILL_SHOW_S = 300.0        # still is shown once it has lasted this long; nothing before (David, 2026-11-29)
 COLLAR_QUIET_S = 60.0       # a collar unheard this long says nothing: its still run starts again (_collar_holds_floor)
 SHARE_WINDOW_S = 120.0
+_cat_activity: dict = {}  # slug -> {hour start: points} (activity.py), which Sextant Pets Toybox reads (api.pet_activity)
 SHARE_MOVING = 0.25   # Willow 2026-12-01: 0 on the couch, 0.5-0.9 at dinner
 SHARE_FAST = 0.10     # her running about: 0.13-0.23 of cycles heard Fall
 SHARE_MIN_N = 5       # framed cycles (about 20 s) before the share speaks
@@ -1367,10 +1368,8 @@ _PEOPLE_SECTION = "sextant_runtime_people"
 
 # While nobody serves the pets they are things like any other. An add-on that has their place and does not serve yet will
 # say otherwise in a moment: until then nobody can.
-_NO_PETS = types.SimpleNamespace(outside=lambda *args: None, moved=lambda *args: None, activity=lambda: None, renamed=lambda *args: None,
-                                 forget=lambda thing: None, state=lambda: None, restore=lambda saved: None)
-_PETS_LATE = types.SimpleNamespace(**{**vars(_NO_PETS), "outside": lambda *args: api_mod.UNREAD})
-_PETS_SECTION = "sextant_runtime_pets"
+_NO_PETS = types.SimpleNamespace(outside=lambda *args: None, moved=lambda *args: None)
+_PETS_LATE = types.SimpleNamespace(outside=lambda *args: api_mod.UNREAD, moved=lambda *args: None)
 
 
 def _people(engine):
@@ -1405,20 +1404,8 @@ def _people_state(hass, engine) -> dict:
 
 
 def _pets(engine):
-    """Who has the rules of the pets and keeps their activity points: api.PET_CALLS."""
+    """Who has the rules of the pets: api.PET_CALLS."""
     return next(iter(engine.hooks["pets"].values()), _NO_PETS)
-
-
-def _pets_state(hass, engine) -> dict:
-    """The activity points from whoever keeps them, the last known while nobody says or theirs is empty."""
-    if points := activity_mod.restore((_pets(engine).state() or {}).get("activity")):
-        hass.data[_PETS_SECTION] = points
-    return hass.data.setdefault(_PETS_SECTION, {})
-
-
-def _pet_activity(hass) -> dict:
-    """{"fast_weight", "things": {thing: {hour: points}}} as it is now, or the last known. Not a copy."""
-    return _pets(_engine).activity() or {"fast_weight": activity_mod.FAST_WEIGHT, "things": hass.data.get(_PETS_SECTION, {})}
 
 
 def _wifi_state(hass, engine) -> dict | None:
@@ -1492,16 +1479,12 @@ def _sync_addons(hass) -> None:
     if api_mod.yields(hass, ADDON_PEOPLE_APPLE):
         group_apple.disown()
     kept, had = _people_state(hass, _engine), _people(_engine)
-    points, had_pets = _pets_state(hass, _engine), _pets(_engine)
     _engine.hooks = made
     _wifi_hand_over(hass, _engine)
     has = _people(_engine)
     if getattr(has, "source", has) is not getattr(had, "source", had):   # an add-on's is wrapped anew at every sync
         has.restore(copy.deepcopy(kept))
         hass.data.pop("sextant_person_owners", None)   # the sensors that came with it may be of somebody who owns nothing now
-    has = _pets(_engine)
-    if getattr(has, "source", has) is not getattr(had_pets, "source", had_pets):
-        has.restore({"activity": copy.deepcopy(points)})
 
     spec, page = _tuning_with(api_mod.addon_tuning(hass))
     # In place, where others hold them, and never without a setting that stays: another thread may be reading.
@@ -4228,7 +4211,8 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
         share = _slot_share(state, entity, state.tag_beacons.get(entity), now)
         if share is not None:   # this cycle heard a framed advert: credit the time since the last one
             runs = state.slot_runs[entity]
-            _pets(state).moved(entity, runs[-2][0] if len(runs) > 1 else None, now, runs[-1][1], runs[-1][2])
+            activity_mod.add(_cat_activity, entity, now, _pets(state).moved(
+                entity, runs[-2][0] if len(runs) > 1 else None, now, runs[-1][1], runs[-1][2]))
         zone, zone_locked, zone_speed = _elect_zone(
             state, entity, lowest_floor_name, instant_zone, test_point,
             kf_for_election, zone_polys, scale, layout, now=now,
@@ -4760,10 +4744,9 @@ async def carry_renamed_thing_settings(hass, tracked, ids):
             if seen is not None:
                 _last_seen[receiver] = dict(seen)
             for donor in donors:
-                for runtime in (_fingerprint_db.thing_gain, _range_scale, _engine.minor_counts, hass.data.get(_PETS_SECTION, {})):
+                for runtime in (_fingerprint_db.thing_gain, _range_scale, _engine.minor_counts, _cat_activity):
                     if donor in runtime and receiver not in runtime:
                         runtime[receiver] = runtime.pop(donor)
-                _pets(_engine).renamed(donor, receiver)
                 _forget_thing_state(donor)
             _LOGGER.info("%s is a device Bermuda renamed (%s); its settings followed it across",
                          receiver, ", ".join(donors))
@@ -4804,8 +4787,7 @@ async def forget_thing_settings(hass, ents):
     had = [t.pop(ent, None) for ent in ents for t in (_fingerprint_db.thing_gain, _range_scale)]
     for ent in ents:   # a new tag under the same name must not inherit a collar's motion slots
         _engine.forget_identity(ent)
-        _pets(_engine).forget(ent)
-        hass.data.get(_PETS_SECTION, {}).pop(ent, None)
+        _cat_activity.pop(ent, None)
     if any(v is not None for v in had):
         # Saved now, not at the next periodic save: a reload before then would
         # read the old values back, and a thing re-added under the same name
@@ -5628,9 +5610,7 @@ async def _restore_runtime(hass):
     _engine.shut_in.update(doors.get("in") or {})
     _engine.let_out.update(doors.get("out") or {})
     _engine.away_since.update({e: t for e, t in (doors.get("away") or {}).items() if isinstance(t, (int, float))})
-    points = activity_mod.restore((_pets(_engine).state() or {}).get("activity"))   # theirs, not the kept: the store has those
-    points = hass.data[_PETS_SECTION] = {**points, **(back.get("activity") or {})}
-    _pets(_engine).restore({"activity": copy.deepcopy(points)})
+    _cat_activity.update(back.get("activity") or {})
     for ent, counts in (back.get("collars") or {}).items():
         _engine.minor_counts[ent] = collections.Counter(counts)   # the saved counts are the whole truth: a second restore must not add them again
     if back.get("wifi"):
@@ -5780,7 +5760,7 @@ async def _save_runtime(hass, final=False):
                 if v.get("via") == "wifi":
                     marks.setdefault(person, _wifi_held.get(person, (None, time.time()))[1])
         data = runtime_mod.snapshot(time.time(), kf=_engine.kf_position_state, zones=_engine.zone_state,
-                                    spots=_engine.subzone_state, arrivals=_engine.arrivals, rows=rows, visits={p: {**v, "wifi_lost": marks[p]} if p in marks else v for p, v in visits.items()}, sleep=kept.get("sleep"), asked=kept.get("asked"), wifi=_wifi_state(hass, _engine), charging=_last_charging, anchors=_engine.anchor_state, collars=_engine.minor_counts, activity=_pets_state(hass, _engine),
+                                    spots=_engine.subzone_state, arrivals=_engine.arrivals, rows=rows, visits={p: {**v, "wifi_lost": marks[p]} if p in marks else v for p, v in visits.items()}, sleep=kept.get("sleep"), asked=kept.get("asked"), wifi=_wifi_state(hass, _engine), charging=_last_charging, anchors=_engine.anchor_state, collars=_engine.minor_counts, activity=_cat_activity,
                                     doors={"seen": {d: v for d, v in _engine.door_seen.items() if rooms_mod.door_closed(v[0])
                                                     and (_engine.door_kept.get(d) or (0, 0, 0, 1))[3] is not None},   # not one still waiting to be heard: a reload must not renew the wait
                                            "in": _engine.shut_in, "out": _engine.let_out, "away": _engine.away_since},
@@ -10897,10 +10877,9 @@ async def _used_toybox(hass) -> bool:
     layout = get_layout(hass)
     layout = layout if isinstance(layout, dict) else {}
     owners, week_ago = layout.get("thing_owners") or {}, time.time() - activity_mod.KEEP_S
-    points = _pet_activity(hass)["things"]
     # The panel's pop-up looked the pet's person slug up among the board's things: only a cat whose thing has its
     # person's slug had its points shown there. And points within the board's week, not "0 pts" or old buckets.
-    if any(cls == "cat" and owners.get(slug) == f"person.{slug}" and any(float(hour) > week_ago for hour in points.get(slug) or ())
+    if any(cls == "cat" and owners.get(slug) == f"person.{slug}" and any(float(hour) > week_ago for hour in _cat_activity.get(slug) or ())
            for slug, cls in (layout.get("thing_classes") or {}).items()):
         return True
     lovelace = hass.data.get("lovelace")

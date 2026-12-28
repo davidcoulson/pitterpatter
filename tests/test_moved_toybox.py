@@ -128,7 +128,7 @@ def test_resources_that_cannot_be_listed_do_not_hide_a_dashboard_s_sign(home):
 ])
 def test_a_cat_whose_points_the_panel_showed_is_a_sign_without_any_dashboard(home, monkeypatch, thing, owner, points, told):
     run(st.save_layout(home.hass, {"thing_classes": {thing: "cat", "rex": "dog"}, "thing_owners": {thing: owner, "rex": "person.rex"}}))
-    monkeypatch.setattr(sextant.group_pets, "_points", {thing: points, "rex": {"3600": 9.0}})
+    monkeypatch.setattr(sextant, "_cat_activity", {thing: points, "rex": {"3600": 9.0}})
     monkeypatch.setattr(sextant.time, "time", lambda: 7200.0)
     assert (_start(home) is not None) is told
 

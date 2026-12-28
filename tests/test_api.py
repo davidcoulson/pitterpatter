@@ -59,14 +59,14 @@ def test_release_is_the_code_that_made_the_object(tmp_path, monkeypatch):
 def test_pet_activity_is_a_copy_joined_with_class_and_owner(tmp_path, monkeypatch):
     layout = {"thing_classes": {"socks": "cat", "bag": "tag"}, "thing_owners": {"socks": "person.socks"}}
     hass = _with_layout(tmp_path, layout)
-    monkeypatch.setattr(sextant.group_pets, "_points", {"socks": {"3600": 2.5}, "forgotten": {"3600": 1.0}})
+    monkeypatch.setattr(sextant, "_cat_activity", {"socks": {"3600": 2.5}, "forgotten": {"3600": 1.0}})
     got = api.get(hass).pet_activity()
     assert got["fast_weight"] == sextant.activity_mod.FAST_WEIGHT
     assert got["things"] == {"socks": {"class": "cat", "owner": "person.socks", "buckets": {"3600": 2.5}},
                              "bag": {"class": "tag", "owner": None, "buckets": {}}}
     got["things"]["socks"]["buckets"]["3600"] = 99
     got["things"]["bag"]["buckets"]["3600"] = 99
-    assert sextant.group_pets._points == {"socks": {"3600": 2.5}, "forgotten": {"3600": 1.0}}
+    assert sextant._cat_activity == {"socks": {"3600": 2.5}, "forgotten": {"3600": 1.0}}
 
 
 @pytest.mark.parametrize("layout", [[], {}, [{"name": "a floor"}]])
