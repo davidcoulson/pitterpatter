@@ -563,19 +563,24 @@ def _wifi_floor_factors(entity, layout, floors):
     return {floor: wifi_mod.floor_factor(wifi["odds"], floor, weight) for floor in floors}
 
 
-def disown() -> None:
-    """An add-on has the signal map now: this copy of it goes stale, and is not to be saved again."""
+def disown() -> dict | None:
+    """An add-on has the signal map now: this copy of it goes stale, and is not to be saved again. Gives it
+    the first time, for what of it is not saved yet."""
     global _map_is_current
-    _map_is_current = False
+    had, _map_is_current = _map_is_current, False
+    return _wifi_heat if had and _wifi_heat.get("cells") else None
 
 
-async def reclaim(hass, moved=()) -> None:
+async def reclaim(hass, moved=(), heat=None) -> None:
     """The map is the core's again: read it, if an add-on had it, and drop the floors that moved with nobody to hear."""
-    if not _map_is_current:
+    global _wifi_heat, _map_is_current
+    if heat:   # it never got as far as an add-on: newer than the stored one
+        _wifi_heat, _map_is_current = heat, True
+    elif not _map_is_current:
         await load_heat(hass)
     for floor in moved:
         _wifi_floor_moved(floor)
-    if moved:
+    if moved or heat:
         await save_heat(hass)
 
 

@@ -183,7 +183,8 @@ class SextantApi:
         fields as in const.ADDON_PAYLOAD, of the type there and plain JSON, and to every user. Plain functions and quick ones. ``layout`` has the sections() an add-on may
         see, not copied: read it, never change or keep it.
         "presence" is instead an object with PRESENCE_CALLS, as group_wifi.SOURCE: it keeps its own signal map, is
-        handed by restore() what was learned before it came, and is asked by state() for what is to be kept.
+        handed by restore() what was learned before it came
+        (and, on its own, {"heat": the core's signal map} with what of it was not saved), and is asked by state() for what is to be kept.
         Like after_cycle's it stays across a reload of Sextant."""
         if kind == "presence" and (lacks := [n for n in PRESENCE_CALLS if not callable(getattr(function, n, None))]):
             raise ValueError(f"a presence source also has {lacks}")
@@ -209,7 +210,12 @@ class SextantApi:
     def _synced(self, forget: Callable[[], bool], failing=None) -> Callable[[], None]:
         """The remover of something the core has to be told of, now and when it goes."""
         hass = self._hass
-        sync(hass)
+        try:
+            sync(hass)
+        except Exception:   # the caller gets no remover, so nothing may stay behind
+            forget()
+            sync(hass)
+            raise
 
         def remove() -> None:
             if forget():
@@ -529,15 +535,38 @@ def sync(hass) -> None:
         api.sync()
 
 
+# word()'s answer when Wi-Fi could not be read: no word either way, which is not "gone".
+UNREAD = object()
+
+
+def _mapping_of_rows(value) -> bool:
+    return value is None or isinstance(value, dict) and all(isinstance(row, dict) for row in value.values())
+
+
+def _is_view(view) -> bool:
+    """Whether what begin() answered has the shape the person cycle reads."""
+    if not (isinstance(view, dict) and isinstance(view.get("by_person", {}), dict)
+            and _mapping_of_rows(view.get("candidates")) and _mapping_of_rows(view.get("aps"))):
+        return False
+    assigned = view.get("assigned")
+    return (all(isinstance(c.get("ssid"), (str, type(None))) for c in (view.get("candidates") or {}).values())
+            and (assigned is None or isinstance(assigned, dict) and all(
+                isinstance(mine, list) and all(isinstance(a, dict) and isinstance(a.get("entity"), str) for a in mine)
+                for mine in assigned.values())))
+
+
 def _shown_presence(addon: str, source):
-    """An add-on's presence source as the engine asks it: only the shared sections, and a call that fails answers nothing."""
-    def guard(name, otherwise=lambda: None):
+    """An add-on's presence source as the engine asks it: only the shared sections, and a call that fails or answers
+    something of the wrong shape answers nothing."""
+    def guard(name, otherwise=lambda: None, good=lambda answer: True):
         ask = getattr(source, name)
 
         def call(*args):
             key = ("presence", addon, name)
             try:
                 answer = ask(*args)
+                if not good(answer):
+                    raise ValueError(f"answered a {type(answer).__name__} of the wrong shape")
             except (Exception, asyncio.CancelledError):  # noqa: BLE001 - as in run_after_cycle
                 _say_failed(key, ask, f"presence source's {name}")
                 return otherwise()
@@ -545,11 +574,15 @@ def _shown_presence(addon: str, source):
             return answer
         return call
 
-    begin, sample, save = guard("begin", dict), guard("sample"), getattr(source, "save")
+    begin, sample, save = guard("begin", good=_is_view), guard("sample"), getattr(source, "save")
+    word = guard("word", lambda: UNREAD, lambda answer: answer is None or isinstance(answer, dict))
+    read = True
 
     def view(hass, layout, by_person) -> dict:
+        nonlocal read
         found = begin(hass, _shown(layout, SHARED_SECTIONS), by_person)
-        found = found if isinstance(found, dict) else {}
+        read = found is not None
+        found = found if read else {}
         found.setdefault("by_person", {})
         return found
 
@@ -565,8 +598,25 @@ def _shown_presence(addon: str, source):
     return types.SimpleNamespace(
         begin=view, load=loaded, save=saved,
         sample=lambda hass, layout, *rest: sample(hass, _shown(layout, SHARED_SECTIONS), *rest),
-        clients=guard("clients", dict), word=guard("word"), learn=guard("learn"),
-        state=guard("state"), restore=guard("restore"))
+        clients=guard("clients", dict, lambda answer: isinstance(answer, dict) and _mapping_of_rows(answer)),
+        word=lambda *args: word(*args) if read else UNREAD, learn=guard("learn"),
+        state=guard("state", good=lambda answer: answer is None or isinstance(answer, dict)), restore=guard("restore"))
+
+
+def _counted(addon: str, function):
+    """An add-on's floor_cells: a count, or nothing when it fails, so a layout import goes on."""
+    def cells(floor) -> int:
+        key = ("floor_cells", addon)
+        try:
+            count = function(floor)
+            if type(count) is not int or count < 0:
+                raise ValueError(f"answered {type(count).__name__}, not a count")
+        except (Exception, asyncio.CancelledError):  # noqa: BLE001 - as in run_after_cycle
+            _say_failed(key, function, "floor_cells hook")
+            return 0
+        _failing.discard(key)
+        return count
+    return cells
 
 
 def addon_hooks(hass) -> list[tuple[str, str, Callable]]:
@@ -582,8 +632,8 @@ def addon_hooks(hass) -> list[tuple[str, str, Callable]]:
         if not yields(hass, addon):
             continue
         if kind in _core().hooks.KINDS and kind in LAYOUT_ARGUMENT:
-            found.append((addon, kind, _shown_presence(addon, function) if kind == "presence"
-                          else shown(LAYOUT_ARGUMENT[kind], function)))
+            wrap = {"presence": _shown_presence, "floor_cells": _counted}.get(kind)
+            found.append((addon, kind, wrap(addon, function) if wrap else shown(LAYOUT_ARGUMENT[kind], function)))
         else:
             _LOGGER.warning("%s gives Sextant a hook this version does not know, which is left out: %s", ADDON_NAMES[addon], kind)
     return found

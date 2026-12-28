@@ -36,7 +36,8 @@ class Source:
         return self.store
 
     def restore(self, saved):
-        self.store.update(saved)
+        self.heat = saved.get("heat", getattr(self, "heat", None))
+        self.store.update({k: v for k, v in saved.items() if k != "heat"})
 
     async def save(self, hass):
         self.asked.append(("save", None))
@@ -135,7 +136,7 @@ def test_a_source_sees_no_id_and_one_that_fails_stops_nothing(hass):
     api.get(hass).register_hook(ADDON_WIFI, "presence", mine)
     source = sextant._presence(sextant._engine)
     assert source.begin(hass, LAYOUT, {}) == {"by_person": {}}
-    assert source.clients(hass) == {} and source.word("person.a", {}) is None and source.state() is None
+    assert source.clients(hass) == {} and source.word("person.a", {}) is api.UNREAD and source.state() is None
     source.learn("person.a", {}, "here", None, 0.0)
     source.sample(hass, LAYOUT, {}, {}, [], {}, 0.0)
     source.restore({})
@@ -199,4 +200,30 @@ def test_a_source_that_is_cancelled_stops_nothing(hass):
 
     mine.word = cancelled
     api.get(hass).register_hook(ADDON_WIFI, "presence", mine)
-    assert sextant._presence(sextant._engine).word("person.a", {}) is None
+    assert sextant._presence(sextant._engine).word("person.a", {}) is api.UNREAD
+
+
+@pytest.mark.parametrize("answer", [RuntimeError("broken"), "7", -3, True, None, 2.5])
+def test_an_add_on_s_floor_cells_that_fail_count_nothing(hass, answer):
+    def cells(floor):
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    _own(hass, ADDON_WIFI)
+    api.get(hass).register_hook(ADDON_WIFI, "floor_cells", cells)
+    assert sextant._engine.hooks["floor_cells"][ADDON_WIFI]("F") == 0
+
+
+def test_a_registration_the_core_cannot_take_up_leaves_nothing(hass, monkeypatch):
+    _own(hass, ADDON_WIFI)
+    real = sextant._sync_addons
+
+    def once(h):
+        monkeypatch.setattr(sextant, "_sync_addons", real)
+        raise RuntimeError("no")
+
+    monkeypatch.setattr(sextant, "_sync_addons", once)
+    with pytest.raises(RuntimeError):
+        api.get(hass).register_hook(ADDON_WIFI, "presence", Source())
+    assert not api._registered(hass, "hooks") and sextant._engine.hooks["presence"] == {}

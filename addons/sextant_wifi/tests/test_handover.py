@@ -1,6 +1,7 @@
 """The real add-on on the real core interface: Wi-Fi goes over and comes back, never twice."""
 import asyncio
 import importlib.util
+import json
 import time
 import types
 from datetime import datetime, timezone
@@ -13,7 +14,7 @@ import sextant_wifi
 from conftest import make_hass
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.exceptions import ConfigEntryNotReady
-from sextant import api, group_wifi, runtime, sensor as sensor_mod, tuning_page
+from sextant import api, group_wifi, heat as heat_mod, runtime, sensor as sensor_mod, tuning_page
 from sextant_wifi import engine
 from test_setup import _Entry
 
@@ -526,3 +527,100 @@ def test_a_departure_on_ble_during_that_settle_is_told_when_it_ends(house, cycle
     del sextant._last_seen["phone"]
     assert cycle() == (None, [])
     assert cycle(sextant.EVENTS_SETTLE_S) == (None, LEFT)
+
+
+def _answers(monkeypatch, call, answer):
+    """One of the add-on's calls answers ``answer()`` while the returned flag is set. Patch before the set-up."""
+    broken, real = [False], getattr(sextant_wifi.PresenceSource, call)
+    monkeypatch.setattr(sextant_wifi.PresenceSource, call, staticmethod(lambda *args: answer() if broken[0] else real(*args)))
+    return broken
+
+
+def _raise():
+    raise RuntimeError("no answer")
+
+
+@pytest.mark.parametrize("call, answer", [("word", _raise), ("word", lambda: "home"), ("begin", _raise),
+                                          ("begin", lambda: {"by_person": None}), ("begin", lambda: {"assigned": ["x"]}),
+                                          ("begin", lambda: {"candidates": {"a": "x"}}), ("clients", lambda: ["x"]),
+                                          ("clients", lambda: {"aa": "x"}), ("state", lambda: "x")],
+                         ids=["word raises", "word is text", "begin raises", "by_person", "assigned", "candidates",
+                              "clients list", "clients row", "state"])
+def test_a_wifi_read_that_fails_or_is_malformed_is_not_a_departure(house, cycle, monkeypatch, call, answer):
+    broken = _answers(monkeypatch, call, answer)
+    _set_up(house)
+    since = cycle()[0]
+    broken[0] = True
+    for later in (30, 60, 400, 400):
+        assert cycle(later)[1] == []
+    asyncio.run(sextant._save_runtime(house.hass))
+    broken[0] = False
+    arrived, events = cycle()
+    assert since and arrived and events == [] and cycle(400) == (arrived, [])
+
+
+def test_a_state_that_is_no_mapping_stops_no_set_up_and_no_save(house, cycle, monkeypatch):
+    _answers(monkeypatch, "state", lambda: "x")[0] = True
+    entry = _set_up(house)
+    assert cycle()[0] and _owners("payload") == ["sextant_wifi"]
+    asyncio.run(sextant._save_runtime(house.hass))
+    _unload(house, entry)
+
+
+def test_the_add_on_s_own_failed_read_is_not_a_departure(house, cycle, monkeypatch):
+    real, broken = engine._wifi_cycle, [False]
+    monkeypatch.setattr(engine, "_wifi_cycle", lambda *args: _raise() if broken[0] else real(*args))
+    _set_up(house)
+    cycle()
+    broken[0] = True
+    for later in (30, 60, 400):
+        assert cycle(later)[1] == []
+    broken[0] = False
+    assert cycle()[1] == []
+
+
+def test_a_router_report_not_yet_confirmed_is_still_to_be_confirmed_after_wifi_was_away(house, cycle):
+    entry = _set_up(house)
+    cycle.on_wifi[0] = False
+    assert cycle() == (None, LEFT)
+    cycle.on_wifi[0] = True
+    assert cycle() == (None, [])   # a router that has just seen them, or says it has
+    _unload(house, entry)
+    assert cycle(90) == (None, [])
+    _set_up(house)
+    assert cycle() == (None, [])
+    assert cycle(600)[1] == ARRIVED
+
+
+def _really_saved(monkeypatch):
+    """The stored map read and written as it is, not mocked."""
+    for module, names in (group_wifi, ("save_wifi_heat",)), (engine, ("save_heat",)):
+        for name in names:
+            monkeypatch.setattr(module, name, _REAL[module, name])
+
+
+_REAL = {(group_wifi, "save_wifi_heat"): group_wifi.save_wifi_heat, (engine, "save_heat"): engine.save_heat}
+SAMPLE = {"cells": {"F|0|0": {"t": 1.0, "aps": {"aa": [2.0, -100.0, 0.0, 0.0]}}}, "bias": {}, "last": {}}
+
+
+@pytest.mark.parametrize("set_up", [True, False], ids=["set up", "removed before it came"])
+def test_samples_not_saved_yet_go_over_to_the_add_on_and_back(house, monkeypatch, set_up):
+    hass = house.hass
+    _really_saved(monkeypatch)
+    monkeypatch.setattr(group_wifi, "_wifi_heat", heat_mod.clean(SAMPLE))   # in memory only
+    house.entries["sextant_wifi"] = [types.SimpleNamespace(entry_id="wifi")]
+    sextant._sync_addons(hass)
+    if set_up:
+        entry = _set_up(house)
+        assert engine._wifi_heat == SAMPLE
+        engine._wifi_heat["cells"]["F|1|1"] = dict(SAMPLE["cells"]["F|0|0"])   # learned there, not saved yet
+        kept = json.loads(json.dumps(engine._wifi_heat))
+        _unload(house, entry)
+    else:
+        kept = SAMPLE
+    del house.entries["sextant_wifi"]
+    group_wifi._wifi_heat = heat_mod.new_store()   # the core reloads
+    sextant._sync_addons(hass)
+    asyncio.run(sextant._wifi_reclaim(hass))
+    assert group_wifi._wifi_heat == kept
+    assert asyncio.run(group_wifi.load_wifi_heat(hass)) == kept

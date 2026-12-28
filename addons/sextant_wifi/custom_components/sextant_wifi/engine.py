@@ -464,14 +464,11 @@ def _wifi_for(person, view, skip=()):
 
 
 def begin(hass, layout, by_person) -> dict:
-    """Build this cycle's view (see _wifi_now) and make it the one everybody reads: an empty one when it cannot be built.
+    """Build this cycle's view (see _wifi_now) and make it the one everybody reads: an empty one, and the error raised, when it cannot be built.
     The person cycle adds each person's Wi-Fi word to its "by_person"."""
     global _wifi_now
-    try:
-        view = _wifi_cycle(hass, layout, by_person)
-    except Exception as e:  # noqa: BLE001 - Wi-Fi is a help, never a stop
-        _LOGGER.debug("Wi-Fi view not built: %s", e)
-        view = {}
+    _wifi_now = {"by_person": {}}   # what everybody reads when the view cannot be built
+    view = _wifi_cycle(hass, layout, by_person)   # a failure goes to Sextant, which must not take it for "nobody home"
     view["by_person"] = {}
     _wifi_now = view
     return view

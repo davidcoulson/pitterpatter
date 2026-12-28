@@ -1382,6 +1382,8 @@ _CORE_TUNING = dict(TUNING_SPEC), {group: dict(rows) for group, rows in tuning_p
 # The Wi-Fi runtime section as it was last known: what a source that registers later is handed, and what is saved while
 # nobody serves Wi-Fi. Not sextant_wifi_*, which a code reload keeps as the add-on's own.
 _WIFI_SECTION = "sextant_runtime_wifi"
+# The core's signal map while it changes hands, with the samples not saved yet. In memory only, not in the runtime section.
+_WIFI_HEAT = "sextant_runtime_wifi_heat"
 
 
 async def _nothing(*args) -> None:
@@ -1406,10 +1408,12 @@ def _wifi_state(hass, engine) -> dict | None:
 
 
 def _wifi_hand_over(hass, engine) -> None:
+    owner = next(iter(engine.hooks["presence"]), None)
+    if owner not in (None, "wifi") and (heat := hass.data.pop(_WIFI_HEAT, None)):
+        _presence(engine).restore({"heat": heat})
     if carried := hass.data.get(_WIFI_SECTION):
         _presence(engine).restore(carried)
         # An add-on's source drops them now, and saves; the core's waits for its map to be read (_wifi_reclaim).
-        owner = next(iter(engine.hooks["presence"]), None)
         if owner not in (None, "wifi") and (drop := engine.hooks["floor_moved"].get(owner)):
             for floor in carried.pop("moved", ()):
                 drop(floor)
@@ -1434,7 +1438,7 @@ def _frame_moved(hass, engine, floor) -> None:
 
 async def _wifi_reclaim(hass) -> None:
     """The signal map is the core's again, floors moved while nobody served it and all."""
-    await group_wifi.reclaim(hass, hass.data.get(_WIFI_SECTION, {}).pop("moved", ()))
+    await group_wifi.reclaim(hass, hass.data.get(_WIFI_SECTION, {}).pop("moved", ()), hass.data.pop(_WIFI_HEAT, None))
 
 
 @callback
@@ -1451,8 +1455,8 @@ def _sync_addons(hass) -> None:
         hooks.add(made, kind, addon, function)
     if api_mod.yields(hass, ADDON_VACUUMS) and ADDON_VACUUMS not in made["things"]:
         hooks.add(made, "things", "vacuums", hooks.not_running)
-    if api_mod.yields(hass, ADDON_WIFI):
-        group_wifi.disown()
+    if api_mod.yields(hass, ADDON_WIFI) and (heat := group_wifi.disown()):
+        hass.data[_WIFI_HEAT] = heat
     for addon in ADDON_PAYLOAD:   # the core's own fields are of a group it no longer runs
         if api_mod.yields(hass, addon) and addon not in made["payload"]:
             hooks.add(made, "payload", addon, hooks.no_fields)
@@ -6157,11 +6161,11 @@ def _update_person_sensors(state, hass):
                 # would ask again for the same spell.
                 hass.async_create_task(_save_runtime(hass))
         wifi = source.word(person, view)
-        view["by_person"][person] = wifi
+        view["by_person"][person] = None if wifi is api_mod.UNREAD else wifi
         # A router holds a client "home" for minutes after it last saw it: a
         # GPS fix down the road, newer than that, is the truer word (persons.wifi_outrun).
         wifi_home = wifi
-        if wifi and presence == "away":
+        if wifi and wifi is not api_mod.UNREAD and presence == "away":
             # Each tracker on its own: the phone gone down the road does not
             # take a watch the access point saw five seconds ago with it.
             outrun = {
@@ -6173,12 +6177,11 @@ def _update_person_sensors(state, hass):
             if outrun:
                 wifi_home = source.word(person, view, outrun)
         given = now
-        if source is not _NO_WIFI:
-            if wifi_home:
-                _wifi_held[person] = (wifi_home, now)
-            else:
-                _wifi_held.pop(person, None)
-        elif person in _wifi_held:
+        # A read that failed is as good as nobody serving: not a word that they are gone.
+        said = source is not _NO_WIFI and wifi_home is not api_mod.UNREAD
+        if wifi_home is api_mod.UNREAD:
+            wifi_home = None
+        if not said and person in _wifi_held:
             word, given = _wifi_held[person]
             if now - given <= WIFI_GRACE_S:
                 wifi_home = word
@@ -6192,6 +6195,11 @@ def _update_person_sensors(state, hass):
             # hold ends after it and fires an arrival for someone who never left.
             # Nor for someone lost only because nobody was serving Wi-Fi: nothing said they left.
             0.0 if now < max(_events_from, _wifi_settle.get(person, 0.0)) or person in _wifi_lost else _tuning(layout, "wifi_confirm_secs"))
+        if said:   # only a confirmed word is held: one still waiting must wait again once Wi-Fi is back
+            if wifi_home:
+                _wifi_held[person] = (wifi_home, now)
+            else:
+                _wifi_held.pop(person, None)
         source.learn(person, view, presence, best, now)
         for suffix, (shown, attrs) in persons_mod.fuse(best, why if best else held_why, presence, held, gps, ignored, home, wifi_home,
                                                              dog=bool(things) and all(classes.get(t) == "dog" for t in things)).items():
@@ -6227,11 +6235,11 @@ def _update_person_sensors(state, hass):
         # shortcut: after the hour and then a restart, a return on BLE or GPS while the start settles tells no
         # arrival; telling it would risk a false one when the router's trackers load late.
         if (now - _wifi_lost.get(person, now) > WIFI_LOST_S and persons_mod.home_via(presence, gps, wifi_home) in (None, "wifi")
-                and ((source is _NO_WIFI and now >= _events_from) or (_event_visits.get(person) or {}).get("arrived") is None)):
+                and ((not said and now >= _events_from) or (_event_visits.get(person) or {}).get("arrived") is None)):
             _event_visits.pop(person, None)   # gone for good, or back after that: the events take up the sensors, silently
-        if persons_mod.home_via(presence, gps, wifi_home) or gps_gone or (source is not _NO_WIFI and not wifi_raw):
+        if persons_mod.home_via(presence, gps, wifi_home) or gps_gone or (said and not wifi_raw):
             _wifi_lost.pop(person, None)   # something says where they are
-        elif source is _NO_WIFI and prev_visit.get("via") == "wifi":
+        elif not said and prev_visit.get("via") == "wifi":
             _wifi_lost.setdefault(person, given)
         _person_visits[person] = persons_mod.visit(_person_visits.get(person), persons_mod.home_via(presence, gps, wifi_home), last_heard, now)
         _person_sleep[person] = persons_mod.sleep_tally(_person_sleep.get(person), _person_places.get(person), now, _local_tz,

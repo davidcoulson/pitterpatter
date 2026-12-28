@@ -6,7 +6,7 @@ AP_DOWN, AP_UP = "aa:bb:cc:00:00:01", "aa:bb:cc:00:00:02"
 
 
 class Api:
-    interface, release = 1, "2026.12.27.2"
+    interface, release = 1, "2026.12.28.2"
 
     def __init__(self):
         self.registered, self.layout, self.trackers, self.saved = {}, {}, [], []
