@@ -714,7 +714,7 @@ def test_advice_reports_rooms_and_unplaced_scanners(tmp_path, monkeypatch):
 
 
 def test_advice_fits_the_noise_from_samples_without_a_calibration_run(tmp_path, monkeypatch):
-    """The samples are Sextant Calibration's window, pairs by slug: the true distances come from
+    """The samples are Sextant: Calibration's window, pairs by slug: the true distances come from
     the plan, so the noise is fitted."""
     import math
     from sextant import bermuda_source

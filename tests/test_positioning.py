@@ -313,7 +313,7 @@ def _hass_with(receivers, samples, scale=SCALE, floor="F"):
     hass.data.setdefault("sextant", {})["layout"] = {
         "floor": [{"name": floor, "scale": scale, "receivers": recs}]
     }
-    api_mod._registered(hass, "window")[object()] = lambda: samples   # as Sextant Calibration gives its window
+    api_mod._registered(hass, "window")[object()] = lambda: samples   # as Sextant: Calibration gives its window
     return hass
 
 

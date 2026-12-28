@@ -82,7 +82,7 @@ def test_an_add_on_whose_files_are_gone(toybox):
     notice = _start(toybox)
     assert notice["severity"] == "warning" and notice["is_fixable"] is False
     assert notice["translation_key"] == "addon_files_missing", "to install it again first"
-    assert notice["translation_placeholders"] == {"name": "Sextant Pets Toybox"}
+    assert notice["translation_placeholders"] == {"name": "Sextant: Pets Toybox"}
 
 
 def test_one_that_waited_for_the_core_gets_its_next_try(toybox):
@@ -175,7 +175,7 @@ def test_a_calibration_entry_that_is_not_running_gets_the_core_s_notice(house, m
     _with_addon(house, monkeypatch, ADDON_CALIBRATION).addons[0].state = ConfigEntryState.SETUP_ERROR
     assert _start(house) is None, "the Toybox has no entry"
     notice = issues(house.hass)["sextant", "addon_not_running_sextant_calibration"]
-    assert notice["translation_placeholders"] == {"name": "Sextant Calibration"}
+    assert notice["translation_placeholders"] == {"name": "Sextant: Calibration"}
 
 
 def test_the_text_and_the_names():

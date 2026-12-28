@@ -457,7 +457,7 @@ dashboards served through Strimmer without an override rule.
 
 A photo for Christmas, for New Year or for while someone is away
 (`christmas_picture`, `new_year_picture`, `away_picture` on an entry) needs
-the add-on [Sextant Pets Toybox](https://github.com/davidcoulson/sextant-pets-toybox); without it those three keys are
+the add-on [Sextant: Pets Toybox](https://github.com/davidcoulson/sextant-pets-toybox); without it those three keys are
 ignored.
 
 ### A room at a glance
@@ -682,7 +682,7 @@ entities:
 ### Which cat moved most
 
 The cat board card and its sensor, `sensor.sextant_cat_activity`, are in the
-add-on [Sextant Pets Toybox](https://github.com/davidcoulson/sextant-pets-toybox): install it, and see its README for the
+add-on [Sextant: Pets Toybox](https://github.com/davidcoulson/sextant-pets-toybox): install it, and see its README for the
 card, its pictures and a markdown table of the same points. Sextant itself
 only counts each collar's moving minutes for it.
 

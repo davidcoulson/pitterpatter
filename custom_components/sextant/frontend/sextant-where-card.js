@@ -18,7 +18,7 @@
  *       battery: sensor.meg_sextant_battery               # optional (glance, faces): a badge when 20% or less
  *       steps: sensor.davids_iphone_steps                 # optional (pets: a dog's card): today's steps, top right
  *       pronouns: she                                     # optional (glance, faces): he | she | they; "Eilee's Room" is "Her Room" on her own tile
- *       # christmas_picture, new_year_picture, away_picture: read by the Sextant Pets Toybox add-on, ignored without it
+ *       # christmas_picture, new_year_picture, away_picture: read by the Sextant: Pets Toybox add-on, ignored without it
  *       moving_picture: /local/leela-fast.jpg             # optional: the photo while a motion collar says fast
  *       resting_picture: /local/leela-sleepy.jpg          # optional: the photo while a motion collar says resting
  *       # either key may instead name a Life360 tracker (device_tracker.*): its driving flag, its place or address

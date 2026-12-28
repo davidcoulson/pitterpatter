@@ -1,4 +1,4 @@
-"""Who answers the six commands as Sextant Lab comes and goes: the core's own handlers, asked as the panel asks them."""
+"""Who answers the six commands as Sextant: Lab comes and goes: the core's own handlers, asked as the panel asks them."""
 import asyncio
 
 import pytest
@@ -12,7 +12,7 @@ from sextant_lab.const import DOMAIN, INTERFACES, MIN_SEXTANT
 from test_proxies import _Conn
 from test_setup import COMMANDS, _house, _set_up
 
-DOWN = "Sextant Lab is not installed, or not running"
+DOWN = "Sextant: Lab is not installed, or not running"
 HANDLERS = {"sextant/kpi": ws.ws_kpi, "sextant/kpi/baselines": ws.ws_kpi_baselines, "sextant/kpi/baseline/save": ws.ws_kpi_baseline_save,
             "sextant/kpi/baseline/delete": ws.ws_kpi_baseline_delete, "sextant/receiver_report": ws.ws_receiver_report,
             "sextant/advice": ws.ws_advice}

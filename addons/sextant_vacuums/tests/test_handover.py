@@ -273,7 +273,7 @@ def test_a_stop_that_fails_at_a_removal_is_logged_and_the_rest_is_stopped_but_a_
         return
     with caplog.at_level(logging.ERROR):
         house.remove(unload=False)
-    assert "Could not stop all of Sextant Vacuums" in caplog.text
+    assert "Could not stop all of Sextant: Vacuums" in caplog.text
     assert house.at_work() == [] and api.addon_hooks(house.hass) == [] and house.reloads == ["entry-1"]
 
 

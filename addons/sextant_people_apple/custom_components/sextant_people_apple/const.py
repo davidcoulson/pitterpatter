@@ -10,7 +10,7 @@ MIN_SEXTANT = "2026.12.29.1"
 INTERFACES = (1,)
 # The add-on this one adds to, which must be loaded too.
 PEOPLE = "sextant_people"
-PEOPLE_NAME = "Sextant People"
+PEOPLE_NAME = "Sextant: People"
 PEOPLE_URL = "https://github.com/davidcoulson/sextant-people"
 # shortcut: a guess at its first release; set it to that before publishing.
 MIN_PEOPLE = "2026.12.29.1"

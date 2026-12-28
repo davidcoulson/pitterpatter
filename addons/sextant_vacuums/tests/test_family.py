@@ -1,4 +1,4 @@
-"""What Sextant Vacuums shares with the core: three files, copied, and no import."""
+"""What Sextant: Vacuums shares with the core: three files, copied, and no import."""
 import re
 from pathlib import Path
 

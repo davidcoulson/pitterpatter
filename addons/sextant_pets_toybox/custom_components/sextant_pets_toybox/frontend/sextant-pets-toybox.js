@@ -1,5 +1,5 @@
 /**
- * Sextant Pets Toybox in the browser: the holiday and away pictures for Sextant's where card, and the cat
+ * Sextant: Pets Toybox in the browser: the holiday and away pictures for Sextant's where card, and the cat
  * leaderboard card, who moved most, from sensor.sextant_cat_activity.
  *
  *   type: custom:sextant-cat-board

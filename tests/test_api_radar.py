@@ -1,4 +1,4 @@
-"""What api.py has for Sextant Radar alone: the last cycle's fixes, its say on the rooms, and an automatic pin."""
+"""What api.py has for Sextant: Radar alone: the last cycle's fixes, its say on the rooms, and an automatic pin."""
 import time
 import types
 

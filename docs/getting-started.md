@@ -109,7 +109,7 @@ in the wrong room:
 - **Are the proxies where the plan says they are?** A proxy placed a room
   away pulls everything toward the wrong room.
 - **Calibrate.** Install the add-on
-  [Sextant Calibration](https://github.com/davidcoulson/sextant-calibration), which adds the
+  [Sextant: Calibration](https://github.com/davidcoulson/sextant-calibration), which adds the
   **Calibration** page. On it, turn **Auto calibration** on and
   leave it for an hour. The proxies range each other at known distances
   and each gets a correction for how loudly it hears.

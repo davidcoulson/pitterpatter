@@ -18,7 +18,7 @@
   ESPHome `bluetooth_proxy` boards or Shelly Plus/Gen2+ devices. More is
   better; a proxy every three to four metres gives room-level accuracy.
 - For calibration (the add-on
-  [Sextant Calibration](https://github.com/davidcoulson/sextant-calibration),
+  [Sextant: Calibration](https://github.com/davidcoulson/sextant-calibration),
   installed separately) and fingerprint fusion, **each ESPHome proxy should
   advertise an iBeacon** so its siblings can range it (Shelly proxies
   already advertise). One block per proxy, same UUID across the fleet,

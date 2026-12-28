@@ -1,4 +1,4 @@
-"""What Sextant Wi-Fi shares with the core: files and constants, copied, and no import."""
+"""What Sextant: Wi-Fi shares with the core: files and constants, copied, and no import."""
 import re
 from pathlib import Path
 

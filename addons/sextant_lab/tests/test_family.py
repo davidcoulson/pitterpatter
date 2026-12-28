@@ -1,4 +1,4 @@
-"""What Sextant Lab shares with the core: files copied, and no import."""
+"""What Sextant: Lab shares with the core: files copied, and no import."""
 import re
 from pathlib import Path
 

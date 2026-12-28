@@ -1,4 +1,4 @@
-"""Adding Sextant People: one confirmation, as there is nothing to fill in."""
+"""Adding Sextant: People: one confirmation, as there is nothing to fill in."""
 from homeassistant.config_entries import ConfigFlow
 
 from .const import DOMAIN
@@ -13,4 +13,4 @@ class PeopleConfigFlow(ConfigFlow, domain=DOMAIN):
         """Ask, then make the entry."""
         if user_input is None:
             return self.async_show_form(step_id="user")
-        return self.async_create_entry(title="Sextant People", data={})
+        return self.async_create_entry(title="Sextant: People", data={})

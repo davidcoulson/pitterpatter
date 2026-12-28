@@ -1,6 +1,6 @@
 """What the core keeps of calibration (sextant.calibration): a Bermuda dump or the fork's ranging table is
 ingested, scanners are matched to placed proxies, and factors are written to the layout and reset again.
-The runs and the solve are Sextant Calibration's (addons/sextant_calibration/tests).
+The runs and the solve are Sextant: Calibration's (addons/sextant_calibration/tests).
 
 The synthetic house has five proxies on a 10 m square; every proxy hears every other's beacon in every dump.
 """

@@ -222,7 +222,7 @@ def test_an_advert_home_assistant_drops_is_read_from_the_scanners(monkeypatch):
 
 
 def test_a_tracker_is_its_own():
-    """Sextant People: Apple is given the tracker (api._shown_adverts), never the id."""
+    """Sextant: Apple Devices is given the tracker (api._shown_adverts), never the id."""
     assert wa.tracker_of(None, "device_tracker.ipad") == "device_tracker.ipad"
 
 

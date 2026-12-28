@@ -1,4 +1,4 @@
-"""Activity points for Sextant Pets Toybox's cat leaderboard, which reads them through api.pet_activity.
+"""Activity points for Sextant: Pets Toybox's cat leaderboard, which reads them through api.pet_activity.
 
 A point is a minute a collar's Shake slot was heard; a minute of its Fall slot (fast) is FAST_WEIGHT
 points. Kept in hourly buckets for KEEP_S, so a day and a week are sums of buckets.
