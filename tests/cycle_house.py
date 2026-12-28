@@ -104,8 +104,10 @@ def set_bermuda(hass, monkeypatch, on, x=2.0, stamp=None, more=None, layout=None
 async def open_house(tmp_path, monkeypatch):
     """(hass, bermuda, asked) with a recording open. `bermuda(on)` puts Bermuda's API there or takes it away."""
     _reset_thing_state()
-    for clock in ("_events_from", "_rooms_from"):   # the engine sets these at its first pass: put back for the other tests
+    for clock in ("_events_from", "_rooms_from", "_settle_visits"):   # the engine sets these at its first pass: put back for the other tests
         monkeypatch.setattr(sextant, clock, getattr(sextant, clock))
+    for name in ("_event_visits", "_settles", "_event_places", "_place_pending"):
+        monkeypatch.setattr(sextant.group_people, name, getattr(sextant.group_people, name))
     for table in ("_last_seen", "_presence_published"):   # what the passes hear of the house's things: not for the other tests
         monkeypatch.setattr(sextant, table, {})
     hass = _wire(make_hass(tmp_path))

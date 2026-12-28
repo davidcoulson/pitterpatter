@@ -93,6 +93,8 @@ from . import tag_battery
 from . import activity as activity_mod
 from . import api as api_mod
 from . import hooks
+from . import group_apple
+from . import group_people
 from . import group_radar
 from . import group_vacuums
 from . import group_wifi
@@ -734,6 +736,8 @@ _engine = EngineState()
 group_radar.attach(_engine.hooks)
 group_vacuums.attach(_engine.hooks)
 group_wifi.attach(_engine.hooks)
+group_people.attach(_engine.hooks)
+group_apple.attach(_engine.hooks)
 # Each group by the add-on it is yielded to: what it attaches, and its settings. In the order they are asked.
 _GROUPS = {ADDON_RADAR: (group_radar.attach, group_radar.TUNING), ADDON_VACUUMS: (group_vacuums.attach, group_vacuums.TUNING),
            ADDON_WIFI: (group_wifi.attach, group_wifi.TUNING)}
@@ -1123,10 +1127,6 @@ TUNING_SPEC = {
     "floor_switch_class_secs": ({}, dict, 0.0, 3600.0),
     "floor_switch_class_margin": ({}, dict, 0.0, 0.5),
     "floor_smoothing_class": ({}, dict, 0.0, 0.95),
-    # A phone or watch still this long keeps its floor against a lead under the margin
-    # while its owner's other phone or watch sits on that floor unchallenged
-    # (_companion_holds_floor). 0 = off.
-    "floor_companion_secs": (0.0, float, 0.0, 3600.0),
     # A thing whose motion collar has said still, unbroken, this long keeps its floor against a
     # lead under the margin; one over it waits out the dwell (_collar_holds_floor). 0 = off.
     "floor_collar_still_secs": (120.0, float, 0.0, 3600.0),
@@ -1225,7 +1225,6 @@ TUNING_SPEC = {
     # from its walls, for zone_clear_secs, moves the room at once. 0 s = off.
     "zone_clear_secs": (10.0, float, 0.0, 600.0),
     "zone_clear_inset_m": (0.75, float, 0.0, 5.0),
-    "zone_agree_secs": (4.0, float, 0.0, 600.0),         # phones and watches: fix and nearest proxy name the same room; 0 = off
     # A carried thing (a bag, a laptop, a case) with no person placed on its floor
     # was put down: it changes room only after another room leads for this long
     # without a break. No anchor or clear-move shortcut. 0 s = off.
@@ -1253,16 +1252,6 @@ TUNING_SPEC = {
     # that left the house, a tag in a drawer. Between stale_after_secs and
     # this it is still expected back, and shown where it was last seen.
     "away_after_secs": (900.0, float, 60.0, 86400.0),
-    # A person's GPS tracker that has not reported for this long is disregarded
-    # (see persons.judge_source): a Companion app that lost its location
-    # permission sat on "home" for six days.
-    "gps_stale_secs": (7200.0, float, 60.0, 604800.0),
-    # A person whose things have gone quiet is held in their last room until
-    # away_after_secs runs out - unless a GPS fix made since the last sighting
-    # puts them outside the home zone and at least this far from home (past
-    # its own accuracy), when they are away now (persons.gps_left). Far enough
-    # that a fix wandering about the property line never counts. 0 = off.
-    "gps_leave_m": (200.0, float, 0.0, 100000.0),
     # A person who goes quiet in a room with an outside door (the Edit page's
     # "Has an outside door") went out of it: after this long unheard they read
     # Outside instead of being held in that room. 0 = off.
@@ -1295,9 +1284,6 @@ TUNING_SPEC = {
     # what Wi-Fi said) in config/sextant_person_log for this many hours, to
     # find out why a location or an arrival was wrong. 0 = off. See person_log.py.
     "person_log_hours": (48.0, float, 0.0, 720.0),
-    # The night the "slept in" sensor counts: local hours, from start to end (may wrap midnight; equal = off).
-    "sleep_start_hour": (22.0, float, 0.0, 24.0),
-    "sleep_end_hour": (6.0, float, 0.0, 24.0),
     # A room's occupancy stays on this long after its last reading says
     # occupied (0 = follow the readings), and its state attribute reads
     # "extended" once it has been occupied for room_extended_secs.
@@ -1375,7 +1361,7 @@ TUNING_SPEC = {
 # never an error: an automation may still send it, and the Tuning page sends every stored key back.
 REMOVED_TUNING = frozenset({"zone_cross_secs", "zone_cross_floor", "zone_cross_stay_secs", "zone_cross_still_secs",
                             "zone_circle_exit_m", "zone_circle_exit_secs"})
-tuning_page.add(TUNING_SPEC, group_vacuums.TUNING + group_radar.TUNING + group_wifi.TUNING)   # in the order of the page
+tuning_page.add(TUNING_SPEC, group_vacuums.TUNING + group_radar.TUNING + group_wifi.TUNING + group_people.TUNING)   # in the order of the page
 # The two as they are with no add-on: _sync_addons starts from them.
 _CORE_TUNING = dict(TUNING_SPEC), {group: dict(rows) for group, rows in tuning_page.PAGE.items()}
 
@@ -1401,6 +1387,32 @@ def _presence(engine):
     return next(iter(engine.hooks["presence"].values()), _NO_WIFI)
 
 
+# What the person stage has while nobody serves these: no GPS, no events, no sleep sensor, and nothing of the watches and screens.
+_NO_PEOPLE = types.SimpleNamespace(
+    begin=lambda *args: None, evidence=lambda *args: {"sources": [], "ignored": [], "leave_m": 0.0, "networks": []},
+    ask=lambda *args: False, told=lambda person: None, unknown=lambda person: None, rest=lambda *args: None,
+    events=lambda *args: None, state=lambda: None, restore=lambda saved: None)
+_NO_ADVERTS = types.SimpleNamespace(worn=lambda *args: None, in_use=lambda *args: None, attributes=lambda *args: {})
+_PEOPLE_SECTION = "sextant_runtime_people"
+
+
+def _people(engine):
+    """Who gives the person stage its GPS, tells its events and keeps the nights: api.PEOPLE_CALLS."""
+    return next(iter(engine.hooks["people"].values()), _NO_PEOPLE)
+
+
+def _adverts(engine):
+    """Who reads what the watches and screens say of themselves: api.ADVERT_CALLS."""
+    return next(iter(engine.hooks["adverts"].values()), _NO_ADVERTS)
+
+
+def _people_state(hass, engine) -> dict:
+    """The nights and who was asked for a location, from whoever keeps them; the last known while nobody does."""
+    if (state := _people(engine).state()) is not None:
+        hass.data[_PEOPLE_SECTION] = state
+    return hass.data.get(_PEOPLE_SECTION) or {}
+
+
 def _wifi_state(hass, engine) -> dict | None:
     state = _presence(engine).state()
     if state and any(state.get(part) for part in ("aps", "matches", "clients")):   # an empty one has nothing to hand over
@@ -1423,13 +1435,13 @@ def _wifi_hand_over(hass, engine) -> None:
                 drop(floor)
 
 
-def _told_visits() -> dict:
+def _told_visits(people) -> dict:
     """The visits as the events are told them, and as they are saved: nobody can say whether those lost with
     Wi-Fi have left, so theirs stays the one the events last heard of."""
     now = time.time()
     held = [p for p, v in _person_visits.items()
             if p in _wifi_lost or (now < _wifi_settle.get(p, 0.0) and v.get("arrived") is None)]
-    return {**_person_visits, **{p: _event_visits[p] for p in held if p in (_event_visits or {})}}
+    return {**_person_visits, **{p: told for p in held if (told := people.told(p)) is not None}}
 
 
 def _frame_moved(hass, engine, floor) -> None:
@@ -1455,6 +1467,8 @@ def _sync_addons(hass) -> None:
     for addon, (attach, _) in _GROUPS.items():
         if not api_mod.yields(hass, addon):
             attach(made)
+    group_people.attach(made)
+    group_apple.attach(made)
     for addon, kind, function in registered:
         hooks.add(made, kind, addon, function)
     if api_mod.yields(hass, ADDON_VACUUMS) and ADDON_VACUUMS not in made["things"]:
@@ -1465,8 +1479,10 @@ def _sync_addons(hass) -> None:
         if api_mod.yields(hass, addon) and addon not in made["payload"]:
             hooks.add(made, "payload", addon, hooks.no_fields)
     _wifi_state(hass, _engine)   # from the source that is going, for the one that comes
+    kept = _people_state(hass, _engine)
     _engine.hooks = made
     _wifi_hand_over(hass, _engine)
+    _people(_engine).restore(kept)
 
     spec, page = _tuning_with(api_mod.addon_tuning(hass))
     # In place, where others hold them, and never without a setting that stays: another thread may be reading.
@@ -5223,11 +5239,6 @@ _pair_room = {}
 # When each worn watch and its owner's phone were last together, for persons.pick:
 # {(watch, phone): epoch s}.
 _together = {}
-# person -> the last_heard a location request was sent for (persons.should_ask_gps).
-_gps_asked = {}
-# tracker -> (its place, when that fix was made, the fix) (persons.usable_gps). Not kept over a
-# restart; it holds one entry for each tracker listed since the start.
-_gps_fixes = {}
 # Each person's visit (persons.visit): {person: {"arrived", "departed"}}; saved with the runtime.
 _person_visits = {}
 # person -> when Wi-Fi first read them home in an unbroken run (persons.wifi_gate);
@@ -5244,17 +5255,13 @@ _wifi_lost = {}
 _wifi_settle = {}
 WIFI_GRACE_S = 60.0
 WIFI_LOST_S = 3600.0
-# The visits the events were last told from (persons.visit_events), and when
-# telling starts: a restart's first minutes, with GPS and Wi-Fi not loaded yet,
-# can read someone away who never moved, and that must not run a routine.
-_event_visits = None
-# person -> (room, floor) while in a real room, now and as the events last saw it.
-_person_places = {}
-# person -> the night's time in each room (persons.sleep_tally), kept over a restart.
-_person_sleep = {}
-_event_places = {}
-_place_pending = {}
+# When telling the events starts: a restart's first minutes, with GPS and Wi-Fi not loaded yet,
+# can read someone away who never moved, and that must not run a routine. And the visits they are
+# told from until then, for a source of them that comes late: the first cycle's, with what was told since.
+_settle_visits = None
 _events_from = 0.0
+# person -> (room, floor) while in a real room.
+_person_places = {}
 EVENTS_SETTLE_S = 300.0
 # The Wi-Fi signal map (group_wifi.py) and the room habits are saved this often, on their own.
 _wifi_heat_saved_at = 0.0
@@ -5570,8 +5577,8 @@ async def _restore_runtime(hass):
     for person, v in (back.get("visits") or {}).items():
         if "wifi_lost" in v:
             _wifi_lost[person] = v.pop("wifi_lost")
-    _person_sleep.update(back.get("sleep") or {})
-    _gps_asked.update(back.get("asked") or {})
+    hass.data[_PEOPLE_SECTION] = {part: back.get(part) or {} for part in ("sleep", "asked")}
+    _people(_engine).restore(hass.data[_PEOPLE_SECTION])
     _last_charging.update(back.get("charging") or {})
     # Doors and who was shut in behind them: without these every reload made a closed door one
     # nobody saw shut, which a long lead through the wall may enter.
@@ -5725,13 +5732,14 @@ async def _save_runtime(hass, final=False):
         # sighting lasted one restart at most: Socks, silent since 5:42 AM on
         # a dying tag, was gone entirely after the 15:34 restart.
         rows = _rows_with_last_seen(rows, _last_seen)
-        visits, marks = _told_visits(), dict(_wifi_lost)
+        kept = _people_state(hass, _engine)
+        visits, marks = _told_visits(_people(_engine)), dict(_wifi_lost)
         if api_mod.yields(hass, ADDON_WIFI):   # the add-on may not come up after the restart: mark who is home on Wi-Fi
             for person, v in visits.items():
                 if v.get("via") == "wifi":
                     marks.setdefault(person, _wifi_held.get(person, (None, time.time()))[1])
         data = runtime_mod.snapshot(time.time(), kf=_engine.kf_position_state, zones=_engine.zone_state,
-                                    spots=_engine.subzone_state, arrivals=_engine.arrivals, rows=rows, visits={p: {**v, "wifi_lost": marks[p]} if p in marks else v for p, v in visits.items()}, sleep=_person_sleep, asked=_gps_asked, wifi=_wifi_state(hass, _engine), charging=_last_charging, anchors=_engine.anchor_state, collars=_engine.minor_counts, activity=_cat_activity,
+                                    spots=_engine.subzone_state, arrivals=_engine.arrivals, rows=rows, visits={p: {**v, "wifi_lost": marks[p]} if p in marks else v for p, v in visits.items()}, sleep=kept.get("sleep"), asked=kept.get("asked"), wifi=_wifi_state(hass, _engine), charging=_last_charging, anchors=_engine.anchor_state, collars=_engine.minor_counts, activity=_cat_activity,
                                     doors={"seen": {d: v for d, v in _engine.door_seen.items() if rooms_mod.door_closed(v[0])
                                                     and (_engine.door_kept.get(d) or (0, 0, 0, 1))[3] is not None},   # not one still waiting to be heard: a reload must not renew the wait
                                            "in": _engine.shut_in, "out": _engine.let_out, "away": _engine.away_since},
@@ -5764,8 +5772,6 @@ ARRIVAL_RETRY_SECS = 600.0
 
 
 _last_charging: dict = {}   # ent -> when its on-charger sensor last began to say charging
-_watch_worn: dict = {}      # watch ent -> [worn, since, partial, restored] (watch_adverts.since)
-_phone_use: dict = {}       # phone ent -> [in use, since, partial, restored] (the same)
 _charging_asked: set = set()   # (thing, sensor) pairs whose charge sensor's history has been asked (once a run)
 CHARGE_LOOKBACK_S = 3 * 86400.0
 
@@ -5859,7 +5865,7 @@ def _arrived_at(state, hass, layout, ent, row, now):
     return state.arrivals[ent]["since"]
 
 
-def _carried(hass, layout, entity):
+def _carried(state, hass, layout, entity):
     """Whether a thing may be on its owner now: not charging, and not a watch off a wrist
     (either sits where it was put)."""
     charger = (layout.get("thing_charging_entity") or {}).get(entity)
@@ -5867,8 +5873,7 @@ def _carried(hass, layout, entity):
     if st is not None and persons_mod.charging_now(st.state):
         return False
     if (layout.get("thing_classes") or {}).get(entity) == "watch":
-        from . import watch_adverts  # noqa: PLC0415
-        if watch_adverts.worn_now(hass, entity, _tuning(layout, "stale_after_secs")) is False:
+        if _adverts(state).worn(hass, entity, _tuning(layout, "stale_after_secs")) is False:
             return False
     return True
 
@@ -5880,7 +5885,7 @@ def _habit_floor_factors(state, hass, layout, entity, floors):
     weight = habits_mod.gain_for(layout, entity, _tuning(layout, "habit_floor_weight"),
                                  table_key="class_habit_floor_weight", top=1.0, pets_off=False)
     now = time.time()
-    if weight <= 0 or habits_mod.paused(layout, entity, now) or not _carried(hass, layout, entity):
+    if weight <= 0 or habits_mod.paused(layout, entity, now) or not _carried(state, hass, layout, entity):
         return {}
     return habits_mod.floor_factors(state.habits, entity, floors, now, weight, _local_tz,
                                     min_share=_tuning(layout, "habit_floor_min_share"))
@@ -5898,74 +5903,6 @@ def _usual_attrs(state, layout, entity, now):
     spot = ({"usual_floor": u["spot"][0], "usual_room": u["spot"][1], "usual_spot": u["spot"][2], "usual_share": u["spot"][3]}
             if "spot" in u else {})
     return floor, room, spot
-
-
-@world.reads("registry.entities", plain=lambda registry: None)
-def _entity_registry(hass):
-    """The entity registry. A replay has none: there the readers it is handed to answer from the recording."""
-    return er.async_get(hass)
-
-
-@world.reads("entries.mobile_app")
-def _phone_notifier(asked, eid):
-    """The notify action that reaches this tracker's companion-app phone, or None when there is none or it is not up yet."""
-    hass, ent_reg = asked
-    entry = ent_reg.async_get(eid)
-    if not entry or entry.platform != "mobile_app" or not entry.config_entry_id:
-        return None
-    cfg = hass.config_entries.async_get_entry(entry.config_entry_id)
-    name = "mobile_app_" + slugify(str((cfg.data if cfg else {}).get("device_name") or ""))
-    return name if hass.services.has_service("notify", name) else None
-
-
-def _ask_phones_for_location(hass, layout, person):
-    """Fire a request_location_update push at each of the person's companion-app
-    phones. False when none was sent (no phone, or its notify service is not
-    up yet), so the caller asks again next cycle."""
-    ent_reg = _entity_registry(hass)
-    sent = False
-    for eid in persons_mod.gps_sources(layout, person):
-        try:
-            name = _phone_notifier((hass, ent_reg), eid)
-            if name is not None:
-                hass.async_create_task(hass.services.async_call(
-                    "notify", name, {"message": "request_location_update"}, blocking=False))
-                sent = True
-        except Exception:
-            _LOGGER.debug("location request for %s failed", eid, exc_info=True)
-    return sent
-
-
-def _is_ssid_sensor(e):
-    return e.domain == "sensor" and e.entity_id.endswith(("_ssid", "_wifi_connection"))
-
-
-@world.reads("registry.phones", default=(), plain=lambda entries: [e.entity_id for e in entries if _is_ssid_sensor(e)],
-             back=lambda args, ids: [types.SimpleNamespace(domain="sensor", entity_id=i) for i in ids])
-def _phone_entities(ent_reg, eid):
-    """The registry entries on this tracker's companion-app phone. Recorded: only the ids of its Wi-Fi network sensors."""
-    entry = ent_reg.async_get(eid)
-    if not entry or entry.platform != "mobile_app" or not entry.device_id:
-        return ()
-    return er.async_entries_for_device(ent_reg, entry.device_id)
-
-
-def _phone_ssids(hass, layout, person):
-    """[(network, when it changed)] from the Wi-Fi network sensor of each of the person's
-    companion-app phones (their GPS sources; iOS *_ssid, Android *_wifi_connection), for
-    persons.ssid_left. None found, or the registry not up: [], which says nothing."""
-    out = []
-    try:
-        ent_reg = _entity_registry(hass)
-        for eid in persons_mod.gps_sources(layout, person):
-            for e in _phone_entities(ent_reg, eid):
-                if _is_ssid_sensor(e):
-                    st = world.state(hass, e.entity_id)
-                    if st is not None:
-                        out.append((st.state, st.last_changed.timestamp()))
-    except Exception:  # noqa: BLE001 - a phone's network is a help, never a stop
-        _LOGGER.debug("Phone networks for %s not read", person, exc_info=True)
-    return out
 
 
 # Outside door contacts (persons.exit_doors), when each was last seen open, and
@@ -6021,12 +5958,15 @@ def _update_person_sensors(state, hass):
         del _wifi_settle[person]
     for person in [p for p in _wifi_lost if p not in by_person]:
         del _wifi_lost[person]
-    for person in [p for p in _person_sleep if p not in by_person]:
-        del _person_sleep[person]
     for person in [p for p in _person_log_key if p not in by_person]:
         _person_log_key.pop(person, None)
         _wifi_since.pop(person, None)
     log_rows = []
+    global _settle_visits, _events_from, _exit_doors
+    people, adverts, now = _people(state), _adverts(state), time.time()
+    if by_person and _settle_visits is None:
+        _settle_visits, _events_from = dict(_person_visits), now + EVENTS_SETTLE_S
+    people.begin(hass, layout, by_person, _settle_visits if now < _events_from else _person_visits, _events_from)
     if not by_person:
         return
     classes = layout.get("thing_classes") or {}
@@ -6035,9 +5975,8 @@ def _update_person_sensors(state, hass):
     rows = {r.get("ent"): r for r in (hass.data.get(DOMAIN, {}).get("apitricords") or []) if isinstance(r, dict)}
     chargers = layout.get("thing_charging_entity") or {}
     from . import watch_adverts  # noqa: PLC0415
-    now, stale = time.time(), _tuning(layout, "stale_after_secs")
+    stale = _tuning(layout, "stale_after_secs")
     home = (getattr(hass.config, "latitude", None), getattr(hass.config, "longitude", None))
-    gps_stale = _tuning(layout, "gps_stale_secs")
     trackers = hass.data.get("sextant_trackers") or {}
     try:
         from . import device_tracker as tracker_mod  # noqa: PLC0415 - the platform imports this module
@@ -6050,7 +5989,6 @@ def _update_person_sensors(state, hass):
         wifi_clients = source.clients(hass) or {}
     except Exception:  # noqa: BLE001 - no last-seen times: Wi-Fi stands as it reads
         wifi_clients = {}
-    global _event_visits, _events_from, _event_places, _place_pending, _exit_doors
     _exit_doors = frozenset(persons_mod.exit_doors(layout))
     for door in _exit_doors:
         if (st := world.state(hass, door)) is not None:   # a door standing open
@@ -6058,8 +5996,6 @@ def _update_person_sensors(state, hass):
     # The networks the router's clients are on: the house's own (persons.ssid_left).
     home_ssids = {c["ssid"] for c in (view.get("candidates") or {}).values()
                   if c.get("ssid") and isinstance(c["ssid"], str)}   # a router may say a number, or worse
-    if _event_visits is None:
-        _event_visits, _events_from = dict(_person_visits), now + EVENTS_SETTLE_S
     near = (lambda floor, a, b: frozenset((a, b)) in _room_pairs(hass, layout, floor)) if _tuning(layout, "together_hold") else None
     for person, things in by_person.items():
         candidates, heard, presence_by_ent, locked = [], {}, {}, set()
@@ -6070,9 +6006,9 @@ def _update_person_sensors(state, hass):
             presence_by_ent[ent] = _presence_of(seen.get("updated") if isinstance(seen, dict) else None, now, layout)
             if isinstance(seen, dict) and isinstance(seen.get("updated"), (int, float)):
                 heard[ent] = seen["updated"]
-            worn = watch_adverts.worn_now(hass, ent, stale) if classes.get(ent) == "watch" else None
+            worn = adverts.worn(hass, ent, stale) if classes.get(ent) == "watch" else None
             if classes.get(ent) == "watch":
-                state.worn_read[ent] = (worn, now)   # this reading, not _watch_worn's last known one
+                state.worn_read[ent] = (worn, now)   # this reading, not the last known one
             if worn is False:
                 locked.add(ent)
             row = rows.get(ent)
@@ -6101,16 +6037,16 @@ def _update_person_sensors(state, hass):
                 "area": room_area(layout, row.get("floor"), row.get("zone")),
                 "on_charger": charging,
                 "worn": worn,
-                "in_use": watch_adverts.in_use_now(hass, ent, stale) if classes.get(ent) == "phone" else None,
+                "in_use": adverts.in_use(hass, ent, stale) if classes.get(ent) == "phone" else None,
             })
         # Their watches' lock state this cycle; not the held place's snapshot in considered.
         watches_now = {c["ent"]: c["worn"] for c in candidates if c.get("worn") is not None}
         # iPhones: in use or locked, shown. Read again over BIT_AGE: decisions above keep stale_after_secs.
         phones_now = {c["ent"]: v for c in candidates if c.get("cls") == "phone"
-                      and (v := watch_adverts.in_use_now(hass, c["ent"], max(stale, watch_adverts.BIT_AGE))) is not None}
+                      and (v := adverts.in_use(hass, c["ent"], max(stale, watch_adverts.BIT_AGE))) is not None}
         # Macs and iPads say the same of themselves. Shown only, and read for every one they own: most are not candidates.
         screens_now = {e: v for e in things if classes.get(e) in ("laptop", "tablet")
-                       and (v := watch_adverts.in_use_now(hass, e, max(stale, watch_adverts.BIT_AGE), (layout.get("thing_ids") or {}).get(e))) is not None}
+                       and (v := adverts.in_use(hass, e, max(stale, watch_adverts.BIT_AGE), (layout.get("thing_ids") or {}).get(e))) is not None}
         # A locked watch is on nobody's wrist (as in persons.pick): it says nothing of whether they are
         # home, unless it is all they have. The person log still shows it.
         logged_presence = presence_by_ent
@@ -6119,17 +6055,18 @@ def _update_person_sensors(state, hass):
             heard = {e: t for e, t in heard.items() if e not in locked}
         presences = list(presence_by_ent.values())
         slug = person.split(".", 1)[1]
-        sources, ignored = persons_mod.usable_gps(functools.partial(world.state, hass), layout, person, now, gps_stale, _gps_fixes)
+        seen_by = people.evidence(hass, layout, person, now)
+        leave_m = seen_by["leave_m"]
         last_heard = max(heard.values()) if heard else None
         # The first usable source, unless BLE has lost them and another has a newer fix
         # that shows them gone, or back (persons.choose_gps).
         gps = persons_mod.choose_gps(
-            sources, persons_mod.presence_of_things(presences), last_heard, home, _tuning(layout, "gps_leave_m"))
+            seen_by["sources"], persons_mod.presence_of_things(presences), last_heard, home, leave_m)
         # A thing that came to rest before a GPS fix far from home was made did not
         # go with them: a watch left on the bedside table while the phone walks down
         # the road must not keep the person in the house (persons.gps_left, with the
         # thing's arrival standing for the last sighting).
-        kept, left_behind = persons_mod.without_left_behind(candidates, gps, now, stale, home, _tuning(layout, "gps_leave_m"))
+        kept, left_behind = persons_mod.without_left_behind(candidates, gps, now, stale, home, leave_m)
         if left_behind:
             gone = {c["ent"] for c in left_behind}
             placed = {c["ent"] for c in kept}
@@ -6164,11 +6101,11 @@ def _update_person_sensors(state, hass):
         # fix made since the last sighting, outside the home zone and well
         # down the road, is a departure, not a pause, and the person is away
         # now rather than when away_after_secs runs out (persons.gps_left).
-        if best is None and presence == "quiet" and persons_mod.gps_left(gps, last_heard, home, _tuning(layout, "gps_leave_m")):
+        if best is None and presence == "quiet" and persons_mod.gps_left(gps, last_heard, home, leave_m):
             presence, held, held_why = "away", None, None
         # Or a phone of theirs has joined a network the house does not broadcast since: the
         # neighbour's Wi-Fi is gone, however close GPS puts it (persons.ssid_left).
-        ssids = _phone_ssids(hass, layout, person)
+        ssids = seen_by["networks"]
         if best is None and presence == "quiet" and persons_mod.ssid_left(ssids, last_heard, home_ssids):
             presence, held, held_why = "away", None, None
         # Last heard in a room with an outside door, and quiet since: out of
@@ -6187,13 +6124,10 @@ def _update_person_sensors(state, hass):
                     _tuning(layout, "exit_door_secs") and max(_tuning(layout, "exit_door_secs"), exit_secs)))):
             _exit_out[person] = last_heard
             held = {**held, "outside": True, "since": last_heard}
-        if _tuning(layout, "gps_leave_m") > 0 and persons_mod.should_ask_gps(
-                presence, best is not None, last_heard, _gps_asked.get(person)):
-            if _ask_phones_for_location(hass, layout, person):
-                _gps_asked[person] = last_heard
-                # Saved now, not at the next periodic save: a crash in between
-                # would ask again for the same spell.
-                hass.async_create_task(_save_runtime(hass))
+        if people.ask(hass, layout, person, presence, best is not None, last_heard):
+            # Saved now, not at the next periodic save: a crash in between
+            # would ask again for the same spell.
+            hass.async_create_task(_save_runtime(hass))
         wifi = source.word(person, view)
         view["by_person"][person] = None if wifi is api_mod.UNREAD else wifi
         # A router holds a client "home" for minutes after it last saw it: a
@@ -6206,7 +6140,7 @@ def _update_person_sensors(state, hass):
                 a["entity"] for a in (view.get("assigned") or {}).get(person) or []
                 if persons_mod.wifi_outrun(
                     gps, wifi_mod.seen_for_gps(wifi_clients.get(((view.get("candidates") or {}).get(a["entity"]) or {}).get("mac"))),
-                    home, _tuning(layout, "gps_leave_m"))
+                    home, leave_m)
             }
             if outrun:
                 wifi_home = source.word(person, view, outrun)
@@ -6235,19 +6169,14 @@ def _update_person_sensors(state, hass):
             else:
                 _wifi_held.pop(person, None)
         source.learn(person, view, presence, best, now)
-        for suffix, (shown, attrs) in persons_mod.fuse(best, why if best else held_why, presence, held, gps, ignored, home, wifi_home,
+        for suffix, (shown, attrs) in persons_mod.fuse(best, why if best else held_why, presence, held, gps, seen_by["ignored"], home, wifi_home,
                                                              dog=bool(things) and all(classes.get(t) == "dog" for t in things)).items():
             # What kind of thing speaks for them (phone, watch, cat...), so a card need not guess from its name.
             attrs["via_class"] = classes.get(attrs["via"]) if attrs.get("via") else None
             sensor_id = persons_mod.sensor_entity_id(slug, suffix, person in pets)
             if suffix == "sextant_person_location":
                 prev = world.state(hass, sensor_id)
-                attrs["watches"] = watches_now
-                attrs["phones"] = phones_now
-                attrs["screens"] = screens_now
-                attrs["watches_since"] = watch_adverts.since(_watch_worn, watches_now, now, prev.attributes if prev else None)
-                # When each iPhone went into use or locked: "in use for 5 minutes" (a sleep rule) needs it.
-                attrs["phones_since"] = watch_adverts.since(_phone_use, phones_now, now, prev.attributes if prev else None, key="phones")
+                attrs.update(adverts.attributes(watches_now, phones_now, screens_now, now, prev.attributes if prev else None))
                 # Away last cycle (a visit with no arrival): nothing from before carries over.
                 visit = _person_visits.get(person)
                 arrived = (visit.get("arrived") or now) if visit else None
@@ -6263,23 +6192,20 @@ def _update_person_sensors(state, hass):
         prev_visit = _person_visits.get(person) or {}
         # An away fix counts only if made since Wi-Fi last spoke: an older one did not stop it reading them home.
         # Only a fix far from home (gps_left): a zone-only tracker reads not_home the moment a phone drops off Wi-Fi.
-        gps_gone = persons_mod.gps_left(gps, _wifi_lost.get(person, given), home, _tuning(layout, "gps_leave_m"))
+        gps_gone = persons_mod.gps_left(gps, _wifi_lost.get(person, given), home, leave_m)
         # Not while a start settles (the add-on may be set up after the first cycle), and not a home the events
         # still know once Wi-Fi is served: someone who left while Home Assistant was down is told as left.
         # shortcut: after the hour and then a restart, a return on BLE or GPS while the start settles tells no
         # arrival; telling it would risk a false one when the router's trackers load late.
         if (now - _wifi_lost.get(person, now) > WIFI_LOST_S and persons_mod.home_via(presence, gps, wifi_home) in (None, "wifi")
-                and ((not said and now >= _events_from) or (_event_visits.get(person) or {}).get("arrived") is None)):
-            _event_visits.pop(person, None)   # gone for good, or back after that: the events take up the sensors, silently
+                and ((not said and now >= _events_from) or (people.told(person) or {}).get("arrived") is None)):
+            people.unknown(person)   # gone for good, or back after that: the events take up the sensors, silently
         if persons_mod.home_via(presence, gps, wifi_home) or gps_gone or (said and not wifi_raw):
             _wifi_lost.pop(person, None)   # something says where they are
         elif not said and prev_visit.get("via") == "wifi":
             _wifi_lost.setdefault(person, given)
         _person_visits[person] = persons_mod.visit(_person_visits.get(person), persons_mod.home_via(presence, gps, wifi_home), last_heard, now)
-        _person_sleep[person] = persons_mod.sleep_tally(_person_sleep.get(person), _person_places.get(person), now, _local_tz,
-                                                        _tuning(layout, "sleep_start_hour"), _tuning(layout, "sleep_end_hour"))
-        update_sextant_sensor_state(hass, persons_mod.sensor_entity_id(slug, "sextant_person_sleep", person in pets),
-                                    *persons_mod.sleep_state(_person_sleep[person]))
+        people.rest(hass, layout, person, _person_places.get(person), person in pets, now)
         try:
             if _tuning(layout, "person_log_hours") > 0:
                 cand = {c["ent"]: c for c in candidates}
@@ -6320,20 +6246,9 @@ def _update_person_sensors(state, hass):
     if log_rows:
         hass.async_add_executor_job(person_log_mod.append, hass.config.path(person_log_mod.LOG_DIRNAME), log_rows,
                                     _tuning(layout, "person_log_hours"))
-    told = _told_visits()
-    if now >= _events_from:
-        for event, data in persons_mod.visit_events(_event_visits, told, pets):
-            hass.bus.async_fire(event, data)
-        _event_visits = told
-        _event_places, _place_pending, moves = persons_mod.room_changes(_event_places, _place_pending, _person_places, pets)
-        for event, data in moves:
-            hass.bus.async_fire(event, data)
-    else:
-        # Settling after a start: BLE and GPS arrivals fire now (the garage), the rest when it ends.
-        early = persons_mod.early_arrivals(_event_visits, told, _events_from - EVENTS_SETTLE_S)
-        for event, data in persons_mod.visit_events(_event_visits, early, pets):
-            hass.bus.async_fire(event, data)
-        _event_visits = early
+    people.events(hass, _told_visits(people), _person_places, pets, now)
+    if now < _events_from and people is not _NO_PEOPLE:   # so that whoever takes over while settling tells no arrival twice
+        _settle_visits = {p: told for p in _person_visits if (told := people.told(p)) is not None}
     try:
         source.sample(hass, layout, view, by_person, rows, classes, now)
     except Exception as e:  # noqa: BLE001 - the signal map is a picture, never a stop
@@ -7307,6 +7222,14 @@ def _pet_door_out(state, entity, shutting, now, outside, moving, secs):
             and any(m for _t, _o, m in seen))
 
 
+def _tuning_or_off(layout, key):
+    """A step's seconds, or 0 (off) while nobody declares its setting."""
+    try:
+        return _tuning(layout, key)
+    except KeyError:   # not asked first: an add-on may take it out meanwhile, on another thread
+        return 0.0
+
+
 def _companion_holds_floor(state, hass, layout, entity, floor, now):
     """Whether a still phone or watch keeps this floor because its owner's other phone or
     watch is on it and no floor leads that one's own election. Michelle's watch, under a
@@ -7314,7 +7237,7 @@ def _companion_holds_floor(state, hass, layout, entity, floor, now):
     0.02 lead took her to the Basement while her phone beside her never wavered. The other
     device must be unchallenged, or two things on the wrong floor would hold each other there,
     and carried: a watch on its charger upstairs says nothing of the phone carried down."""
-    secs = _tuning(layout, "floor_companion_secs")
+    secs = _tuning_or_off(layout, "floor_companion_secs")
     still = (state.zone_state.get(entity) or {}).get("still_since")
     classes = layout.get("thing_classes") or {}
     owners = layout.get("thing_owners") or {}
@@ -7327,7 +7250,7 @@ def _companion_holds_floor(state, hass, layout, entity, floor, now):
         other != entity and owner == person and classes.get(other) in ("phone", "watch")
         and st.get("floor") == floor and now - (st.get("probs_at") or 0) <= fresh
         and not (state.outside_state.get(other) or {}).get("outside")
-        and other not in state.floor_challenge and _carried(hass, layout, other)
+        and other not in state.floor_challenge and _carried(state, hass, layout, other)
         and persons_mod.locates_owner(layout, other, classes.get(other))
         for other, owner in owners.items() if (st := state.zone_state.get(other)) is not None)
 
@@ -7551,7 +7474,7 @@ def _companion_rooms(state, hass, layout, entity, floor_name, now):
     classes = layout.get("thing_classes") or {}
     person = owners.get(entity)
     if (not isinstance(person, str) or classes.get(entity) in rooms_mod.PET_CLASSES
-            or not persons_mod.locates_owner(layout, entity, classes.get(entity)) or not _carried(hass, layout, entity)):
+            or not persons_mod.locates_owner(layout, entity, classes.get(entity)) or not _carried(state, hass, layout, entity)):
         return set()
     fresh = _tuning(layout, "stale_after_secs")
     out = set()
@@ -7563,7 +7486,7 @@ def _companion_rooms(state, hass, layout, entity, floor_name, now):
                 and now - (st.get("probs_at") or 0) <= fresh
                 and classes.get(other) not in rooms_mod.PET_CLASSES
                 and persons_mod.locates_owner(layout, other, classes.get(other))
-                and _carried(hass, layout, other)):
+                and _carried(state, hass, layout, other)):
             out.add(st["zone"])
     return out
 
@@ -7585,7 +7508,7 @@ def _unattended(state, hass, layout, entity, floor_name, now):
         and not (state.outside_state.get(other) or {}).get("outside")   # Outside keeps its indoor room underneath
         and classes.get(other) not in rooms_mod.PET_CLASSES
         and persons_mod.locates_owner(layout, other, classes.get(other))
-        and _carried(hass, layout, other)
+        and _carried(state, hass, layout, other)
         for other, st in state.zone_state.items())
 
 
@@ -7995,7 +7918,7 @@ def _room_agree(c):
     # lock, smoothing or dwell. The caller passes near_point for phones and watches
     # only: replayed over 14 h, their median lag behind Bermuda went from 34 s to 17 s
     # for 28 bounces instead of 18, while pets' bounces more than doubled.
-    agree_secs = _tuning(c.layout, "zone_agree_secs")
+    agree_secs = _tuning_or_off(c.layout, "zone_agree_secs")
     gz = None
     if agree_secs > 0 and c.near_point is not None and not c.hold and not c.still and not c.lone_secs and not c.parked and c.incumbent != c.home \
             and not _point_in_no_go(c.center, c.zone_polys) and not _point_in_no_go(c.near_point, c.zone_polys):
@@ -10770,8 +10693,7 @@ async def _set_up_entry(hass, entry):
     # (the sensor platform removes legacy duplicated-name entities as it sets up)
     await hass.config_entries.async_forward_entry_setups(entry, _PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(async_update_options))
-    from . import watch_adverts
-    if (stop := watch_adverts.setup(hass)) is not None:
+    if (stop := group_apple.setup(hass)) is not None:
         entry.async_on_unload(stop)
     if (stop := tag_battery.setup_frame_log(hass)) is not None:
         entry.async_on_unload(stop)

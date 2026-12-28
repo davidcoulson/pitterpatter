@@ -14,7 +14,7 @@ import sextant_wifi
 from conftest import make_hass
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.exceptions import ConfigEntryNotReady
-from sextant import api, group_wifi, heat as heat_mod, runtime, sensor as sensor_mod, tuning_page
+from sextant import api, group_people, group_wifi, heat as heat_mod, runtime, sensor as sensor_mod, tuning_page
 from sextant_wifi import engine
 from test_setup import _Entry
 
@@ -202,11 +202,11 @@ def cycle(house, monkeypatch):
         monkeypatch.setattr(module, "_wifi_cycle", view)
         monkeypatch.setattr(module, "_unifi_clients", lambda *args: {})
     visits = {PERSON: {"arrived": clock[0] - 9000, "departed": None, "via": "wifi"}}
-    for name, value in {"_person_visits": visits, "_event_visits": dict(visits), "_events_from": 0.0, "_wifi_since": {},
+    for name, value in {"_person_visits": visits, "_event_visits": dict(visits), "_settle_visits": {}, "_events_from": 0.0, "_settles": 0.0, "_wifi_since": {},
                         "_wifi_held": {}, "_wifi_lost": {}, "_wifi_settle": {}, "_person_sleep": {}, "_person_places": {}, "_person_last": {},
                         "_event_places": {}, "_place_pending": {}, "_last_seen": {}, "_gps_fixes": {},
                         "update_sextant_sensor_state": lambda *args: None, "_ask_phones_for_location": lambda *args: False}.items():
-        monkeypatch.setattr(sextant, name, value, raising=False)
+        monkeypatch.setattr(group_people if hasattr(group_people, name) else sextant, name, value, raising=False)
     monkeypatch.setattr(sensor_mod, "prune_person_sensors", lambda *args: None)
     monkeypatch.setattr(sensor_mod, "ensure_person_sensors", lambda *args: None)
 
@@ -396,10 +396,10 @@ def test_events_hold_nobody_at_home_for_ever_when_the_add_on_is_gone_for_good(ho
     since = cycle()[0]
     _unload(house, entry)   # disabled, and left so
     assert cycle(30) == (since, []) and cycle(60) == (None, [])
-    assert sextant._told_visits()[PERSON]["arrived"] == since
+    assert sextant._told_visits(group_people.SOURCE)[PERSON]["arrived"] == since
     assert cycle(sextant.WIFI_LOST_S) == (None, [])   # silently: nothing says they moved
-    assert sextant._told_visits()[PERSON]["arrived"] is None
-    assert cycle() == (None, []) and PERSON in sextant._event_visits
+    assert sextant._told_visits(group_people.SOURCE)[PERSON]["arrived"] is None
+    assert cycle() == (None, []) and PERSON in group_people._event_visits
 
 
 def test_removing_the_add_on_gives_the_word_back_to_the_core(house, cycle):
@@ -450,7 +450,7 @@ def test_a_return_on_ble_or_gps_after_the_hour_is_told(house, cycle, by):
 def _restart(house, monkeypatch):
     """Save, lose everything Home Assistant holds in memory, restore."""
     asyncio.run(sextant._save_runtime(house.hass))
-    for name, value in {"_person_visits": {}, "_event_visits": None, "_wifi_lost": {}, "_wifi_held": {}, "_wifi_settle": {},
+    for name, value in {"_person_visits": {}, "_settle_visits": None, "_wifi_lost": {}, "_wifi_held": {}, "_wifi_settle": {},
                         "_wifi_since": {}, "_events_from": 0.0}.items():
         monkeypatch.setattr(sextant, name, value)
     asyncio.run(sextant._restore_runtime(house.hass))
@@ -512,7 +512,7 @@ def test_a_weak_gps_fix_does_not_say_they_left(house, cycle, fix):
     assert cycle(60) == (None, []) and cycle(400) == (None, [])
     cycle.states[APP] = _gps(cycle, **fix)   # the same fix, reported again
     assert cycle() == (None, []) and cycle(400) == (None, [])
-    assert sextant._told_visits()[PERSON]["arrived"] == since
+    assert sextant._told_visits(group_people.SOURCE)[PERSON]["arrived"] == since
 
 
 def test_a_word_dropped_just_before_ble_fades_holds_that_departure_for_the_settle(house, cycle):
@@ -664,7 +664,7 @@ def test_an_answer_that_cannot_be_looked_up_stops_nobody_else(house, cycle, monk
     layout = house.hass.data["sextant"]["layout"]
     layout["thing_owners"]["other phone"], layout["thing_classes"]["other phone"] = other, "phone"
     layout["person_trackers"][other] = [APP + "_2"]
-    for visits in (sextant._person_visits, sextant._event_visits):
+    for visits in (sextant._person_visits, group_people._event_visits):
         visits[other] = dict(visits[PERSON])
     _set_up(house)
     cycle()

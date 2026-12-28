@@ -146,7 +146,7 @@ def snapshot(now, kf=None, zones=None, spots=None, arrivals=None, rows=None, flo
     people = {str(p): _json(v) for p, v in (visits or {}).items() if isinstance(v, dict)}
     if people:
         out["people"] = people
-    # Who was asked for a location, and for which sighting (persons.should_ask_gps),
+    # Who was asked for a location, and for which sighting (people.should_ask_gps),
     # so a restart does not push the same quiet spell twice.
     if asked:
         out["asked"] = {str(p): t for p, t in asked.items() if _epoch(t) is not None}
@@ -158,7 +158,7 @@ def snapshot(now, kf=None, zones=None, spots=None, arrivals=None, rows=None, flo
     # is worth more than a fresh start.
     if isinstance(wifi, dict) and (wifi.get("aps") or wifi.get("matches") or wifi.get("clients") or wifi.get("moved")):
         out["wifi"] = _json(wifi)
-    # Each person's night so far (persons.sleep_tally): a restart at 3 am keeps the night's count.
+    # Each person's night so far (people.sleep_tally): a restart at 3 am keeps the night's count.
     nights = {str(p): _json(v) for p, v in (sleep or {}).items() if isinstance(v, dict)}
     if nights:
         out["sleep"] = nights

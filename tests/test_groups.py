@@ -30,6 +30,11 @@ CORE_NAMES = {
         "_frame_moved_at",   # a fix from before its floor moved is no sample for the signal map
         "_tuning",   # how much Wi-Fi weighs in a floor's vote
     },
+    "people": {
+        "_tuning", "update_sextant_sensor_state", "_local_tz",   # the night is the house's
+        "EVENTS_SETTLE_S",   # an arrival from before the settling is no news
+    },
+    "apple": set(),
 }
 
 # What the rest of the package reads of each group, by the file that does.
@@ -49,6 +54,8 @@ GROUP_NAMES = {
         },
         "ws.py": {"_unifi_access_points", "_wifi_now", "_wifi_store", "wifi_field", "wifi_field_squares", "wifi_heat_report"},
     },
+    "people": {"__init__.py": {"TUNING", "attach"}},
+    "apple": {"__init__.py": {"attach", "setup"}},
 }
 
 # The settings of the Tuning page each group brings (TUNING in its file).
@@ -57,7 +64,11 @@ SETTINGS = {
               "mmwave_verify_s", "mmwave_hold_s"},
     "vacuums": {"robot_poll_secs"},
     "wifi": {"wifi_floor_weight"},
+    "people": {"zone_agree_secs", "floor_companion_secs", "gps_stale_secs", "gps_leave_m", "sleep_start_hour", "sleep_end_hour"},
+    "apple": set(),
 }
+# Declared by a group, for a step that is the core's (and off without the setting).
+CORE_STEPS = {"zone_agree_secs", "floor_companion_secs"}
 
 MOVED = {
     "radar": {
@@ -85,6 +96,11 @@ MOVED = {
         "_wifi_heat", "_wifi_heat_cycle", "_wifi_heat_tick", "_wifi_now", "_wifi_reading", "_wifi_store", "begin", "load_heat",
         "save_heat", "wifi_field", "wifi_field_squares", "wifi_heat_report",
     },
+    "people": {
+        "_ask_phones_for_location", "_entity_registry", "_event_places", "_event_visits", "_gps_asked", "_gps_fixes", "_is_ssid_sensor",
+        "_person_sleep", "_phone_entities", "_phone_notifier", "_phone_ssids", "_place_pending",
+    },
+    "apple": {"_phone_use", "_watch_worn"},
 }
 
 
@@ -139,14 +155,14 @@ def test_a_group_reads_the_settings_it_declares(path):
     assert sorted(declared) == sorted(SETTINGS[_name(path)])
     read = {node.args[1].value for node in ast.walk(ast.parse(path.read_text()))
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "_tuning" and _is_core(node.func.value)}
-    assert set(declared) <= read
+    assert set(declared) - CORE_STEPS <= read and not CORE_STEPS & read
 
 
 def test_every_group_is_attached_at_import():
     """No setup has run here: a cycle that finds a group missing would sweep the settings of its things."""
     attached = {kind: list(owners) for kind, owners in sextant._engine.hooks.items()}
     assert attached == {"things": ["vacuums"], "adjust_fix": ["radar"], "forget": ["radar"], "floor_moved": ["radar", "wifi"], "floor_factors": ["wifi"],
-                        "floor_cells": ["wifi"], "presence": ["wifi"], "payload": []}
+                        "floor_cells": ["wifi"], "presence": ["wifi"], "payload": [], "people": ["people"], "adverts": ["apple"]}
     assert {owner for owners in attached.values() for owner in owners} == {_name(path) for path in GROUPS}
 
 
