@@ -42,7 +42,7 @@ class EngineState:
         self.subzone_state = {}
         # Near-field anchor per thing: {"slug", "floor", "since", "pending": (slug, since) | None}
         self.anchor_state = {}
-        # thing -> {"out_since", "in_since", "outside"}: the outside-the-house election.
+        # thing -> {"out_since", "in_since", "outside"}: the outside-the-house election; "unread_since" while nobody answers for a pet.
         self.outside_state = {}
         self.nearest_proxy = {}   # thing -> (the proxy last picked: its address, or the slug when it has none; when it was last heard)
         self.nearest_proxy_challenge = {}   # thing -> (the proxy picked over the held one, since when, last the pick)

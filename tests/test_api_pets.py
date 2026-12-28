@@ -77,7 +77,7 @@ def test_a_cat_whose_fix_is_past_the_wall(garden, monkeypatch, how, outside):
     _says(monkeypatch, how)
     assert (cycle("meg") == "Outside") is outside
     if how in ("late", "raises", "wrong"):
-        assert _outside_state("meg") == {}, "not even touched"
+        assert not _outside_state("meg")["outside"]
     row = next(row for row in sextant.apitricords if row["ent"] == "meg")
     assert (row.get("outside_m") is not None) is outside
 
@@ -86,22 +86,118 @@ def test_a_cat_whose_fix_is_past_the_wall(garden, monkeypatch, how, outside):
 def test_a_dog_in_the_garden_stays_there_until_somebody_can_say(garden, monkeypatch, how, outside):
     cycle, _beyond = garden
     assert cycle("rex", OUT) == "Outside"
-    was = _outside_state("rex")
+    was = _outside_state("rex")["outside_at"]
     _says(monkeypatch, how)
     assert (cycle("rex", IN) == "Outside") is outside
     if outside:
-        assert _outside_state("rex") == was
+        assert _outside_state("rex")["outside_at"] == was
 
 
 @pytest.mark.parametrize("how, outside", [("core", True), ("late", False), ("raises", False), ("wrong", False), ("nobody", False)])
 def test_a_dog_indoors_stays_in_until_somebody_can_say(garden, monkeypatch, how, outside):
     cycle, _beyond = garden
     assert cycle("rex", IN) != "Outside"
-    was = _outside_state("rex")
     _says(monkeypatch, how)
     assert (cycle("rex", OUT) == "Outside") is outside
-    if how in ("late", "raises", "wrong"):
-        assert _outside_state("rex") == was
+
+
+def _ago(thing, key, seconds):
+    sextant._engine.outside_state[thing][key] -= seconds
+
+
+def _takes(monkeypatch, seconds):
+    """Outside needs a spell this long."""
+    real = sextant._tuning
+    monkeypatch.setattr(sextant, "_tuning", lambda layout, name: seconds if name == "outside_secs" else real(layout, name))
+
+
+@pytest.mark.parametrize("how", ["late", "raises", "wrong"])
+def test_a_dog_nobody_answers_for_is_held_five_minutes_then_goes_by_the_distance_rule(garden, monkeypatch, how):
+    cycle, beyond = garden
+    assert cycle("rex", OUT) == "Outside"
+    _says(monkeypatch, how)
+    assert cycle("rex", IN) == "Outside"
+    _ago("rex", "unread_since", sextant.EVENTS_SETTLE_S - 30)
+    assert cycle("rex", IN) == "Outside"
+    _ago("rex", "unread_since", 30)
+    assert cycle("rex", IN) != "Outside" and cycle("rex", OUT) != "Outside", "nobody says faint"
+    beyond.add("rex")
+    assert cycle("rex", IN) == "Outside"
+
+
+def test_the_five_minutes_are_each_thing_s_own_and_any_answer_ends_them(garden, monkeypatch):
+    cycle, beyond = garden
+    beyond.update(("meg", "rex"))
+    _says(monkeypatch, "late")
+    assert cycle("rex") != "Outside"
+    _ago("rex", "unread_since", sextant.EVENTS_SETTLE_S)
+    assert cycle("meg") != "Outside" and cycle("rex") == "Outside"
+    beyond.discard("rex")
+    _serve(monkeypatch, pets=_pets_source(outside=None))
+    assert cycle("rex") != "Outside" and "unread_since" not in _outside_state("rex")
+    beyond.add("rex")
+    _says(monkeypatch, "late")
+    assert cycle("rex") != "Outside", "held again"
+
+
+def test_a_cat_nobody_answers_for_reads_inside_after_the_five_minutes_too(garden, monkeypatch):
+    cycle, beyond = garden
+    beyond.add("meg")
+    _says(monkeypatch, "late")
+    cycle("meg")
+    _ago("meg", "unread_since", sextant.EVENTS_SETTLE_S)
+    assert cycle("meg") != "Outside"
+    assert next(row for row in sextant.apitricords if row["ent"] == "meg").get("outside_m") is None
+
+
+@pytest.mark.parametrize("was, place, key", [(IN, OUT, "out_since"), (OUT, IN, "in_since")])
+def test_a_gap_without_answers_does_not_count_toward_a_spell(garden, monkeypatch, was, place, key):
+    cycle, _beyond = garden
+    before = cycle("rex", was) == "Outside"
+    _takes(monkeypatch, 45.0)
+    cycle("rex", place)
+    _ago("rex", key, 30)
+    rules = sextant._pets(sextant._engine)
+    _says(monkeypatch, "late")
+    cycle("rex", place)
+    assert _outside_state("rex")["out_since"] is None and _outside_state("rex")["in_since"] is None
+    _serve(monkeypatch, pets=rules)
+    assert (cycle("rex", place) == "Outside") is before
+    _ago("rex", key, 44)
+    assert (cycle("rex", place) == "Outside") is before
+    _ago("rex", key, 1)
+    assert (cycle("rex", place) == "Outside") is not before
+
+
+def test_after_the_five_minutes_a_dog_s_spell_runs_as_ever(garden, monkeypatch):
+    cycle, beyond = garden
+    _takes(monkeypatch, 45.0)
+    beyond.add("rex")
+    _says(monkeypatch, "late")
+    cycle("rex")
+    _ago("rex", "unread_since", sextant.EVENTS_SETTLE_S)
+    assert cycle("rex") != "Outside"
+    _ago("rex", "out_since", 45)
+    assert cycle("rex") == "Outside"
+
+
+def test_a_pet_upstairs_is_not_asked_about(garden, monkeypatch):
+    cycle, _beyond = garden
+    asked, source = [], _source(api.PET_CALLS)
+    source.outside = lambda *args: asked.append(args) or "out"
+    _serve(monkeypatch, pets=api._shown_pets(ADDON_WIFI, source))
+    assert cycle("rex", OUT) == "Outside" and len(asked) == 1
+    monkeypatch.setattr(sextant, "_ground_floor", lambda *args: False)
+    assert cycle("rex", OUT) != "Outside" and len(asked) == 1
+
+
+def test_a_thing_outside_when_its_class_becomes_cat_reads_inside(garden, monkeypatch):
+    cycle, _beyond = garden
+    assert cycle("rex", OUT) == "Outside"
+    _takes(monkeypatch, 45.0)
+    real = sextant.thing_class
+    monkeypatch.setattr(sextant, "thing_class", lambda layout, thing: "cat" if thing == "rex" else real(layout, thing))
+    assert cycle("rex", OUT) != "Outside"
 
 
 def test_only_a_pet_s_way_out_is_asked_for_and_once_a_cycle(garden, monkeypatch):
@@ -121,7 +217,7 @@ def test_only_a_pet_s_way_out_is_asked_for_and_once_a_cycle(garden, monkeypatch)
 def test_the_core_s_rule_of_each_class(hass):
     ask = lambda cls, n, m, layout=LAYOUT: group_pets.outside(hass, layout, "x", cls, n, m)
     assert ask("cat", 4, 4.2) == "exempt"
-    assert [ask("dog", *heard) for heard in ((4, 4.2), (11, 0.8), (8, 4.2))] == ["out", "in", "between"]
+    assert [ask("dog", *heard) for heard in ((4, 4.2), (11, 0.8), (8, 4.2), (4, 2.0))] == ["out", "in", "between", "between"]
     assert ask("dog", 4, 4.2, {"tuning": {"outside_faint_prox": 0}}) is None and ask("paw", 4, 4.2) is None
 
 

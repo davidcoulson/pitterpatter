@@ -209,10 +209,10 @@ class SextantApi:
         its own, else None; attributes(watches, phones, screens, now, before) -> the location sensor's ADVERT_FIELDS.
         "pets" is an object with PET_CALLS, as group_pets.SOURCE: outside(hass, layout, thing, class, proxies that hear it,
         metres to the nearest or None), for a cat, dog or paw on the ground floor each cycle -> "exempt" (never outside),
-        "out", "in" or "between" (counts as outside, as inside, stays as it is), "unread" (cannot say: nothing changes) or
-        None (only the distance rule); moved(thing, when its collar was heard before or None, now, shake, fall) ->
-        the points this stretch earns, a plain int or float, or None: no more than fast motion all the way, of which
-        activity.MAX_STEP_S count at most. The core keeps the points.
+        "out", "in" or "between" (counts as outside, as inside, stays as it is), "unread" (cannot say: it stays
+        as it is for five minutes, then as None, a cat as "exempt") or None (only the distance rule); moved(thing, when its
+        collar was heard before or None, now, shake, fall) -> the points this stretch earns, a plain int or float, or
+        None: no more than fast motion all the way, of which activity.MAX_STEP_S count at most. The core keeps the points.
         Like after_cycle's it stays across a reload of Sextant."""
         if lacks := [n for n in OBJECTS.get(kind, ()) if not callable(getattr(function, n, None))]:
             raise ValueError(f"{'an' if kind == 'adverts' else 'a'} {kind} source also has {lacks}")
@@ -919,7 +919,7 @@ def _shown_adverts(addon: str, source):
 
 
 def _shown_pets(addon: str, source):
-    """An add-on's rules of the pets as the core asks them. Where outside() fails, a pet stays as it was: UNREAD."""
+    """An add-on's rules of the pets as the core asks them. Where outside() fails the answer is UNREAD."""
     @functools.wraps(source.moved)
     def moved(thing, before, now, *how):
         if not activity.can_be_earned(points := source.moved(thing, before, now, *how), before, now):

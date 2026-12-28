@@ -71,4 +71,4 @@ def test_fast_motion_all_the_way_is_never_too_much():
         now = 1.8e9 + n * 0.7013
         step = n % 997 / 31   # up to past MAX_STEP_S
         assert activity.can_be_earned(pets.earned(now - step, now, True, True), now - step, now)
-        assert activity.can_be_earned(min(now - (now - step), 30.0) / 60 * 4, now - step, now), "rounded another way"
+        assert activity.can_be_earned(sum([min(now - (now - step), 30.0) * 4 / 60 / 3] * 3), now - step, now), "rounded another way"
