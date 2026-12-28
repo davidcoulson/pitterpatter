@@ -13,7 +13,7 @@ from . import api
 from .const import ADDON_PAYLOAD
 
 # Say of a new kind which of its arguments is the layout: api.LAYOUT_ARGUMENT.
-KINDS = ("things", "adjust_fix", "forget", "floor_moved", "payload")
+KINDS = ("things", "adjust_fix", "forget", "floor_moved", "floor_factors", "payload")
 
 
 def new() -> dict[str, dict[str, Callable]]:
@@ -94,7 +94,7 @@ def adjusted_fix(hooks: dict, entity: str, floor: str, layout) -> dict | None:
 
     The first answer wins, in the order attached; one that fails, or answers no usable point, is as if it had none."""
     for owner, function in hooks["adjust_fix"].items():
-        key = ("adjust_fix", owner)
+        key = ("adjust_fix", owner, entity)   # as in floor_factors
         try:
             answer = function(entity, floor, layout)
             if answer is not None:
@@ -112,6 +112,24 @@ def adjusted_fix(hooks: dict, entity: str, floor: str, layout) -> dict | None:
         if answer is not None:
             return answer
     return None
+
+
+def floor_factors(hooks: dict, entity: str, layout, floors: list[str]) -> dict[str, float]:
+    """{floor: what a thing's election score there is multiplied by}: the groups' factors multiplied, 1.0 where none has one.
+
+    A source that fails, or gives any floor something other than a finite number from 0 up, counts for no floor."""
+    factors = dict.fromkeys(floors, 1.0)
+    for owner, function in hooks["floor_factors"].items():
+        key = ("floor_factors", owner, entity)   # one thing it fails for is no news each time another works
+        try:
+            own = function(entity, layout, floors)
+            if not isinstance(own, Mapping) or not all(_number(factor) and factor >= 0 for factor in own.values()):
+                raise TypeError("not a mapping of floors to finite numbers from 0 up")
+            factors = {floor: factor * own.get(floor, 1.0) for floor, factor in factors.items()}
+            api._failing.discard(key)
+        except (Exception, asyncio.CancelledError):  # noqa: BLE001 - as in api.run_after_cycle
+            api._say_failed(key, function, "floor factors")
+    return factors
 
 
 def _tell(hooks: dict, kind: str, what: str) -> None:
