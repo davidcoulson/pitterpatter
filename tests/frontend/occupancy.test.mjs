@@ -548,3 +548,13 @@ test("chipDetail and awayPlace name where someone away is, and what to map", asy
     "sensor.robin_sextant_person_location": { state: "Kitchen", attributes: { kind: "room", room: "Kitchen", zone: "home" } } };
   assert.equal(awayPlace(chipDetail(inRoom, "Robin", {})), null); assert.equal(chipDetail(inRoom, "Robin", {}).mapEntity, null);
 });
+
+import { heardNow } from "../../custom_components/sextant/frontend/sextant-occupancy-data.js";
+
+test("a thing still here is not called unheard for the minutes between two writes of last_heard", () => {
+  // Fry, 2026-12-27: walking about, his popup said "Heard 3m ago".
+  assert.equal(heardNow(5, "quiet"), true);
+  assert.equal(heardNow(200, "here"), true);
+  assert.equal(heardNow(400, "here"), false);
+  assert.equal(heardNow(200, "quiet"), false);
+});

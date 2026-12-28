@@ -2,8 +2,8 @@
 """
 Would borrowing the other floors' proxies have placed things better?
 
-While the election log records, each floor's entry in ``floor_cands`` carries
-``cross``: the fix that floor would have had with the other floors' proxies
+For election logs from before the shadow fix was removed (nothing writes it
+now): each floor's entry in ``floor_cands`` carries ``cross``: the fix that floor would have had with the other floors' proxies
 helping, and ``own``, the same solve without them. Nothing is placed by
 ``cross``; this reads the log and says which of the two was the better fix on
 the floor that was elected, by three measures that need no ground truth:

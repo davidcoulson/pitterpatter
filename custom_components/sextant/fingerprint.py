@@ -23,6 +23,9 @@ from __future__ import annotations
 
 import math
 from collections import deque
+from collections.abc import Sequence
+
+import numpy as np
 
 from .const import INVALID_RANGE_M
 from .layout_check import _finite
@@ -283,12 +286,15 @@ def _median(values):
 
 # The receiver references before any gain, kept while the placed receivers and
 # the vectors object (ReferenceDB.vectors(), replaced on ingest) stay the same.
-_base = {"key": None, "vectors": None, "refs": None}
+# "tables": the match's form of them, by the floors' names and the truth marks added (see build_references).
+# Replaced whole, never changed in place: a truth evaluation in a worker reads it while the cycle does.
+_base = {"key": None, "vectors": None, "refs": None, "tables": {}}
+_MAX_TABLES = 64   # one per set of marks in use: a thing's, its class's or everyone's
 
 
 def _base_references(floors, vectors):
-    """Per floor (None for one with no scale), each receiver reference as
-    (slug, address, x, y, vector without its self entry, at gain 1).
+    """The ``_base`` entry of these floors and vectors. Its "refs": per floor (None for one with
+    no scale), each receiver reference as (slug, address, x, y, vector without its self entry, at gain 1).
 
     Every thing asks for the references every cycle and only the gain and the
     truth marks differ between them: building this part each time was a
@@ -303,8 +309,10 @@ def _base_references(floors, vectors):
         hash(key)
     except TypeError:  # a layout value that cannot be a key: build it uncached
         key = None
-    if key is not None and _base["vectors"] is vectors and _base["key"] == key:
-        return _base["refs"]
+    global _base
+    kept = _base
+    if key is not None and kept["vectors"] is vectors and kept["key"] == key:
+        return kept
     # Every placed receiver's correction, by address, across all floors: a
     # reference on the ground floor is ranged by upstairs receivers too.
     correction_by_address = {}
@@ -335,13 +343,62 @@ def _base_references(floors, vectors):
             if vector:
                 refs.append((receiver.get("entity_id"), address, float(cords["x"]), float(cords["y"]), vector))
         out.append(refs)
+    built = {"key": key, "vectors": vectors, "refs": out, "tables": {}}
     if key is not None:
-        _base.update(key=key, vectors=vectors, refs=out)
-    return out
+        _base = built
+    return built
+
+
+class _Table:
+    """One floor's references as a matrix, a row each and a column per receiver, before any gain.
+
+    ``rows`` are (slug, address, x, y, vector). ``self_entry``: add each row's
+    own SELF_DISTANCE_M, which no gain scales. Never changed once built: the
+    solver threads read it.
+    """
+    __slots__ = ("rows", "cols", "metres", "has", "own")
+
+    def __init__(self, rows, self_entry=True):
+        self.rows, self.cols = rows, {}
+        for _slug, address, _x, _y, vector in rows:
+            for rx in (*vector, address) if self_entry and address else vector:
+                self.cols.setdefault(rx, len(self.cols))
+        self.metres = np.full((len(rows), len(self.cols)), np.inf)   # inf: this receiver never ranged it
+        self.own = np.zeros(self.metres.shape, bool)
+        for i, (_slug, address, _x, _y, vector) in enumerate(rows):
+            for rx, d in vector.items():
+                self.metres[i, self.cols[rx]] = d
+            if self_entry and address:
+                self.metres[i, self.cols[address]] = SELF_DISTANCE_M
+                self.own[i, self.cols[address]] = True
+        self.has = np.isfinite(self.metres)
+
+
+class References(Sequence):
+    """A floor's references at one gain. Indexed, each is a dict: slug, address, x, y and vector."""
+    __slots__ = ("table", "gain")
+
+    def __init__(self, table, gain=1.0):
+        self.table, self.gain = table, gain
+
+    def __len__(self):
+        return len(self.table.rows)
+
+    def __getitem__(self, i):
+        slug, address, x, y, _vector = self.table.rows[i]
+        return {"slug": slug, "address": address, "x": x, "y": y, "vector": self.vector(i)}
+
+    def vector(self, i):
+        """{receiver: metres} of the i-th reference."""
+        _slug, address, _x, _y, ranged = self.table.rows[i]
+        vector = {rx: d * self.gain for rx, d in ranged.items()}
+        if address and address in self.table.cols and self.table.own[i, self.table.cols[address]]:
+            vector[address] = SELF_DISTANCE_M
+        return vector
 
 
 def build_references(layout, vectors, gain=1.0, extra=None):
-    """Per floor, the reference points with their fingerprint vectors.
+    """Per floor, the reference points with their fingerprint vectors (``References``).
 
     A placed receiver becomes a reference when it carries a scanner address
     and at least one other placed receiver has ranged it. The vector is
@@ -357,25 +414,25 @@ def build_references(layout, vectors, gain=1.0, extra=None):
     floors = (layout or {}).get("floor") if isinstance(layout, dict) else None
     if not floors or not isinstance(vectors, dict):
         return {}
-    refs_by_floor = {}
-    for floor, base in zip(floors, _base_references(floors, vectors)):
-        if base is None:
-            continue
-        refs = []
-        for slug, address, x, y, ranged in base:
-            vector = {rx: d * gain for rx, d in ranged.items()}
-            vector[address] = SELF_DISTANCE_M
-            refs.append({"slug": slug, "address": address, "x": x, "y": y, "vector": vector})
-        for ref in extra or []:
-            if ref.get("floor") != floor["name"] or not ref.get("vector"):
+    base = _base_references(floors, vectors)
+    marks = tuple(extra or ())
+    # The marks by identity: the same dicts come back until a mark or a correction changes.
+    key = (tuple(floor.get("name") for floor in floors), tuple(map(id, marks)))
+    entry = base["tables"].get(key)
+    if entry is None:
+        tables = {}
+        for floor, refs in zip(floors, base["refs"]):
+            if refs is None:
                 continue
-            refs.append({
-                "slug": ref.get("slug"), "address": None, "x": float(ref["x"]), "y": float(ref["y"]),
-                "vector": {rx: d * gain for rx, d in ref["vector"].items()},
-            })
-        if refs:
-            refs_by_floor[floor["name"]] = refs
-    return refs_by_floor
+            rows = refs + [(r.get("slug"), None, float(r["x"]), float(r["y"]), r["vector"])
+                           for r in marks if r.get("floor") == floor["name"] and r.get("vector")]
+            if rows:
+                tables[floor["name"]] = _Table(rows)
+        entry = (marks, tables)   # holding the marks keeps their ids unique
+        if len(base["tables"]) >= _MAX_TABLES:
+            base["tables"].clear()
+        base["tables"][key] = entry
+    return {name: References(table, gain) for name, table in entry[1].items()}
 
 
 def thing_vector(layout):
@@ -394,52 +451,38 @@ def thing_vector(layout):
     return vector
 
 
-def similarity(thing, reference, missing_m):
-    """Weighted RMS log-ratio between two range vectors; lower is closer.
+def _scores(thing, refs, missing_m):
+    """Each reference's weighted RMS log-ratio to ``thing``; lower is closer.
 
     Over the union of receivers: a receiver hearing only one of the two
     counts as hearing the other at ``missing_m`` (out of range is
     information - a receiver hearing the thing at 3 m but not the
     reference says the reference is far from it). Near receivers weigh
-    more: they carry the geometry, far ones mostly carry the noise. None
+    more: they carry the geometry, far ones mostly carry the noise. inf
     when there is nothing to compare.
     """
-    # Hot path (about 13,000 calls a minute): one pass over the reference,
-    # then the receivers only the thing heard. Where one side is missing the
-    # other is the nearer of the two, so the weight needs no min().
-    log = math.log
-    get = thing.get
+    # Hot path (about 70 floors a cycle): every reference at once.
+    table = refs.table
+    t = np.full(len(table.cols), np.inf)
     num = den = 0.0
-    for rx, dr in reference.items():
-        dt = get(rx)
-        if dt is None:
-            if dr is None:
-                continue
-            w = 1.0 / (1.0 + dr)
-            if dr < missing_m:
-                e = log(missing_m / dr)
-                num += w * e * e
-        elif dr is None:
-            w = 1.0 / (1.0 + dt)
-            if dt < missing_m:
-                e = log(dt / missing_m)
-                num += w * e * e
-        else:
-            e = log(dt / dr)
-            w = 1.0 / (1.0 + (dt if dt < dr else dr))
-            num += w * e * e
-        den += w
     for rx, dt in thing.items():
-        if dt is None or rx in reference:
+        if dt is None:
             continue
-        w = 1.0 / (1.0 + dt)
+        if (col := table.cols.get(rx)) is not None:
+            t[col] = dt
+            continue
+        w = 1.0 / (1.0 + dt)   # no reference here was ranged by it: the same for all of them
         if dt < missing_m:
-            e = log(dt / missing_m)
-            num += w * e * e
+            num += w * math.log(dt / missing_m) ** 2
         den += w
-    if den <= 0:
-        return None
-    return math.sqrt(num / den)
+    has_t, has_r = np.isfinite(t), table.has
+    r = np.where(table.own, table.metres, table.metres * refs.gain)
+    w = 1.0 / (1.0 + np.minimum(t, r))   # neither side heard: 0. One side: the other is the nearer.
+    with np.errstate(divide="ignore", invalid="ignore"):
+        e = np.log(np.where(has_t, t, missing_m) / np.where(has_r, r, missing_m))
+        e[(~has_t & (r >= missing_m)) | (~has_r & (t >= missing_m))] = 0.0   # out of range on both sides
+        scores = np.sqrt(((w * e * e).sum(axis=1) + num) / (w.sum(axis=1) + den))
+    return np.where(np.isfinite(scores), scores, np.inf)
 
 
 def match(thing, refs, k=3, missing_m=12.0):
@@ -454,39 +497,35 @@ def match(thing, refs, k=3, missing_m=12.0):
     """
     if not thing or not refs:
         return None
-    scored = []
-    for ref in refs:
-        s = similarity(thing, ref["vector"], missing_m)
-        if s is not None:
-            scored.append((s, ref))
+    if not isinstance(refs, References):   # plain dicts, their vectors complete and to scale
+        refs = References(_Table([(r.get("slug"), r.get("address"), r["x"], r["y"], r["vector"]) for r in refs], self_entry=False))
+    scores = _scores(thing, refs, missing_m)
+    order = np.argsort(np.round(scores, 12), kind="stable")   # equals keep their order, whatever the last digits say
+    scored = [(float(scores[i]), int(i)) for i in order[: max(1, int(k))] if scores[i] < np.inf]
     if not scored:
         return None
-    scored.sort(key=lambda item: item[0])
     best = scored[0][0]
-    chosen = [(s, r) for s, r in scored[: max(1, int(k))] if s <= best * NEIGHBOUR_SCORE_RATIO + 1e-9]
+    rows = refs.table.rows
+    chosen = [(s, rows[i]) for s, i in scored if s <= best * NEIGHBOUR_SCORE_RATIO + 1e-9]
     wsum = x = y = 0.0
-    for s, r in chosen:
+    for s, (_slug, _address, rx_x, rx_y, _vector) in chosen:
         w = 1.0 / (s + 0.05) ** 2
         wsum += w
-        x += w * r["x"]
-        y += w * r["y"]
+        x += w * rx_x
+        y += w * rx_y
     conf = 1.0 / (1.0 + (best / SCORE_SCALE) ** 2)
     # Gain evidence: over the receivers that heard BOTH the thing and the
     # best reference (never the reference's own self entry), the median of
     # thing / reference. Independent of the score's weighting on purpose.
-    best_ref = scored[0][1]
-    logs = [
-        math.log(thing[rx] / best_ref["vector"][rx])
-        for rx in thing
-        if rx in best_ref["vector"] and rx != best_ref.get("address") and best_ref["vector"][rx] > 0
-    ]
+    best_address, best_vector = rows[scored[0][1]][1], refs.vector(scored[0][1])
+    logs = [math.log(thing[rx] / best_vector[rx]) for rx in thing if rx != best_address and best_vector.get(rx, 0) > 0]
     ratio = math.exp(_median(logs)) if len(logs) >= MIN_SHARED_FOR_RATIO else None
     return {
         "x": x / wsum,
         "y": y / wsum,
         "conf": conf,
         "score": best,
-        "refs": [(r.get("slug"), round(s, 3)) for s, r in chosen],
+        "refs": [(row[0], round(s, 3)) for s, row in chosen],
         "ratio": ratio,
         "shared": len(logs),
     }

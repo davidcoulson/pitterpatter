@@ -407,6 +407,10 @@ export function partOfDay(t, now = Date.now() / 1000) {
   return d.toLocaleDateString([], { weekday: "long" });
 }
 
+/** Whether a thing last heard ``ago`` seconds back counts as heard just now. While nothing else about it changes,
+ *  last_heard is written only every five minutes, so while it is "here" an age under that is the write's, not its own. */
+export const heardNow = (ago, presence) => ago < 60 || (presence === "here" && ago < 330);
+
 /** A person's things for their sheet: ``with`` them (heard, in their room), ``elsewhere`` (heard, another room) and
  *  ``quiet`` (not heard lately, or placed nowhere). ``things`` is [{slug, state}], each with its location sensor's
  *  state; ``room``/``floor`` is where the person is. */
