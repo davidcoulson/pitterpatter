@@ -24,7 +24,7 @@ from . import calibration, world
 from .activity import FAST_WEIGHT
 from .const import (
     ADDON_COMMANDS, ADDON_NAMES, ADDON_SECTIONS, ADDON_SERVICES, DOMAIN, FAMILY, GROUP_COMMANDS, GROUP_TAPS, HANDED_OVER,
-    SHARED_SECTIONS)
+    PLACED_FIELDS, SHARED_SECTIONS)
 from .storage import LAYOUT_LOCK, get_layout, get_layout_for_edit, get_layout_version, load_truth, save_layout
 
 _LOGGER = logging.getLogger(__name__)
@@ -52,6 +52,8 @@ _SERVICE_SCHEMAS = {
     "set_auto_calibration": vol.Schema({vol.Required("enabled"): cv.boolean}),
 }
 PRESENCE_CALLS = ("begin", "clients", "word", "learn", "sample", "state", "restore", "save")
+# What placed() gives of a row, with the add-on's own fields.
+_ROW_FIELDS = ("cords", "raw", "zone", "sub_zone", "floor", "updated")
 # The keys of the callbacks that failed on their last call, each warned about already.
 _failing = set()
 
@@ -250,6 +252,73 @@ class SextantApi:
     def _plan(self) -> list[dict]:
         version = get_layout_version(self._hass)   # first: a save in between, seen from another thread, makes the rooms newer, never older
         return [{"entity": "_addon", "version": version, "data": {"floor": [], **_shown(get_layout(self._hass), ("floor",))}}]
+
+    async def place_thing(self, addon: str, thing: str, floor: str, x: float, y: float, at: float, *, estimator: str,
+                          rms_m: float | None, row: dict, location: dict) -> None:
+        """Publish where a thing of the add-on's own is, one its "things" hook answers True for now: at this point of the
+        floor's plan, out of a no-go area if it is in one, with the core's sensors, history and row for the pages.
+        ``at`` is when it was read (time.time()), ``rms_m`` how far it may be off; ``row`` and ``location`` add the
+        fields of const.PLACED_FIELDS to its row and to its location sensor."""
+        self._places(addon, thing)
+        fields = PLACED_FIELDS[addon]
+        for what, given in (("row", row), ("location", location)):
+            # The row's all: by them it is known as the add-on's, and one left out would stay as it was.
+            if (any(name not in fields[what] or not isinstance(value, (str, type(None))) for name, value in given.items())
+                    or what == "row" and len(given) != len(fields[what])):
+                raise ValueError(f"not what {addon} may add to the {what}: {sorted(given)}")
+        await _core().place_thing(
+            self._hass, get_layout(self._hass), thing, floor, (_finite(x, "x"), _finite(y, "y")), _finite(at, "at"),
+            estimator=estimator, rms_m=None if rms_m is None else _finite(rms_m, "rms_m"), extra=dict(row), location=dict(location))
+
+    def placed(self, addon: str) -> dict[str, dict]:
+        """The things the add-on has placed that are still shown, none while it is not running: {thing: its row's cords
+        and raw (the point as it was given), zone, sub_zone, floor, updated, and what the add-on added}."""
+        own = PLACED_FIELDS[_handed_over(addon)]["row"]
+        if self._its_things(addon) is None:   # the core's own rows look the same
+            return {}
+        return {row["ent"]: {name: copy.copy(row.get(name)) for name in (*_ROW_FIELDS, *own)}
+                for row in _core().apitricords if any(name in row for name in own)}
+
+    def touch_thing(self, addon: str, thing: str, at: float) -> None:
+        """A thing the add-on placed was heard at ``at`` and has not moved."""
+        if thing in self.placed(addon) and self._its_things(addon).get(thing):
+            _core().touch_thing(thing, _finite(at, "at"))
+
+    async def drop_thing(self, addon: str, thing: str) -> None:
+        """A thing the add-on placed is known to be elsewhere: it goes now, not when its position has timed out."""
+        if thing in self.placed(addon) and self._its_things(addon).get(thing):
+            await _core().drop_thing(self._hass, thing)
+
+    def record_path(self, addon: str, thing: str, floor: str, points: Sequence, since: float, at: float, *,
+                    new: bool = False) -> None:
+        """Keep the line a thing of the add-on's drew between two reads, ``since`` and ``at``: points (x, y) of the
+        floor's plan in order, None where it breaks. Each gets the room and spot a placement there would. ``new``: it
+        does not go on from the line before. Call it before the place_thing of the same read."""
+        self._places(addon, thing)
+        for point in points:
+            if point is not None and len(point) != 2:
+                raise ValueError("a point of the line is not a pair")   # not which: it may say where somebody is
+        points = [None if point is None else (_finite(point[0], "x"), _finite(point[1], "y")) for point in points]
+        _core().record_path(self._hass, get_layout(self._hass), thing, floor, points,
+                            _finite(since, "since"), _finite(at, "at"), new=new)
+
+    def _places(self, addon: str, thing: str) -> None:
+        """A ValueError unless the add-on is running and this is a thing it places: a read may come back after its unload."""
+        if not (self._its_things(addon) or {}).get(thing):
+            raise ValueError(f"{thing} is not a thing {addon} places now")
+
+    def _its_things(self, addon: str) -> dict | None:
+        """What the add-on's "things" hook says now of the vacuums in the layout, None while it is not running."""
+        things = _core()._engine.hooks["things"].get(_handed_over(addon))
+        if things is None:
+            return None
+        layout = get_layout(self._hass)
+        vacuums = _core().group_vacuums._vacuum_things(layout)   # not on its word alone: a faulty one could name a phone
+        return {thing: places for thing, places in things(layout).items() if thing in vacuums}
+
+    def robot_timeout(self) -> float:
+        """Seconds a vacuum's position counts after it was read."""
+        return _core()._robot_timeout(get_layout(self._hass))
 
     def floor_frame(self, floor: str) -> tuple[int, float]:
         """(which plan frame the floor is in, when it last moved): a point from before is in the old one. The first goes

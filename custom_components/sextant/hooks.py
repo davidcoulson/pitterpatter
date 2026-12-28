@@ -27,10 +27,6 @@ def add(hooks: dict, kind: str, owner: str, function: Callable) -> None:
     hooks[kind][owner] = function
 
 
-def not_running(_layout) -> None:
-    """The source of things of a group whose add-on is installed but not running: what it places is unknown."""
-
-
 def no_fields(_what: str) -> dict:
     """The payload of an add-on that gives none, or is not running."""
     return {}
@@ -71,12 +67,9 @@ def payload(hooks: dict, what: str) -> dict:
 def things(hooks: dict, layout) -> dict[str, bool] | None:
     """Every thing the groups place themselves, and whether it may have sensors now.
 
-    None when a source failed or is not running: its things are then unknown, not gone, and nothing may be deleted on this answer."""
+    None when a source failed: its things are then unknown, not gone, and nothing may be deleted on this answer."""
     found, failed = {}, False
     for owner, function in hooks["things"].items():
-        if function is not_running:   # no failure to warn of: it may be starting
-            failed = True
-            continue
         key = ("things", owner)
         try:
             own = function(layout)

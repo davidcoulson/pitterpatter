@@ -10,10 +10,8 @@ from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntr
 from homeassistant.exceptions import HomeAssistantError
 
 import sextant
-from sextant import api, group_vacuums, group_wifi, hooks, layout_check, storage, tuning_page, world, ws
-from sextant.const import (
-    ADDON_NAMES, ADDON_RADAR, ADDON_SECTIONS, ADDON_VACUUMS, ADDON_WIFI, FAMILY, GROUP_COMMANDS, GROUP_TAPS, HANDED_OVER, SHARED_SECTIONS,
-)
+from sextant import api, const, group_vacuums, group_wifi, hooks, layout_check, storage, tuning_page, world, ws
+from sextant.const import ADDON_NAMES, ADDON_RADAR, ADDON_SECTIONS, ADDON_VACUUMS, ADDON_WIFI, FAMILY, GROUP_COMMANDS, GROUP_TAPS, SHARED_SECTIONS
 from conftest import make_hass
 import test_floor_steps
 from test_api import _Entries, _reloaded_api
@@ -58,6 +56,10 @@ def _owners():
     return {kind: list(owners) for kind, owners in sextant._engine.hooks.items()}
 
 
+def test_the_vacuums_are_handed_over():
+    assert const.HANDED_OVER == {ADDON_VACUUMS, ADDON_WIFI}
+
+
 # --- hooks ----------------------------------------------------------------------
 
 
@@ -71,23 +73,18 @@ def test_the_core_yields_a_group_with_an_add_on_and_takes_it_back(hass):
     before = _owners()
     _own(hass, *GROUPS)
     assert _owners() == {kind: ["vacuums"] if kind == "things" else [] for kind in hooks.KINDS} | {"payload": [ADDON_RADAR, ADDON_WIFI]}
-    assert hooks.things(sextant._engine.hooks, LAYOUT) is None, "vacuums nobody answers for are unknown, not gone"
+    assert hooks.things(sextant._engine.hooks, LAYOUT) == {"vacuum_rocky": False}, "the layout still says which vacuums there are"
     assert api._failing == set(), "an add-on that is still starting is no failure to warn of"
 
     remove = api.get(hass).register_hook(ADDON_VACUUMS, "things", lambda layout: {"rocky": True})
     assert _owners()["things"] == [ADDON_VACUUMS]
     assert hooks.things(sextant._engine.hooks, LAYOUT) == {"rocky": True}
     assert remove() is None   # Home Assistant refuses an unload callback that answers something true
-    assert hooks.things(sextant._engine.hooks, LAYOUT) is None
+    assert hooks.things(sextant._engine.hooks, LAYOUT) == {"vacuum_rocky": False}
 
     hass.config_entries.by_domain.clear()
     sextant._sync_addons(hass)
     assert _owners() == before
-
-
-def test_what_this_core_can_hand_over():
-    """The groups whose add-on's part is all in: the rest of this file is as if every one were."""
-    assert HANDED_OVER == frozenset({ADDON_WIFI})
 
 
 def test_the_loops_of_a_group_this_core_cannot_hand_over_go_on(tmp_path, monkeypatch):
@@ -129,7 +126,7 @@ def test_a_group_this_core_cannot_hand_over_stays_the_core_s(hass, monkeypatch):
     a.register_command("sextant/wifi/heat/clear", answer)
     assert (1, "the add-on's") not in _call(hass, "sextant/wifi/heat/clear").results
     _own(hass, ADDON_VACUUMS)
-    assert _owners()["things"] == ["vacuums"] and hooks.things(sextant._engine.hooks, LAYOUT) is None
+    assert _owners()["things"] == ["vacuums"]
 
 
 def test_registrations_of_a_group_an_older_core_cannot_hand_over_are_ignored(hass, monkeypatch):
@@ -240,7 +237,7 @@ def test_a_hook_survives_a_core_reload_and_its_remover_works_while_the_core_is_d
     assert api.get(hass) is None
     remove()
     sextant._sync_addons(hass)
-    assert hooks.things(sextant._engine.hooks, LAYOUT) is None
+    assert hooks.things(sextant._engine.hooks, LAYOUT) == {"vacuum_rocky": False}
 
 
 def test_only_an_add_on_of_the_family_registers_and_only_a_known_hook(hass):
@@ -620,7 +617,7 @@ def test_an_install_stops_the_group_s_loops_and_a_removal_starts_them(tmp_path, 
     changed("ADDED", ADDON_RADAR)
     assert "sextant_radar_task" not in hass.data and radar.cancelled
     assert hass.data["sextant_radar_rooms"] == {}, "or the room stays occupied until the add-on says otherwise"
-    assert _owners()["adjust_fix"] == [] and hooks.things(sextant._engine.hooks, LAYOUT) is None
+    assert _owners()["adjust_fix"] == [] and hooks.things(sextant._engine.hooks, LAYOUT) == {"vacuum_rocky": False}
 
     unload()
     asyncio.run(sextant.async_setup_entry(hass, entry))   # a restart with both installed
@@ -680,7 +677,7 @@ def test_a_disabled_or_failed_add_on_keeps_its_group_and_nothing_is_deleted(tmp_
     add_on.state = ConfigEntryState.NOT_LOADED if state == "disabled" else ConfigEntryState.SETUP_ERROR
     add_on.disabled_by = "user" if state == "disabled" else None
     sextant.async_dispatcher_send(hass, SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange.UPDATED, add_on)
-    assert hooks.things(sextant._engine.hooks, LAYOUT) is None and "sextant_robot_tick_stop" not in hass.data
+    assert hooks.things(sextant._engine.hooks, LAYOUT) == {"vacuum_rocky": False} and "sextant_robot_tick_stop" not in hass.data
     again = api.get(hass).register_hook(ADDON_VACUUMS, "things", lambda layout: {"rocky": True})   # enabled, or its next try
     assert hooks.things(sextant._engine.hooks, LAYOUT) == {"rocky": True}
     again()
@@ -721,3 +718,194 @@ def test_wifi_removed_while_the_core_is_starting_leaves_the_map_the_core_s(tmp_p
     monkeypatch.setattr(sextant, "_start_engine", removed_meanwhile)
     asyncio.run(sextant.async_setup_entry(hass, entry))
     assert group_wifi._map_is_current and list(sextant._engine.hooks["presence"]) == ["wifi"]
+
+
+# --- things an add-on places itself -----------------------------------------------
+
+
+def _box(name, x0, x1, **extra):
+    return {"entity_id": name, "poly": True, "cords": [{"x": x, "y": y} for x, y in ((x0, 0), (x1, 0), (x1, 500), (x0, 500))], **extra}
+
+
+@pytest.fixture
+def placing(tmp_path, monkeypatch):
+    """(hass, api, the sensors' states, the history): Sextant Vacuums runs, with rocky lined up and dusty not."""
+    hass = make_hass(tmp_path)
+    layout = {**copy.deepcopy(LAYOUT), "position_timeout": 20, "robots": {"vacuum.rocky": {"floor": "F"}, "vacuum.dusty": {}},
+              "floor": [{"name": "F", "scale": 100.0, "receivers": [],
+                         "zones": [_box("Den", 0, 500), _box("Hall", 600, 1000), _box("Void", 500, 600, no_go=True)],
+                         "subzones": [_box("Dock", 0, 100, zone="Den")]}]}
+    hass.data["sextant"] = {"layout": layout}
+    hass.data["sextant"]["api"] = api.SextantApi(hass)
+    hass.config_entries = _Entries()
+    monkeypatch.setattr(sextant, "apitricords", [{"ent": "phone", "cords": [1.0, 1.0], "zone": "Den", "updated": NOW, "note": SECRET}])
+    monkeypatch.setattr(sextant, "_presence_published", {})
+    monkeypatch.setattr(sextant, "_last_seen", {})
+    monkeypatch.setattr(sextant.time, "time", lambda: NOW)
+    sensors, points = {}, []
+    monkeypatch.setattr(sextant, "update_sextant_sensor_state", lambda _h, entity_id, state, attrs=None: sensors.update({entity_id: (state, attrs)}))
+    history = types.SimpleNamespace(
+        cfg={"min_interval": 2.0}, last_ts=lambda ent: None, record=lambda *a: None,
+        mark_gap=lambda ent: points.append((ent, "gap")), record_path=lambda *a: points.append(a))
+    monkeypatch.setattr(sextant, "get_position_history", lambda _h: history)
+    _own(hass, ADDON_VACUUMS)
+    a = api.get(hass)
+    a.register_hook(ADDON_VACUUMS, "things", lambda layout: {"vacuum_rocky": True, "vacuum_dusty": False})
+    return hass, a, sensors, points
+
+
+NOW = 1_800_000_000.0
+
+
+def _place(a, thing="vacuum_rocky", x=50, y=50, at=NOW, rms_m=0.3, row=None, location=None, addon=ADDON_VACUUMS):
+    return asyncio.run(a.place_thing(addon, thing, "F", x, y, at, estimator="robot", rms_m=rms_m,
+                                     row={"robot": "vacuum.rocky", "robot_state": "cleaning"} if row is None else row,
+                                     location={"vacuum_state": "cleaning", "trail_d": "M 1 2"} if location is None else location))
+
+
+def test_an_add_on_places_its_thing_and_reads_its_row_back(placing):
+    hass, a, sensors, _points = placing
+    _place(a)
+    assert sensors["sensor.vacuum_rocky_sextant_room"][0] == "Den" and sensors["sensor.vacuum_rocky_sextant_spot"][0] == "Dock"
+    assert sensors["sensor.vacuum_rocky_sextant_location"][1]["trail_d"] == "M 1 2"
+    assert a.placed(ADDON_VACUUMS) == {"vacuum_rocky": {
+        "cords": [50.0, 50.0], "raw": [50.0, 50.0], "zone": "Den", "sub_zone": "Dock", "floor": "F", "updated": NOW,
+        "robot": "vacuum.rocky", "robot_state": "cleaning"}}
+    assert SECRET not in repr((a.placed(ADDON_VACUUMS), sensors)), "nor the row of a thing it does not place"
+    a.placed(ADDON_VACUUMS)["vacuum_rocky"]["cords"].append(1)
+    assert a.placed(ADDON_VACUUMS)["vacuum_rocky"]["cords"] == [50.0, 50.0], "a copy"
+    a.touch_thing(ADDON_VACUUMS, "vacuum_rocky", NOW + 5)
+    assert a.placed(ADDON_VACUUMS)["vacuum_rocky"]["updated"] == NOW + 5
+    asyncio.run(a.drop_thing(ADDON_VACUUMS, "vacuum_rocky"))
+    assert a.placed(ADDON_VACUUMS) == {} and [r["ent"] for r in sextant.apitricords] == ["phone"]
+
+
+@pytest.mark.parametrize("wrong", [
+    {"thing": "phone"}, {"thing": "vacuum_dusty"}, {"x": float("nan")}, {"y": "1"}, {"at": float("inf")}, {"rms_m": float("nan")},
+    {"row": {"ent": "phone"}}, {"row": {"robot": 3}}, {"row": {}}, {"row": {"robot": "vacuum.rocky"}}, {"location": {"area_id": "attic"}}, {"addon": ADDON_RADAR}, {"addon": "sextant"}])
+def test_what_an_add_on_may_not_place_is_refused(placing, wrong):
+    _hass, a, sensors, _points = placing
+    before = copy.deepcopy(sextant.apitricords)
+    with pytest.raises(ValueError):
+        _place(a, **wrong)
+    assert sextant.apitricords == before and sensors == {}
+
+
+def test_an_add_on_neither_touches_nor_drops_a_thing_of_somebody_else(placing):
+    _hass, a, _sensors, _points = placing
+    a.touch_thing(ADDON_VACUUMS, "phone", NOW + 5)
+    asyncio.run(a.drop_thing(ADDON_VACUUMS, "phone"))
+    assert [(r["ent"], r["updated"]) for r in sextant.apitricords] == [("phone", NOW)]
+
+
+@pytest.mark.parametrize("act", [
+    lambda a: a.touch_thing(ADDON_VACUUMS, "phone", NOW + 5),
+    lambda a: asyncio.run(a.drop_thing(ADDON_VACUUMS, "phone")),
+    lambda a: _place(a, thing="phone"),
+    lambda a: a.record_path(ADDON_VACUUMS, "phone", "F", [(50, 50)], NOW - 30, NOW)], ids=["touch", "drop", "place", "line"])
+def test_an_add_on_whose_hook_names_somebody_elses_thing_does_not_get_it(placing, act):
+    """The layout says which vacuums there are, not the add-on: a faulty hook must not move or drop a phone."""
+    _hass, a, sensors, points = placing
+    a.register_hook(ADDON_VACUUMS, "things", lambda layout: {"vacuum_rocky": True, "phone": True})
+    sextant.apitricords[0].update(robot="vacuum.rocky", robot_state="cleaning")   # as if it had placed it before
+    before = copy.deepcopy(sextant.apitricords)
+    try:
+        act(a)   # a touch or a drop is passed over, the others are refused
+    except ValueError as err:
+        assert "not a thing" in str(err)
+    assert sextant.apitricords == before and sensors == {} and points == []
+
+
+def test_a_new_vacuum_is_placed_as_soon_as_its_first_line_up_is_saved(placing):
+    hass, a, _sensors, _points = placing
+    del hass.data["sextant"]["layout"]["robots"]
+    a.register_hook(ADDON_VACUUMS, "things", lambda layout: {thing: True for thing in ("vacuum_rocky",) if layout.get("robots")})
+    with pytest.raises(ValueError):
+        _place(a)
+    asyncio.run(a.edit_sections(ADDON_VACUUMS, lambda own: own.update(robots={"vacuum.rocky": {"floor": "F"}})))
+    _place(a)
+    assert "vacuum_rocky" in a.placed(ADDON_VACUUMS)
+
+
+def test_the_refusal_of_a_malformed_point_does_not_say_where_it_is(placing):
+    _hass, a, _sensors, _points = placing
+    with pytest.raises(ValueError, match="point") as refused:
+        a.record_path(ADDON_VACUUMS, "vacuum_rocky", "F", [(4321, 8765, 1)], NOW - 30, NOW)
+    assert "4321" not in str(refused.value) and "8765" not in str(refused.value)
+
+
+def test_an_add_on_that_has_stopped_places_nothing(placing):
+    """A read that comes back after its unload, or while a Sextant that runs the vacuums itself has taken over."""
+    hass, a, _sensors, _points = placing
+    hass.config_entries.by_domain.clear()
+    sextant._sync_addons(hass)
+    with pytest.raises(ValueError):
+        _place(a)
+
+
+@pytest.mark.parametrize("why", ["stopped", "removed", "not lined up"])
+def test_a_row_that_is_no_longer_the_add_on_s_is_neither_touched_nor_dropped(placing, why):
+    """The core's own, once it has the vacuums back, look just like it."""
+    hass, a, _sensors, _points = placing
+    _place(a)
+    if why == "stopped":
+        hass.config_entries.by_domain.clear()
+        sextant._sync_addons(hass)
+        assert a.placed(ADDON_VACUUMS) == {}
+    else:
+        a.register_hook(ADDON_VACUUMS, "things", lambda layout: {} if why == "removed" else {"vacuum_rocky": False})
+    a.touch_thing(ADDON_VACUUMS, "vacuum_rocky", NOW + 5)
+    asyncio.run(a.drop_thing(ADDON_VACUUMS, "vacuum_rocky"))
+    assert [r["updated"] for r in sextant.apitricords if r["ent"] == "vacuum_rocky"] == [NOW]
+
+
+def test_a_drawn_line_is_kept_with_the_rooms_and_spots_of_a_placement(placing):
+    _hass, a, _sensors, points = placing
+    a.record_path(ADDON_VACUUMS, "vacuum_rocky", "F", [(50, 50), (300, 50), None, (510, 50), (700, 50)], NOW - 12, NOW, new=True)
+    at = [NOW - 12 + 10 * n / 4 for n in (1, 2, 3, 4)]   # ends one min_interval early, or the placement at NOW is not kept
+    assert points == [("vacuum_rocky", "gap"),
+                      ("vacuum_rocky", at[0], 0.5, 0.5, "F", 100.0, "Den", "Dock"),
+                      ("vacuum_rocky", at[1], 3.0, 0.5, "F", 100.0, "Den", "unknown"),
+                      ("vacuum_rocky", "gap"),
+                      ("vacuum_rocky", at[2], 5.1, 0.5, "F", 100.0, "Den", "unknown"),   # out of the no-go area, into the room it was in
+                      ("vacuum_rocky", at[3], 7.0, 0.5, "F", 100.0, "Hall", "unknown")]
+
+
+def test_a_drawn_line_starts_after_what_is_kept_and_only_of_a_thing_of_its_own(placing, monkeypatch):
+    hass, a, _sensors, points = placing
+    monkeypatch.setattr(sextant.get_position_history(hass), "last_ts", lambda ent: NOW - 4)
+    a.record_path(ADDON_VACUUMS, "vacuum_rocky", "F", [(50, 50), (60, 50)], NOW - 30, NOW)
+    assert [p[1] for p in points] == [NOW - 3, NOW - 2]
+    for thing, line in (("phone", [(1, 1)]), ("vacuum_rocky", [(1, float("nan"))]), ("vacuum_rocky", [(1, 1, 1)])):
+        with pytest.raises(ValueError):
+            a.record_path(ADDON_VACUUMS, thing, "F", line, NOW - 30, NOW)
+    assert len(points) == 2
+
+
+def test_how_long_a_vacuums_position_counts(placing):
+    _hass, a, _sensors, _points = placing
+    assert a.robot_timeout() == 50.0   # robot_poll_secs' 30 and two passes, over the house's 20
+
+
+# --- an add-on that is not running --------------------------------------------------
+
+
+def test_an_add_on_that_is_not_running_stops_no_clean_up(placing):
+    """Unknown things hold back every deletion in the house; the vacuums are in the layout all the same."""
+    hass, _a, _sensors, _points = placing
+    hass.data[api.REGISTERED]["hooks"].clear()
+    sextant._sync_addons(hass)
+    layout = storage.get_layout(hass)
+    layout["robots"]["vacuum.rocky"]["fit"] = {"transform": {"scale": 1}}
+    assert hooks.things(sextant._engine.hooks, layout) == {"vacuum_rocky": True, "vacuum_dusty": False}
+
+
+def test_the_core_forgets_a_trail_it_was_drawing_when_it_hands_the_vacuums_over(hass, monkeypatch):
+    """Taking them back, it would draw all the add-on drew meanwhile a second time."""
+    monkeypatch.setattr(group_vacuums, "_robot_state", {"vacuum.rocky": {"path_n": 40, "path_at": 1.0}})
+    hass.data["sextant_robot_tick_stop"] = lambda: None
+    sextant._stop_yielded(hass)
+    assert group_vacuums._robot_state
+    _own(hass, ADDON_VACUUMS)
+    sextant._stop_yielded(hass)
+    assert group_vacuums._robot_state == {}
