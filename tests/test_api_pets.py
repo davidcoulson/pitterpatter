@@ -140,6 +140,18 @@ def test_the_five_minutes_are_each_thing_s_own_and_any_answer_ends_them(garden, 
     assert cycle("rex") != "Outside", "held again"
 
 
+def test_going_upstairs_ends_the_five_minutes(garden, monkeypatch):
+    cycle, beyond = garden
+    _says(monkeypatch, "late")
+    cycle("rex")
+    _ago("rex", "unread_since", 3600)
+    with monkeypatch.context() as upstairs:
+        upstairs.setattr(sextant, "_ground_floor", lambda *args: False)
+        cycle("rex")
+    beyond.add("rex")
+    assert cycle("rex") != "Outside", "down again: held anew, not yet by the distance rule"
+
+
 def test_a_cat_nobody_answers_for_reads_inside_after_the_five_minutes_too(garden, monkeypatch):
     cycle, beyond = garden
     beyond.add("meg")

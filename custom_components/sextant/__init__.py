@@ -4180,10 +4180,10 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
         way_out = None
         if walk_out and cls in rooms_mod.PET_CLASSES:
             way_out = _pets(state).outside(hass, layout, entity, cls, n_prox, nearest_m)
-            if way_out == api_mod.UNREAD:
-                way_out = _unread_way_out(state, entity, cls, now)
-            else:
-                (state.outside_state.get(entity) or {}).pop("unread_since", None)
+        if way_out == api_mod.UNREAD:
+            way_out = _unread_way_out(state, entity, cls, now)
+        else:   # answered, or not asked about: upstairs
+            (state.outside_state.get(entity) or {}).pop("unread_since", None)
         if walk_out and valid is not None and way_out not in ("exempt", api_mod.UNREAD) and isinstance(scale, (int, float)) and scale > 0:
             outside_m = float(valid.distance(test_point)) / scale
         # The unsmoothed fix's distance too: the filter clips to the floor's
