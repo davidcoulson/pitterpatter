@@ -517,7 +517,11 @@ def let_go(hass, now) -> None:
 
 def forget_timers() -> None:
     """For a hand-over to an add-on: kept, a timer from before it had the radars pins at the first reading after it gave
-    them back. Not part of let_go, which the last radar leaving the plan calls too."""
+    them back. Not part of let_go, which the last radar leaving the plan calls too. What it last saw goes as well, for a
+    core that was down at the hand-over and never let go."""
+    global _radar_frame
+    _radar_frame = {"t": 0.0, "targets": [], "claims": {}}
+    _radar_tracker.clear()
     for table in (_radar_still, _radar_last_pin, _radar_pet_claims, _room_presence_on):
         table.clear()
 

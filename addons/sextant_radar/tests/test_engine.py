@@ -95,6 +95,17 @@ def test_a_still_target_and_a_still_thing_make_one_pin(tmp_path):
                    "since": t0, "frame": 3}
 
 
+def test_a_pin_seen_by_radars_with_long_names_stays_within_the_core_s_limit(tmp_path, monkeypatch):
+    hass, core, _ = house(tmp_path)
+    monkeypatch.setattr(engine, "_radar_names", lambda _target: ["a" * 255] * 3)
+    t0 = time.time()
+    for dt in (0, 61, 62):
+        core.rows = [fix("phone", (520, 815), at=t0 + dt)]
+        _cycle(hass, t0 + dt)
+    [pin] = core.pins
+    assert len(pin["source"]) == 500 and pin["source"].startswith("mmwave:a")
+
+
 def test_no_pin_while_it_moves_or_with_pins_off(tmp_path):
     hass, core, _ = house(tmp_path)
     t0 = time.time()

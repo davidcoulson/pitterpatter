@@ -421,7 +421,8 @@ async def _add_auto_pin(hass, ent, target, api, frame):
         return False
     x, y = target["cords"]
     # Nothing from before the radar saw them settle here: that is ``since``.
-    if not await link.add_pin(hass, ent, target["floor"], x, y, source=f"{AUTO_PIN_SOURCE}:{'+'.join(_radar_names(target))}",
+    source = f"{AUTO_PIN_SOURCE}:{'+'.join(_radar_names(target))}"[:500]   # the core refuses a longer one
+    if not await link.add_pin(hass, ent, target["floor"], x, y, source=source,
                               since=(_radar_still.get(ent) or {}).get("since", 0.0), frame=frame):
         return False
     return True
