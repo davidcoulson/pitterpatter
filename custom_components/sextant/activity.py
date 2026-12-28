@@ -12,17 +12,22 @@ KEEP_S = 7 * 86400
 MAX_STEP_S = 30.0    # a gap between framed cycles counts this much at most: a collar out of earshot earns nothing
 
 
-def add(store, entity, prev_t, now, shake, fall):
-    """Credit the time since the last framed cycle (prev_t) at this cycle's weight."""
-    weight = FAST_WEIGHT if fall else 1 if shake else 0
-    if prev_t is None or not weight:
-        return
-    dt = min(max(0.0, now - prev_t), MAX_STEP_S)
-    if dt <= 0:
+def can_be_earned(points, before, now) -> bool:
+    """Whether motion from ``before`` (None: not heard before) to now can have earned this: None, or no more than fast motion."""
+    if points is None:
+        return True
+    dt = 0.0 if before is None else min(max(0.0, now - before), MAX_STEP_S)
+    most = FAST_WEIGHT * dt / 60.0 * (1 + 1e-9)   # the same sum in another order may round up
+    return type(points) in (int, float) and 0 <= points <= most   # NaN is not
+
+
+def add(store, entity, now, points):
+    """Add what a stretch of motion earned to the hour it ends in, and drop the hours past KEEP_S."""
+    if not points:
         return
     buckets = store.setdefault(entity, {})
     key = str(int(now // BUCKET_S * BUCKET_S))
-    buckets[key] = buckets.get(key, 0.0) + weight * dt / 60.0
+    buckets[key] = buckets.get(key, 0.0) + points
     for old in [k for k in buckets if float(k) < now - KEEP_S - BUCKET_S]:
         del buckets[old]
 

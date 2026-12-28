@@ -35,6 +35,7 @@ CORE_NAMES = {
         "EVENTS_SETTLE_S",   # an arrival from before the settling is no news
     },
     "apple": set(),
+    "pets": {"_tuning"},
 }
 
 # What the rest of the package reads of each group, by the file that does.
@@ -56,6 +57,7 @@ GROUP_NAMES = {
     },
     "people": {"__init__.py": {"TUNING", "attach"}},
     "apple": {"__init__.py": {"TUNING", "attach", "disown", "setup"}},
+    "pets": {"__init__.py": {"TUNING", "attach"}},
 }
 
 # The settings of the Tuning page each group brings (TUNING in its file).
@@ -66,9 +68,10 @@ SETTINGS = {
     "wifi": {"wifi_floor_weight"},
     "people": {"zone_agree_secs", "floor_companion_secs", "gps_stale_secs", "gps_leave_m", "sleep_start_hour", "sleep_end_hour"},
     "apple": set(),
+    "pets": {"outside_faint_prox", "outside_faint_m", "outside_near_m", "door_pet_out_secs"},
 }
 # Declared by a group, for a step that is the core's (and off without the setting).
-CORE_STEPS = {"zone_agree_secs", "floor_companion_secs"}
+CORE_STEPS = {"zone_agree_secs", "floor_companion_secs", "door_pet_out_secs"}
 
 MOVED = {
     "radar": {
@@ -101,6 +104,7 @@ MOVED = {
         "_person_sleep", "_phone_entities", "_phone_notifier", "_phone_ssids", "_place_pending",
     },
     "apple": {"_phone_use", "_watch_worn"},
+    "pets": {"_faint_signal"},
 }
 
 
@@ -162,7 +166,7 @@ def test_every_group_is_attached_at_import():
     """No setup has run here: a cycle that finds a group missing would sweep the settings of its things."""
     attached = {kind: list(owners) for kind, owners in sextant._engine.hooks.items()}
     assert attached == {"things": ["vacuums"], "adjust_fix": ["radar"], "forget": ["radar"], "floor_moved": ["radar", "wifi"], "floor_factors": ["wifi"],
-                        "floor_cells": ["wifi"], "presence": ["wifi"], "payload": [], "people": ["people"], "adverts": ["apple"]}
+                        "floor_cells": ["wifi"], "presence": ["wifi"], "payload": [], "people": ["people"], "adverts": ["apple"], "pets": ["pets"]}
     assert {owner for owners in attached.values() for owner in owners} == {_name(path) for path in GROUPS}
 
 

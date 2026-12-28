@@ -48,9 +48,6 @@ PAGE = {
         "park_move_secs": ("Parked move after (s)", "how long the point must stay that far away before a parked thing changes room"),
         "outside_margin_m": ("Outside beyond (m)", "a fix this far beyond every room reads Outside; 0 turns it off"),
         "outside_secs": ("Outside after (s)", "for this long before it reads Outside, and back inside"),
-        "outside_faint_prox": ("Dog outside: heard by at most", "a dog heard by no more than this many proxies, with the nearest at least the distance below away, reads Outside even when its fix lands in a room; 0 turns it off"),
-        "outside_faint_m": ("Dog outside: nearest at least (m)", "the nearest proxy this far or farther, with few hearing it, is a dog in the garden"),
-        "outside_near_m": ("Dog inside: nearest within (m)", "a proxy this close means the dog is back in the house"),
     },
     "Spots": {
         "subzone_switch_secs": ("Spot switch dwell (s)", "a spot change waits this long"),
@@ -102,7 +99,6 @@ PAGE = {
         "door_entry_grace_secs": None,
         "door_arrival_secs": None,
         "door_leave_secs": None,
-        "door_pet_out_secs": ("Walking pet let out of a shut room (s)", "a pet shut in a room is let out once, over this long, its position was out of the room or another floor outvoted the room's on most cycles and its collar moved; a still collar never lets one out; 0 = off"),
         "door_floor_margin": None,
         "sensor_gone_secs": None,
         "sensor_stuck_secs": None,

@@ -20,8 +20,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.service import async_register_admin_service
 
-from . import calibration, election_log, history, person_log, runtime, watch_adverts, wifi, world
-from .activity import FAST_WEIGHT
+from . import activity, calibration, election_log, history, person_log, runtime, watch_adverts, wifi, world
 from .const import (
     ADDON_COMMANDS, ADDON_NAMES, ADDON_RADAR, ADDON_SECTIONS, ADDON_SERVICES, DOMAIN, FAMILY, GROUP_COMMANDS, GROUP_TAPS, HANDED_OVER,
     PLACED_FIELDS, SHARED_SECTIONS)
@@ -55,8 +54,9 @@ _SERVICE_SCHEMAS = {
 PRESENCE_CALLS = ("begin", "clients", "word", "learn", "sample", "state", "restore", "save")
 PEOPLE_CALLS = ("begin", "evidence", "ask", "told", "unknown", "rest", "events", "state", "restore")
 ADVERT_CALLS = ("worn", "in_use", "attributes")
+PET_CALLS = ("outside", "moved")
 # The kinds of hook that are an object, and the calls each has.
-OBJECTS = {"presence": PRESENCE_CALLS, "people": PEOPLE_CALLS, "adverts": ADVERT_CALLS}
+OBJECTS = {"presence": PRESENCE_CALLS, "people": PEOPLE_CALLS, "adverts": ADVERT_CALLS, "pets": PET_CALLS}
 # What placed() gives of a row, with the add-on's own fields.
 _ROW_FIELDS = ("cords", "raw", "zone", "sub_zone", "floor", "updated")
 # The keys of the callbacks that failed on their last call, each warned about already.
@@ -100,9 +100,9 @@ class SextantApi:
         if not isinstance(layout, dict):   # a fresh install's is an empty list
             layout = {}
         owners = layout.get("thing_owners") or {}
-        activity = _core()._cat_activity
-        return {"fast_weight": FAST_WEIGHT,
-                "things": {slug: {"class": cls, "owner": owners.get(slug), "buckets": dict(activity.get(slug) or {})}
+        points = _core()._cat_activity
+        return {"fast_weight": activity.FAST_WEIGHT,
+                "things": {slug: {"class": cls, "owner": owners.get(slug), "buckets": dict(points.get(slug) or {})}
                            for slug, cls in (layout.get("thing_classes") or {}).items()}}
 
     def after_cycle(self, callback: Callable[[], None]) -> Callable[[], None]:
@@ -207,6 +207,12 @@ class SextantApi:
         "adverts" is an object with ADVERT_CALLS, as group_apple.SOURCE: worn(hass, thing, max_age) -> bool or None;
         in_use(hass, thing, max_age, tracker) -> bool or None, ``tracker`` the device_tracker of a thing not named after
         its own, else None; attributes(watches, phones, screens, now, before) -> the location sensor's ADVERT_FIELDS.
+        "pets" is an object with PET_CALLS, as group_pets.SOURCE: outside(hass, layout, thing, class, proxies that hear it,
+        metres to the nearest or None), for a cat, dog or paw on the ground floor each cycle -> "exempt" (never outside),
+        "out", "in" or "between" (counts as outside, as inside, stays as it is), "unread" (cannot say: it stays
+        as it is for five minutes, then as None, a cat as "exempt") or None (only the distance rule); moved(thing, when its
+        collar was heard before or None, now, shake, fall) -> the points this stretch earns, a plain int or float, or
+        None: no more than fast motion all the way, of which activity.MAX_STEP_S count at most. The core keeps the points.
         Like after_cycle's it stays across a reload of Sextant."""
         if lacks := [n for n in OBJECTS.get(kind, ()) if not callable(getattr(function, n, None))]:
             raise ValueError(f"{'an' if kind == 'adverts' else 'a'} {kind} source also has {lacks}")
@@ -674,7 +680,7 @@ _TAPS = {"reads": "READERS", "tick": "TICKS", "pushes": "PUSHES"}
 # Which argument of a kind of hook (hooks.KINDS) is the layout, None for no argument. A kind not in here is refused.
 LAYOUT_ARGUMENT = {"things": 0, "adjust_fix": 2, "forget": None, "floor_moved": None, "floor_factors": 1, "floor_cells": None,
                    "presence": None,   # an object: _shown_presence shows it the layout
-                   "payload": None, "people": None, "adverts": None}   # objects: _shown_people, _shown_adverts
+                   "payload": None, "people": None, "adverts": None, "pets": None}   # objects: _shown_people, _shown_adverts, _shown_pets
 
 
 def _addon(addon: str) -> str:
@@ -758,12 +764,13 @@ def _is_view(view) -> bool:
         for mine in assigned.values())
 
 
-def _guard(kind: str, addon: str, source, name: str, otherwise=lambda: None, good=lambda answer: True) -> Callable:
-    """One call of an add-on's object, answering ``otherwise()`` when it fails or its answer is not ``good``."""
+def _guard(kind: str, addon: str, source, name: str, otherwise=lambda: None, good=lambda answer: True, each=None) -> Callable:
+    """One call of an add-on's object, answering ``otherwise()`` when it fails or its answer is not ``good``. ``each`` is
+    which argument names the thing: one it fails for is no news each time another works."""
     ask = getattr(source, name)
 
     def call(*args):
-        key = (kind, addon, name)
+        key = (kind, addon, name) if each is None else (kind, addon, name, args[each])
         try:
             answer = ask(*args)
             if not good(answer):
@@ -911,6 +918,21 @@ def _shown_adverts(addon: str, source):
         attributes=guard("attributes", dict, _are_adverts))
 
 
+def _shown_pets(addon: str, source):
+    """An add-on's rules of the pets as the core asks them. Where outside() fails the answer is UNREAD."""
+    @functools.wraps(source.moved)
+    def moved(thing, before, now, *how):
+        if not activity.can_be_earned(points := source.moved(thing, before, now, *how), before, now):
+            raise ValueError("answered points that stretch cannot have earned")
+        return points
+
+    outside = _guard("pets", addon, source, "outside", lambda: UNREAD, lambda answer: answer is None or type(answer) is str
+                     and answer in ("exempt", "out", "in", "between", UNREAD), each=2)
+    return types.SimpleNamespace(
+        outside=lambda hass, layout, *rest: outside(hass, _shown(layout, SHARED_SECTIONS), *rest),
+        moved=_guard("pets", addon, types.SimpleNamespace(moved=moved), "moved", each=0))
+
+
 def _counted(addon: str, function):
     """An add-on's floor_cells: a count, or nothing when it fails, so a layout import goes on."""
     def cells(floor) -> int:
@@ -940,7 +962,7 @@ def addon_hooks(hass) -> list[tuple[str, str, Callable]]:
         if not yields(hass, addon):
             continue
         if kind in _core().hooks.KINDS and kind in LAYOUT_ARGUMENT:
-            wrap = {"presence": _shown_presence, "people": _shown_people, "adverts": _shown_adverts, "floor_cells": _counted}.get(kind)
+            wrap = {"presence": _shown_presence, "people": _shown_people, "adverts": _shown_adverts, "pets": _shown_pets, "floor_cells": _counted}.get(kind)
             found.append((addon, kind, wrap(addon, function) if wrap else shown(LAYOUT_ARGUMENT[kind], function)))
         else:
             _LOGGER.warning("%s gives Sextant a hook this version does not know, which is left out: %s", ADDON_NAMES[addon], kind)

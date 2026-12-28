@@ -491,7 +491,8 @@ ENTRY_POINTS = {"_cycle_once", "_sync_addons", "_start_engine", "async_unload_en
                 "_update_people", "drop_thing", "sweep_untracked_things", "_import_layout", "_stage_marks", "addon_payload"}
 # The same for code that runs at import: only the groups attaching their hooks.
 AT_IMPORT = ["group_radar.attach(_engine.hooks)", "group_vacuums.attach(_engine.hooks)",
-             "group_wifi.attach(_engine.hooks)", "group_people.attach(_engine.hooks)", "group_apple.attach(_engine.hooks)"]
+             "group_wifi.attach(_engine.hooks)", "group_people.attach(_engine.hooks)", "group_apple.attach(_engine.hooks)",
+             "group_pets.attach(_engine.hooks)"]
 
 
 def _source(module):
@@ -568,7 +569,7 @@ def test_two_engines_share_no_hooks():
     a, b = engine_state.EngineState(), engine_state.EngineState()
     hooks.add(a.hooks, "things", "a", dict)
     assert b.hooks == hooks.new() == {"things": {}, "adjust_fix": {}, "forget": {}, "floor_moved": {}, "floor_factors": {},
-                                      "floor_cells": {}, "presence": {}, "payload": {}, "people": {}, "adverts": {}}
+                                      "floor_cells": {}, "presence": {}, "payload": {}, "people": {}, "adverts": {}, "pets": {}}
 
 
 class _Poisoned:
