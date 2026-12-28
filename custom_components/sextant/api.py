@@ -543,13 +543,18 @@ def _mapping_of_rows(value) -> bool:
     return value is None or isinstance(value, dict) and all(isinstance(row, dict) for row in value.values())
 
 
+def _text_or_none(value) -> bool:
+    """What the person cycle may use as a key."""
+    return value is None or isinstance(value, str)
+
+
 def _is_view(view) -> bool:
     """Whether what begin() answered has the shape the person cycle reads."""
     if not (isinstance(view, dict) and isinstance(view.get("by_person", {}), dict)
             and _mapping_of_rows(view.get("candidates")) and _mapping_of_rows(view.get("aps"))):
         return False
     assigned = view.get("assigned")
-    return (all(isinstance(c.get("ssid"), (str, type(None))) for c in (view.get("candidates") or {}).values())
+    return (all(_text_or_none(c.get(key)) for c in (view.get("candidates") or {}).values() for key in ("ssid", "mac"))
             and (assigned is None or isinstance(assigned, dict) and all(
                 isinstance(mine, list) and all(isinstance(a, dict) and isinstance(a.get("entity"), str) for a in mine)
                 for mine in assigned.values())))
@@ -575,7 +580,7 @@ def _shown_presence(addon: str, source):
         return call
 
     begin, sample, save = guard("begin", good=_is_view), guard("sample"), getattr(source, "save")
-    word = guard("word", lambda: UNREAD, lambda answer: answer is None or isinstance(answer, dict))
+    word = guard("word", lambda: UNREAD, lambda answer: answer is None or isinstance(answer, dict) and _text_or_none(answer.get("entity")))
     read = True
 
     def view(hass, layout, by_person) -> dict:

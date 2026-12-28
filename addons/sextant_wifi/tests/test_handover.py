@@ -624,3 +624,36 @@ def test_samples_not_saved_yet_go_over_to_the_add_on_and_back(house, monkeypatch
     asyncio.run(sextant._wifi_reclaim(hass))
     assert group_wifi._wifi_heat == kept
     assert asyncio.run(group_wifi.load_wifi_heat(hass)) == kept
+
+
+@pytest.mark.parametrize("call", ["begin", "word"])
+def test_an_answer_that_cannot_be_looked_up_stops_nobody_else(house, cycle, monkeypatch, call):
+    other, its = "person.sam", "device_tracker.sams_iphone_wifi"
+    real, broken = getattr(sextant_wifi.PresenceSource, call), [False]
+
+    def answer(*args):
+        found = real(*args)
+        if broken[0] and call == "begin":
+            found["candidates"][ROUTER]["mac"] = ["aa"]
+        elif broken[0] and args[0] == PERSON:
+            return {**found, "entity": [ROUTER]}
+        return found
+
+    monkeypatch.setattr(sextant_wifi.PresenceSource, call, staticmethod(answer))
+
+    def view(*args):
+        return {"assigned": {PERSON: [{"entity": ROUTER}], other: [{"entity": its}]}, "aps": {},
+                "candidates": {e: {"home": cycle.on_wifi[0] or e == ROUTER, "ap": "ap1", "mac": "aa"} for e in (ROUTER, its)}}
+
+    for module in (group_wifi, engine):
+        monkeypatch.setattr(module, "_wifi_cycle", view)
+    layout = house.hass.data["sextant"]["layout"]
+    layout["thing_owners"]["other phone"], layout["thing_classes"]["other phone"] = other, "phone"
+    layout["person_trackers"][other] = [APP + "_2"]
+    for visits in (sextant._person_visits, sextant._event_visits):
+        visits[other] = dict(visits[PERSON])
+    _set_up(house)
+    cycle()
+    broken[0] = True
+    cycle.on_wifi[0] = False   # Sam leaves while Robin's answer is bad
+    assert cycle()[1] == ["sextant_person_left"]

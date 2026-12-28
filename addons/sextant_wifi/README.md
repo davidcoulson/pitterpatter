@@ -44,6 +44,15 @@ After more than an hour like that and then a restart of Home Assistant, someone
 who comes home on Bluetooth or GPS in the first five minutes gets no
 `sextant_person_arrived`.
 
+## Known limits
+
+- After more than a minute in which Wi-Fi cannot be read, a real departure can be
+  told up to five minutes late, and not at all if they are back by then.
+- If the add-on's set-up fails partway, up to ten minutes of signal map samples
+  not yet saved can be lost.
+- Around the change between Sextant and the add-on, one router reading can count
+  twice in the signal map.
+
 ## Removing
 
 Delete the **Sextant Wi-Fi** entry under Settings > Devices & services, then
