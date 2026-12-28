@@ -6410,8 +6410,32 @@ _rooms_from = 0.0     # when the rooms first published this run
 
 def radar_rooms(hass, rooms: dict) -> None:
     """Take a group's say on which rooms are occupied, {(floor, room): {"count", "held", ...}}, and publish it at once."""
+    _end_rooms_wait(hass)
+    hass.data.pop("sextant_rooms_until", None)
     hass.data["sextant_radar_rooms"] = rooms
     _publish_rooms(hass)
+
+
+# How long from its first setup after a reload Sextant waits for a radar add-on to say the rooms again.
+RADAR_ROOMS_KEEP_S = 30.0
+
+
+def _end_rooms_wait(hass) -> None:
+    if timer := hass.data.pop("sextant_rooms_timer", None):
+        timer.cancel()
+
+
+def _keep_radar_rooms(hass) -> None:
+    """Keep the radars' last word on the rooms until their add-on says again. One disabled while Sextant was down could not
+    take its word back, so then it goes at once; a silent one's goes after RADAR_ROOMS_KEEP_S."""
+    _end_rooms_wait(hass)
+    if not hass.data.get("sextant_radar_rooms") or all(e.disabled_by for e in hass.config_entries.async_entries(ADDON_RADAR)):
+        hass.data.pop("sextant_radar_rooms", None)
+        hass.data.pop("sextant_rooms_until", None)
+        return
+    loop = asyncio.get_running_loop()
+    until = hass.data.setdefault("sextant_rooms_until", loop.time() + RADAR_ROOMS_KEEP_S)   # once: more reloads add none
+    hass.data["sextant_rooms_timer"] = loop.call_later(max(0.0, until - loop.time()), radar_rooms, hass, {})
 
 
 def _publish_rooms(hass):
@@ -9732,6 +9756,7 @@ def _stop_loops(hass) -> None:
         task = hass.data.pop(key, None)
         if task:
             task.cancel()
+    _end_rooms_wait(hass)
 
 
 async def _reset_runtime_state(hass, forget: bool = False) -> list:
@@ -9751,12 +9776,14 @@ async def _reset_runtime_state(hass, forget: bool = False) -> list:
         for key in [k for k in hass.data if str(k).startswith("sextant_")
                     and k not in ("sextant_views_registered", "sextant_stop_listeners", "sextant_reloading",
                                   "sextant_reload_blocked", cycle_recorder.LOCK, cycle_recorder.STOPS,
+                                  "sextant_rooms_until",  # or each code reload gives the kept rooms longer
                                   api_mod.AFTER_CYCLE, api_mod.REGISTERED,  # the add-ons stay loaded and register once
                                   KPI_LOCK,  # an add-on may be holding it
                                   LAYOUT_VERSION,  # and may hold a version from before
                                   "sextant_started_requirements")  # installed only at a restart
                     # The mmWave group's rooms are the core's, though the name begins as Sextant Radar's own do.
-                    and (k == "sextant_radar_rooms" or not any(k == addon or str(k).startswith(f"{addon}_") for addon in FAMILY[1:]))]:
+                    and (k == "sextant_radar_rooms" and not api_mod.yields(hass, ADDON_RADAR)  # else the add-on's last word
+                         or k != "sextant_radar_rooms" and not any(k == addon or str(k).startswith(f"{addon}_") for addon in FAMILY[1:]))]:
             hass.data.pop(key, None)
         hass.data.pop(DOMAIN, None)
         return _forget_code(hass, __name__, DOMAIN) if forget else []
@@ -10219,6 +10246,7 @@ async def async_setup(hass, config):
             task = hass.data.pop(key, None)
             if task:
                 task.cancel()
+        _end_rooms_wait(hass)
         try:
             await flush_position_history(hass)
         except Exception as e:
@@ -10353,6 +10381,9 @@ async def async_setup(hass, config):
             old_task.cancel()
         if not api_mod.yields(hass, ADDON_RADAR):
             hass.data["sextant_radar_task"] = hass.async_create_task(group_radar._radar_loop(hass))
+        else:
+            group_radar.forget_timers()   # one installed while Sextant was down was never handed over to
+            _keep_radar_rooms(hass)
 
         await _check_moved_calibration(hass)   # here, where the layout has been read
 
@@ -10551,6 +10582,7 @@ def _stop_yielded(hass) -> None:
     if api_mod.yields(hass, ADDON_RADAR) and (task := hass.data.pop("sextant_radar_task", None)):
         task.cancel()
         group_radar.let_go(hass, time.time())
+        group_radar.forget_timers()
 
 
 async def _check_addon(hass, addon: str, started: bool = False) -> None:
