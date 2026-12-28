@@ -733,7 +733,8 @@ def sync(hass) -> None:
         api.sync()
 
 
-# word()'s answer when Wi-Fi could not be read: no word either way, which is not "gone".
+# What word() answers when Wi-Fi could not be read, and worn() and in_use() when the adverts could not: no word either
+# way, which is not "gone" or "unknown".
 UNREAD = object()
 
 
@@ -902,9 +903,9 @@ def _are_adverts(answer) -> bool:
 def _shown_adverts(addon: str, source):
     """An add-on's reader of the watches' and screens' advertisements. It is given a thing's tracker, never its id."""
     guard = functools.partial(_guard, "adverts", addon, source)
-    in_use = guard("in_use", good=lambda answer: answer is None or isinstance(answer, bool))
+    in_use = guard("in_use", lambda: UNREAD, lambda answer: answer is None or isinstance(answer, bool))
     return types.SimpleNamespace(
-        worn=guard("worn", good=lambda answer: answer is None or isinstance(answer, bool)),
+        worn=guard("worn", lambda: UNREAD, lambda answer: answer is None or isinstance(answer, bool)),
         in_use=lambda hass, ent, max_age, irk=None: in_use(hass, ent, max_age, watch_adverts.tracker_of(hass, irk) if irk else None),
         attributes=guard("attributes", dict, _are_adverts))
 

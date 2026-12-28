@@ -441,6 +441,7 @@ reload_code:
             - sextant_wifi
             - sextant_lab
             - sextant_people
+            - sextant_people_apple
 
 record_cycles:
   name: Record cycles

@@ -219,3 +219,40 @@ def test_an_advert_home_assistant_drops_is_read_from_the_scanners(monkeypatch):
     near.raw, near.manufacturer_data = b"\x02\x01\x06", {}
     assert wa.in_use_now(hass, "p", 120) is True          # kept: a later packet without it does not undo it
     assert wa.in_use_now(hass, "p", 1) is None            # far has no raw bytes to prove its packet carried it
+
+
+def test_a_tracker_is_its_own():
+    """Sextant People: Apple is given the tracker (api._shown_adverts), never the id."""
+    assert wa.tracker_of(None, "device_tracker.ipad") == "device_tracker.ipad"
+
+
+def test_a_start_that_fails_halfway_takes_everything_back(monkeypatch):
+    from types import SimpleNamespace as NS
+    import sys
+    import homeassistant.components as comps
+    live, written = [], []
+
+    def on(name):
+        live.append(name)
+        return lambda: live.remove(name)
+
+    info = NS(address="69:8F:F9:24:7D:BD", source="proxy", rssi=-60, manufacturer_data={wa.APPLE: bytes.fromhex("10053b1caabbcc")})
+
+    def register(hass, seen, matcher, mode):
+        seen(info, None)   # Home Assistant replays what it has heard at once: the flush timer runs
+        return on("callback")
+
+    bluetooth = NS(BluetoothCallbackMatcher=dict, BluetoothScanningMode=NS(PASSIVE="passive"), async_register_callback=register,
+                   async_register_advertisement_callback=lambda hass, cb, addr: on("adverts"))
+    monkeypatch.setitem(sys.modules, "homeassistant.components.bluetooth", bluetooth)
+    monkeypatch.setattr(comps, "bluetooth", bluetooth, raising=False)
+
+    def no_listener(*args, **kwargs):
+        assert sorted(live) == ["adverts", "callback", "timer"]
+        raise RuntimeError("no bus")
+
+    tracker = NS(entity_id="device_tracker.private_ble_device_david_s_watch", attributes={"current_address": info.address})
+    hass = NS(states=NS(async_all=lambda d: [tracker]), config=NS(path=lambda n: n), bus=NS(async_listen=no_listener),
+              loop=NS(call_later=lambda s, cb: NS(cancel=on("timer"))), async_add_executor_job=lambda fn, *a: written.append(a[1]))
+    assert wa.setup(hass) is None
+    assert live == [] and len(written) == 1

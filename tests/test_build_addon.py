@@ -14,7 +14,7 @@ import pytest
 REPO = Path(__file__).resolve().parent.parent
 ADDON = "sextant_pets_toybox"
 SOURCE = REPO / "addons" / ADDON
-ADDONS = (ADDON, "sextant_calibration", "sextant_vacuums", "sextant_lab", "sextant_radar", "sextant_wifi", "sextant_people")
+ADDONS = (ADDON, "sextant_calibration", "sextant_vacuums", "sextant_lab", "sextant_radar", "sextant_wifi", "sextant_people", "sextant_people_apple")
 
 
 def min_sextant(addon):
@@ -35,7 +35,7 @@ def build(domain, version, out):
 @pytest.mark.parametrize(("addon", "name"), [(ADDON, "Sextant Pets Toybox"), ("sextant_calibration", "Sextant Calibration"),
                                               ("sextant_vacuums", "Sextant Vacuums"), ("sextant_lab", "Sextant Lab"),
                                               ("sextant_radar", "Sextant Radar"), ("sextant_wifi", "Sextant Wi-Fi"),
-                                              ("sextant_people", "Sextant People")])
+                                              ("sextant_people", "Sextant People"), ("sextant_people_apple", "Sextant People: Apple")])
 def test_the_built_tree_is_what_the_marketplace_needs(tmp_path, addon, name):
     minimum = min_sextant(addon)
     done = build(addon, VERSION, tmp_path / "tree")

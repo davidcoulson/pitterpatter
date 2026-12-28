@@ -85,7 +85,7 @@ from .storage import (
     save_layout,
 )
 from .const import BERMUDA_FEATURES, BERMUDA_URL, MIN_BERMUDA_FORK
-from .const import ACCURACY_ENTITY_ID, ADDON_CALIBRATION, ADDON_PEOPLE, ADDON_RADAR, ADDON_TOYBOX, ADDON_VACUUMS, ADDON_WIFI, CAT_ACTIVITY_ENTITY_ID, HABIT_PAUSES_ENTITY_ID, HOLIDAY_ENTITY_ID, HOUSEHOLD_FLOOR_ENTITY_ID, PEOPLE_HOME_ENTITY_ID
+from .const import ACCURACY_ENTITY_ID, ADDON_CALIBRATION, ADDON_PEOPLE, ADDON_PEOPLE_APPLE, ADDON_RADAR, ADDON_TOYBOX, ADDON_VACUUMS, ADDON_WIFI, CAT_ACTIVITY_ENTITY_ID, HABIT_PAUSES_ENTITY_ID, HOLIDAY_ENTITY_ID, HOUSEHOLD_FLOOR_ENTITY_ID, PEOPLE_HOME_ENTITY_ID
 from . import history as history_mod
 from . import habits as habits_mod
 from . import bermuda_source
@@ -740,7 +740,8 @@ group_people.attach(_engine.hooks)
 group_apple.attach(_engine.hooks)
 # Each group by the add-on it is yielded to: what it attaches, and its settings. In the order they are asked.
 _GROUPS = {ADDON_RADAR: (group_radar.attach, group_radar.TUNING), ADDON_VACUUMS: (group_vacuums.attach, group_vacuums.TUNING),
-           ADDON_WIFI: (group_wifi.attach, group_wifi.TUNING), ADDON_PEOPLE: (group_people.attach, group_people.TUNING)}
+           ADDON_WIFI: (group_wifi.attach, group_wifi.TUNING), ADDON_PEOPLE: (group_people.attach, group_people.TUNING),
+           ADDON_PEOPLE_APPLE: (group_apple.attach, group_apple.TUNING)}
 
 _local_tz = None                    # the house's time zone, for the hour of the day
 HABIT_CONFIDENT_SHARE = 0.8         # an election counts toward the habits only when this sure
@@ -1392,7 +1393,7 @@ _NO_PEOPLE = types.SimpleNamespace(
     begin=lambda *args: None, evidence=lambda *args: {"sources": [], "ignored": [], "leave_m": 0.0, "networks": []},
     ask=lambda *args: False, told=lambda person: None, unknown=lambda person: None, rest=lambda *args: None,
     events=lambda *args: None, state=lambda: None, restore=lambda saved: None)
-_NO_ADVERTS = types.SimpleNamespace(worn=lambda *args: None, in_use=lambda *args: None, attributes=lambda *args: {})
+_NO_ADVERTS = types.SimpleNamespace(worn=lambda *args: api_mod.UNREAD, in_use=lambda *args: api_mod.UNREAD, attributes=lambda *args: {})
 _PEOPLE_SECTION = "sextant_runtime_people"
 
 
@@ -1404,6 +1405,16 @@ def _people(engine):
 def _adverts(engine):
     """Who reads what the watches and screens say of themselves: api.ADVERT_CALLS."""
     return next(iter(engine.hooks["adverts"].values()), _NO_ADVERTS)
+
+
+def _advert(engine, call, hass, thing, max_age, *how):
+    """worn or in_use of a thing; the last answer stands for EVENTS_SETTLE_S while nobody serves or the call fails."""
+    answer, now, key = getattr(_adverts(engine), call)(hass, thing, max_age, *how), time.time(), (call, thing, max_age)
+    if answer is api_mod.UNREAD:
+        held, at = _adverts_held.get(key, (None, 0.0))
+        return held if now - at < EVENTS_SETTLE_S else None
+    _adverts_held[key] = answer, now
+    return answer
 
 
 def _people_state(hass, engine) -> dict:
@@ -1473,7 +1484,6 @@ def _sync_addons(hass) -> None:
     for addon, (attach, _) in _GROUPS.items():
         if not api_mod.yields(hass, addon):
             attach(made)
-    group_apple.attach(made)
     for addon, kind, function in registered:
         hooks.add(made, kind, addon, function)
     if api_mod.yields(hass, ADDON_VACUUMS) and ADDON_VACUUMS not in made["things"]:
@@ -1484,6 +1494,8 @@ def _sync_addons(hass) -> None:
         if api_mod.yields(hass, addon) and addon not in made["payload"]:
             hooks.add(made, "payload", addon, hooks.no_fields)
     _wifi_state(hass, _engine)   # from the source that is going, for the one that comes
+    if api_mod.yields(hass, ADDON_PEOPLE_APPLE):
+        group_apple.disown()
     kept, had = _people_state(hass, _engine), _people(_engine)
     _engine.hooks = made
     _wifi_hand_over(hass, _engine)
@@ -4539,6 +4551,8 @@ def _forget_thing_state(ent, keep_sighting=False):
     if not keep_sighting:
         for table in (_last_seen, _presence_published, _thing_error_counts):
             table.pop(ent, None)
+        for key in [k for k in _adverts_held if k[1] == ent]:
+            del _adverts_held[key]
         hooks.forget(_engine.hooks, ent)
 
 
@@ -4734,6 +4748,11 @@ async def carry_renamed_thing_settings(hass, tracked, ids):
                 for donor in donors:
                     if donor in settings:
                         settings[receiver] = settings.pop(donor)
+            # Under a slug another device has taken, nobody can say whose held answer it is: dropped.
+            for key in [k for k in _adverts_held if k[1] in donors]:
+                held, new = _adverts_held.pop(key), (key[0], receiver, key[2])
+                if key[1] not in tracked:
+                    _adverts_held[new] = max(held, _adverts_held.get(new, held), key=lambda h: h[1])
             # The sighting and the learned scales are the same device's; the
             # newest sighting wins if more than one old name carried one. A
             # donor still tracked is another device's now: its live state is that one's.
@@ -5273,6 +5292,9 @@ _served_at = 0.0
 # person -> (the last GPS evidence, when): it stands for EVENTS_SETTLE_S while add-on and core change places and nobody
 # reads GPS, or someone home by it alone would read away.
 _gps_held = {}
+# (call, thing, max_age) -> (the last answer of who reads the adverts, when): the same for a watch left at home, which
+# would bring its owner back.
+_adverts_held = {}
 # After that: those whom neither BLE nor Wi-Fi reads home, also while BLE has only gone quiet (GPS would end that).
 # They may be home by GPS or gone, so their visit stands still.
 _gps_unknown = set()
@@ -5890,7 +5912,7 @@ def _carried(state, hass, layout, entity):
     if st is not None and persons_mod.charging_now(st.state):
         return False
     if (layout.get("thing_classes") or {}).get(entity) == "watch":
-        if _adverts(state).worn(hass, entity, _tuning(layout, "stale_after_secs")) is False:
+        if _advert(state, "worn", hass, entity, _tuning(layout, "stale_after_secs")) is False:
             return False
     return True
 
@@ -5981,7 +6003,7 @@ def _update_person_sensors(state, hass):
         _wifi_since.pop(person, None)
     log_rows = []
     global _settle_visits, _events_from, _served_at, _exit_doors
-    people, adverts = _people(state), _adverts(state)
+    people = _people(state)
     if not by_person:
         people.begin(hass, layout, by_person, {}, _events_from)   # the nights of those who are gone
         return
@@ -6027,7 +6049,7 @@ def _update_person_sensors(state, hass):
             presence_by_ent[ent] = _presence_of(seen.get("updated") if isinstance(seen, dict) else None, now, layout)
             if isinstance(seen, dict) and isinstance(seen.get("updated"), (int, float)):
                 heard[ent] = seen["updated"]
-            worn = adverts.worn(hass, ent, stale) if classes.get(ent) == "watch" else None
+            worn = _advert(state, "worn", hass, ent, stale) if classes.get(ent) == "watch" else None
             if classes.get(ent) == "watch":
                 state.worn_read[ent] = (worn, now)   # this reading, not the last known one
             if worn is False:
@@ -6058,16 +6080,16 @@ def _update_person_sensors(state, hass):
                 "area": room_area(layout, row.get("floor"), row.get("zone")),
                 "on_charger": charging,
                 "worn": worn,
-                "in_use": adverts.in_use(hass, ent, stale) if classes.get(ent) == "phone" else None,
+                "in_use": _advert(state, "in_use", hass, ent, stale) if classes.get(ent) == "phone" else None,
             })
         # Their watches' lock state this cycle; not the held place's snapshot in considered.
         watches_now = {c["ent"]: c["worn"] for c in candidates if c.get("worn") is not None}
         # iPhones: in use or locked, shown. Read again over BIT_AGE: decisions above keep stale_after_secs.
         phones_now = {c["ent"]: v for c in candidates if c.get("cls") == "phone"
-                      and (v := adverts.in_use(hass, c["ent"], max(stale, watch_adverts.BIT_AGE))) is not None}
+                      and (v := _advert(state, "in_use", hass, c["ent"], max(stale, watch_adverts.BIT_AGE))) is not None}
         # Macs and iPads say the same of themselves. Shown only, and read for every one they own: most are not candidates.
         screens_now = {e: v for e in things if classes.get(e) in ("laptop", "tablet")
-                       and (v := adverts.in_use(hass, e, max(stale, watch_adverts.BIT_AGE), (layout.get("thing_ids") or {}).get(e))) is not None}
+                       and (v := _advert(state, "in_use", hass, e, max(stale, watch_adverts.BIT_AGE), (layout.get("thing_ids") or {}).get(e))) is not None}
         # A locked watch is on nobody's wrist (as in persons.pick): it says nothing of whether they are
         # home, unless it is all they have. The person log still shows it.
         logged_presence = presence_by_ent
@@ -6205,7 +6227,7 @@ def _update_person_sensors(state, hass):
             sensor_id = persons_mod.sensor_entity_id(slug, suffix, person in pets)
             if suffix == "sextant_person_location":
                 prev = world.state(hass, sensor_id)
-                attrs.update(adverts.attributes(watches_now, phones_now, screens_now, now, prev.attributes if prev else None))
+                attrs.update(_adverts(state).attributes(watches_now, phones_now, screens_now, now, prev.attributes if prev else None))
                 # Away last cycle (a visit with no arrival): nothing from before carries over.
                 visit = _person_visits.get(person)
                 arrived = (visit.get("arrived") or now) if visit else None
@@ -10667,6 +10689,14 @@ def _stop_yielded(hass) -> None:
         task.cancel()
         group_radar.let_go(hass, time.time())
         group_radar.forget_timers()
+    if api_mod.yields(hass, ADDON_PEOPLE_APPLE):
+        _stop_watch_log(hass)
+
+
+def _stop_watch_log(hass) -> None:
+    """Once: an add-on that takes over does it before the entry's unload."""
+    if stop := hass.data.pop("sextant_watch_log_stop", None):
+        stop()
 
 
 async def _check_addon(hass, addon: str, started: bool = False) -> None:
@@ -10750,8 +10780,9 @@ async def _set_up_entry(hass, entry):
     # (the sensor platform removes legacy duplicated-name entities as it sets up)
     await hass.config_entries.async_forward_entry_setups(entry, _PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(async_update_options))
-    if (stop := group_apple.setup(hass)) is not None:
-        entry.async_on_unload(stop)
+    if not api_mod.yields(hass, ADDON_PEOPLE_APPLE) and (stop := group_apple.setup(hass)) is not None:
+        hass.data["sextant_watch_log_stop"] = stop
+        entry.async_on_unload(lambda: _stop_watch_log(hass))
     if (stop := tag_battery.setup_frame_log(hass)) is not None:
         entry.async_on_unload(stop)
 

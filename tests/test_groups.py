@@ -55,7 +55,7 @@ GROUP_NAMES = {
         "ws.py": {"_unifi_access_points", "_wifi_now", "_wifi_store", "wifi_field", "wifi_field_squares", "wifi_heat_report"},
     },
     "people": {"__init__.py": {"TUNING", "attach"}},
-    "apple": {"__init__.py": {"attach", "setup"}},
+    "apple": {"__init__.py": {"TUNING", "attach", "disown", "setup"}},
 }
 
 # The settings of the Tuning page each group brings (TUNING in its file).

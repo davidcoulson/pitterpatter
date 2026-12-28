@@ -47,17 +47,19 @@ ADDON_VACUUMS = "sextant_vacuums"
 ADDON_RADAR = "sextant_radar"
 ADDON_WIFI = "sextant_wifi"
 ADDON_PEOPLE = "sextant_people"
+ADDON_PEOPLE_APPLE = "sextant_people_apple"
 # The diagnostic tools: only commands and pages, no rule of the cycle.
 ADDON_LAB = "sextant_lab"
 # What the user knows each as.
 ADDON_NAMES = {ADDON_TOYBOX: "Sextant Pets Toybox", ADDON_CALIBRATION: "Sextant Calibration",
                ADDON_VACUUMS: "Sextant Vacuums", ADDON_RADAR: "Sextant Radar", ADDON_WIFI: "Sextant Wi-Fi",
-               ADDON_LAB: "Sextant Lab", ADDON_PEOPLE: "Sextant People"}
+               ADDON_LAB: "Sextant Lab", ADDON_PEOPLE: "Sextant People", ADDON_PEOPLE_APPLE: "Sextant People: Apple"}
 # Sextant itself first, then its add-ons: all that sextant.reload_code will reload.
-FAMILY = ("sextant", ADDON_TOYBOX, ADDON_CALIBRATION, ADDON_VACUUMS, ADDON_RADAR, ADDON_WIFI, ADDON_LAB, ADDON_PEOPLE)
+FAMILY = ("sextant", ADDON_TOYBOX, ADDON_CALIBRATION, ADDON_VACUUMS, ADDON_RADAR, ADDON_WIFI, ADDON_LAB, ADDON_PEOPLE,
+          ADDON_PEOPLE_APPLE)
 # The groups whose every part this core can leave to the add-on: only these are yielded to one that has an entry. An
 # add-on made for a newer core has an entry here too, and refuses to run. Each add-on's own branch puts its group in.
-HANDED_OVER = frozenset({ADDON_VACUUMS, ADDON_LAB, ADDON_RADAR, ADDON_WIFI, ADDON_PEOPLE})
+HANDED_OVER = frozenset({ADDON_VACUUMS, ADDON_LAB, ADDON_RADAR, ADDON_WIFI, ADDON_PEOPLE, ADDON_PEOPLE_APPLE})
 # The websocket commands and the sextant.* services an add-on may answer (api.py): no others.
 ADDON_COMMANDS = frozenset({"sextant/calibration/status", "sextant/calibration/action"})
 # The commands of the groups, and whose each is: the add-on answers while the group is yielded to it, else the core.
@@ -82,7 +84,7 @@ GROUP_TAPS = frozenset({
     "robot", "ecovacs", "registry.robot_map", "service.ecovacs.raw_get_positions",
     "service.roborock.get_vacuum_current_position", "entries.roborock", "radar", "registry.radars",
     "registry.device_count", "registry.access_points", "entries.unifi", "registry.wifi", "store.wifi_heat",
-    "registry.entities", "registry.phones", "entries.mobile_app",
+    "registry.entities", "registry.phones", "entries.mobile_app", "adverts.worn_now", "adverts.in_use_now",
 })
 # The sections of the layout an add-on may be shown, never thing_ids (Bermuda's device ids and IRKs), and those it may
 # write with what each is. A floor's radars and access points are saved with the floor, by the panel.

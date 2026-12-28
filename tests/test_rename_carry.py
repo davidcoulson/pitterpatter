@@ -264,3 +264,34 @@ def test_a_vacuum_does_not_let_the_cycle_clean_up_while_bermuda_reports_nothing(
     with pytest.raises(asyncio.CancelledError):
         run(sextant._cycle_once(hass))
     assert asked == cleaned
+
+
+@pytest.fixture
+def held(monkeypatch):
+    held = {}
+    monkeypatch.setattr(sextant, "_adverts_held", held)
+    return held
+
+
+def test_the_held_apple_answers_follow_a_rename(tmp_path, held):
+    hass = _hass(tmp_path)
+    held.update({("worn", "old_name", 60): (True, 100.0), ("in_use", "old_name", 30): (False, 100.0),
+                 ("in_use", "new_name", 30): (True, 200.0), ("worn", "other", 60): (True, 50.0)})
+    run(sextant.carry_renamed_thing_settings(hass, {"new_name"}, {"new_name": "irk_1"}))
+    assert held == {("worn", "new_name", 60): (True, 100.0), ("in_use", "new_name", 30): (True, 200.0),
+                    ("worn", "other", 60): (True, 50.0)}, "moved, and the newest answer wins"
+
+
+def test_a_newcomer_on_the_old_slug_inherits_no_held_apple_answer(tmp_path, held):
+    hass = _hass(tmp_path)
+    held[("worn", "old_name", 60)] = (True, 100.0)
+    run(sextant.carry_renamed_thing_settings(hass, {"old_name", "new_name"}, {"old_name": "irk_9", "new_name": "irk_1"}))
+    assert not held, "whose answer it was cannot be told"
+
+
+def test_a_forgotten_thing_leaves_no_held_apple_answer(held):
+    held.update({("worn", "gone", 60): (True, 100.0), ("worn", "other", 60): (True, 100.0)})
+    sextant._forget_thing_state("gone", keep_sighting=True)
+    assert len(held) == 2, "a thing only released or unheard is still the same device"
+    sextant._forget_thing_state("gone")
+    assert list(held) == [("worn", "other", 60)]
