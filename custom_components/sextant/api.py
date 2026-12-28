@@ -10,6 +10,7 @@ import json
 import logging
 import math
 import time
+import types
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from importlib import import_module
 
@@ -51,6 +52,7 @@ _SERVICE_SCHEMAS = {
     "reset_corrections": vol.Schema({vol.Optional("floor"): cv.string}),
     "set_auto_calibration": vol.Schema({vol.Required("enabled"): cv.boolean}),
 }
+PRESENCE_CALLS = ("begin", "clients", "word", "learn", "sample", "state", "restore", "save")
 # What placed() gives of a row, with the add-on's own fields.
 _ROW_FIELDS = ("cords", "raw", "zone", "sub_zone", "floor", "updated")
 # The keys of the callbacks that failed on their last call, each warned about already.
@@ -179,9 +181,16 @@ class SextantApi:
         things(layout) -> {thing: whether it may have sensors now}, every thing the add-on places itself;
         adjust_fix(entity, floor, layout) -> {"cords": (x, y), "conf": 0 to 1, "by": who says so} or None;
         floor_factors(entity, layout, floors) -> {floor: what its score there is multiplied by, from 0 up}, 1 if absent;
+        floor_cells(floor) -> how many squares of a signal map a move of its frame drops;
         forget(entity); floor_moved(floor); payload(what) -> {field: value} of what the pages get, ``what`` and the
         fields as in const.ADDON_PAYLOAD, of the type there and plain JSON, and to every user. Plain functions and quick ones. ``layout`` has the sections() an add-on may
-        see, not copied: read it, never change or keep it. Like after_cycle's it stays across a reload of Sextant."""
+        see, not copied: read it, never change or keep it.
+        "presence" is instead an object with PRESENCE_CALLS, as group_wifi.SOURCE: it keeps its own signal map, is
+        handed by restore() what was learned before it came
+        (and, on its own, {"heat": the core's signal map} with what of it was not saved), and is asked by state() for what is to be kept.
+        Like after_cycle's it stays across a reload of Sextant."""
+        if kind == "presence" and (lacks := [n for n in PRESENCE_CALLS if not callable(getattr(function, n, None))]):
+            raise ValueError(f"a presence source also has {lacks}")
         kinds = [known for known in _core().hooks.KINDS if known in LAYOUT_ARGUMENT]
         key = (kind, _handed_over(addon))
         forget = self._register("hooks", {(known, addon) for known in kinds}, key, function)
@@ -204,7 +213,12 @@ class SextantApi:
     def _synced(self, forget: Callable[[], bool], failing=None) -> Callable[[], None]:
         """The remover of something the core has to be told of, now and when it goes."""
         hass = self._hass
-        sync(hass)
+        try:
+            sync(hass)
+        except Exception:   # the caller gets no remover, so nothing may stay behind
+            forget()
+            sync(hass)
+            raise
 
         def remove() -> None:
             if forget():
@@ -352,6 +366,10 @@ class SextantApi:
                     del layout[name]
                 layout.update(after)
                 await save_layout(self._hass, layout)
+
+    def device_trackers(self) -> list:
+        """[(entity id, state, attributes)] of the device trackers: read here, it is in a recording too."""
+        return world.device_trackers(self._hass)
 
     def state(self, entity_id: str):
         """An entity's state, or None: read here, it is in a recording of the positioning too."""
@@ -635,7 +653,9 @@ _TAPS = {"reads": "READERS", "tick": "TICKS", "pushes": "PUSHES"}
 
 
 # Which argument of a kind of hook (hooks.KINDS) is the layout, None for no argument. A kind not in here is refused.
-LAYOUT_ARGUMENT = {"things": 0, "adjust_fix": 2, "forget": None, "floor_moved": None, "floor_factors": 1, "payload": None}
+LAYOUT_ARGUMENT = {"things": 0, "adjust_fix": 2, "forget": None, "floor_moved": None, "floor_factors": 1, "floor_cells": None,
+                   "presence": None,   # an object: _shown_presence shows it the layout
+                   "payload": None}
 
 
 def _addon(addon: str) -> str:
@@ -694,6 +714,97 @@ def sync(hass) -> None:
         api.sync()
 
 
+# word()'s answer when Wi-Fi could not be read: no word either way, which is not "gone".
+UNREAD = object()
+
+
+def _mapping_of_rows(value) -> bool:
+    return value is None or isinstance(value, dict) and all(isinstance(row, dict) for row in value.values())
+
+
+def _text_or_none(value) -> bool:
+    """What the person cycle may use as a key."""
+    return value is None or isinstance(value, str)
+
+
+def _is_view(view) -> bool:
+    """Whether what begin() answered has the shape the person cycle reads."""
+    if not (isinstance(view, dict) and isinstance(view.get("by_person", {}), dict)
+            and _mapping_of_rows(view.get("candidates")) and _mapping_of_rows(view.get("aps"))):
+        return False
+    assigned = view.get("assigned")
+    return assigned is None or isinstance(assigned, dict) and all(
+        isinstance(mine, list) and all(isinstance(a, dict) and isinstance(a.get("entity"), str) for a in mine)
+        for mine in assigned.values())
+
+
+def _shown_presence(addon: str, source):
+    """An add-on's presence source as the engine asks it: only the shared sections, and a call that fails or answers
+    something of the wrong shape answers nothing."""
+    def guard(name, otherwise=lambda: None, good=lambda answer: True):
+        ask = getattr(source, name)
+
+        def call(*args):
+            key = ("presence", addon, name)
+            try:
+                answer = ask(*args)
+                if not good(answer):
+                    raise ValueError(f"answered a {type(answer).__name__} of the wrong shape")
+            except (Exception, asyncio.CancelledError):  # noqa: BLE001 - as in run_after_cycle
+                _say_failed(key, ask, f"presence source's {name}")
+                return otherwise()
+            _failing.discard(key)
+            return answer
+        return call
+
+    begin, sample, save = guard("begin", good=_is_view), guard("sample"), getattr(source, "save")
+    word = guard("word", lambda: UNREAD, lambda answer: answer is None or isinstance(answer, dict) and _text_or_none(answer.get("entity")))
+    read = True
+
+    def view(hass, layout, by_person) -> dict:
+        nonlocal read
+        found = begin(hass, _shown(layout, SHARED_SECTIONS), by_person)
+        read = found is not None
+        found = found if read else {}
+        found.setdefault("by_person", {})
+        for candidate in (found.get("candidates") or {}).values():
+            if not _text_or_none(candidate.get("mac")):
+                candidate["mac"] = None   # that one's alone: the rest of the view still stands
+        return found
+
+    async def saved(hass) -> None:
+        try:
+            await save(hass)
+        except Exception:  # noqa: BLE001
+            _say_failed(("presence", addon, "save"), save, "presence source's save")
+
+    async def loaded(hass) -> None:
+        """An add-on reads its map before it registers."""
+
+    return types.SimpleNamespace(
+        begin=view, load=loaded, save=saved,
+        sample=lambda hass, layout, *rest: sample(hass, _shown(layout, SHARED_SECTIONS), *rest),
+        clients=guard("clients", dict, lambda answer: isinstance(answer, dict) and _mapping_of_rows(answer)),
+        word=lambda *args: word(*args) if read else UNREAD, learn=guard("learn"),
+        state=guard("state", good=lambda answer: answer is None or isinstance(answer, dict)), restore=guard("restore"))
+
+
+def _counted(addon: str, function):
+    """An add-on's floor_cells: a count, or nothing when it fails, so a layout import goes on."""
+    def cells(floor) -> int:
+        key = ("floor_cells", addon)
+        try:
+            count = function(floor)
+            if type(count) is not int or count < 0:
+                raise ValueError(f"answered {type(count).__name__}, not a count")
+        except (Exception, asyncio.CancelledError):  # noqa: BLE001 - as in run_after_cycle
+            _say_failed(key, function, "floor_cells hook")
+            return 0
+        _failing.discard(key)
+        return count
+    return cells
+
+
 def addon_hooks(hass) -> list[tuple[str, str, Callable]]:
     """What the add-ons in force registered for the engine: (add-on, kind, function), each shown only the layout's
     shared sections. A kind this core does not know, which a newer one before a code reload did, is left out."""
@@ -707,7 +818,8 @@ def addon_hooks(hass) -> list[tuple[str, str, Callable]]:
         if not yields(hass, addon):
             continue
         if kind in _core().hooks.KINDS and kind in LAYOUT_ARGUMENT:
-            found.append((addon, kind, shown(LAYOUT_ARGUMENT[kind], function)))
+            wrap = {"presence": _shown_presence, "floor_cells": _counted}.get(kind)
+            found.append((addon, kind, wrap(addon, function) if wrap else shown(LAYOUT_ARGUMENT[kind], function)))
         else:
             _LOGGER.warning("%s gives Sextant a hook this version does not know, which is left out: %s", ADDON_NAMES[addon], kind)
     return found

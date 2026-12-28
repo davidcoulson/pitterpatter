@@ -45,8 +45,7 @@ GROUP_NAMES = {
     },
     "wifi": {
         "__init__.py": {
-            "TUNING", "attach", "begin", "load_heat", "save_heat", "_unifi_clients", "_wifi_for", "_wifi_heat",
-            "_wifi_heat_cycle", "_wifi_now", "_wifi_store",
+            "TUNING", "attach", "disown", "reclaim", "_wifi_now",   # the rest it asks of the presence source
         },
         "ws.py": {"_unifi_access_points", "_wifi_now", "_wifi_store", "wifi_field", "wifi_field_squares", "wifi_heat_report"},
     },
@@ -146,8 +145,8 @@ def test_a_group_reads_the_settings_it_declares(path):
 def test_every_group_is_attached_at_import():
     """No setup has run here: a cycle that finds a group missing would sweep the settings of its things."""
     attached = {kind: list(owners) for kind, owners in sextant._engine.hooks.items()}
-    assert attached == {"things": ["vacuums"], "adjust_fix": ["radar"], "forget": ["radar"], "floor_moved": ["radar", "wifi"],
-                        "floor_factors": ["wifi"], "payload": []}
+    assert attached == {"things": ["vacuums"], "adjust_fix": ["radar"], "forget": ["radar"], "floor_moved": ["radar", "wifi"], "floor_factors": ["wifi"],
+                        "floor_cells": ["wifi"], "presence": ["wifi"], "payload": []}
     assert {owner for owners in attached.values() for owner in owners} == {_name(path) for path in GROUPS}
 
 

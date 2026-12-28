@@ -10,7 +10,7 @@ from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntr
 from homeassistant.exceptions import HomeAssistantError
 
 import sextant
-from sextant import api, const, group_vacuums, hooks, layout_check, storage, tuning_page, world, ws
+from sextant import api, const, group_vacuums, group_wifi, hooks, layout_check, storage, tuning_page, world, ws
 from sextant.const import (
     ADDON_LAB, ADDON_NAMES, ADDON_RADAR, ADDON_SECTIONS, ADDON_VACUUMS, ADDON_WIFI, FAMILY, GROUP_COMMANDS, GROUP_TAPS, SHARED_SECTIONS,
 )
@@ -59,7 +59,7 @@ def _owners():
 
 
 def test_the_vacuums_are_handed_over():
-    assert const.HANDED_OVER == {ADDON_VACUUMS, ADDON_LAB, ADDON_RADAR}
+    assert const.HANDED_OVER == {ADDON_VACUUMS, ADDON_LAB, ADDON_RADAR, ADDON_WIFI}
 
 
 # --- hooks ----------------------------------------------------------------------
@@ -74,8 +74,7 @@ def test_without_an_add_on_every_group_is_the_core_s(hass):
 def test_the_core_yields_a_group_with_an_add_on_and_takes_it_back(hass):
     before = _owners()
     _own(hass, *GROUPS)
-    assert _owners() == {"things": ["vacuums"], "adjust_fix": [], "forget": [], "floor_moved": [], "floor_factors": [],
-                         "payload": [ADDON_RADAR, ADDON_WIFI]}
+    assert _owners() == {kind: ["vacuums"] if kind == "things" else [] for kind in hooks.KINDS} | {"payload": [ADDON_RADAR, ADDON_WIFI]}
     assert hooks.things(sextant._engine.hooks, LAYOUT) == {"vacuum_rocky": False}, "the layout still says which vacuums there are"
     assert api._failing == set(), "an add-on that is still starting is no failure to warn of"
 
@@ -208,12 +207,23 @@ def test_an_add_on_s_floor_factors_reach_the_floor_scores_and_see_only_the_share
 def test_no_kind_of_hook_is_handed_an_id(hass, kind):
     _own(hass, *GROUPS)
     seen = []
-    api.get(hass).register_hook(ADDON_WIFI, kind, lambda *args: seen.extend(args))
+    hook = lambda *args: seen.extend(args)
+    if kind == "presence":   # an object, whose begin and sample get the layout
+        source = types.SimpleNamespace(**{name: hook for name in api.PRESENCE_CALLS})
+        api.get(hass).register_hook(ADDON_WIFI, kind, source)
+        shown = sextant._engine.hooks[kind][ADDON_WIFI]
+        shown.begin(hass, LAYOUT, {})
+        shown.sample(hass, LAYOUT, {}, {}, [], {}, 0.0)
+        layouts = [arg for arg in seen if isinstance(arg, dict) and "floor" in arg]
+        assert len(layouts) == 2 and SECRET not in str(layouts)   # (hass itself holds the whole layout)
+        return
+    api.get(hass).register_hook(ADDON_WIFI, kind, hook)
     # As the positioning calls them, not by what LAYOUT_ARGUMENT says: that may be wrong.
     asked = {"things": lambda all_: hooks.things(all_, LAYOUT), "adjust_fix": lambda all_: hooks.adjusted_fix(all_, "socks", "F", LAYOUT),
              "forget": lambda all_: hooks.forget(all_, "socks"), "floor_moved": lambda all_: hooks.floor_moved(all_, "F"),
+             "payload": lambda all_: hooks.payload(all_, "positions"),
              "floor_factors": lambda all_: hooks.floor_factors(all_, "socks", LAYOUT, ["F"]),
-             "payload": lambda all_: hooks.payload(all_, "positions")}
+             "floor_cells": lambda all_: all_["floor_cells"][ADDON_WIFI]("F")}
     asked[kind](sextant._engine.hooks)
     assert seen and SECRET not in repr(seen)
 
@@ -692,6 +702,24 @@ def test_every_tap_of_a_group_may_be_an_add_on_s():
 def test_the_groups_add_ons_are_of_the_family():
     assert set(GROUPS) <= set(FAMILY) and set(sextant._GROUPS) == set(GROUPS) and set(ADDON_SECTIONS) <= set(GROUPS)
     assert "thing_ids" not in SHARED_SECTIONS and _reloaded_api().INTERFACE == 1
+
+
+def test_wifi_removed_while_the_core_is_starting_leaves_the_map_the_core_s(tmp_path, monkeypatch):
+    """Nobody listens yet, so no reload comes: the setup itself must read the map again, or it is never saved."""
+    hass = _full_hass(tmp_path, entry := _Entry())
+    wifi = [types.SimpleNamespace(entry_id=ADDON_WIFI, state=ConfigEntryState.LOADED)]
+    core = hass.config_entries.async_entries
+    hass.config_entries.async_entries = lambda domain: wifi if domain == ADDON_WIFI else core(domain)
+    monkeypatch.setattr(group_wifi, "_map_is_current", True)
+    start = sextant._start_engine
+
+    async def removed_meanwhile(hass):
+        await start(hass)
+        wifi.clear()
+
+    monkeypatch.setattr(sextant, "_start_engine", removed_meanwhile)
+    asyncio.run(sextant.async_setup_entry(hass, entry))
+    assert group_wifi._map_is_current and list(sextant._engine.hooks["presence"]) == ["wifi"]
 
 
 # --- things an add-on places itself -----------------------------------------------
