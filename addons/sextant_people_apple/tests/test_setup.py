@@ -7,6 +7,7 @@ import types
 import pytest
 
 import sextant_people_apple
+from homeassistant.core import CoreState
 from homeassistant.exceptions import ConfigEntryNotReady
 from house import WATCH_AT, WORN, House
 from sextant_people_apple import engine
@@ -68,7 +69,7 @@ def test_it_serves_and_logs_and_an_unload_takes_both_back(house):
     assert not [key for key in house.hass.data if key.startswith(DOMAIN)]
 
 
-@pytest.mark.parametrize("state", ["SETUP_RETRY", "SETUP_ERROR", "MIGRATION_ERROR", "FAILED_UNLOAD"])
+@pytest.mark.parametrize("state", ["SETUP_RETRY", "SETUP_ERROR", "MIGRATION_ERROR"])
 def test_people_that_does_not_run_is_said_and_waited_for(house, state):
     house.entries[PEOPLE][0].state = type(house.entries[PEOPLE][0].state)[state]
     _waits(house)
@@ -80,6 +81,58 @@ def test_people_on_its_way_is_waited_for_without_a_word(house, state):
     house.entries[PEOPLE][0].state = type(house.entries[PEOPLE][0].state)[state]
     _waits(house)
     assert house.issues() == {}
+
+
+def test_people_that_would_not_unload_needs_a_restart(house):
+    house.entries[PEOPLE][0].state = type(house.entries[PEOPLE][0].state).FAILED_UNLOAD
+    _waits(house)
+    assert house.issues() == {"needs_sextant_people": "needs_not_unloaded"}
+
+
+def test_people_whose_files_are_gone_is_said_once_home_assistant_has_started(house):
+    """Its entry stays NOT_LOADED for good, as Home Assistant never comes to it."""
+    house.entries[PEOPLE][0].state = type(house.entries[PEOPLE][0].state).NOT_LOADED
+    house.hass.config.components.remove(PEOPLE)
+    house.hass.state = CoreState.starting
+    _waits(house)
+    assert house.issues() == {}
+    house.hass.state = CoreState.running
+    _waits(house)
+    assert house.issues() == {"needs_sextant_people": "needs_not_running"}
+
+
+def test_people_that_waits_for_sextant_is_not_blamed(house):
+    states = type(house.entries[PEOPLE][0].state)
+    house.entries[PARENT][0].state = house.entries[PEOPLE][0].state = states.SETUP_RETRY
+    _waits(house)
+    assert house.issues() == {}
+
+
+def test_a_refused_setup_is_tried_again_as_soon_as_both_run(house):
+    """Or the notice would stay until Home Assistant's own next try, up to 80 s later."""
+    states = type(house.entries[PEOPLE][0].state)
+    house.entries[PARENT][0].state = house.entries[PEOPLE][0].state = states.SETUP_RETRY
+    _waits(house)
+    house.tell(PARENT, "LOADED")
+    assert house.reloads == [], "People has not had its turn"
+    house.tell(PEOPLE, "LOADED")
+    assert house.reloads == [DOMAIN]
+    house.up()
+    house.tell(PEOPLE, "LOADED")
+    assert _serving(house) and house.issues() == {} and house.reloads == [DOMAIN], "the wait is over"
+    house.down()
+
+
+@pytest.mark.parametrize("how", ["disabled", "removed"])
+def test_an_entry_that_no_longer_waits_is_not_started(house, how):
+    house.entries[PEOPLE][0].state = type(house.entries[PEOPLE][0].state).SETUP_ERROR
+    _waits(house)
+    if how == "disabled":
+        house.entry.state = type(house.entry.state).NOT_LOADED
+    else:
+        asyncio.run(sextant_people_apple.async_remove_entry(house.hass, house.entry))
+    house.tell(PEOPLE, "LOADED")
+    assert house.reloads == []
 
 
 @pytest.mark.parametrize("how", ["no entry", "disabled"])
@@ -104,6 +157,20 @@ def test_a_people_that_runs_older_code_than_it_needs(house, monkeypatch, on_disk
         _on_disk(house, PEOPLE, on_disk)
     _waits(house)
     assert house.issues() == {"needs_sextant_people": said}
+
+
+def test_people_is_found_below_custom_components(house, monkeypatch):
+    """As Home Assistant imports both; one looked up by its bare name is never there, and any version would do."""
+    monkeypatch.setattr(sextant_people_apple, "__name__", f"custom_components.{DOMAIN}")
+    monkeypatch.setitem(sys.modules, f"custom_components.{PEOPLE}", types.SimpleNamespace(_CODE_VERSION="2026.12.28.1"))
+    _waits(house)
+    assert house.issues() == {"needs_sextant_people": "needs_too_old"}
+
+
+def test_a_sextant_with_a_newer_interface_asks_for_an_update_of_this(house):
+    house.api.interface = 2
+    _waits(house)
+    assert house.issues() == {"needs_sextant": "needs_too_new"}
 
 
 @pytest.mark.parametrize("missing", ["register_hook", "tap"])
@@ -136,6 +203,36 @@ def test_it_stops_as_people_unloads_and_starts_as_people_loads(house):
     assert _serving(house)
     house.tell(PEOPLE, "LOADED")
     assert _serving(house) and house.reloads == [DOMAIN], "nothing to do"
+
+
+def test_an_unload_takes_its_listeners_back(house):
+    house.up()
+    house.down()
+    house.tell(PEOPLE, "LOADED")
+    assert house.reloads == [] and house.heard == {}
+
+
+@pytest.mark.parametrize("parent", [PARENT, PEOPLE])
+def test_a_hot_reload_of_either_is_checked_once_it_is_through(house, parent):
+    house.up()
+    hot_reload = lambda domain: house.heard["hot_reload"](types.SimpleNamespace(data={"domain": domain}))  # noqa: E731
+    house.api.interface = 2
+    hot_reload("light")
+    house.entries[parent][0].state = type(house.entries[parent][0].state).SETUP_IN_PROGRESS
+    hot_reload(parent)
+    assert house.reloads == [], "halfway there is no verdict"
+    house.entries[parent][0].state = type(house.entries[parent][0].state).LOADED
+    hot_reload(parent)
+    assert house.reloads == [DOMAIN]
+
+
+def test_the_marketplace_s_restart_notice_goes_once_that_version_runs(house):
+    notice = types.SimpleNamespace(issue_domain=DOMAIN)
+    version = sextant_people_apple._CODE_VERSION
+    later = {("marketplace", "restart_required_1_tags/2099.1.1"): notice}
+    house.hass.data["issues"] = {("marketplace", f"restart_required_1_tags/{version}"): notice, **later}
+    house.up()
+    assert house.hass.data["issues"] == later
 
 
 @pytest.mark.parametrize("how, said", [("removed", "needs_missing"), ("disabled", "needs_missing"), ("fails", "needs_not_running")])
@@ -193,7 +290,7 @@ def test_a_removal_while_it_waits_takes_its_notices_along(house):
 def test_every_notice_has_its_text():
     from pathlib import Path  # noqa: PLC0415
     texts = json.loads((Path(sextant_people_apple.__file__).parent / "translations/en.json").read_text())["issues"]
-    assert set(texts) == {f"needs_{state}" for state in ("missing", "too_old", "not_loaded", "too_new", "not_running")}
+    assert set(texts) == {f"needs_{state}" for state in ("missing", "too_old", "not_loaded", "too_new", "not_running", "not_unloaded")}
     for text in texts.values():
         shown = (text["title"] + text["description"]).format(name="N", installed="1", minimum="2", url="U")
         assert "Sextant People: Apple" in text["title"] and "receiver" not in shown

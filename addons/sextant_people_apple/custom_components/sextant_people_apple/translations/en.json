@@ -26,7 +26,11 @@
     },
     "needs_not_running": {
       "title": "Sextant People: Apple waits for {name}",
-      "description": "{name} is installed, but it could not be set up. Settings > Devices & services shows why. Sextant People: Apple starts by itself once {name} runs."
+      "description": "{name} is installed, but it is not running. Settings > Devices & services or the log shows why. Sextant People: Apple starts by itself once {name} runs."
+    },
+    "needs_not_unloaded": {
+      "title": "Sextant People: Apple needs a restart",
+      "description": "Home Assistant could not unload {name}, and only a restart puts that right. Restart Home Assistant; Sextant People: Apple then starts by itself."
     }
   }
 }

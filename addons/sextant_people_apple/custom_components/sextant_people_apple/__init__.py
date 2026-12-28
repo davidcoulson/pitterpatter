@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange, ConfigEntryState
-from homeassistant.core import callback
+from homeassistant.core import CoreState, callback
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
@@ -65,9 +65,13 @@ def _check_people(hass, on_disk) -> bool:
     if not entries:
         state = "missing"
     elif not _loaded(hass, PEOPLE):
-        if any(entry.state in (ConfigEntryState.NOT_LOADED, *_HALFWAY) for entry in entries):
-            return False   # on its way: the notice stays as it is
-        state = "not_running"
+        states = {entry.state for entry in entries}
+        # Its files are gone or do not import: Home Assistant never came to its entry, and will not.
+        never = hass.state is CoreState.running and PEOPLE not in hass.config.components
+        if (states & {*_HALFWAY} or ConfigEntryState.NOT_LOADED in states and not never
+                or ConfigEntryState.SETUP_RETRY in states and not _loaded(hass, PARENT)):
+            return False   # on its way, or waiting for Sextant itself: the notice stays as it is
+        state = "not_unloaded" if ConfigEntryState.FAILED_UNLOAD in states else "not_running"
     elif requires.verdict(True, running, MIN_PEOPLE) != "ok":
         state = _not_running(on_disk, MIN_PEOPLE)
     else:
@@ -113,9 +117,29 @@ def _stop(hass) -> None:
         engine.reset()
 
 
+def _end_wait(hass) -> None:
+    if stop := hass.data.pop(f"{DOMAIN}_waiting", None):
+        stop()
+
+
+def _wait(hass, entry) -> None:
+    """Try again as soon as both run: Home Assistant's own next try, and so an old notice, may be 80 s away."""
+    @callback
+    def _on_entry_change(change, changed) -> None:
+        if (changed.domain in (PARENT, PEOPLE) and entry.state is ConfigEntryState.SETUP_RETRY
+                and _loaded(hass, PARENT) and _loaded(hass, PEOPLE)):
+            _end_wait(hass)
+            hass.config_entries.async_schedule_reload(entry.entry_id)
+
+    # Not the entry's: Home Assistant takes those back as the setup is refused.
+    hass.data[f"{DOMAIN}_waiting"] = async_dispatcher_connect(hass, SIGNAL_CONFIG_ENTRY_CHANGED, _on_entry_change)
+
+
 async def async_setup_entry(hass, entry) -> bool:
     """Set up, or wait for Sextant and Sextant People: Home Assistant tries again by itself."""
+    _end_wait(hass)
     if not await check_needs(hass):
+        _wait(hass, entry)
         raise ConfigEntryNotReady("Waiting for Sextant and Sextant People in versions that this one can use; "
                                   "if both are running, see Repairs")
     _clear_marketplace_restart(hass)
@@ -165,5 +189,6 @@ async def async_unload_entry(hass, entry) -> bool:
 
 async def async_remove_entry(hass, entry) -> None:
     """Drop its notices, which one removed while it waited would leave until a restart."""
+    _end_wait(hass)
     for needs in (PARENT, PEOPLE):
         ir.async_delete_issue(hass, DOMAIN, f"needs_{needs}")

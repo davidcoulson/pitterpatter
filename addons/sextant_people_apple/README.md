@@ -38,7 +38,9 @@ that need to know stay off. Since when each was so is counted anew afterwards.
 
 What the watches, phones, iPads and Macs send is kept for 48 hours in
 `sextant_watch_log` in Home Assistant's configuration folder, on your own system.
-It has their Bluetooth addresses, so look at it before you share it.
+It has their Bluetooth addresses, so look at it before you share it. Old files are
+deleted only while the log is being written: if nothing writes it any more, delete
+the folder yourself.
 
 ## Removing
 

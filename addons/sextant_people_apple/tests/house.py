@@ -7,6 +7,8 @@ import types
 import homeassistant.components as components
 from conftest import make_hass
 from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange, ConfigEntryState
+from homeassistant.core import CoreState
+from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from sextant_people_apple.const import DOMAIN, PARENT, PEOPLE
 
@@ -85,11 +87,17 @@ class House:
             entity_id=f"device_tracker.{name}", state="home", attributes={"current_address": address})
             for name, address in ((WATCH, WATCH_AT), (IPAD, IPAD_AT))}
         hass.states = types.SimpleNamespace(get=self.trackers.get, async_all=lambda domain=None: list(self.trackers.values()))
-        hass.bus = types.SimpleNamespace(async_listen=lambda event, target, event_filter=None: (lambda: None))
+        self.heard = {}
+        hass.bus = types.SimpleNamespace(async_listen=self._listen)
+        hass.state, hass.config.components = CoreState.running, {PARENT, PEOPLE}
         hass.loop = types.SimpleNamespace(call_later=self._later)
         hass.async_add_executor_job = lambda job, *args: Done(job(*args))
         hass.config_entries = types.SimpleNamespace(async_entries=self._entries, async_schedule_reload=self.reloads.append)
         self.logs = tmp_path / "sextant_watch_log"
+
+    def _listen(self, event, target, event_filter=None):
+        self.heard[event] = target
+        return lambda: self.heard.pop(event)
 
     def _later(self, seconds, callback):
         self.timers.append(callback)
@@ -100,13 +108,21 @@ class House:
 
     def up(self):
         self.entry = Entry(DOMAIN)
-        assert asyncio.run(self.module.async_setup_entry(self.hass, self.entry)) is True
+        try:
+            assert asyncio.run(self.module.async_setup_entry(self.hass, self.entry)) is True
+        except ConfigEntryNotReady:   # as Home Assistant does then
+            self._taken_back()
+            self.entry.state = ConfigEntryState.SETUP_RETRY
+            raise
+
+    def _taken_back(self):
+        while self.entry.on_unload:
+            self.entry.on_unload.pop()()
 
     def down(self):
         """In Home Assistant's order."""
         assert asyncio.run(self.module.async_unload_entry(self.hass, self.entry)) is True
-        while self.entry.on_unload:
-            self.entry.on_unload.pop()()
+        self._taken_back()
 
     def tell(self, domain, state=None, change="UPDATED"):
         """That integration's entry goes to this state, as Home Assistant tells it."""
