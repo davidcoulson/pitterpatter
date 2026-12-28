@@ -482,14 +482,21 @@ def test_a_new_source_is_given_what_the_last_one_kept(hass, monkeypatch):
 def test_with_apple_s_add_on_not_running_every_bit_is_unknown_and_then_the_add_on_s(hass):
     _own(hass, ADDON_PEOPLE_APPLE)
     adverts = sextant._adverts(sextant._engine)
-    assert adverts.worn(hass, "watch", 60) is adverts.in_use(hass, "phone", 60) is api.UNREAD and adverts.attributes({}, {}, {}, AT, None) == {}
+    assert adverts.worn(hass, "watch", 60) == adverts.in_use(hass, "phone", 60) == api.UNREAD and adverts.attributes({}, {}, {}, AT, None) == {}
     remove = api.get(hass).register_hook(ADDON_PEOPLE_APPLE, "adverts", _source(api.ADVERT_CALLS, worn=False))
     assert sextant._adverts(sextant._engine).worn(hass, "watch", 60) is False
     remove()
-    assert sextant._adverts(sextant._engine).worn(hass, "watch", 60) is api.UNREAD
+    assert sextant._adverts(sextant._engine).worn(hass, "watch", 60) == api.UNREAD
     hass.config_entries.by_domain.clear()
     sextant._sync_addons(hass)
     assert sextant._adverts(sextant._engine) is group_apple.SOURCE
+
+
+def test_an_unread_bit_is_known_by_its_text(hass, monkeypatch):
+    says = [True, "".join(["un", "read"])]   # equal to api.UNREAD, but another object
+    monkeypatch.setattr(sextant, "_adverts", lambda engine: types.SimpleNamespace(worn=lambda *args: says.pop(0)))
+    monkeypatch.setattr(sextant, "_adverts_held", {})
+    assert [sextant._advert(sextant._engine, "worn", hass, "watch", 60) for _ in range(2)] == [True, True]
 
 
 @pytest.fixture

@@ -342,3 +342,34 @@ def test_the_signal_map_is_loaded_and_saved_as_it_lies_on_disk(tmp_path, monkeyp
     assert hass._store_backing[storage.STORAGE_KEY_WIFI_HEAT] == stored
     asyncio.run(sextant._start_engine(make_hass(tmp_path / "new")))
     assert group_wifi._wifi_heat == heat.new_store()
+
+
+def test_an_unavailable_tracker_makes_its_person_unread_unless_the_same_client_works():
+    phone, twin = "device_tracker.alexs_phone", "device_tracker.alexs_phone_2"
+    names, store, since = {"person.alex": "Alex Smith", "person.sam": "Sam Jones"}, wifi.new_store(), {}
+    store["clients"] = {phone: {"mac": "02:00:00:00:00:01"}, twin: {"mac": "02:00:00:00:00:01"}}
+    gone = [(phone, "unavailable", {"friendly_name": "Alex's Phone"}), ("device_tracker.sam_gps", "unavailable", {"friendly_name": "Sam GPS"})]
+    picked = {"person.alex": [{"entity": phone}], "person.sam": [{"entity": "device_tracker.sam_gps"}]}
+    both = {phone, "device_tracker.sam_gps"}
+    working = {twin: {"mac": "02:00:00:00:00:01", "home": False}}
+    assert wifi.unread(store, since, gone, {}, {}, set(), names, 1000.0) == {"person.alex"}   # Sam's is no Wi-Fi client
+    assert wifi.unread(store, since, gone, {}, picked, both, names, 1000.0) == {"person.alex"}
+    assert wifi.unread(store, since, gone, {}, {}, {phone}, names, 1000.0) == set()           # removed on the People card
+    assert wifi.unread(store, since, gone, working, {}, set(), names, 1000.0) == set()
+    assert wifi.unread(store, since, gone, working, picked, both, names, 1000.0) == set() and since == {}
+
+
+def test_the_wait_for_an_unavailable_tracker_is_each_persons_own_and_starts_beside_a_working_one():
+    shared, phone = "device_tracker.tablet", "device_tracker.alexs_phone"
+    names, store, since = {"person.alex": "Alex Smith", "person.sam": "Sam Jones"}, wifi.new_store(), {}
+    store["clients"] = {shared: {"mac": "02:00:00:00:00:01"}, phone: {"mac": "02:00:00:00:00:02"}}
+    gone = [(shared, "unavailable", {"friendly_name": "Tablet"})]
+    picked = {"person.alex": [{"entity": phone}, {"entity": shared}], "person.sam": [{"entity": shared}]}
+    works = {phone: {"mac": "02:00:00:00:00:02", "home": False}}
+
+    def ask(cands, now):
+        return wifi.unread(store, since, gone, cands, picked, {shared, phone}, names, now)
+
+    everybody, end = {"person.alex", "person.sam"}, 5000.0 + wifi.UNAVAILABLE_S
+    assert ask({}, 1000.0) == ask(works, 5000.0) == ask(works, end) == everybody
+    assert ask(works, end + 1) == {"person.sam"}, "nothing of Sam's works"

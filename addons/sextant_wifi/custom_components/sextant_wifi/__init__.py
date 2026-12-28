@@ -90,6 +90,7 @@ class PresenceSource:
     @staticmethod
     def restore(saved) -> None:
         saved = dict(saved or {})
+        engine._unavailable_since.clear()   # who served until now did not keep it
         if heat := saved.pop("heat", None):   # the core's map, with what it had not saved: newer than the one read
             engine._wifi_heat = heat
         engine._wifi_store.update(saved)

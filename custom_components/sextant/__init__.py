@@ -1410,7 +1410,7 @@ def _adverts(engine):
 def _advert(engine, call, hass, thing, max_age, *how):
     """worn or in_use of a thing; the last answer stands for EVENTS_SETTLE_S while nobody serves or the call fails."""
     answer, now, key = getattr(_adverts(engine), call)(hass, thing, max_age, *how), time.time(), (call, thing, max_age)
-    if answer is api_mod.UNREAD:
+    if answer == api_mod.UNREAD:
         held, at = _adverts_held.get(key, (None, 0.0))
         return held if now - at < EVENTS_SETTLE_S else None
     _adverts_held[key] = answer, now
@@ -6180,11 +6180,11 @@ def _update_person_sensors(state, hass):
             # would ask again for the same spell.
             hass.async_create_task(_save_runtime(hass))
         wifi = source.word(person, view)
-        view["by_person"][person] = None if wifi is api_mod.UNREAD else wifi
+        view["by_person"][person] = None if wifi == api_mod.UNREAD else wifi
         # A router holds a client "home" for minutes after it last saw it: a
         # GPS fix down the road, newer than that, is the truer word (persons.wifi_outrun).
         wifi_home = wifi
-        if wifi and wifi is not api_mod.UNREAD and presence == "away":
+        if wifi and wifi != api_mod.UNREAD and presence == "away":
             # Each tracker on its own: the phone gone down the road does not
             # take a watch the access point saw five seconds ago with it.
             outrun = {
@@ -6197,8 +6197,8 @@ def _update_person_sensors(state, hass):
                 wifi_home = source.word(person, view, outrun)
         given = now
         # A read that failed is as good as nobody serving: not a word that they are gone.
-        said = source is not _NO_WIFI and wifi_home is not api_mod.UNREAD
-        if wifi_home is api_mod.UNREAD:
+        said = source is not _NO_WIFI and wifi_home != api_mod.UNREAD
+        if wifi_home == api_mod.UNREAD:
             wifi_home = None
         if not said and person in _wifi_held:
             word, given = _wifi_held[person]

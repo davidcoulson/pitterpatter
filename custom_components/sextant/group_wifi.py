@@ -40,6 +40,7 @@ TUNING = [("Floors", "floor_proximity_near_m", {
 # view: {"candidates", "aps": {mac: {"name", "floor", "room", "area_id", "floor_id"}},
 # "assigned": {person: {"entity", "how", "confidence"}}, "people": {person: wifi dict}}.
 _wifi_store = wifi_mod.new_store()
+_unavailable_since = {}   # {(person, tracker): time}, for wifi.unread; not saved
 # The Wi-Fi signal map (heat.py): samples pooled per metre cell, saved on its own.
 _wifi_heat = heat_mod.new_store()
 _wifi_heat_tick = 0.0
@@ -447,13 +448,15 @@ def _wifi_cycle(hass, layout, by_person):
         person, conf, why = wifi_mod.suggest(_wifi_store, tracker, names)
         if person is not None:
             assigned.setdefault(person, []).append({"entity": tracker, "how": why, "confidence": conf})
-    return {"candidates": cands, "aps": aps, "assigned": assigned, "names": names, "people": set(people)}
+    unread = wifi_mod.unread(_wifi_store, _unavailable_since, states, cands, assigned, taken, names, time.time())
+    return {"candidates": cands, "aps": aps, "assigned": assigned, "names": names, "people": set(people), "unread": unread}
 
 
 def _wifi_for(person, view, skip=()):
     """The person's Wi-Fi word this cycle: {"entity", "home", "ap", "ap_name",
     "floor", "room", "area_id", "floor_id", "odds"} from the first of their
-    trackers that is home (a phone before a watch is just list order), or None."""
+    trackers that is home (a phone before a watch is just list order), or None. UNREAD when none is and one is
+    unavailable (wifi.unread), but not to who asks without some of them: ``skip`` is for what the others say."""
     for a in (view.get("assigned") or {}).get(person) or []:
         c = (view.get("candidates") or {}).get(a["entity"])
         if not c or not c["home"] or a["entity"] in skip:
@@ -465,18 +468,19 @@ def _wifi_for(person, view, skip=()):
                 "area_id": info.get("area_id") if room == info.get("room") else None,
                 "floor_id": info.get("floor_id") if floor == info.get("floor") else None,
                 "odds": wifi_mod.floor_odds(_wifi_store, ap, info.get("floor"))}
-    return None
+    return wifi_mod.UNREAD if not skip and person in (view.get("unread") or ()) else None
 
 
 def begin(hass, layout, by_person) -> dict:
-    """Build this cycle's view (see _wifi_now) and make it the one everybody reads: an empty one when it cannot be built.
+    """Build this cycle's view (see _wifi_now) and make it the one everybody reads: one in which
+    nobody's Wi-Fi was read when it cannot be built.
     The person cycle adds each person's Wi-Fi word to its "by_person"."""
     global _wifi_now
     try:
         view = _wifi_cycle(hass, layout, by_person)
     except Exception as e:  # noqa: BLE001 - Wi-Fi is a help, never a stop
         _LOGGER.debug("Wi-Fi view not built: %s", e)
-        view = {}
+        view = {"unread": set(by_person)}   # not "nobody home"
     view["by_person"] = {}
     _wifi_now = view
     return view
@@ -585,6 +589,7 @@ async def reclaim(hass, moved=(), heat=None) -> None:
 
 
 def _restore(saved) -> None:
+    _unavailable_since.clear()   # who served until now did not keep it
     _wifi_store.update(saved)
 
 

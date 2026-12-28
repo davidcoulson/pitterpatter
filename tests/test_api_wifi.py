@@ -136,7 +136,7 @@ def test_a_source_sees_no_id_and_one_that_fails_stops_nothing(hass):
     api.get(hass).register_hook(ADDON_WIFI, "presence", mine)
     source = sextant._presence(sextant._engine)
     assert source.begin(hass, LAYOUT, {}) == {"by_person": {}}
-    assert source.clients(hass) == {} and source.word("person.a", {}) is api.UNREAD and source.state() is None
+    assert source.clients(hass) == {} and source.word("person.a", {}) == api.UNREAD and source.state() is None
     source.learn("person.a", {}, "here", None, 0.0)
     source.sample(hass, LAYOUT, {}, {}, [], {}, 0.0)
     source.restore({})
@@ -210,7 +210,7 @@ def test_a_source_that_is_cancelled_stops_nothing(hass):
 
     mine.word = cancelled
     api.get(hass).register_hook(ADDON_WIFI, "presence", mine)
-    assert sextant._presence(sextant._engine).word("person.a", {}) is api.UNREAD
+    assert sextant._presence(sextant._engine).word("person.a", {}) == api.UNREAD
 
 
 @pytest.mark.parametrize("answer", [RuntimeError("broken"), "7", -3, True, None, 2.5])

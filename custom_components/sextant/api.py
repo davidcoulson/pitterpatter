@@ -20,7 +20,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.service import async_register_admin_service
 
-from . import calibration, election_log, history, person_log, runtime, watch_adverts, world
+from . import calibration, election_log, history, person_log, runtime, watch_adverts, wifi, world
 from .activity import FAST_WEIGHT
 from .const import (
     ADDON_COMMANDS, ADDON_NAMES, ADDON_RADAR, ADDON_SECTIONS, ADDON_SERVICES, DOMAIN, FAMILY, GROUP_COMMANDS, GROUP_TAPS, HANDED_OVER,
@@ -734,8 +734,8 @@ def sync(hass) -> None:
 
 
 # What word() answers when Wi-Fi could not be read, and worn() and in_use() when the adverts could not: no word either
-# way, which is not "gone" or "unknown".
-UNREAD = object()
+# way, which is not "gone" or "unknown". Text: compare it with ==.
+UNREAD = wifi.UNREAD
 
 
 def _mapping_of_rows(value) -> bool:
@@ -781,7 +781,8 @@ def _shown_presence(addon: str, source):
     something of the wrong shape answers nothing."""
     guard = functools.partial(_guard, "presence", addon, source)
     begin, sample, save = guard("begin", good=_is_view), guard("sample"), getattr(source, "save")
-    word = guard("word", lambda: UNREAD, lambda answer: answer is None or isinstance(answer, dict) and _text_or_none(answer.get("entity")))
+    word = guard("word", lambda: UNREAD, lambda answer: answer is None or answer == UNREAD
+                 or isinstance(answer, dict) and _text_or_none(answer.get("entity")))
     read = True
 
     def view(hass, layout, by_person) -> dict:

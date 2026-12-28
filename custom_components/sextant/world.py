@@ -319,10 +319,11 @@ _ROUTER_TRACKER = ("source_type", "mac", "ap_mac", "friendly_name", "essid")
 
 @reads("device_trackers", default=(),
        plain=lambda found: [(entity_id, value, {k: attrs[k] for k in _ROUTER_TRACKER if k in attrs})
-                            for entity_id, value, attrs in found if attrs.get("source_type") == ROUTER])
+                            for entity_id, value, attrs in found if attrs.get("source_type") == ROUTER or value == "unavailable"])
 def device_trackers(hass) -> list:
     """[(entity id, state, attributes)] of every device tracker, for the Wi-Fi view. Recorded: only the routers'
-    clients, with what that view reads of them. The others hold where people are."""
+    clients, with what that view reads of them, and those unavailable, which no longer say whose they are. The others
+    hold where people are."""
     return [(st.entity_id, st.state, st.attributes) for st in _matching(hass, "device_tracker")]
 
 

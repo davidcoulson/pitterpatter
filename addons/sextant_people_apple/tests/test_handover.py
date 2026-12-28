@@ -63,7 +63,7 @@ def test_the_bits_are_the_add_on_s_and_then_the_core_s_again(house):
     house.bluetooth.hear(WATCH_AT, WORN)
     assert house.adverts() is group_apple.SOURCE and house.adverts().worn(house.hass, WATCH, 60) is True
     house.install()
-    assert house.adverts().worn(house.hass, WATCH, 60) is api.UNREAD, "nobody serves yet"
+    assert house.adverts().worn(house.hass, WATCH, 60) == api.UNREAD, "nobody serves yet"
     house.up()
     house.bluetooth.hear(WATCH_AT, LOCKED)
     house.bluetooth.hear(IPAD_AT, IN_USE)

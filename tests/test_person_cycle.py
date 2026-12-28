@@ -247,9 +247,9 @@ def test_the_view_is_empty_when_wifi_fails(tmp_path, monkeypatch):
     assert group_wifi._wifi_now == {"candidates": {ROUTER: {"home": False}}, "by_person": {}} and group_wifi._wifi_now is not last
     monkeypatch.setattr(group_wifi, "_wifi_cycle", lambda *a: 1 / 0)
     view = group_wifi.begin(None, {}, {PERSON: ["phone"]})
-    assert view == {"by_person": {}} and group_wifi._wifi_now is view, "last cycle's view is gone"
+    assert view == {"by_person": {}, "unread": {PERSON}} and group_wifi._wifi_now is view, "last cycle's view is gone"
     cycle()
-    assert group_wifi._wifi_now == {"by_person": {PERSON: None}}, "and the people are placed without it"
+    assert group_wifi._wifi_now == {"by_person": {PERSON: None}, "unread": {PERSON}}, "and the people are placed without it"
 
 
 def test_the_signal_map_is_sampled_with_this_cycles_view(tmp_path, monkeypatch):

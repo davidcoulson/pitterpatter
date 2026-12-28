@@ -523,16 +523,19 @@ def test_a_recorded_state_holds_no_access_token():
 
 def test_zones_and_trackers_are_recorded_with_what_the_engine_reads_of_them():
     zone, router, gps = _state("zone.home", "2"), _state("device_tracker.wifi", "home"), _state("device_tracker.gps", "home")
+    gone = _state("device_tracker.gone", "unavailable")   # a router's or not: it no longer says
+    gone.attributes = {"friendly_name": "Gone"}
     zone.name, zone.attributes = "Home", {"latitude": 1.5, "persons": ["person.a"]}
     router.attributes = {"source_type": "router", "mac": "02:00:00:00:00:01", "hostname": "made-up"}
     gps.attributes = {"source_type": "gps", "latitude": 1.5}
-    hass = _hass(zone, router, gps)
+    hass = _hass(zone, router, gps, gone)
     sink = Sink()
     world.record(sink)
     assert world.zones(hass) == [zone]
-    assert world.device_trackers(hass) == [(st.entity_id, "home", st.attributes) for st in (router, gps)]
+    assert world.device_trackers(hass) == [(st.entity_id, st.state, st.attributes) for st in (router, gps, gone)]
     assert [c[4] for c in sink.calls] == [
-        [("zone.home", "Home")], [("device_tracker.wifi", "home", {"source_type": "router", "mac": "02:00:00:00:00:01"})]]
+        [("zone.home", "Home")], [("device_tracker.wifi", "home", {"source_type": "router", "mac": "02:00:00:00:00:01"}),
+                                      ("device_tracker.gone", "unavailable", {"friendly_name": "Gone"})]]
     world.replay(Source({"zones": sink.calls[0][4]}))
     assert [(z.entity_id, z.name) for z in world.zones(_no_hass())] == [("zone.home", "Home")]
 
