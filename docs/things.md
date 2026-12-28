@@ -207,7 +207,7 @@ does the rest by itself:
 Roborock vacuums do not advertise over Bluetooth, but each knows exactly
 where it is on its own map. The **Robot vacuums** card at the bottom of the
 Things page lines that map up with one of your floors.
-The add-on **Sextant Vacuums**, installed separately, can take all of this
+The add-on **Sextant: Vacuums**, installed separately, can take all of this
 over; until you install it, Sextant does it itself. To set a vacuum up:
 
 1. Pick the floor the vacuum cleans and press **Line up**. Sextant reads

@@ -1,4 +1,4 @@
-"""Sextant People: Apple, an add-on to Sextant that also needs Sextant People.
+"""Sextant: Apple Devices, an add-on to Sextant that also needs Sextant: People.
 
 It imports nothing from either: link.py asks the object in hass.data["sextant"]["api"], fetched anew each time,
 so a reload of Sextant's code never leaves it holding the old one.
@@ -81,7 +81,7 @@ def _check_people(hass, on_disk) -> bool:
 
 
 async def check_needs(hass) -> bool:
-    """Whether a Sextant and a Sextant People this add-on can use are running; when not, Repairs says what to do."""
+    """Whether a Sextant and a Sextant: People this add-on can use are running; when not, Repairs says what to do."""
     # Read first, so nothing changes between the verdicts and what the caller does with them.
     on_disk = [await hass.async_add_executor_job(
         requires.read_manifest_version, hass.config.path(f"custom_components/{domain}/manifest.json")) for domain in (PARENT, PEOPLE)]
@@ -136,11 +136,11 @@ def _wait(hass, entry) -> None:
 
 
 async def async_setup_entry(hass, entry) -> bool:
-    """Set up, or wait for Sextant and Sextant People: Home Assistant tries again by itself."""
+    """Set up, or wait for Sextant and Sextant: People: Home Assistant tries again by itself."""
     _end_wait(hass)
     if not await check_needs(hass):
         _wait(hass, entry)
-        raise ConfigEntryNotReady("Waiting for Sextant and Sextant People in versions that this one can use; "
+        raise ConfigEntryNotReady("Waiting for Sextant and Sextant: People in versions that this one can use; "
                                   "if both are running, see Repairs")
     _clear_marketplace_restart(hass)
 

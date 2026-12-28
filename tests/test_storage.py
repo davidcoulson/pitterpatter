@@ -117,7 +117,7 @@ def test_calib_state_migrates_and_removes_legacy(tmp_path):
     legacy = _legacy_calib(hass)
     legacy.write_text('{"results": {"F": 2}}')
     run(st.migrate_legacy(hass))
-    assert hass._store_backing["sextant_calibration_state"] == {"results": {"F": 2}}   # Sextant Calibration's now
+    assert hass._store_backing["sextant_calibration_state"] == {"results": {"F": 2}}   # Sextant: Calibration's now
     assert not legacy.exists()
 
 

@@ -32,10 +32,10 @@ def build(domain, version, out):
     return subprocess.run(["tools/build_addon.sh", domain, version, str(out)], cwd=REPO, capture_output=True, text=True)
 
 
-@pytest.mark.parametrize(("addon", "name"), [(ADDON, "Sextant Pets Toybox"), ("sextant_calibration", "Sextant Calibration"),
-                                              ("sextant_vacuums", "Sextant Vacuums"), ("sextant_lab", "Sextant Lab"),
-                                              ("sextant_radar", "Sextant Radar"), ("sextant_wifi", "Sextant Wi-Fi"),
-                                              ("sextant_people", "Sextant People"), ("sextant_people_apple", "Sextant People: Apple")])
+@pytest.mark.parametrize(("addon", "name"), [(ADDON, "Sextant: Pets Toybox"), ("sextant_calibration", "Sextant: Calibration"),
+                                              ("sextant_vacuums", "Sextant: Vacuums"), ("sextant_lab", "Sextant: Lab"),
+                                              ("sextant_radar", "Sextant: Radar"), ("sextant_wifi", "Sextant: Wi-Fi"),
+                                              ("sextant_people", "Sextant: People"), ("sextant_people_apple", "Sextant: Apple Devices")])
 def test_the_built_tree_is_what_the_marketplace_needs(tmp_path, addon, name):
     minimum = min_sextant(addon)
     done = build(addon, VERSION, tmp_path / "tree")

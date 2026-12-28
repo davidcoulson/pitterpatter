@@ -105,7 +105,7 @@ def test_setup_and_unload_round_trip(tmp_path, monkeypatch):
     assert {v.__class__.__name__ for v in hass.http.views} == {
         "SextantFrontendView", "SextantMapImageView", "SextantSaveAPIText", "SextantUploadThingIconAPI",
         "SextantCordsAPI", "SextantSelfTestAPI"}
-    # The five calibration services are made when Sextant Calibration answers them (test_core_drops_calibration).
+    # The five calibration services are made when Sextant: Calibration answers them (test_core_drops_calibration).
     assert sorted(name for domain, name in hass.services.registered if domain == "sextant") == [
         name for name in _service_names() if name not in ADDON_SERVICES]
     handlers = [n for n in dir(ws) if n.startswith("ws_")]

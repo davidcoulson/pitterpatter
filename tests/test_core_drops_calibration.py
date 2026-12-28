@@ -1,4 +1,4 @@
-"""Calibration runs live in Sextant Calibration: the core measures nothing, and tells a house that calibrated."""
+"""Calibration runs live in Sextant: Calibration: the core measures nothing, and tells a house that calibrated."""
 import inspect
 import re
 import types
@@ -69,7 +69,7 @@ def test_the_notice_s_text():
     import json  # noqa: PLC0415
 
     text = json.loads((PACKAGE / "translations/en.json").read_text(encoding="utf-8"))["issues"]["moved_calibration"]
-    assert "Sextant Calibration" in text["title"]
+    assert "Sextant: Calibration" in text["title"]
     assert "keep being applied" in text["description"] and "until it is installed" in text["description"]
     assert "receiver" not in (text["title"] + text["description"]).lower()
 
@@ -96,7 +96,7 @@ def test_a_core_alone_lists_no_calibration_service_and_refuses_the_commands(tmp_
                          (ws.ws_calibration_action, {"type": "sextant/calibration/action", "action": "start", "floor": "F"})):
         conn = _Conn()
         run(handler(hass, conn, {"id": 1, **msg}))
-        assert conn.results == [] and conn.errors == [(1, "sextant_error", "Sextant Calibration is not installed, or not running")]
+        assert conn.results == [] and conn.errors == [(1, "sextant_error", "Sextant: Calibration is not installed, or not running")]
     assert "calibration" not in hass.data["sextant"]
 
 
@@ -249,7 +249,7 @@ def test_a_code_reload_takes_out_the_calibration_services_of_the_code_before_it(
 
 
 def test_every_save_path_tells_of_a_moved_proxy(tmp_path):
-    """Sextant Calibration follows sextant_layout_changed, now that no save hands a running window the new places.
+    """Sextant: Calibration follows sextant_layout_changed, now that no save hands a running window the new places.
     Each of the five save paths writes through storage.save_layout, and that fires it."""
     hass, handlers = _hass(tmp_path)
     paths = [ws.ws_layout_save, ws.ws_snapshots_restore, sextant.SextantSaveAPIText._write_save,

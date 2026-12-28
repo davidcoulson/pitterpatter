@@ -1,4 +1,4 @@
-"""The Repairs notice for a house that used what moved to Sextant Pets Toybox and has no Toybox entry."""
+"""The Repairs notice for a house that used what moved to Sextant: Pets Toybox and has no Toybox entry."""
 import json
 import types
 from pathlib import Path
@@ -145,7 +145,7 @@ def test_a_lovelace_that_cannot_be_read_fails_no_setup(home, caplog):
     home.hass.data["lovelace"] = types.SimpleNamespace(resources=None, dashboards={"x": _Dashboard(object()), "empty": _Dashboard(None)})   # no JSON
     with caplog.at_level("DEBUG", logger="sextant"):
         assert _start(home) is None
-    said = [r for r in caplog.records if "for what moved to Sextant Pets Toybox" in r.getMessage()]
+    said = [r for r in caplog.records if "for what moved to Sextant: Pets Toybox" in r.getMessage()]
     assert [r.levelname for r in said] == ["DEBUG", "DEBUG"] and all(r.exc_info for r in said), "each skipped dashboard leaves a trace"
     home.hass.data["lovelace"] = None
     run(sextant.async_unload_entry(home.hass, home.entry))
@@ -171,7 +171,7 @@ def test_installing_toybox_clears_the_notice_without_a_reload_of_the_core(home):
 
 def test_the_text():
     text = json.loads((Path(sextant.__file__).parent / "translations/en.json").read_text(encoding="utf-8"))["issues"]["moved_pets_toybox"]
-    assert "Sextant Pets Toybox" in text["title"].format() and "]({url})" in text["description"]
+    assert "Sextant: Pets Toybox" in text["title"].format() and "]({url})" in text["description"]
     assert URL in text["description"].format(url=URL)
     assert "YAML" in text["description"] and "sextant-cat-board.js" in text["description"] and "refresh" in text["description"].lower()
     assert "restart Home Assistant" in text["description"] and "receiver" not in text["description"].lower()

@@ -1,5 +1,5 @@
 """The sextant.* services (registered by _register_calibration_services) edit
-the layout through the store. The five calibration services are Sextant Calibration's (api.register_service)."""
+the layout through the store. The five calibration services are Sextant: Calibration's (api.register_service)."""
 import asyncio
 import re
 import types

@@ -62,7 +62,7 @@ Place tool. Proxies Bermuda hears that sit on no floor are listed at the
 top, each with the spot that needs it most.
 
 Like the self-test, the analysis works from the samples of the add-on
-[Sextant Calibration](https://github.com/davidcoulson/sextant-calibration): install it and keep its
+[Sextant: Calibration](https://github.com/davidcoulson/sextant-calibration): install it and keep its
 **Auto calibration** on for the analysis to see every floor. Without it the
 rooms are judged on where the proxies are alone.
 

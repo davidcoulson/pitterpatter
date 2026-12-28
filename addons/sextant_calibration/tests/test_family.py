@@ -1,4 +1,4 @@
-"""What Sextant Calibration shares with the core: two files, copied, and no import."""
+"""What Sextant: Calibration shares with the core: two files, copied, and no import."""
 import re
 from pathlib import Path
 

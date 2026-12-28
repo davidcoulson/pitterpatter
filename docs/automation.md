@@ -292,7 +292,7 @@ Assistant, but not to this count).
 
 `sensor.sextant_cat_activity` (the cat that moved most) and
 `sensor.sextant_holiday` are made by the add-on
-[Sextant Pets Toybox](https://github.com/davidcoulson/sextant-pets-toybox), not by Sextant itself: its README describes
+[Sextant: Pets Toybox](https://github.com/davidcoulson/sextant-pets-toybox), not by Sextant itself: its README describes
 them.
 
 `sensor.sextant_habit_pauses` counts the habit pauses running
@@ -358,7 +358,7 @@ file in `config/sextant_maps/`) overrides the floor's plan.
 - Websocket commands, all request/response: `layout/get`, `layout/save`,
   `receivers`, `scanner_linking`, `beacon_links`, `adjust_zones`,
   `calibration/status` and `calibration/action` (answered by the add-on
-  Sextant Calibration; an error without it), `history/index`,
+  Sextant: Calibration; an error without it), `history/index`,
   `history/get`, `history/clear`, `kpi`, `kpi/baselines`,
   `kpi/baseline/save`, `kpi/baseline/delete`, `tuning/set`,
   `thing/tune`, `selftest`, `truth/mark`, `truth/list`,
@@ -374,7 +374,7 @@ file in `config/sextant_maps/`) overrides the floor's plan.
 ## Services
 
 The first five exist only while the add-on
-[Sextant Calibration](https://github.com/davidcoulson/sextant-calibration) is installed and
+[Sextant: Calibration](https://github.com/davidcoulson/sextant-calibration) is installed and
 running: it answers them, under these names. Without it Home Assistant says
 the service is not found.
 

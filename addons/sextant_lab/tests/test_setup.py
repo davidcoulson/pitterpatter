@@ -148,7 +148,7 @@ def test_todays_core_has_all_it_needs(tmp_path):
 
 
 def test_an_interface_newer_than_it_knows_is_refused(tmp_path):
-    # The release and the file on disk are fine: only Sextant Lab itself needs an update.
+    # The release and the file on disk are fine: only Sextant: Lab itself needs an update.
     assert _waits(_house(tmp_path, interface=2, on_disk=MIN_SEXTANT))["translation_key"] == "needs_too_new"
 
 
@@ -262,7 +262,7 @@ def test_the_config_flow_is_one_confirmation():
     flow = LabConfigFlow()
     assert asyncio.run(flow.async_step_user())["step_id"] == "user"
     made = asyncio.run(flow.async_step_user({}))
-    assert (made["type"], made["title"], made["data"]) == ("create_entry", "Sextant Lab", {})
+    assert (made["type"], made["title"], made["data"]) == ("create_entry", "Sextant: Lab", {})
 
 
 def test_every_notice_has_a_text_that_uses_only_what_report_fills_in():

@@ -88,7 +88,7 @@ def test_the_config_flow_asks_once():
     flow.async_show_form = lambda **kw: kw
     flow.async_create_entry = lambda **kw: kw
     assert asyncio.run(flow.async_step_user())["step_id"] == "user"
-    assert asyncio.run(flow.async_step_user({}))["title"] == "Sextant Wi-Fi"
+    assert asyncio.run(flow.async_step_user({}))["title"] == "Sextant: Wi-Fi"
 
 
 def test_a_map_that_cannot_be_read_makes_setup_wait(tmp_path):

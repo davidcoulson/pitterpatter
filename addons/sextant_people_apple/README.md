@@ -1,4 +1,4 @@
-# Sextant People: Apple
+# Sextant: Apple Devices
 
 Reads what Apple devices say of themselves over Bluetooth, for
 [Sextant](https://github.com/davidcoulson/sextant), which shows where people,
@@ -14,7 +14,7 @@ or settings of its own.
 ## What it needs
 
 - Sextant @MIN_SEXTANT@ or later, installed and set up.
-- [Sextant People](https://github.com/davidcoulson/sextant-people), installed and
+- [Sextant: People](https://github.com/davidcoulson/sextant-people), installed and
   set up. If one of the two is missing or too old, this add-on waits and Repairs
   says what to do.
 - Home Assistant 2026.10.0 or later.
@@ -26,7 +26,7 @@ or settings of its own.
    `https://github.com/davidcoulson/sextant-people-apple` as a custom repository of
    the type Integration, and download it.
 2. Restart Home Assistant.
-3. Under Settings > Devices & services, add **Sextant People: Apple**. There is
+3. Under Settings > Devices & services, add **Sextant: Apple Devices**. There is
    nothing to fill in.
 
 ## While it is not loaded
@@ -45,7 +45,7 @@ the folder yourself.
 
 ## Removing
 
-Delete the **Sextant People: Apple** entry under Settings > Devices & services,
+Delete the **Sextant: Apple Devices** entry under Settings > Devices & services,
 then remove the download in the Marketplace. Sextant then does this work itself
 again. A later Sextant release will take its own part out; from then on, removing
 this add-on ends it.

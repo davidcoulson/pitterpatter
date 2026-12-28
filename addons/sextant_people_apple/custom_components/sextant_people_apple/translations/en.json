@@ -2,35 +2,35 @@
   "config": {
     "step": {
       "user": {
-        "title": "Sextant People: Apple",
-        "description": "Add Sextant People: Apple, which reads whether an Apple Watch is worn and whether an iPhone, iPad or Mac is in use. It needs Sextant and Sextant People, and there is nothing to fill in."
+        "title": "Sextant: Apple Devices",
+        "description": "Add Sextant: Apple Devices, which reads whether an Apple Watch is worn and whether an iPhone, iPad or Mac is in use. It needs Sextant and Sextant: People, and there is nothing to fill in."
       }
     }
   },
   "issues": {
     "needs_missing": {
-      "title": "Sextant People: Apple needs {name}",
+      "title": "Sextant: Apple Devices needs {name}",
       "description": "{name} is not set up, or it is disabled. Install it from the Marketplace if it is not there yet ([its page on GitHub]({url})), then add or enable it under Settings > Devices & services."
     },
     "needs_too_old": {
-      "title": "Sextant People: Apple needs a newer {name}",
-      "description": "Sextant People: Apple needs {name} {minimum} or later. Update it from the Marketplace ([its page on GitHub]({url})). The version there is now: {installed}"
+      "title": "Sextant: Apple Devices needs a newer {name}",
+      "description": "Sextant: Apple Devices needs {name} {minimum} or later. Update it from the Marketplace ([its page on GitHub]({url})). The version there is now: {installed}"
     },
     "needs_not_loaded": {
-      "title": "Sextant People: Apple needs a restart",
-      "description": "Sextant People: Apple needs {name} {minimum} or later, which is downloaded but not running yet. Restart Home Assistant to load it."
+      "title": "Sextant: Apple Devices needs a restart",
+      "description": "Sextant: Apple Devices needs {name} {minimum} or later, which is downloaded but not running yet. Restart Home Assistant to load it."
     },
     "needs_too_new": {
-      "title": "Sextant People: Apple needs an update",
-      "description": "{name} {installed} is newer than this version of Sextant People: Apple can work with. Update Sextant People: Apple from the Marketplace."
+      "title": "Sextant: Apple Devices needs an update",
+      "description": "{name} {installed} is newer than this version of Sextant: Apple Devices can work with. Update Sextant: Apple Devices from the Marketplace."
     },
     "needs_not_running": {
-      "title": "Sextant People: Apple waits for {name}",
-      "description": "{name} is installed, but it is not running. Settings > Devices & services or the log shows why. Sextant People: Apple starts by itself once {name} runs."
+      "title": "Sextant: Apple Devices waits for {name}",
+      "description": "{name} is installed, but it is not running. Settings > Devices & services or the log shows why. Sextant: Apple Devices starts by itself once {name} runs."
     },
     "needs_not_unloaded": {
-      "title": "Sextant People: Apple needs a restart",
-      "description": "Home Assistant could not unload {name}, and only a restart puts that right. Restart Home Assistant; Sextant People: Apple then starts by itself."
+      "title": "Sextant: Apple Devices needs a restart",
+      "description": "Home Assistant could not unload {name}, and only a restart puts that right. Restart Home Assistant; Sextant: Apple Devices then starts by itself."
     }
   }
 }

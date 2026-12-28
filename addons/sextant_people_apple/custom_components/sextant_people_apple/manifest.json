@@ -1,6 +1,6 @@
 {
   "domain": "sextant_people_apple",
-  "name": "Sextant People: Apple",
+  "name": "Sextant: Apple Devices",
   "after_dependencies": ["bluetooth", "sextant", "sextant_people"],
   "codeowners": ["@davidcoulson"],
   "config_flow": true,

@@ -1,4 +1,4 @@
-// What the panel does for Sextant Lab: a tab gets the map code, "show-spots" opens the editor, and the cards that Lab
+// What the panel does for Sextant: Lab: a tab gets the map code, "show-spots" opens the editor, and the cards that Lab
 // draws are left out of the core's pages while its tab is there.
 // Run: node --test tests/frontend/*.test.mjs
 import { elements } from "./fixtures/fake-dom.js";

@@ -1,6 +1,6 @@
 {
   "domain": "sextant_pets_toybox",
-  "name": "Sextant Pets Toybox",
+  "name": "Sextant: Pets Toybox",
   "after_dependencies": ["sextant"],
   "codeowners": ["@davidcoulson"],
   "config_flow": true,
