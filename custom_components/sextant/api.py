@@ -211,8 +211,8 @@ class SextantApi:
         metres to the nearest or None), for a cat, dog or paw on the ground floor each cycle -> "exempt" (never outside),
         "out", "in" or "between" (counts as outside, as inside, stays as it is), "unread" (cannot say: nothing changes) or
         None (only the distance rule); moved(thing, when its collar was heard before or None, now, shake, fall) ->
-        {hour's start as text: points} that this stretch earns, or None: at most activity.MAX_STEP_S of fast motion. The
-        core keeps the points.
+        the points this stretch earns, a plain int or float, or None: no more than fast motion all the way, of which
+        activity.MAX_STEP_S count at most. The core keeps the points.
         Like after_cycle's it stays across a reload of Sextant."""
         if lacks := [n for n in OBJECTS.get(kind, ()) if not callable(getattr(function, n, None))]:
             raise ValueError(f"{'an' if kind == 'adverts' else 'a'} {kind} source also has {lacks}")
@@ -922,11 +922,11 @@ def _shown_pets(addon: str, source):
     """An add-on's rules of the pets as the core asks them. Where outside() fails, a pet stays as it was: UNREAD."""
     @functools.wraps(source.moved)
     def moved(thing, before, now, *how):
-        if not activity.can_be_earned(earned := source.moved(thing, before, now, *how), now):
+        if not activity.can_be_earned(points := source.moved(thing, before, now, *how), before, now):
             raise ValueError("answered points that stretch cannot have earned")
-        return earned
+        return points
 
-    outside = _guard("pets", addon, source, "outside", lambda: UNREAD, lambda answer: answer is None or isinstance(answer, str)
+    outside = _guard("pets", addon, source, "outside", lambda: UNREAD, lambda answer: answer is None or type(answer) is str
                      and answer in ("exempt", "out", "in", "between", UNREAD), each=2)
     return types.SimpleNamespace(
         outside=lambda hass, layout, *rest: outside(hass, _shown(layout, SHARED_SECTIONS), *rest),

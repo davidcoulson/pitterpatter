@@ -12,23 +12,22 @@ KEEP_S = 7 * 86400
 MAX_STEP_S = 30.0    # a gap between framed cycles counts this much at most: a collar out of earshot earns nothing
 
 
-def can_be_earned(earned, now) -> bool:
-    """Whether one stretch of motion that ends now can have earned this: None, or points by hour (pets.earned)."""
-    if earned is None:
+def can_be_earned(points, before, now) -> bool:
+    """Whether motion from ``before`` (None: not heard before) to now can have earned this: None, or no more than fast motion."""
+    if points is None:
         return True
-    hours = {str(int(at // BUCKET_S * BUCKET_S)) for at in (now - MAX_STEP_S, now)}
-    return (isinstance(earned, dict) and earned.keys() <= hours
-            and all(type(points) in (int, float) and points >= 0 for points in earned.values())   # NaN is not
-            and sum(earned.values()) <= FAST_WEIGHT * MAX_STEP_S / 60.0 + 1e-9)   # split over the hour, it may round up
+    dt = 0.0 if before is None else min(max(0.0, now - before), MAX_STEP_S)
+    most = FAST_WEIGHT * dt / 60.0 * (1 + 1e-9)   # the same sum in another order may round up
+    return type(points) in (int, float) and 0 <= points <= most   # NaN is not
 
 
-def add(store, entity, now, earned):
-    """Add what a stretch of motion earned, and drop the hours past KEEP_S."""
-    if not earned or not any(earned.values()):
+def add(store, entity, now, points):
+    """Add what a stretch of motion earned to the hour it ends in, and drop the hours past KEEP_S."""
+    if not points:
         return
     buckets = store.setdefault(entity, {})
-    for hour, points in earned.items():
-        buckets[hour] = buckets.get(hour, 0.0) + points
+    key = str(int(now // BUCKET_S * BUCKET_S))
+    buckets[key] = buckets.get(key, 0.0) + points
     for old in [k for k in buckets if float(k) < now - KEEP_S - BUCKET_S]:
         del buckets[old]
 

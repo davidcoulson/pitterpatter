@@ -39,26 +39,36 @@ def test_the_points_come_back_whatever_the_gap():
 
 
 def test_a_stretch_over_the_hour_is_all_in_the_hour_it_ends_in():
-    assert pets.earned(3590.0, 3610.0, True, False) == {"3600": 20 / 60}
-    assert pets.earned(3590.0, 3610.0, False, False) is None and pets.earned(5.0, 5.0, True, False) is None
+    store = {}
+    _add(store, "leela", 3590.0, 3610.0, True, False)
+    assert store == {"leela": {"3600": 20 / 60}}
 
 
 def test_nothing_earned_makes_no_entry():
+    assert pets.earned(3590.0, 3610.0, False, False) is None and pets.earned(5.0, 5.0, True, False) is None
     store = {}
-    for nothing in (None, {}, {"0": 0.0}):
+    for nothing in (None, 0, 0.0):
         activity.add(store, "leela", 10.0, nothing)
     assert store == {}
 
 
-@pytest.mark.parametrize("answer, good", [
-    (None, True), ({}, True), ({"3600": 2.0}, True), ({"0": 1.9, "3600": 0.1}, True), ({"3600": 0}, True),
-    ({"3600": 2.1}, False), ({"0": 1.5, "3600": 1.5}, False), ({"3600": -1.0}, False), ({"3600": float("nan")}, False),
-    ({"3600": True}, False), ({"3600": "1"}, False), ({3600: 1.0}, False), ({"3600.0": 1.0}, False), ({"3601": 1.0}, False),
-    ({"7200": 1.0}, False), ({"noon": 1.0}, False), ([], False), (1.0, False),
+class _Float(float):
+    pass
+
+
+@pytest.mark.parametrize("before, points, good", [
+    (3600.0, None, True), (3600.0, 0, True), (3600.0, 40 / 60, True), (0.0, 2, True), (0.0, 2.0, True), (None, 0, True), (None, None, True),
+    (3600.0, 0.67, False), (0.0, 2.001, False), (None, 0.001, False), (3610.0, 0.001, False), (3700.0, 0.001, False),
+    (0.0, -0.1, False), (0.0, float("nan"), False), (0.0, float("inf"), False), (0.0, 10 ** 400, False),
+    (0.0, True, False), (0.0, _Float(1.0), False), (0.0, "1", False), (0.0, {"3600": 1.0}, False), (0.0, [], False),
 ])
-def test_what_a_stretch_can_have_earned(answer, good):
-    assert activity.can_be_earned(answer, 3610.0) is good
+def test_what_a_stretch_can_have_earned(before, points, good):
+    assert activity.can_be_earned(points, before, 3610.0) is good
 
 
-def test_the_hour_before_is_near_only_for_the_longest_step():
-    assert not activity.can_be_earned({"0": 1.0}, 3600.0 + activity.MAX_STEP_S + 1)
+def test_fast_motion_all_the_way_is_never_too_much():
+    for n in range(1, 40000):
+        now = 1.8e9 + n * 0.7013
+        step = n % 997 / 31   # up to past MAX_STEP_S
+        assert activity.can_be_earned(pets.earned(now - step, now, True, True), now - step, now)
+        assert activity.can_be_earned(min(now - (now - step), 30.0) / 60 * 4, now - step, now), "rounded another way"

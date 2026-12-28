@@ -134,8 +134,8 @@ def test_the_core_waits_for_an_add_on_with_an_entry_and_takes_the_pets_back(hass
     _own(hass, ADDON_PETS)
     late = sextant._pets(sextant._engine)
     assert late.outside(hass, {}, "meg", "cat", 4, 1.0) == api.UNREAD and late.moved("meg", 0.0, 10.0, True, False) is None
-    remove = api.get(hass).register_hook(ADDON_PETS, "pets", _source(api.PET_CALLS, moved={"0": 1.0}))
-    assert sextant._pets(sextant._engine).moved("meg", 0.0, 10.0, True, False) == {"0": 1.0}
+    remove = api.get(hass).register_hook(ADDON_PETS, "pets", _source(api.PET_CALLS, moved=0.5))
+    assert sextant._pets(sextant._engine).moved("meg", 0.0, 10.0, True, False) == 0.5
     remove()
     assert sextant._pets(sextant._engine) is sextant._PETS_LATE
     hass.config_entries.by_domain.clear()
@@ -160,14 +160,14 @@ def test_the_core_adds_what_a_moving_collar_earned_to_the_points_it_keeps(garden
     def moved(thing, before, now, shake, fall):
         asked.append((thing, now - before, shake, fall))
         hour.append(str(int(now // 3600 * 3600)))
-        return {hour[-1]: 0.5}
+        return 0.5
     theirs = _source(api.PET_CALLS)
     theirs.moved = moved
     if how != "core":
         _serve(monkeypatch, pets={
             "add-on": api._shown_pets(ADDON_WIFI, theirs), "nobody": None, "late": sextant._PETS_LATE,
             "raises": _pets_source(moved=RuntimeError("broken")), "wrong": _pets_source(moved=[1]),
-            "too much": _pets_source(moved={HOUR: 1e9})}[how])
+            "too much": _pets_source(moved=2.1)}[how])
 
     def runs(state, thing, _beacon, now):
         state.slot_runs[thing] = [(now - 30.0, True, False), (now, True, False)]
@@ -186,11 +186,20 @@ def test_a_call_that_fails_is_contained_and_told_once_for_each_thing(hass, caplo
                 raise RuntimeError("broken")
             return answer
         return call
-    shown = api._shown_pets(ADDON_WIFI, types.SimpleNamespace(outside=bad_for_meg("in"), moved=bad_for_meg({"0": 1.0})))
+    shown = api._shown_pets(ADDON_WIFI, types.SimpleNamespace(outside=bad_for_meg("in"), moved=bad_for_meg(0.5)))
     for _ in range(3):   # another thing it works for is no news of this one
         assert [shown.outside(hass, LAYOUT, thing, "dog", 1, 1.0) for thing in ("meg", "rex")] == [api.UNREAD, "in"]
-        assert [shown.moved(thing, 0.0, 10.0, True, False) for thing in ("meg", "rex")] == [None, {"0": 1.0}]
+        assert [shown.moved(thing, 0.0, 10.0, True, False) for thing in ("meg", "rex")] == [None, 0.5]
     assert len([r for r in caplog.records if r.levelname in ("WARNING", "ERROR")]) == 2
+
+
+def test_an_answer_only_like_the_right_one_is_none(hass, caplog):
+    class Like(str):
+        pass
+    shown = _pets_source(outside=Like("out"), moved=0.7)   # 10 s of fast motion earn 0.67
+    for _ in range(3):
+        assert shown.outside(hass, LAYOUT, "rex", "dog", 1, 1.0) is api.UNREAD and shown.moved("rex", 0.0, 10.0, True, True) is None
+    assert len([r for r in caplog.records if r.levelname == "WARNING"]) == 2
 
 
 def test_a_source_that_lacks_a_call_is_refused(hass):
