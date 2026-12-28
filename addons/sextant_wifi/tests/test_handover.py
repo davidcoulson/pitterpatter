@@ -740,3 +740,206 @@ def test_leaving_while_home_assistant_was_down_is_told_by_a_people_source_that_c
     _set_up(house)
     assert cycle()[1] == []   # settling
     assert cycle(400) == (None, LEFT) and cycle(400) == (None, [])
+
+
+REAL_CYCLE = {module: module._wifi_cycle for module in (group_wifi, engine)}
+WATCH_WIFI = "device_tracker.robins_watch_wifi"
+
+
+@pytest.fixture(params=[False, True], ids=["core", "add-on"])
+def router(request, house, cycle, monkeypatch):
+    """The real Wi-Fi view over the router's trackers: router[entity] is its state, None for one that is removed. As Home
+    Assistant has them, an unavailable one keeps no more than its name."""
+    states = {ROUTER: "home"}
+    for module, real in REAL_CYCLE.items():
+        monkeypatch.setattr(module, "_wifi_cycle", real)
+        monkeypatch.setattr(module, "_unavailable_since", {})
+    house.hass.data["sextant"]["layout"]["person_wifi"] = {PERSON: [ROUTER, WATCH_WIFI]}
+    cycle.states[PERSON] = types.SimpleNamespace(state="home", attributes={"friendly_name": "Robin Example"})
+
+    def trackers(domain=None):
+        return [types.SimpleNamespace(entity_id=entity, state=state, attributes={"friendly_name": name} if state == "unavailable" else {
+                    "friendly_name": name, "source_type": "router", "mac": mac, **({"ap_mac": "aa:bb:cc:00:00:01"} if state == "home" else {})})
+                for entity, name, mac in ((ROUTER, "Robin's iPhone", "02:00:00:00:00:01"), (WATCH_WIFI, "Robin's Watch", "02:00:00:00:00:02"))
+                if (state := states.get(entity)) is not None]
+
+    house.hass.states.async_all = trackers
+    if request.param:
+        _set_up(house)
+    return states
+
+
+def _learned(house):
+    """Nobody picked the tracker on the People card: its name says whose it is."""
+    house.hass.data["sextant"]["layout"]["person_wifi"] = {}
+
+
+def _during(cycle, secs):
+    """The events of an outage this long, a cycle every 10 seconds."""
+    return [event for _ in range(secs // 10) for event in cycle()[1]]
+
+
+@pytest.mark.parametrize("learned", [False, True], ids=["picked", "learned"])
+@pytest.mark.parametrize("secs", [20, 600, 4500])
+def test_a_controller_out_of_reach_tells_nobody_left(house, cycle, router, learned, secs):
+    if learned:
+        _learned(house)
+    since = cycle()[0]
+    assert since
+    router[ROUTER] = "unavailable"
+    assert _during(cycle, secs) == []
+    assert (sextant._person_visits[PERSON]["arrived"] == since) == (secs == 20)   # the tracker says away after a minute
+    assert (sextant._told_visits(group_people.SOURCE)[PERSON]["arrived"] == since) == (secs < sextant.WIFI_LOST_S)   # nobody is held for ever
+    router[ROUTER] = "home"
+    assert _during(cycle, 900) == [] and sextant._person_visits[PERSON]["arrived"]
+
+
+@pytest.mark.parametrize("secs, told", [(20, LEFT), (600, LEFT), (4500, [])])
+def test_leaving_while_the_controller_is_out_of_reach_is_told_when_it_is_back(house, cycle, router, secs, told):
+    cycle()
+    router[ROUTER] = "unavailable"
+    assert _during(cycle, secs) == []
+    router[ROUTER] = "not_home"
+    assert _during(cycle, 900) == told   # past the hour the events have taken up the tracker's word, silently
+    router[ROUTER] = "home"
+    assert _during(cycle, 900) == ARRIVED
+
+
+def test_gps_still_says_they_left_while_the_controller_is_out_of_reach(house, cycle, router):
+    cycle()
+    router[ROUTER] = "unavailable"
+    _during(cycle, 120)
+    at = datetime.fromtimestamp(cycle.clock[0] + 5, timezone.utc)
+    cycle.states[APP] = types.SimpleNamespace(state="not_home", last_updated=at, last_changed=at, last_reported=at,
+                                              attributes={"latitude": 51.6, "longitude": -0.10, "gps_accuracy": 10})
+    assert _during(cycle, 600) == LEFT
+
+
+def test_a_working_tracker_at_home_speaks_whatever_the_other_is(cycle, router):
+    router[WATCH_WIFI] = "unavailable"
+    since = cycle()[0]
+    assert since and _during(cycle, 4500) == [] and cycle()[0] == since
+
+
+def test_one_tracker_gone_quiet_is_waited_for_beside_one_that_is_away(cycle, router):
+    router[WATCH_WIFI] = "home"
+    cycle()   # both are known
+    router[ROUTER] = "not_home"
+    since = cycle()[0]
+    router[WATCH_WIFI] = "unavailable"
+    assert since and _during(cycle, 50) == []
+    router[WATCH_WIFI] = "home"
+    assert _during(cycle, 600) == []
+
+
+@pytest.mark.parametrize("learned", [False, True], ids=["picked", "learned"])
+def test_leaving_with_one_tracker_unavailable_for_good_is_told_after_the_wait(house, cycle, router, learned):
+    """The wait ends within WIFI_GRACE_S: past it the events would settle first, for five minutes more."""
+    if learned:
+        _learned(house)
+    router[WATCH_WIFI] = "home"
+    cycle()
+    router[ROUTER] = "not_home"
+    cycle()
+    router[WATCH_WIFI] = "unavailable"
+    assert _during(cycle, 50) == [] and _during(cycle, 20) == LEFT
+    assert "sextant_everyone_left" in LEFT and _during(cycle, 7200) == []
+
+
+def test_the_first_tracker_back_after_an_outage_does_not_say_it_alone(cycle, router):
+    """A controller restores its trackers within seconds of each other. However long the outage was, the wait starts here."""
+    router[WATCH_WIFI] = "home"
+    cycle()
+    router[ROUTER] = router[WATCH_WIFI] = "unavailable"
+    assert _during(cycle, 1200) == []
+    router[ROUTER] = "not_home"
+    assert _during(cycle, 30) == []
+    router[WATCH_WIFI] = "home"
+    assert _during(cycle, 900) == []
+
+
+def test_leaving_in_an_outage_that_one_tracker_does_not_come_back_from_is_told(cycle, router):
+    router[WATCH_WIFI] = "home"
+    cycle()
+    router[ROUTER] = router[WATCH_WIFI] = "unavailable"
+    assert _during(cycle, 1200) == []
+    router[ROUTER] = "not_home"
+    assert _during(cycle, 50) == [] and _during(cycle, 20) == LEFT
+
+
+def test_a_tracker_unavailable_for_good_hides_no_departure(cycle, router):
+    router[WATCH_WIFI] = "home"
+    cycle()
+    router[WATCH_WIFI] = "unavailable"
+    assert _during(cycle, 700) == []
+    router[ROUTER] = "not_home"
+    assert cycle() == (None, LEFT)
+    router[ROUTER] = "home"
+    assert _during(cycle, 600) == ARRIVED
+
+
+def test_a_picked_tracker_that_was_never_a_wifi_client_is_not_waited_for(cycle, router):
+    router[WATCH_WIFI] = "unavailable"   # a phone app's: no router ever had it
+    cycle()
+    router[ROUTER] = "not_home"
+    assert cycle() == (None, LEFT)
+
+
+def test_a_wait_does_not_outlive_who_serves(house, cycle, router):
+    """Between two that serve, a tracker may have worked: whoever takes over starts its own wait."""
+    router[WATCH_WIFI] = "home"
+    cycle()
+    router[WATCH_WIFI] = "unavailable"
+    cycle()
+    for module, source in ((group_wifi, group_wifi.SOURCE), (engine, sextant_wifi.PresenceSource)):
+        module._unavailable_since["old"] = 0.0
+        source.restore({"clients": {}})
+        assert module._unavailable_since == {}
+
+
+@pytest.mark.parametrize("state", ["unknown", None], ids=["unknown", "removed"])
+def test_a_tracker_that_is_unknown_or_removed_is_not_at_home(cycle, router, state):
+    cycle()
+    router[ROUTER] = state
+    assert cycle() == (None, LEFT)
+
+
+@pytest.mark.parametrize("learned", [False, True], ids=["picked", "learned"])
+def test_a_restart_into_an_outage_tells_nobody_left(house, cycle, router, monkeypatch, learned):
+    if learned:
+        _learned(house)
+    cycle()
+    router[ROUTER] = "unavailable"
+    _during(cycle, 120)
+    _restart(house, monkeypatch)
+    for module in (group_wifi, engine):   # what the runtime file keeps
+        store = {k: v for k, v in module._wifi_store.items() if k in ("aps", "matches", "clients")}
+        monkeypatch.setattr(module, "_wifi_store", store)
+        monkeypatch.setattr(module, "_unavailable_since", {})
+    assert _during(cycle, 600) == []
+    router[ROUTER] = "home"
+    assert _during(cycle, 600) == [] and sextant._person_visits[PERSON]["arrived"]
+
+
+def test_a_core_view_that_cannot_be_built_is_no_departure(house, cycle, monkeypatch):
+    since, real = cycle()[0], group_wifi._wifi_cycle
+    monkeypatch.setattr(group_wifi, "_wifi_cycle", _raise)
+    assert since and _during(cycle, 600) == []
+    monkeypatch.setattr(group_wifi, "_wifi_cycle", real)
+    assert _during(cycle, 600) == []
+
+
+def test_saying_unread_is_no_failure(house, cycle, router, caplog):
+    cycle()
+    router[ROUTER] = "unavailable"
+    _during(cycle, 100)
+    assert "failed" not in caplog.text
+
+
+def test_the_floor_hint_is_never_asked_of_an_unread_word(router, cycle):
+    router[WATCH_WIFI] = "unavailable"
+    router[ROUTER] = "not_home"
+    cycle()
+    for module in (group_wifi, engine):
+        view = module._wifi_now
+        assert module._wifi_for(PERSON, view, skip={ROUTER}) is None
