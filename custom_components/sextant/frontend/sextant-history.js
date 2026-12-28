@@ -3,7 +3,7 @@
 import { LitElement, html, css, nothing } from "./lit.js";
 import { sharedStyles, fmtAge, fmtLen, fmtDistance, classIcon, THING_CLASSES, thingName, mapUrlFor, subscribePositions } from "./sextant-ui.js";
 import { chipDetail, WHERE_SOURCE, WHERE_ICON, trackedPeople, staysFromHistory, subjectHistory, joinRepeats, modeStays, modeEntityOf,
-  awayPlace, clockAt, confidenceLevel, firstName, SHORT_VISIT_SECS, roomTime, hourModes, modeIcon, personTime, awaySpans, emptySpells, partOfDay, thingGroups, ownName, occupancySensorOf, spotInRoom } from "./sextant-occupancy-data.js";
+  awayPlace, clockAt, confidenceLevel, firstName, SHORT_VISIT_SECS, roomTime, hourModes, modeIcon, personTime, awaySpans, emptySpells, partOfDay, thingGroups, ownName, occupancySensorOf, spotInRoom, heardNow } from "./sextant-occupancy-data.js";
 import { thingColor, SextantMap } from "./sextant-map.js";
 
 export const HISTORY_HOURS = 24;
@@ -72,7 +72,7 @@ export function details(hass, d, pet = false, full = false, name = null, icon = 
   if (d.source === "gps" && d.gpsAccuracy != null) src += ` (±${fmtLen(d.gpsAccuracy, hass, 0)})`;
   const ago = d.heardAt ? (Date.now() - d.heardAt) / 1000 : null;
   const status = d.presence && d.presence !== "here" ? d.presence : null;   // quiet or away: say so beside the age
-  const heard = ago == null ? status || src : `${ago < 60 ? "Heard just now" : `Heard ${fmtAge(ago).split(" ")[0]} ago`}${status ? ` (${status})` : ""}`;
+  const heard = ago == null ? status || src : `${heardNow(ago, d.presence) ? "Heard just now" : `Heard ${fmtAge(ago).split(" ")[0]} ago`}${status ? ` (${status})` : ""}`;
   const pct = (x) => `${Math.round(x * 100)}%`;
   const shown = d.settled ?? d.conf;
   const level = shown == null ? null : confidenceLevel(Math.round(shown * 100) / 100);   // the word agrees with the rounded figure
