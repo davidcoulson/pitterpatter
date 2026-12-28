@@ -62,8 +62,8 @@ test("a poll's answer is dropped once a later request's is shown, and a failed o
   const first = kept.ask(), second = kept.ask();
   kept.answer(el, first, IDLE);   // an action's own answer is the state when it ended: never dropped
   assert.equal(el._cal, IDLE);
-  kept.down(el, second, "Sextant Calibration is not running");
-  assert.deepEqual([el._cal, el._down], [IDLE, "Sextant Calibration is not running"]);
+  kept.down(el, second, "Sextant: Calibration is not running");
+  assert.deepEqual([el._cal, el._down], [IDLE, "Sextant: Calibration is not running"]);
   kept.answer(el, kept.ask(), later, true);
   assert.deepEqual([el._cal, el._down], [later, null]);
   const older = kept.ask(), newer = kept.ask();
@@ -377,17 +377,17 @@ test("a poll answered late, from a tab that was closed, does not put the old sta
 test("a status that is refused says not available and why, disables the controls, and the next one that succeeds recovers", async () => {
   const p = await page({ cal: SOLVED(RESULT) });
   const works = p.el.hass;
-  p.el.hass = { callWS: async () => { throw new Error("Sextant Calibration is not running"); } };
+  p.el.hass = { callWS: async () => { throw new Error("Sextant: Calibration is not running"); } };
   await p.el._poll();
-  assert.match(drawnText(p.el.render()), /Calibration is not available: Sextant Calibration is not running/);
+  assert.match(drawnText(p.el.render()), /Calibration is not available: Sextant: Calibration is not running/);
   assert.doesNotMatch(drawnText(p.el.render()), /Loading/);
   p.el.hass = works;
   await p.el._poll();
   const labels = ["Start run", "Cancel", "Solve now", "Apply corrections", "Reset", "Auto calibration"];
   assert.deepEqual(labels.map((l) => p.buttons()[l].disabled), [false, false, false, false, false, false]);
-  p.el.hass = { callWS: async () => { throw new Error("Sextant Calibration is not running"); } };
+  p.el.hass = { callWS: async () => { throw new Error("Sextant: Calibration is not running"); } };
   await p.el._poll();
-  assert.match(drawnText(p.el.render()), /Calibration is not available: Sextant Calibration is not running.*pairs sampled/);
+  assert.match(drawnText(p.el.render()), /Calibration is not available: Sextant: Calibration is not running.*pairs sampled/);
   assert.deepEqual(labels.map((l) => p.buttons()[l].disabled), [true, true, true, true, true, true]);
   p.el.hass = works;
   await p.el._poll();

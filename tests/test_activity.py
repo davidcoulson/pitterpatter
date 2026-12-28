@@ -17,7 +17,7 @@ def test_points_are_moving_minutes_with_fast_counting_four():
     _add(store, "willow", 30.0, 60.0, False, True)       # 30 s fast: 4x
     _add(store, "willow", 60.0, 90.0, False, False)      # still earns nothing
     _add(store, "willow", 90.0, 990.0, True, False)      # out of earshot 15 min: 30 s at most
-    assert store == {"willow": {"0": 0.5 + 2.0 + 0.5}}   # the board over these is Sextant Pets Toybox's (its test_board.py)
+    assert store == {"willow": {"0": 0.5 + 2.0 + 0.5}}   # the board over these is Sextant: Pets Toybox's (its test_board.py)
     assert not {"points", "board", "DAY_S", "WEEK_S"} & set(vars(activity))
 
 

@@ -1,4 +1,4 @@
-# Sextant Pets
+# Sextant: Pets
 
 The rules for cats and dogs, for
 [Sextant](https://github.com/davidcoulson/sextant), which shows where people,
@@ -28,7 +28,7 @@ On Sextant's Tuning page, which needs **Expert mode**:
 ## What it needs
 
 - Sextant @MIN_SEXTANT@ or later, installed and set up. If it is missing or too
-  old, Sextant Pets waits and Repairs says what to do.
+  old, Sextant: Pets waits and Repairs says what to do.
 - Home Assistant 2026.10.0 or later.
 - Each pet's class set to cat or dog on Sextant's Things page.
 
@@ -38,7 +38,7 @@ On Sextant's Tuning page, which needs **Expert mode**:
    `https://github.com/davidcoulson/sextant-pets` as a custom repository of the
    type Integration, and download it.
 2. Restart Home Assistant.
-3. Under Settings > Devices & services, add **Sextant Pets**. There is nothing to
+3. Under Settings > Devices & services, add **Sextant: Pets**. There is nothing to
    fill in.
 
 The settings and the points so far are the ones Sextant already has.
@@ -56,11 +56,11 @@ A dog whose position is on an upper floor reads inside at once, without the five
 minutes.
 
 After a restart of Home Assistant every pet starts inside, so a dog in the garden
-near the house reads Outside only once Sextant Pets has run for `outside_secs`.
+near the house reads Outside only once Sextant: Pets has run for `outside_secs`.
 
 ## Removing
 
-Delete the **Sextant Pets** entry under Settings > Devices & services, then remove
+Delete the **Sextant: Pets** entry under Settings > Devices & services, then remove
 the download in the Marketplace. Sextant then does this work itself again. A later
 Sextant release will take its own part out; from then on, removing this add-on ends
 it. The stored settings and the points stay.

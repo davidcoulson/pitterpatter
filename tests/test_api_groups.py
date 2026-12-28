@@ -753,7 +753,7 @@ def _box(name, x0, x1, **extra):
 
 @pytest.fixture
 def placing(tmp_path, monkeypatch):
-    """(hass, api, the sensors' states, the history): Sextant Vacuums runs, with rocky lined up and dusty not."""
+    """(hass, api, the sensors' states, the history): Sextant: Vacuums runs, with rocky lined up and dusty not."""
     hass = make_hass(tmp_path)
     layout = {**copy.deepcopy(LAYOUT), "position_timeout": 20, "robots": {"vacuum.rocky": {"floor": "F"}, "vacuum.dusty": {}},
               "floor": [{"name": "F", "scale": 100.0, "receivers": [],

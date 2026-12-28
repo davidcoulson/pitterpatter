@@ -1,6 +1,6 @@
 {
   "domain": "sextant_pets",
-  "name": "Sextant Pets",
+  "name": "Sextant: Pets",
   "after_dependencies": ["sextant"],
   "codeowners": ["@davidcoulson"],
   "config_flow": true,

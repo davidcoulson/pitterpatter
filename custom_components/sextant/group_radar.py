@@ -445,7 +445,7 @@ def _auto_pin_too_near(pins, target, scale):
 async def _add_auto_pin(hass, ent, target, scale, now, frame=None, since=None, source=None):
     """Record an automatic location pin at a radar target. False when there
     are too few recent cycles to pin, or a recent pin is already that close.
-    ``since`` and ``source`` are given by api.add_pin, for Sextant Radar."""
+    ``since`` and ``source`` are given by api.add_pin, for Sextant: Radar."""
     # Nothing from before the radar saw them settle here, nor from before they moved.
     if since is None:
         since = (_radar_still.get(ent) or {}).get("since", 0.0)

@@ -752,7 +752,7 @@ ACTIVITY_KEEP_S = 120.0     # how long the last activity stays shown with no fra
 STILL_SHOW_S = 300.0        # still is shown once it has lasted this long; nothing before (David, 2026-11-29)
 COLLAR_QUIET_S = 60.0       # a collar unheard this long says nothing: its still run starts again (_collar_holds_floor)
 SHARE_WINDOW_S = 120.0
-_cat_activity: dict = {}  # slug -> {hour start: points} (activity.py), which Sextant Pets Toybox reads (api.pet_activity)
+_cat_activity: dict = {}  # slug -> {hour start: points} (activity.py), which Sextant: Pets Toybox reads (api.pet_activity)
 SHARE_MOVING = 0.25   # Willow 2026-12-01: 0 on the couch, 0.5-0.9 at dinner
 SHARE_FAST = 0.10     # her running about: 0.13-0.23 of cycles heard Fall
 SHARE_MIN_N = 5       # framed cycles (about 20 s) before the share speaks
@@ -9259,7 +9259,7 @@ def _register_calibration_services(hass) -> None:
     """Register the sextant.* services, each for administrators only.
 
     The five calibration services of services.yaml are not among them: api.register_service makes each one
-    while Sextant Calibration answers it.
+    while Sextant: Calibration answers it.
     """
 
     async def _heights(call: ServiceCall) -> None:
@@ -9885,7 +9885,7 @@ async def _reset_runtime_state(hass, forget: bool = False) -> list:
                                   KPI_LOCK,  # an add-on may be holding it
                                   LAYOUT_VERSION,  # and may hold a version from before
                                   "sextant_started_requirements")  # installed only at a restart
-                    # The mmWave group's rooms are the core's, though the name begins as Sextant Radar's own do.
+                    # The mmWave group's rooms are the core's, though the name begins as Sextant: Radar's own do.
                     and (k == "sextant_radar_rooms" and not api_mod.yields(hass, ADDON_RADAR)  # else the add-on's last word
                          or k != "sextant_radar_rooms" and not any(k == addon or str(k).startswith(f"{addon}_") for addon in FAMILY[1:]))]:
             hass.data.pop(key, None)
@@ -10844,7 +10844,7 @@ async def _bump_card_resources(hass) -> None:
     editing it by hand after each update was missed or mistyped. Only resources already naming one of our files
     change; YAML-mode resources are the user's file, left alone.
 
-    The cat board card's resource is removed: its file went to Sextant Pets Toybox, which loads the card itself.
+    The cat board card's resource is removed: its file went to Sextant: Pets Toybox, which loads the card itself.
     """
     try:
         res = getattr(hass.data.get("lovelace"), "resources", None)
@@ -10859,10 +10859,10 @@ async def _bump_card_resources(hass) -> None:
             if m and m[1] == _CAT_BOARD_FILE:
                 if stored:
                     await res.async_delete_item(item["id"])
-                    _LOGGER.info("Dashboard resource %s removed: the cat board card is Sextant Pets Toybox's now", item["url"])
+                    _LOGGER.info("Dashboard resource %s removed: the cat board card is Sextant: Pets Toybox's now", item["url"])
                 else:
                     _LOGGER.warning("The dashboard resource %s in your YAML names a file Sextant no longer has: remove it. "
-                                    "The cat board card is in Sextant Pets Toybox, which needs no resource", item["url"])
+                                    "The cat board card is in Sextant: Pets Toybox, which needs no resource", item["url"])
                 continue
             url = m and f"/sextant/v/{_CODE_VERSION}/{m[1]}"
             if stored and m and m[1] in names and item["url"] != url:
@@ -10907,7 +10907,7 @@ async def _used_toybox(hass) -> bool:
             if any((m := _CARD_RESOURCE.match(item.get("url") or "")) and m[1] == _CAT_BOARD_FILE for item in res.async_items()):
                 return True
     except Exception:  # noqa: BLE001 - the dashboards may still say
-        _LOGGER.debug("The dashboard resources were not searched for what moved to Sextant Pets Toybox", exc_info=True)
+        _LOGGER.debug("The dashboard resources were not searched for what moved to Sextant: Pets Toybox", exc_info=True)
     for dashboard in list((getattr(lovelace, "dashboards", None) or {}).values()):
         if getattr(dashboard, "mode", None) != "storage":   # a YAML one is the user's files, which may be many: not parsed for this
             continue
@@ -10915,13 +10915,13 @@ async def _used_toybox(hass) -> bool:
             if await hass.async_add_executor_job(_names_toybox, await dashboard.async_load(False)):
                 return True
         except Exception:  # noqa: BLE001 - one nobody has edited has no config; one that cannot be read says nothing
-            _LOGGER.debug("A dashboard was not searched for what moved to Sextant Pets Toybox", exc_info=True)
+            _LOGGER.debug("A dashboard was not searched for what moved to Sextant: Pets Toybox", exc_info=True)
     return False
 
 
 async def _check_moved_toybox(hass) -> None:
     """Say in Repairs where the cat board, the holiday sensor and the holiday and away pictures went, to a house that
-    used one and has no Sextant Pets Toybox entry. Before _bump_card_resources, which removes one of the signs.
+    used one and has no Sextant: Pets Toybox entry. Before _bump_card_resources, which removes one of the signs.
 
     Kept over a restart, and cleared only by adding the add-on: the signs may be gone by then."""
     try:
@@ -10934,7 +10934,7 @@ async def _check_moved_toybox(hass) -> None:
             ir.async_create_issue(hass, DOMAIN, _MOVED_TOYBOX, is_fixable=False, is_persistent=True, severity=ir.IssueSeverity.WARNING,
                                   learn_more_url=TOYBOX_URL, translation_key=_MOVED_TOYBOX, translation_placeholders={"url": TOYBOX_URL})
     except Exception:  # only a notice: never fail setup over it
-        _LOGGER.exception("Could not check for the features that moved to Sextant Pets Toybox")
+        _LOGGER.exception("Could not check for the features that moved to Sextant: Pets Toybox")
 
 
 async def async_update_options(hass, entry):
@@ -11549,7 +11549,7 @@ def _range_misfit_m(pts, x, y, scale):
 
 
 def _drop_stale_calibration_services(hass) -> None:
-    """Remove each calibration service with no handler of Sextant Calibration's behind it. A code reload keeps the
+    """Remove each calibration service with no handler of Sextant: Calibration's behind it. A code reload keeps the
     services of the code before it, and that code's removers take the handler out and leave the service: it would
     start the old core's own run, or refuse for good."""
     for name in api_mod.ADDON_SERVICES:
@@ -11561,7 +11561,7 @@ MOVED_CALIBRATION_URL = "https://github.com/davidcoulson/sextant-calibration"
 
 
 async def _check_moved_calibration(hass) -> None:
-    """Say in Repairs where calibration went, to a house that calibrated and has no Sextant Calibration: its layout
+    """Say in Repairs where calibration went, to a house that calibrated and has no Sextant: Calibration: its layout
     has auto-calibration on, or a floor with a calibration stamp. Its entry, running or not, clears the notice."""
     try:
         layout = get_layout(hass)
@@ -11574,11 +11574,11 @@ async def _check_moved_calibration(hass) -> None:
         else:
             ir.async_delete_issue(hass, DOMAIN, "moved_calibration")
     except Exception:  # only a notice: never fail setup over it
-        _LOGGER.exception("Could not check whether calibration has moved to Sextant Calibration")
+        _LOGGER.exception("Could not check whether calibration has moved to Sextant: Calibration")
 
 
 def _range_samples(hass) -> dict[str, list[float]]:
-    """{"tx|rx": [metres, ...]}, the measured ranges between the proxies, as copies: Sextant Calibration's window,
+    """{"tx|rx": [metres, ...]}, the measured ranges between the proxies, as copies: Sextant: Calibration's window,
     and none while it is not installed or not running. Call it on the event loop."""
     return api_mod.range_window(hass) or {}
 

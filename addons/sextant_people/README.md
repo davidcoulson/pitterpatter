@@ -1,4 +1,4 @@
-# Sextant People
+# Sextant: People
 
 Tells when people and pets come, leave and change rooms, for
 [Sextant](https://github.com/davidcoulson/sextant), which shows where people,
@@ -16,7 +16,7 @@ pets and things are, in Home Assistant.
 ## What it needs
 
 - Sextant @MIN_SEXTANT@ or later, installed and set up. If it is missing or too
-  old, Sextant People waits and Repairs says what to do.
+  old, Sextant: People waits and Repairs says what to do.
 - Home Assistant 2026.10.0 or later.
 
 ## Install
@@ -25,7 +25,7 @@ pets and things are, in Home Assistant.
    `https://github.com/davidcoulson/sextant-people` as a custom repository of the
    type Integration, and download it.
 2. Restart Home Assistant.
-3. Under Settings > Devices & services, add **Sextant People**. There is nothing
+3. Under Settings > Devices & services, add **Sextant: People**. There is nothing
    to fill in.
 4. Refresh the browser.
 
@@ -42,7 +42,7 @@ meantime is never told, nor may one be that falls in the moment of a reload.
 
 ## Removing
 
-Delete the **Sextant People** entry under Settings > Devices & services, then
+Delete the **Sextant: People** entry under Settings > Devices & services, then
 remove the download in the Marketplace. Sextant then does this work itself again,
 with the same sensors. A later Sextant release will take its own part out; from
 then on, removing this add-on ends it. The stored settings stay.

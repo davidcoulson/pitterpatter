@@ -123,7 +123,7 @@ export function whereRows(states, entries, now) {
       id: e.entity, name, pronouns: e.pronouns || null, pet, away, outside, zone: !!zone, moving, place: zone ? null : place,
       // The entry's resting_picture while the collar says still, its moving_picture while fast (or plain moving from a
       // collar that cannot tell fast), else the person's photo: a pet walking about keeps her own face (David, 2026-12-01).
-      // An add-on's picture resolver is asked before any of these (Sextant Pets Toybox: holiday and away pictures).
+      // An add-on's picture resolver is asked before any of these (Sextant: Pets Toybox: holiday and away pictures).
       picture: pictureFrom(e, { states, st, away: away && isAway(st), spot: (away ? null : heardSpot(st)) ?? null })
         || (activity &&(activity.key === "still" ? e.resting_picture : activity.key === "shake" ? null : e.moving_picture))
         || person?.attributes?.entity_picture || null,

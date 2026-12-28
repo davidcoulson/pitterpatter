@@ -51,7 +51,7 @@ def test_yaml_resources_and_no_lovelace_are_left_alone(hass):
 
 
 def test_the_core_s_own_cat_board_resource_goes_with_its_file(hass, monkeypatch):
-    """The card is Sextant Pets Toybox's now, which loads it itself: the core's resource would name a file that is gone."""
+    """The card is Sextant: Pets Toybox's now, which loads it itself: the core's resource would name a file that is gone."""
     monkeypatch.setattr(sextant, "_CODE_VERSION", "9.9.9")
     assert not (sextant.FRONTEND_PATH / "sextant-cat-board.js").exists()
     res = _Resources([

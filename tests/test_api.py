@@ -484,7 +484,7 @@ CALLS = {"start_calibration": {"floor": "F"}, "cancel_calibration": {}, "apply_c
 
 
 def _with_calibration(tmp_path, *addon):
-    """A core with a layout and its services, and these config entries of Sextant Calibration."""
+    """A core with a layout and its services, and these config entries of Sextant: Calibration."""
     hass, services = _hass_with_services(tmp_path)
     hass.data["sextant"]["api"] = api.SextantApi(hass)
     hass.config_entries = entries = _Entries()
@@ -505,7 +505,7 @@ def test_commands_and_services_go_to_the_add_on_or_refuse(tmp_path):
 
     # An entry that is not running: no handler, and so no service.
     for conn in (_send(hass, type=STATUS), _send(hass, type=ACTION, action="start", floor="F")):
-        assert conn.results == [] and conn.errors == [(1, "sextant_error", "Sextant Calibration is not installed, or not running")]
+        assert conn.results == [] and conn.errors == [(1, "sextant_error", "Sextant: Calibration is not installed, or not running")]
     assert not ADDON_SERVICES & set(services)
 
     # Running, with every handler registered.

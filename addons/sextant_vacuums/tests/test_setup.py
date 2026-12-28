@@ -230,7 +230,7 @@ def test_the_config_flow_is_one_confirmation():
     flow = VacuumsConfigFlow()
     assert asyncio.run(flow.async_step_user())["step_id"] == "user"
     made = asyncio.run(flow.async_step_user({}))
-    assert (made["type"], made["title"], made["data"]) == ("create_entry", "Sextant Vacuums", {})
+    assert (made["type"], made["title"], made["data"]) == ("create_entry", "Sextant: Vacuums", {})
 
 
 def test_every_notice_has_a_text_that_uses_only_what_report_fills_in():

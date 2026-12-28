@@ -1,4 +1,4 @@
-"""The real core and the real Sextant Radar: the radars are run by one of them, and by the one that should."""
+"""The real core and the real Sextant: Radar: the radars are run by one of them, and by the one that should."""
 import asyncio
 import logging
 import sys
@@ -64,7 +64,7 @@ class _AddOnEntry:
 
 
 class House:
-    """Home Assistant with Sextant's entry, and Sextant Radar's once it is installed."""
+    """Home Assistant with Sextant's entry, and Sextant: Radar's once it is installed."""
 
     def __init__(self, tmp_path, monkeypatch):
         self.core_entry = entry = _Entry()

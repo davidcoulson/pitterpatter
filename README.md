@@ -114,7 +114,7 @@ and units:
   colours and owners.
 - **Setup**: [Bermuda](docs/bermuda.md), [Proxies](docs/proxies.md),
   [Calibration](docs/calibration.md) (with the add-on
-  [Sextant Calibration](https://github.com/davidcoulson/sextant-calibration)) and [Advice](docs/advice.md) on where
+  [Sextant: Calibration](https://github.com/davidcoulson/sextant-calibration)) and [Advice](docs/advice.md) on where
   one more proxy would help most. Expert mode adds
   [Tuning](docs/tuning.md).
 

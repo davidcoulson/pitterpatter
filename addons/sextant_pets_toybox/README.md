@@ -1,4 +1,4 @@
-# Sextant Pets Toybox
+# Sextant: Pets Toybox
 
 Extras for the pets that [Sextant](https://github.com/davidcoulson/sextant)
 follows around the house, in Home Assistant:
@@ -22,7 +22,7 @@ follows around the house, in Home Assistant:
    `https://github.com/davidcoulson/sextant-pets-toybox` as a custom
    repository of the type Integration, and download it.
 2. Restart Home Assistant.
-3. Under Settings > Devices & services, add **Sextant Pets Toybox**. There is
+3. Under Settings > Devices & services, add **Sextant: Pets Toybox**. There is
    nothing to fill in.
 4. Refresh the browser.
 
@@ -144,7 +144,7 @@ day. The cat board and where card show their holiday pictures by it.
 
 ## Removing
 
-1. Under Settings > Devices & services, delete the **Sextant Pets Toybox**
+1. Under Settings > Devices & services, delete the **Sextant: Pets Toybox**
    entry.
 2. Then remove the download in the Marketplace, and restart Home Assistant.
 
@@ -164,7 +164,7 @@ What happens to the two sensors depends on your Sextant:
 
 Disabling the entry is not removing it: the sensors stay with Toybox, and are
 unavailable. The same goes for a Toybox that fails to start, or whose files
-were deleted while its entry is still there. Sextant then says "Sextant Pets
+were deleted while its entry is still there. Sextant then says "Sextant: Pets
 Toybox is not running" in Repairs. Enable it, do what its own notice says, or
 delete its entry; the repair clears itself when Toybox runs again.
 

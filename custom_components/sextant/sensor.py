@@ -727,7 +727,7 @@ def restore_toybox_entity_ids(hass):
         if entity_id and entity_id != fixed and entity_registry.async_get(fixed) is None:
             try:
                 entity_registry.async_update_entity(entity_id, new_entity_id=fixed)
-                _LOGGER.info("Sextant entity_id %s is %s again, for Sextant Pets Toybox", entity_id, fixed)
+                _LOGGER.info("Sextant entity_id %s is %s again, for Sextant: Pets Toybox", entity_id, fixed)
             except ValueError as err:   # a state of that id without a registry entry
                 _LOGGER.info("%s keeps its id, %s is not free: %s", entity_id, fixed, err)
 
@@ -825,7 +825,7 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
                 or (entry.unique_id.startswith(room_prefixes) and entry.entity_id.startswith("binary_sensor."))
                 or (entry.unique_id.startswith(force_prefix) and entry.entity_id.startswith("switch."))
                 or (entry.unique_id.startswith(release_prefix) and entry.entity_id.startswith("button."))
-                # Once the core's own: Sextant Calibration takes the entry over, with what the user set on it.
+                # Once the core's own: Sextant: Calibration takes the entry over, with what the user set on it.
                 or (entry.unique_id == "sextant_calibrating" and entry.entity_id.startswith("binary_sensor."))))
         ]
         for entity_id in stale_sextant_ids:
@@ -845,7 +845,7 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
         accuracy = SextantAccuracySensor()
         hass.data["sextant_sensors"][ACCURACY_ENTITY_ID] = accuracy
         new_sensors.append(accuracy)
-    # Sextant Radar makes this one while it has an entry, under the same ids.
+    # Sextant: Radar makes this one while it has an entry, under the same ids.
     if UNTRACKED_ENTITY_ID not in hass.data["sextant_sensors"] and not api.yields(hass, ADDON_RADAR):
         untracked = SextantUntrackedSensor()
         hass.data["sextant_sensors"][UNTRACKED_ENTITY_ID] = untracked

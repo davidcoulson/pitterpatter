@@ -1,4 +1,4 @@
-"""What Sextant Pets shares with the core: files, copied, settings, and no import."""
+"""What Sextant: Pets shares with the core: files, copied, settings, and no import."""
 import re
 from pathlib import Path
 
@@ -38,7 +38,7 @@ def test_its_outside_rule_is_the_core_s(monkeypatch, cls):
 
 
 def test_its_name_is_the_core_s():
-    assert const.DOMAIN == core.ADDON_PETS and core.ADDON_NAMES[core.ADDON_PETS] == "Sextant Pets"
+    assert const.DOMAIN == core.ADDON_PETS and core.ADDON_NAMES[core.ADDON_PETS] == "Sextant: Pets"
 
 
 def test_it_answers_every_call_of_a_pets_source():

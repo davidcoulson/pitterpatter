@@ -1,6 +1,6 @@
 {
   "domain": "sextant_wifi",
-  "name": "Sextant Wi-Fi",
+  "name": "Sextant: Wi-Fi",
   "after_dependencies": ["sextant", "unifi"],
   "codeowners": ["@davidcoulson"],
   "config_flow": true,
