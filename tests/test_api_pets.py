@@ -7,7 +7,7 @@ import pytest
 import sextant
 import cycle_house
 from sextant import api, group_pets, storage as st
-from sextant.const import ADDON_PETS, ADDON_WIFI, FAMILY, SHARED_SECTIONS
+from sextant.const import ADDON_PETS, ADDON_WIFI, SHARED_SECTIONS
 from conftest import make_hass
 from test_api_groups import LAYOUT, SECRET, _core_as_it_was, _own, hass  # noqa: F401 - the fixtures
 from test_api_people import _serve, _source
@@ -235,9 +235,7 @@ def test_the_core_s_rule_of_each_class(hass):
 
 # --- an add-on that has the place, before it serves ------------------------------- #
 
-def test_the_core_waits_for_an_add_on_with_an_entry_and_takes_the_pets_back(hass, points, monkeypatch):
-    monkeypatch.setattr(api, "HANDED_OVER", api.HANDED_OVER | {ADDON_PETS})
-    monkeypatch.setattr(api, "FAMILY", (*FAMILY, ADDON_PETS))
+def test_the_core_waits_for_an_add_on_with_an_entry_and_takes_the_pets_back(hass, points):
     assert sextant._pets(sextant._engine) is group_pets.SOURCE
     _own(hass, ADDON_PETS)
     late = sextant._pets(sextant._engine)
