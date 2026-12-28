@@ -85,7 +85,7 @@ from .storage import (
     save_layout,
 )
 from .const import BERMUDA_FEATURES, BERMUDA_URL, MIN_BERMUDA_FORK
-from .const import ACCURACY_ENTITY_ID, ADDON_CALIBRATION, ADDON_RADAR, ADDON_TOYBOX, ADDON_VACUUMS, ADDON_WIFI, CAT_ACTIVITY_ENTITY_ID, HABIT_PAUSES_ENTITY_ID, HOLIDAY_ENTITY_ID, HOUSEHOLD_FLOOR_ENTITY_ID, PEOPLE_HOME_ENTITY_ID
+from .const import ACCURACY_ENTITY_ID, ADDON_CALIBRATION, ADDON_PEOPLE, ADDON_RADAR, ADDON_TOYBOX, ADDON_VACUUMS, ADDON_WIFI, CAT_ACTIVITY_ENTITY_ID, HABIT_PAUSES_ENTITY_ID, HOLIDAY_ENTITY_ID, HOUSEHOLD_FLOOR_ENTITY_ID, PEOPLE_HOME_ENTITY_ID
 from . import history as history_mod
 from . import habits as habits_mod
 from . import bermuda_source
@@ -740,7 +740,7 @@ group_people.attach(_engine.hooks)
 group_apple.attach(_engine.hooks)
 # Each group by the add-on it is yielded to: what it attaches, and its settings. In the order they are asked.
 _GROUPS = {ADDON_RADAR: (group_radar.attach, group_radar.TUNING), ADDON_VACUUMS: (group_vacuums.attach, group_vacuums.TUNING),
-           ADDON_WIFI: (group_wifi.attach, group_wifi.TUNING)}
+           ADDON_WIFI: (group_wifi.attach, group_wifi.TUNING), ADDON_PEOPLE: (group_people.attach, group_people.TUNING)}
 
 _local_tz = None                    # the house's time zone, for the hour of the day
 HABIT_CONFIDENT_SHARE = 0.8         # an election counts toward the habits only when this sure
@@ -1467,7 +1467,6 @@ def _sync_addons(hass) -> None:
     for addon, (attach, _) in _GROUPS.items():
         if not api_mod.yields(hass, addon):
             attach(made)
-    group_people.attach(made)
     group_apple.attach(made)
     for addon, kind, function in registered:
         hooks.add(made, kind, addon, function)
@@ -1480,6 +1479,8 @@ def _sync_addons(hass) -> None:
             hooks.add(made, "payload", addon, hooks.no_fields)
     _wifi_state(hass, _engine)   # from the source that is going, for the one that comes
     kept = _people_state(hass, _engine)
+    if api_mod.yields(hass, ADDON_PEOPLE):
+        group_people.disown()
     _engine.hooks = made
     _wifi_hand_over(hass, _engine)
     _people(_engine).restore(kept)
@@ -5257,9 +5258,13 @@ WIFI_GRACE_S = 60.0
 WIFI_LOST_S = 3600.0
 # When telling the events starts: a restart's first minutes, with GPS and Wi-Fi not loaded yet,
 # can read someone away who never moved, and that must not run a routine. And the visits they are
-# told from until then, for a source of them that comes late: the first cycle's, with what was told since.
+# told from by a source of them that comes until then, or soon after another: the first cycle's, with what was told since.
 _settle_visits = None
 _events_from = 0.0
+# When a source of the events last served, and person -> the GPS evidence it gave: while add-on and core change places
+# nobody does, and someone home by GPS alone must not read away for that. Both count for EVENTS_SETTLE_S.
+_people_at = 0.0
+_gps_held = {}
 # person -> (room, floor) while in a real room.
 _person_places = {}
 EVENTS_SETTLE_S = 300.0
@@ -5962,11 +5967,16 @@ def _update_person_sensors(state, hass):
         _person_log_key.pop(person, None)
         _wifi_since.pop(person, None)
     log_rows = []
-    global _settle_visits, _events_from, _exit_doors
+    global _settle_visits, _events_from, _people_at, _gps_held, _exit_doors
     people, adverts, now = _people(state), _adverts(state), time.time()
     if by_person and _settle_visits is None:
         _settle_visits, _events_from = dict(_person_visits), now + EVENTS_SETTLE_S
-    people.begin(hass, layout, by_person, _settle_visits if now < _events_from else _person_visits, _events_from)
+        _people_at, _gps_held = 0.0, {}
+    # Later than that nobody knows what was told: {} makes each what they are found to be, and tells nothing.
+    recent = now - _people_at < EVENTS_SETTLE_S
+    people.begin(hass, layout, by_person, _settle_visits if now < _events_from or recent else {}, _events_from)
+    if people is not _NO_PEOPLE:
+        _people_at, _gps_held = now, {}
     if not by_person:
         return
     classes = layout.get("thing_classes") or {}
@@ -6056,6 +6066,10 @@ def _update_person_sensors(state, hass):
         presences = list(presence_by_ent.values())
         slug = person.split(".", 1)[1]
         seen_by = people.evidence(hass, layout, person, now)
+        if people is not _NO_PEOPLE:
+            _gps_held[person] = seen_by
+        elif recent:
+            seen_by = _gps_held.get(person, seen_by)
         leave_m = seen_by["leave_m"]
         last_heard = max(heard.values()) if heard else None
         # The first usable source, unless BLE has lost them and another has a newer fix
@@ -6204,7 +6218,10 @@ def _update_person_sensors(state, hass):
             _wifi_lost.pop(person, None)   # something says where they are
         elif not said and prev_visit.get("via") == "wifi":
             _wifi_lost.setdefault(person, given)
-        _person_visits[person] = persons_mod.visit(_person_visits.get(person), persons_mod.home_via(presence, gps, wifi_home), last_heard, now)
+        via = persons_mod.home_via(presence, gps, wifi_home)
+        # Nobody reads GPS: no word that who was home by it has left, and the next source would tell them as come home.
+        if via or people is not _NO_PEOPLE or prev_visit.get("via") != "gps":
+            _person_visits[person] = persons_mod.visit(_person_visits.get(person), via, last_heard, now)
         people.rest(hass, layout, person, _person_places.get(person), person in pets, now)
         try:
             if _tuning(layout, "person_log_hours") > 0:
@@ -6247,7 +6264,7 @@ def _update_person_sensors(state, hass):
         hass.async_add_executor_job(person_log_mod.append, hass.config.path(person_log_mod.LOG_DIRNAME), log_rows,
                                     _tuning(layout, "person_log_hours"))
     people.events(hass, _told_visits(people), _person_places, pets, now)
-    if now < _events_from and people is not _NO_PEOPLE:   # so that whoever takes over while settling tells no arrival twice
+    if people is not _NO_PEOPLE:   # so that whoever takes over tells nothing twice, and what they missed
         _settle_visits = {p: told for p in _person_visits if (told := people.told(p)) is not None}
     try:
         source.sample(hass, layout, view, by_person, rows, classes, now)

@@ -54,7 +54,7 @@ GROUP_NAMES = {
         },
         "ws.py": {"_unifi_access_points", "_wifi_now", "_wifi_store", "wifi_field", "wifi_field_squares", "wifi_heat_report"},
     },
-    "people": {"__init__.py": {"TUNING", "attach"}},
+    "people": {"__init__.py": {"TUNING", "attach", "disown"}},
     "apple": {"__init__.py": {"attach", "setup"}},
 }
 

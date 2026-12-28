@@ -12,7 +12,7 @@ from homeassistant.exceptions import HomeAssistantError
 import sextant
 from sextant import api, const, group_vacuums, group_wifi, hooks, layout_check, storage, tuning_page, world, ws
 from sextant.const import (
-    ADDON_LAB, ADDON_NAMES, ADDON_RADAR, ADDON_SECTIONS, ADDON_VACUUMS, ADDON_WIFI, FAMILY, GROUP_COMMANDS, GROUP_TAPS, SHARED_SECTIONS,
+    ADDON_LAB, ADDON_NAMES, ADDON_PEOPLE, ADDON_RADAR, ADDON_SECTIONS, ADDON_VACUUMS, ADDON_WIFI, FAMILY, GROUP_COMMANDS, GROUP_TAPS, SHARED_SECTIONS,
 )
 from conftest import make_hass
 import test_floor_steps
@@ -24,7 +24,7 @@ SECRET = "0123456789abcdef-an-irk"
 LAYOUT = {"floor": [{"name": "F", "scale": 50.0, "receivers": []}], "robots": {"vacuum.rocky": {"floor": "F"}},
           "thing_classes": {"socks": "cat"}, "thing_ids": {"socks": SECRET}, "something_else": SECRET,
           "tuning": {"zone_switch_secs": 12}}
-GROUPS = {ADDON_VACUUMS: "vacuums", ADDON_RADAR: "radar", ADDON_WIFI: "wifi"}
+GROUPS = {ADDON_VACUUMS: "vacuums", ADDON_RADAR: "radar", ADDON_WIFI: "wifi", ADDON_PEOPLE: "people"}
 
 
 @pytest.fixture(autouse=True)
@@ -59,7 +59,7 @@ def _owners():
 
 
 def test_the_vacuums_are_handed_over():
-    assert const.HANDED_OVER == {ADDON_VACUUMS, ADDON_LAB, ADDON_RADAR, ADDON_WIFI}
+    assert const.HANDED_OVER == {ADDON_VACUUMS, ADDON_LAB, ADDON_RADAR, ADDON_WIFI, ADDON_PEOPLE}
 
 
 # --- hooks ----------------------------------------------------------------------
@@ -75,7 +75,7 @@ def test_the_core_yields_a_group_with_an_add_on_and_takes_it_back(hass):
     before = _owners()
     _own(hass, *GROUPS)
     assert _owners() == {**dict.fromkeys(hooks.KINDS, []), "things": ["vacuums"], "payload": [ADDON_RADAR, ADDON_WIFI],
-                         "people": ["people"], "adverts": ["apple"]}
+                         "adverts": ["apple"]}
     assert hooks.things(sextant._engine.hooks, LAYOUT) == {"vacuum_rocky": False}, "the layout still says which vacuums there are"
     assert api._failing == set(), "an add-on that is still starting is no failure to warn of"
 

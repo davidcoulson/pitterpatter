@@ -440,6 +440,7 @@ reload_code:
             - sextant_radar
             - sextant_wifi
             - sextant_lab
+            - sextant_people
 
 record_cycles:
   name: Record cycles

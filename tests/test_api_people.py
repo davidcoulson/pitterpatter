@@ -6,8 +6,8 @@ import types
 import pytest
 
 import sextant
-from sextant import api, group_people, storage as st, watch_adverts
-from sextant.const import ADDON_WIFI, SHARED_SECTIONS
+from sextant import api, group_people, sensor, storage as st, watch_adverts
+from sextant.const import ADDON_PEOPLE, ADDON_SECTIONS, ADDON_WIFI, SHARED_SECTIONS
 from conftest import make_hass
 from test_api_groups import LAYOUT, SECRET, _core_as_it_was, _own, hass  # noqa: F401 - the fixtures
 from test_person_cycle import APP, ARRIVED, LEFT, LOCATION, OTHER, PERSON, _house, _tracker
@@ -121,6 +121,126 @@ def test_a_source_that_comes_after_settling_tells_nothing_old_but_what_happens_f
     assert cycle()[3] == []
     _down_the_road(states)
     assert cycle()[3] == LEFT
+
+
+# --- a change of hands: some cycles with nobody serving between the two ------------ #
+
+@pytest.fixture
+def gps_only(house, monkeypatch):
+    """The house of someone who carries nothing Sextant tracks: GPS alone places them, and both trackers say home."""
+    states, cycle, _written = house
+    layout = {"floor": [], "person_trackers": {PERSON: [APP, OTHER]}, "tuning": {"person_log_hours": 0.0}}
+    monkeypatch.setattr(sextant, "get_layout", lambda hass: layout)
+    _start(monkeypatch, {"arrived": 5.0, "departed": None, "via": "gps"})
+    monkeypatch.setattr(sextant, "_events_from", 0.0)
+    states.update({APP: _tracker("home", 51.50, 60), OTHER: _tracker("home", 51.50, 90)})
+    cycle()
+    monkeypatch.setattr(sextant, "_events_from", time.time() - 1)   # settled
+    cycle()
+    return states, cycle
+
+
+def _next_source(monkeypatch):
+    """The core's group again, knowing nothing: as an add-on's is when it comes, and the core's when it takes back."""
+    group_people.disown()
+    _serve(monkeypatch, people=group_people.SOURCE)
+
+
+def test_someone_home_by_gps_alone_is_not_told_to_come_home_when_the_source_changes(gps_only, monkeypatch):
+    _states, cycle = gps_only
+    _serve(monkeypatch, people=None)
+    assert cycle()[1:] == ("gps", APP, []), "their tracker must not flip to away either"
+    _next_source(monkeypatch)
+    assert cycle()[1:] == ("gps", APP, []) and cycle()[3] == []
+
+
+def test_someone_who_goes_while_nobody_serves_is_told_to_have_left_once(gps_only, monkeypatch):
+    states, cycle = gps_only
+    _serve(monkeypatch, people=None)
+    cycle()
+    _down_the_road(states)
+    assert cycle()[3] == []
+    _next_source(monkeypatch)
+    assert cycle()[3] == LEFT and cycle()[3] == []
+
+
+def test_after_a_long_time_with_nobody_serving_nothing_old_is_told_and_what_follows_is(gps_only, monkeypatch):
+    states, cycle = gps_only
+    _serve(monkeypatch, people=None)
+    monkeypatch.setattr(sextant, "_people_at", time.time() - sextant.EVENTS_SETTLE_S - 1)
+    assert cycle()[1] != "gps", "an old fix is no word of where they are"
+    assert sextant._person_visits[PERSON]["arrived"] == 5.0, "nobody said they left: a restart now must not tell them as come home"
+    _next_source(monkeypatch)
+    assert cycle()[1:] == ("gps", APP, [])
+    _down_the_road(states)
+    assert cycle()[3] == LEFT
+
+
+def test_a_source_that_changes_while_settling_starts_from_what_was_told(house, monkeypatch):
+    states, cycle, _written = house
+    _start(monkeypatch, AWAY)
+    cycle()
+    sextant._person_visits[PERSON] = {"arrived": time.time(), "departed": None, "via": "ble"}
+    assert cycle()[3] == ARRIVED
+    _serve(monkeypatch, people=None)
+    cycle()
+    _next_source(monkeypatch)
+    _down_the_road(states)
+    assert cycle()[3] == [], "the departure waits for the end of the settling"
+    monkeypatch.setattr(sextant, "_events_from", time.time() - 1)
+    monkeypatch.setattr(group_people, "_settles", sextant._events_from)
+    assert cycle()[3] == LEFT
+
+
+# --- the core yields to the add-on --------------------------------------------------- #
+
+def test_the_group_forgets_when_the_add_on_has_it_and_gets_the_nights_back(hass, monkeypatch):
+    monkeypatch.setattr(group_people, "_person_sleep", {PERSON: NIGHT})
+    monkeypatch.setattr(group_people, "_gps_asked", {PERSON: AT})
+    for name, value in {"_event_visits": {PERSON: AWAY}, "_settles": 5.0, "_event_places": {PERSON: ("Kitchen", "F")},
+                        "_place_pending": {PERSON: ("Office", "F")}, "_gps_fixes": {APP: ()}}.items():
+        monkeypatch.setattr(group_people, name, value)
+    _own(hass, ADDON_PEOPLE)
+    assert sextant._engine.hooks["people"] == {}
+    assert group_people.state() == {"sleep": {}, "asked": {}} and group_people._settles is None
+    assert not (group_people._event_visits or group_people._event_places or group_people._place_pending or group_people._gps_fixes)
+
+    given, later = [], {"sleep": {PERSON: {**NIGHT, "rooms": {"Kitchen (F)": 90.0}}}, "asked": {PERSON: AT + 60}}
+    source = _source(api.PEOPLE_CALLS, state=later)
+    source.restore = given.append
+    remove = api.get(hass).register_hook(ADDON_PEOPLE, "people", source)
+    assert given == [{"sleep": {PERSON: NIGHT}, "asked": {PERSON: AT}}]
+    remove()
+    hass.config_entries.by_domain.clear()
+    sextant._sync_addons(hass)
+    assert group_people.state() == later
+
+
+def test_the_slept_in_sensor_is_neither_made_nor_deleted_while_the_core_does_not_keep_the_nights(hass, monkeypatch):
+    made, removed = [], []
+    hass.data.update(sextant_sensors={}, sextant_add_entities=lambda sensors, **_: made.extend(s.entity_id for s in sensors))
+    entries = {i: types.SimpleNamespace(entity_id=i, platform="sextant", unique_id=u, device_id=None) for i, u in {
+        "sensor.gone_sextant_person_sleep": "sextant_person_sleep_gone", "sensor.gone_sextant_person_room": "sextant_person_room_gone"}.items()}
+    registry = types.SimpleNamespace(entities=entries, async_get=entries.get, async_remove=removed.append)
+    monkeypatch.setattr(sensor, "er", types.SimpleNamespace(async_get=lambda hass: registry))
+    monkeypatch.setattr(sensor, "_remove_sextant_device", lambda *args: False)
+    _own(hass, ADDON_PEOPLE)
+    sensor.ensure_person_sensors(hass, [PERSON, "person.meg"], {"person.meg"})
+    sensor.prune_person_sensors(hass, {PERSON})
+    assert len(made) == 6 and not [i for i in made if i.endswith("_sleep")]
+    assert removed == ["sensor.gone_sextant_person_room"]
+
+    hass.config_entries.by_domain.clear()
+    sextant._sync_addons(hass)
+    sensor.ensure_person_sensors(hass, [PERSON, "person.meg"], {"person.meg"})
+    assert made[6:] == [SLEEP, "sensor.meg_sextant_pet_sleep"]
+    sensor.prune_person_sensors(hass, {PERSON})
+    assert "sensor.gone_sextant_person_sleep" in removed
+
+
+def test_the_add_on_reads_and_writes_the_trackers_and_no_other_add_on_writes_them():
+    assert "person_trackers" in SHARED_SECTIONS
+    assert [addon for addon, sections in ADDON_SECTIONS.items() if "person_trackers" in sections] == [ADDON_PEOPLE]
 
 
 # --- a source that fails, or answers something else ----------------------------- #
@@ -247,7 +367,6 @@ def test_a_new_source_is_given_what_the_last_one_kept(hass, monkeypatch):
     monkeypatch.setattr(group_people, "_gps_asked", {PERSON: AT})
     given, source = [], _source(api.PEOPLE_CALLS)
     source.restore = given.append
-    _own(hass, ADDON_WIFI)
-    monkeypatch.setattr(group_people, "attach", lambda hooks: None)   # as once the core yields it
-    api.get(hass).register_hook(ADDON_WIFI, "people", source)
+    _own(hass, ADDON_PEOPLE)
+    api.get(hass).register_hook(ADDON_PEOPLE, "people", source)
     assert given == [{"sleep": {PERSON: NIGHT}, "asked": {PERSON: AT}}]

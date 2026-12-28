@@ -46,17 +46,18 @@ ADDON_CALIBRATION = "sextant_calibration"
 ADDON_VACUUMS = "sextant_vacuums"
 ADDON_RADAR = "sextant_radar"
 ADDON_WIFI = "sextant_wifi"
+ADDON_PEOPLE = "sextant_people"
 # The diagnostic tools: only commands and pages, no rule of the cycle.
 ADDON_LAB = "sextant_lab"
 # What the user knows each as.
 ADDON_NAMES = {ADDON_TOYBOX: "Sextant Pets Toybox", ADDON_CALIBRATION: "Sextant Calibration",
                ADDON_VACUUMS: "Sextant Vacuums", ADDON_RADAR: "Sextant Radar", ADDON_WIFI: "Sextant Wi-Fi",
-               ADDON_LAB: "Sextant Lab"}
+               ADDON_LAB: "Sextant Lab", ADDON_PEOPLE: "Sextant People"}
 # Sextant itself first, then its add-ons: all that sextant.reload_code will reload.
-FAMILY = ("sextant", ADDON_TOYBOX, ADDON_CALIBRATION, ADDON_VACUUMS, ADDON_RADAR, ADDON_WIFI, ADDON_LAB)
+FAMILY = ("sextant", ADDON_TOYBOX, ADDON_CALIBRATION, ADDON_VACUUMS, ADDON_RADAR, ADDON_WIFI, ADDON_LAB, ADDON_PEOPLE)
 # The groups whose every part this core can leave to the add-on: only these are yielded to one that has an entry. An
 # add-on made for a newer core has an entry here too, and refuses to run. Each add-on's own branch puts its group in.
-HANDED_OVER = frozenset({ADDON_VACUUMS, ADDON_LAB, ADDON_RADAR, ADDON_WIFI})
+HANDED_OVER = frozenset({ADDON_VACUUMS, ADDON_LAB, ADDON_RADAR, ADDON_WIFI, ADDON_PEOPLE})
 # The websocket commands and the sextant.* services an add-on may answer (api.py): no others.
 ADDON_COMMANDS = frozenset({"sextant/calibration/status", "sextant/calibration/action"})
 # The commands of the groups, and whose each is: the add-on answers while the group is yielded to it, else the core.
@@ -65,6 +66,7 @@ GROUP_COMMANDS = {
     "sextant/robot/dock": ADDON_VACUUMS, "sextant/robot/remove": ADDON_VACUUMS,
     "sextant/radar/devices": ADDON_RADAR, "sextant/radar/targets": ADDON_RADAR,
     "sextant/person/wifi/set": ADDON_WIFI, "sextant/wifi/heat": ADDON_WIFI, "sextant/wifi/heat/clear": ADDON_WIFI,
+    "sextant/person/trackers/set": ADDON_PEOPLE,
     "sextant/kpi": ADDON_LAB, "sextant/kpi/baselines": ADDON_LAB, "sextant/kpi/baseline/save": ADDON_LAB,
     "sextant/kpi/baseline/delete": ADDON_LAB, "sextant/receiver_report": ADDON_LAB, "sextant/advice": ADDON_LAB,
 }
@@ -84,8 +86,9 @@ GROUP_TAPS = frozenset({
 })
 # The sections of the layout an add-on may be shown, never thing_ids (Bermuda's device ids and IRKs), and those it may
 # write with what each is. A floor's radars and access points are saved with the floor, by the panel.
-SHARED_SECTIONS = ("floor", "robots", "thing_classes", "thing_owners", "person_wifi", "wifi_ignored")
-ADDON_SECTIONS = {ADDON_VACUUMS: {"robots": dict, "thing_classes": dict}, ADDON_WIFI: {"person_wifi": dict, "wifi_ignored": list}}
+SHARED_SECTIONS = ("floor", "robots", "thing_classes", "thing_owners", "person_wifi", "wifi_ignored", "person_trackers")
+ADDON_SECTIONS = {ADDON_VACUUMS: {"robots": dict, "thing_classes": dict}, ADDON_WIFI: {"person_wifi": dict, "wifi_ignored": list},
+                  ADDON_PEOPLE: {"person_trackers": dict}}
 # What an add-on may add to the row and to the location sensor of a thing it places, text or None each: every user sees both.
 PLACED_FIELDS = {ADDON_VACUUMS: {"row": ("robot", "robot_state"), "location": ("vacuum_state", "trail_d")}}
 ADDON_SERVICES = frozenset({"start_calibration", "cancel_calibration", "apply_corrections", "reset_corrections", "set_auto_calibration"})
