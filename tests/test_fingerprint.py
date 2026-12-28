@@ -1,7 +1,9 @@
 """Fingerprint positioning: receivers as free reference points (fingerprint.py)."""
 import copy
 import math
+import random
 
+import pytest
 import sextant
 from sextant import fingerprint as fp
 
@@ -92,14 +94,144 @@ def test_match_uses_missing_receivers_as_evidence_and_tolerates_nothing():
     assert m["refs"][0][0] == refs[0]["slug"]
     assert fp.match({}, refs) is None
     assert fp.match({ADDR["a"]: 1.0}, []) is None
-    assert fp.similarity({}, {}, 12.0) is None
+    assert fp.match({"a": 1.0}, [{"slug": "r", "address": None, "x": 0.0, "y": 0.0, "vector": {"a": 0.0}}]) is None   # no score, no fix
 
 
-def test_similarity_is_zero_for_identical_vectors_and_grows_with_disagreement():
+def test_the_score_is_zero_for_identical_vectors_and_grows_with_disagreement():
     v = _vector_at(3.0, 4.0)
-    assert fp.similarity(v, dict(v), 12.0) == 0.0
+    ref = {"slug": "r", "address": None, "x": 0.0, "y": 0.0}
+    assert fp.match(v, [{**ref, "vector": dict(v)}])["score"] == 0.0
     off = {k: d * 2 for k, d in v.items()}
-    assert abs(fp.similarity(v, off, 12.0) - math.log(2)) < 1e-9
+    assert abs(fp.match(v, [{**ref, "vector": off}])["score"] - math.log(2)) < 1e-9
+
+
+# The match as it was, one reference at a time: what the one over all of them must agree with.
+def _similarity(thing, reference, missing_m):
+    """Weighted RMS log-ratio between two range vectors; lower is closer.
+
+    Over the union of receivers: a receiver hearing only one of the two
+    counts as hearing the other at ``missing_m`` (out of range is
+    information - a receiver hearing the thing at 3 m but not the
+    reference says the reference is far from it). Near receivers weigh
+    more: they carry the geometry, far ones mostly carry the noise. None
+    when there is nothing to compare.
+    """
+    log = math.log
+    get = thing.get
+    num = den = 0.0
+    for rx, dr in reference.items():
+        dt = get(rx)
+        if dt is None:
+            if dr is None:
+                continue
+            w = 1.0 / (1.0 + dr)
+            if dr < missing_m:
+                e = log(missing_m / dr)
+                num += w * e * e
+        elif dr is None:
+            w = 1.0 / (1.0 + dt)
+            if dt < missing_m:
+                e = log(dt / missing_m)
+                num += w * e * e
+        else:
+            e = log(dt / dr)
+            w = 1.0 / (1.0 + (dt if dt < dr else dr))
+            num += w * e * e
+        den += w
+    for rx, dt in thing.items():
+        if dt is None or rx in reference:
+            continue
+        w = 1.0 / (1.0 + dt)
+        if dt < missing_m:
+            e = log(dt / missing_m)
+            num += w * e * e
+        den += w
+    if den <= 0:
+        return None
+    return math.sqrt(num / den)
+
+
+def _match_one_by_one(thing, refs, k=3, missing_m=12.0):
+    if not thing or not refs:
+        return None
+    scored = []
+    for ref in refs:
+        s = _similarity(thing, ref["vector"], missing_m)
+        if s is not None:
+            scored.append((s, ref))
+    if not scored:
+        return None
+    scored.sort(key=lambda item: item[0])
+    best = scored[0][0]
+    chosen = [(s, r) for s, r in scored[: max(1, int(k))] if s <= best * fp.NEIGHBOUR_SCORE_RATIO + 1e-9]
+    wsum = x = y = 0.0
+    for s, r in chosen:
+        w = 1.0 / (s + 0.05) ** 2
+        wsum += w
+        x += w * r["x"]
+        y += w * r["y"]
+    conf = 1.0 / (1.0 + (best / fp.SCORE_SCALE) ** 2)
+    # Gain evidence: over the receivers that heard BOTH the thing and the
+    # best reference (never the reference's own self entry), the median of
+    # thing / reference. Independent of the score's weighting on purpose.
+    best_ref = scored[0][1]
+    logs = [
+        math.log(thing[rx] / best_ref["vector"][rx])
+        for rx in thing
+        if rx in best_ref["vector"] and rx != best_ref.get("address") and best_ref["vector"][rx] > 0
+    ]
+    ratio = math.exp(fp._median(logs)) if len(logs) >= fp.MIN_SHARED_FOR_RATIO else None
+    return {
+        "x": x / wsum,
+        "y": y / wsum,
+        "conf": conf,
+        "score": best,
+        "refs": [(r.get("slug"), round(s, 3)) for s, r in chosen],
+        "ratio": ratio,
+        "shared": len(logs),
+    }
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_the_match_over_all_references_agrees_with_one_at_a_time(seed):
+    """Random houses: gaps on both sides, readings past missing_m, marks, a copy of a mark, a gain."""
+    rnd = random.Random(seed)
+    names = [f"rx{i}" for i in range(rnd.randint(4, 40))]
+
+    def ranged(share):
+        return {rx: round(rnd.uniform(0.3, 20.0), 2) for rx in names if rnd.random() < share}
+    layout = {"floor": [{"name": f, "scale": 100.0, "receivers": [
+        {"entity_id": rx, "address": rx, "cords": {"x": rnd.uniform(0, 900), "y": rnd.uniform(0, 900)},
+         "correction": rnd.choice([None, 1.3])} for rx in names[i::2]]} for i, f in enumerate(("F", "G"))]}
+    vectors = {rx: ranged(0.6) for rx in names}
+    marks = [{"slug": f"mark:{i}", "floor": rnd.choice("FG"), "x": i * 10.0, "y": 5.0, "vector": ranged(0.5)} for i in range(12)]
+    marks += [{**marks[0], "slug": "mark:copy"}]
+    for _ in range(5):
+        thing = {**ranged(0.4), "unplaced": 3.0}
+        gain, missing = rnd.uniform(0.5, 2.0), rnd.choice([8.0, 12.0])
+        for refs in fp.build_references(layout, vectors, gain, extra=marks).values():
+            want = _match_one_by_one(thing, list(refs), 3, missing)
+            for got in (fp.match(thing, refs, 3, missing), fp.match(thing, list(refs), 3, missing)):   # and from plain dicts
+                assert got["refs"] == want["refs"] and got["shared"] == want["shared"] and got["ratio"] == want["ratio"]
+                assert [got[n] for n in ("x", "y", "conf", "score")] == pytest.approx([want[n] for n in ("x", "y", "conf", "score")], rel=1e-9)
+
+
+def test_the_references_table_follows_the_marks_and_the_floors_names():
+    db = fp.ReferenceDB()
+    db.ingest(_ranging())
+    layout = _layout_with_addresses()
+    name = layout["floor"][0]["name"]
+    mark = {"slug": "mark:1", "floor": name, "x": 1.0, "y": 2.0, "vector": {ADDR["a"]: 4.0}}
+    plain = fp.build_references(layout, db.vectors())[name]
+    marked = fp.build_references(layout, db.vectors(), 0.5, extra=[mark])[name]
+    assert len(marked) == len(plain) + 1 and marked[len(plain)]["vector"] == {ADDR["a"]: 2.0}
+    assert fp.build_references(layout, db.vectors(), 2.0, extra=[mark])[name].table is marked.table   # shared; the gain is each thing's own
+    assert fp.build_references(layout, db.vectors(), extra=[{**mark, "x": 9.0}])[name][len(plain)]["x"] == 9.0
+    layout["floor"][0]["name"] = "Renamed"
+    assert len(fp.build_references(layout, db.vectors(), extra=[mark])["Renamed"]) == len(plain)   # the mark is on the old floor
+    for _ in range(3 * fp._MAX_TABLES):
+        fp.build_references(layout, db.vectors(), extra=[dict(mark)])
+    assert len(fp._base["tables"]) <= fp._MAX_TABLES
 
 
 def test_fuse_blends_fix_and_confidence_and_falls_back():

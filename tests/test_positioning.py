@@ -3035,7 +3035,7 @@ def test_voters_crowded_out_of_the_cap_still_score_the_floor():
     assert sextant._extra_voters([(1.0, (0, 0, 1, 1, 1.0), "a"), (2.0, (0, 0, 2, 2, 1.0), "b")], [("a", 1.0)], {"a"}, 0, 12.0) == ([], [])
 
 
-def test_cross_floor_shadow_borrows_the_floor_below():
+def test_cross_floor_points_borrow_the_floor_below():
     """A basement ceiling light becomes a point on the ground floor's plan, its slant shortened by the storey."""
     frame = {"ok": True, "theta": 0.0, "tx": 0.0, "ty": 0.0, "scale": SCALE}
     frames = {"Ground": {**frame, "elevation": 0.0}, "Basement": {**frame, "tx": 1.0, "elevation": -3.0}}
@@ -3053,16 +3053,6 @@ def test_cross_floor_shadow_borrows_the_floor_below():
     assert (round(x), round(y)) == (200 + SCALE, 0)      # 1 m east: the basement plan's offset
     assert math.isclose(r, math.sqrt(2.0 ** 2 - 1.0 ** 2) * SCALE)   # dz = -3 + 2.4 - 0.4 = -1 m
     assert w == sextant.CROSS_FLOOR_WEIGHT and slant == 2.0 * SCALE and heard == [["light", 1.73]]
-    own = [(0.0, 0.0, 3.0 * SCALE, 1.0, 3.0 * SCALE), (600.0, 0.0, 3.0 * SCALE, 1.0, 3.0 * SCALE),
-           (300.0, 400.0, 4.0 * SCALE, 1.0, 4.0 * SCALE)]
-    job = {"floor": "Ground", "weighted": own, "bounds": None, "min_wr": 1e-3, "stable_hint": None, "scale": SCALE}
-    shadow = sextant._solve_cross_floor([job], [((1.0, 2.0), 1, 1, None)], borrowed)["Ground"]
-    assert shadow["own"] == [1.0, 2.0]                   # no fingerprint: the floor's own fix is the partner
-    fused = sextant._solve_cross_floor([job], [((1.0, 2.0), 1, 1, {"geo": [5.0, 6.0]})], borrowed)["Ground"]
-    assert fused["own"] == [5.0, 6.0]                    # fused floor: the geometric end of the blend
-    assert sextant._solve_cross_floor([job], [((1.0, 2.0), 1, 1, {"geo": None})], borrowed) == {}   # fingerprint-only fix
-    assert shadow["n"] == len(heard) and len(shadow["fix"]) == 2 and shadow["rms_m"] >= 0 and shadow["own_rms_m"] >= 0
-    assert sextant._solve_cross_floor([job], [None], borrowed) == {}   # an unsolved floor gets no shadow
 
 
 def test_a_room_with_its_door_shut_is_never_entered_but_its_occupant_stays():
