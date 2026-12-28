@@ -966,6 +966,16 @@ def _outside_election(state, entity, dist_m, margin_m, secs, now, faint=None):
     return st["outside"]
 
 
+def _unread_way_out(state, entity, cls, now):
+    """The way out of a pet nobody answers for: UNREAD, its Outside flag as it was, for EVENTS_SETTLE_S; from then on a cat
+    is exempt and the others have the distance rule only. A spell of being out or back in starts over after the gap."""
+    st = state.outside_state.setdefault(entity, {"out_since": None, "in_since": None, "outside": False})
+    if now - st.setdefault("unread_since", now) >= EVENTS_SETTLE_S:
+        return "exempt" if cls == "cat" else None
+    st.update(out_since=None, in_since=None)
+    return api_mod.UNREAD
+
+
 def _ground_floor(layout, floor_name):
     """Whether a floor is the ground floor (level 0), the only one a thing can
     walk Outside from. A floor with no level counts only when no floor is level 0
@@ -4167,7 +4177,13 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
         n_prox = len(weighted)
         nearest_m = (round(min(pt[2] for pt in weighted) / scale, 2) if weighted and scale else None)
         cls = thing_class(layout, entity)
-        way_out = _pets(state).outside(hass, layout, entity, cls, n_prox, nearest_m) if walk_out and cls in rooms_mod.PET_CLASSES else None
+        way_out = None
+        if walk_out and cls in rooms_mod.PET_CLASSES:
+            way_out = _pets(state).outside(hass, layout, entity, cls, n_prox, nearest_m)
+            if way_out == api_mod.UNREAD:
+                way_out = _unread_way_out(state, entity, cls, now)
+            else:
+                (state.outside_state.get(entity) or {}).pop("unread_since", None)
         if walk_out and valid is not None and way_out not in ("exempt", api_mod.UNREAD) and isinstance(scale, (int, float)) and scale > 0:
             outside_m = float(valid.distance(test_point)) / scale
         # The unsmoothed fix's distance too: the filter clips to the floor's
@@ -4175,8 +4191,8 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
         outside_raw_m = None
         if outside_m is not None and ble_fix is not None:
             outside_raw_m = float(valid.distance(Point(float(ble_fix[0]), float(ble_fix[1])))) / scale
-        if way_out == api_mod.UNREAD:   # nobody can say: it stays as it was, its times too
-            is_outside = bool((state.outside_state.get(entity) or {}).get("outside"))
+        if way_out == api_mod.UNREAD:
+            is_outside = state.outside_state[entity]["outside"]
         else:
             is_outside = _outside_election(state, entity, outside_m, _tuning(layout, "outside_margin_m"),
                                            _tuning(layout, "outside_secs"), now, None if way_out == "exempt" else way_out)
