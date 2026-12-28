@@ -46,7 +46,8 @@ The settings and the points so far are the ones Sextant already has.
 ## While it is not loaded
 
 For five minutes a pet that was outside stays outside, and one that was inside
-stays inside. After that a cat reads inside, and a dog goes by its position
+stays inside, counted from the first time its position is judged without the
+add-on. After that a cat reads inside, and a dog goes by its position
 alone: outside only when that is well past the outer walls. Collars earn no
 activity points in that time; the points already earned are safe, because
 Sextant keeps them. The same holds while its entry is disabled.
