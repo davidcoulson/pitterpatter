@@ -287,13 +287,14 @@ def _median(values):
 # The receiver references before any gain, kept while the placed receivers and
 # the vectors object (ReferenceDB.vectors(), replaced on ingest) stay the same.
 # "tables": the match's form of them, by the floors' names and the truth marks added (see build_references).
+# Replaced whole, never changed in place: a truth evaluation in a worker reads it while the cycle does.
 _base = {"key": None, "vectors": None, "refs": None, "tables": {}}
 _MAX_TABLES = 64   # one per set of marks in use: a thing's, its class's or everyone's
 
 
 def _base_references(floors, vectors):
-    """Per floor (None for one with no scale), each receiver reference as
-    (slug, address, x, y, vector without its self entry, at gain 1).
+    """The ``_base`` entry of these floors and vectors. Its "refs": per floor (None for one with
+    no scale), each receiver reference as (slug, address, x, y, vector without its self entry, at gain 1).
 
     Every thing asks for the references every cycle and only the gain and the
     truth marks differ between them: building this part each time was a
@@ -308,8 +309,10 @@ def _base_references(floors, vectors):
         hash(key)
     except TypeError:  # a layout value that cannot be a key: build it uncached
         key = None
-    if key is not None and _base["vectors"] is vectors and _base["key"] == key:
-        return _base["refs"]
+    global _base
+    kept = _base
+    if key is not None and kept["vectors"] is vectors and kept["key"] == key:
+        return kept
     # Every placed receiver's correction, by address, across all floors: a
     # reference on the ground floor is ranged by upstairs receivers too.
     correction_by_address = {}
@@ -340,9 +343,10 @@ def _base_references(floors, vectors):
             if vector:
                 refs.append((receiver.get("entity_id"), address, float(cords["x"]), float(cords["y"]), vector))
         out.append(refs)
+    built = {"key": key, "vectors": vectors, "refs": out, "tables": {}}
     if key is not None:
-        _base.update(key=key, vectors=vectors, refs=out, tables={})
-    return out
+        _base = built
+    return built
 
 
 class _Table:
@@ -414,20 +418,21 @@ def build_references(layout, vectors, gain=1.0, extra=None):
     marks = tuple(extra or ())
     # The marks by identity: the same dicts come back until a mark or a correction changes.
     key = (tuple(floor.get("name") for floor in floors), tuple(map(id, marks)))
-    kept = _base["tables"] if base is _base["refs"] else {}
-    if key not in kept:
-        if len(kept) >= _MAX_TABLES:
-            kept.clear()
+    entry = base["tables"].get(key)
+    if entry is None:
         tables = {}
-        for floor, refs in zip(floors, base):
+        for floor, refs in zip(floors, base["refs"]):
             if refs is None:
                 continue
             rows = refs + [(r.get("slug"), None, float(r["x"]), float(r["y"]), r["vector"])
                            for r in marks if r.get("floor") == floor["name"] and r.get("vector")]
             if rows:
                 tables[floor["name"]] = _Table(rows)
-        kept[key] = (marks, tables)   # holding the marks keeps their ids unique
-    return {name: References(table, gain) for name, table in kept[key][1].items()}
+        entry = (marks, tables)   # holding the marks keeps their ids unique
+        if len(base["tables"]) >= _MAX_TABLES:
+            base["tables"].clear()
+        base["tables"][key] = entry
+    return {name: References(table, gain) for name, table in entry[1].items()}
 
 
 def thing_vector(layout):
@@ -474,7 +479,7 @@ def _scores(thing, refs, missing_m):
     r = np.where(table.own, table.metres, table.metres * refs.gain)
     w = 1.0 / (1.0 + np.minimum(t, r))   # neither side heard: 0. One side: the other is the nearer.
     with np.errstate(divide="ignore", invalid="ignore"):
-        e = np.log(np.where(has_t, t, missing_m)) - np.log(np.where(has_r, r, missing_m))
+        e = np.log(np.where(has_t, t, missing_m) / np.where(has_r, r, missing_m))
         e[(~has_t & (r >= missing_m)) | (~has_r & (t >= missing_m))] = 0.0   # out of range on both sides
         scores = np.sqrt(((w * e * e).sum(axis=1) + num) / (w.sum(axis=1) + den))
     return np.where(np.isfinite(scores), scores, np.inf)

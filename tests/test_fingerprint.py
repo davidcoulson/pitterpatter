@@ -216,6 +216,36 @@ def test_the_match_over_all_references_agrees_with_one_at_a_time(seed):
                 assert [got[n] for n in ("x", "y", "conf", "score")] == pytest.approx([want[n] for n in ("x", "y", "conf", "score")], rel=1e-9)
 
 
+def test_references_as_far_off_by_the_same_factor_tie_and_the_first_one_wins():
+    """Twice as near and twice as far are the same distance off: the order decides, not a rounding."""
+    for d in (4.0, 3.0, 1.7, 0.9):
+        refs = [{"slug": s, "address": None, "x": x, "y": 0.0, "vector": {"rx": d * by}} for s, x, by in (("near", 0.0, 0.5), ("far", 900.0, 2.0))]
+        for some in (refs, refs[::-1]):
+            assert fp.match({"rx": d}, some, k=1)["refs"] == _match_one_by_one({"rx": d}, some, k=1)["refs"]
+            assert fp.match({"rx": d}, some, k=1)["refs"][0][0] == some[0]["slug"]
+
+
+def test_another_layout_asked_for_half_way_does_not_swap_the_references():
+    """The truth evaluation asks from a worker while the cycle does. Here the other one comes in
+    just as the kept references are found to fit: the answer must still be this layout's."""
+    def house(n, name="a"):
+        return {"floor": [{"name": "F", "scale": 1.0, "receivers": [
+            {"entity_id": rx, "address": rx, "cords": {"x": n, "y": n}} for rx in (name, "b")]}]}
+    vectors, asked = {"a": {"b": 1.0}, "b": {"a": 1.0}}, []
+
+    class Interrupted(str):
+        __hash__ = str.__hash__
+
+        def __eq__(self, other):
+            if not asked:
+                asked.append(1)
+                fp.build_references(house(2.0), {"a": {"b": 2.0}, "b": {"a": 2.0}})
+            return str.__eq__(self, other)
+    fp.build_references(house(1.0), vectors)
+    refs = fp.build_references(house(1.0, Interrupted("a")), vectors)["F"]
+    assert asked and [r["x"] for r in refs] == [1.0, 1.0]
+
+
 def test_the_references_table_follows_the_marks_and_the_floors_names():
     db = fp.ReferenceDB()
     db.ingest(_ranging())

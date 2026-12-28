@@ -6615,7 +6615,7 @@ def _cross_floor_points(layout, frames, targets, donors, thing_h):
     most of the ground floor's own proxies. Its plan position goes through
     the house frame (registration.py) onto the other floor's plan, and the
     slant loses its vertical leg: the two floors' elevations plus the mount
-    height against the thing's. Returns ``{floor: (points, heard)}`` for the
+    height against the thing's. Returns ``{floor: points}`` for the
     registered floors that have anything to borrow.
     """
     floors = {f.get("name"): f for f in (layout or {}).get("floor", []) if isinstance(f, dict)}
@@ -6624,7 +6624,7 @@ def _cross_floor_points(layout, frames, targets, donors, thing_h):
         home = frames.get(cand["name"])
         if not home or not home.get("ok"):
             continue
-        points, heard = [], []
+        points = []
         own = {slug for slug, _m in cand.get("heard") or ()}  # a proxy placed on both floors counts once
         for other in donors:
             frame = frames.get(other["name"])
@@ -6643,9 +6643,8 @@ def _cross_floor_points(layout, frames, targets, donors, thing_h):
                 # Floored like a same-floor mount height (see the slant correction).
                 horizontal = math.sqrt(max(metres * metres - dz * dz, min(metres * metres, MIN_WEIGHT_RADIUS_M ** 2)))
                 points.append((x, y, horizontal * home["scale"], CROSS_FLOOR_WEIGHT, metres * home["scale"]))
-                heard.append([slug, round(horizontal, 2)])
         if points:
-            out[cand["name"]] = (points, heard)
+            out[cand["name"]] = points
     return out
 
 

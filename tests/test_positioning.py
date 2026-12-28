@@ -3048,11 +3048,11 @@ def test_cross_floor_points_borrow_the_floor_below():
     borrowed = sextant._cross_floor_points(layout, frames, cands[:1], cands, 0.4)
     assert list(borrowed) == ["Ground"]                  # the basement donates without being solved
     assert sextant._cross_floor_points(layout, frames, [{"name": "Ground", "heard": [("light", 1.0)]}], cands, 0.4) == {}  # placed on both: once
-    points, heard = borrowed["Ground"]                   # "far" is past CROSS_FLOOR_MAX_M
+    points = borrowed["Ground"]                          # "far" is past CROSS_FLOOR_MAX_M
     (x, y, r, w, slant), = points
     assert (round(x), round(y)) == (200 + SCALE, 0)      # 1 m east: the basement plan's offset
     assert math.isclose(r, math.sqrt(2.0 ** 2 - 1.0 ** 2) * SCALE)   # dz = -3 + 2.4 - 0.4 = -1 m
-    assert w == sextant.CROSS_FLOOR_WEIGHT and slant == 2.0 * SCALE and heard == [["light", 1.73]]
+    assert w == sextant.CROSS_FLOOR_WEIGHT and slant == 2.0 * SCALE
 
 
 def test_a_room_with_its_door_shut_is_never_entered_but_its_occupant_stays():
