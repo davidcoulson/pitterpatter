@@ -1,6 +1,6 @@
 {
   "domain": "sextant_calibration",
-  "name": "Sextant Calibration",
+  "name": "Sextant: Calibration",
   "after_dependencies": ["sextant"],
   "codeowners": ["@davidcoulson"],
   "config_flow": true,

@@ -1,4 +1,4 @@
-"""What Sextant Radar shares with the core: two files, copied, and no import."""
+"""What Sextant: Radar shares with the core: two files, copied, and no import."""
 import inspect
 import re
 import types

@@ -382,7 +382,7 @@ def _kpi_store(hass) -> Store:
 
 
 def kpi_lock(hass) -> asyncio.Lock:
-    """Held across each load-edit-save of the KPI baselines: one lock with Sextant Lab, which takes it by its key."""
+    """Held across each load-edit-save of the KPI baselines: one lock with Sextant: Lab, which takes it by its key."""
     return hass.data.setdefault(KPI_LOCK, asyncio.Lock())
 
 

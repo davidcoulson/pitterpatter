@@ -38,8 +38,8 @@ REGISTERED = "sextant_registered"
 REASON_MAX = 500     # characters of a revert's reason
 SELFTEST_MAX = 4096  # characters of a revert's verdict as JSON; the core's own is under 400
 SOURCE_MAX = 500       # characters of an automatic pin's source: its prefix and its radars' names
-# What a calibration command or service answers with no handler of Sextant Calibration's.
-NO_CALIBRATION = "Sextant Calibration is not installed, or not running"
+# What a calibration command or service answers with no handler of Sextant: Calibration's.
+NO_CALIBRATION = "Sextant: Calibration is not installed, or not running"
 # The fields of each service an add-on may answer: fixed here, as its name is (const.ADDON_SERVICES).
 _SERVICE_SCHEMAS = {
     "start_calibration": vol.Schema({
@@ -434,7 +434,7 @@ class SextantApi:
 
         return remove
 
-    # --- Sextant Lab ------------------------------------------------------------
+    # --- Sextant: Lab ------------------------------------------------------------
 
     def thing_heights(self) -> dict:
         """How high each thing is carried, in metres: {"things": {slug: height}, "other": every other thing's}."""
@@ -605,7 +605,7 @@ class SextantApi:
         return await self._hass.async_add_executor_job(
             _core().truth_errors_by_corrections, get_layout(self._hass), marks, floor, candidates)
 
-    # --- for Sextant Radar: its group's way into the positioning --------------
+    # --- for Sextant: Radar: its group's way into the positioning --------------
 
     def fixes(self) -> list[dict]:
         """Each thing's fix of the last positioning cycle, as copies: {"ent", "floor", "raw", "cords", "updated", "speed",
@@ -651,7 +651,7 @@ class SextantApi:
     async def release_entities(self, entity_ids) -> None:
         """Unload these of the core's sensors, so an add-on can take them over. Their registry entries stay.
 
-        One the core does not make is nothing to do: the calibrating sensor, which Sextant Calibration asks for.
+        One the core does not make is nothing to do: the calibrating sensor, which Sextant: Calibration asks for.
 
         Each is tried; then the first error is raised. A second call tries the ones that failed again, but Home
         Assistant raises a failed removal's first error on every later call, so that may take a restart."""

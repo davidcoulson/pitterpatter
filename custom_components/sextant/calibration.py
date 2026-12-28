@@ -1,7 +1,7 @@
 """What the core keeps of proxy calibration: matching Bermuda's scanners to the placed proxies, one round of the
 ranges between them, and writing correction factors to the layout or into Bermuda.
 
-The runs, the solve, its judging and auto mode live in the add-on Sextant Calibration, which gets the ranges
+The runs, the solve, its judging and auto mode live in the add-on Sextant: Calibration, which gets the ranges
 and hands back the factors through api.py. Each proxy advertises an iBeacon from the Bluetooth address its
 scanner uses, so the other proxies range it; a proxy's factor multiplies every distance it reports
 (update_receiver_radii), which in Bermuda's path-loss model is the same as an RSSI offset on that scanner.

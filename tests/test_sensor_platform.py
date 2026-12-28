@@ -441,7 +441,7 @@ def test_the_battery_sensors_made_before_come_back_in_the_registrys_order_and_in
 
 @pytest.mark.parametrize("entries", [[], [types.SimpleNamespace(entry_id="toybox", disabled_by=None)]])
 def test_the_core_no_longer_creates_either_toybox_sensor_and_never_deletes_its_registry_entry(tmp_path, monkeypatch, entries):
-    """Sextant Pets Toybox makes them now, and takes the core's old registry entries over with their history
+    """Sextant: Pets Toybox makes them now, and takes the core's old registry entries over with their history
     (its handover.py finds them on platform sextant), also when it is installed after this core."""
     assert len(TOYBOX_ENTITY_IDS) == 2 and not TOYBOX_ENTITY_IDS & GLOBAL_ENTITY_IDS
     hass = _hass(tmp_path, tracked={"cat"})   # something tracked, so the clean-up runs

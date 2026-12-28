@@ -1,5 +1,5 @@
 /**
- * Proxies and Tuning modes (one element, two sections). Calibration is the add-on Sextant Calibration's page.
+ * Proxies and Tuning modes (one element, two sections). Calibration is the add-on Sextant: Calibration's page.
  *
  * section="proxies":     every placed proxy grouped by floor and room, with
  *                        a health count per group, plus the self-test.
@@ -344,7 +344,7 @@ class SextantHealth extends LitElement {
   }
 
   render() {
-    const lab = tabs().some((t) => t.id === "lab");   // Sextant Lab's tab has the cards left out here
+    const lab = tabs().some((t) => t.id === "lab");   // Sextant: Lab's tab has the cards left out here
     switch (this.section) {
       case "tuning":
         return html`<div class="page"><div class="cols">${lab ? nothing : this._renderKpi()}${this._renderTuning()}
@@ -644,7 +644,7 @@ class SextantHealth extends LitElement {
     const unsolved = st?.result?.unsolved || [];
     const cell = (m) => (m != null ? fmtLen(m, this.hass, 2) : "—");
     // A floor whose every proxy is unsolved with nobody hearing it has no
-    // calibration samples at all (Sextant Calibration is not installed, or its
+    // calibration samples at all (Sextant: Calibration is not installed, or its
     // window holds the last manual run's floor), which is a different message
     // from "the geometry did not converge".
     const noSamples = new Set((bd?.floors || []).filter((f) => !f.solved && f.unsolved
@@ -654,7 +654,7 @@ class SextantHealth extends LitElement {
       : html`<span class="muted small">no proxy</span>`);
     return html`<section class="card">
       <h3>Proxy self-test</h3>
-      <p class="small muted">Leave-one-out: each proxy is located from the others' ranges to it and compared with where it is placed. Read it by room: a whole-house figure hides which rooms the proxies place well and which they do not. It works from the samples of the add-on <a href="https://github.com/davidcoulson/sextant-calibration" target="_blank" rel="noopener">Sextant Calibration</a>, so a floor only has figures once that has sampled it: turn on <b>Auto calibration</b> on its Calibration page to keep every floor sampled.</p>
+      <p class="small muted">Leave-one-out: each proxy is located from the others' ranges to it and compared with where it is placed. Read it by room: a whole-house figure hides which rooms the proxies place well and which they do not. It works from the samples of the add-on <a href="https://github.com/davidcoulson/sextant-calibration" target="_blank" rel="noopener">Sextant: Calibration</a>, so a floor only has figures once that has sampled it: turn on <b>Auto calibration</b> on its Calibration page to keep every floor sampled.</p>
       <div class="row">${uiButton({ label: this._busy === "selftest" ? "Running…" : st ? "Refresh" : "Run self-test", kind: stale(st) || !st ? "primary" : "outline", disabled: this._busy === "selftest", onClick: () => this._runSelftest() })}
         ${stale(st) ? html`<span class="pill warn">over an hour old</span>` : nothing}
         ${st && st.state != null ? html`<span class="muted small">${st.at ? `run ${fmtAge((Date.now() - st.at) / 1000)} ago · ` : ""}whole house</span> ${this._accPill(Number(st.state))}` : nothing}</div>

@@ -33,7 +33,7 @@ PEOPLE_HOME_ENTITY_ID = "sensor.sextant_people_home"
 HOUSEHOLD_FLOOR_ENTITY_ID = "sensor.sextant_household_floor"
 # Global sensor: how many habit pauses are running (sextant.pause_habits).
 HABIT_PAUSES_ENTITY_ID = "sensor.sextant_habit_pauses"
-# Sextant Pets Toybox, by its integration domain: the cat board, the holiday sensor, the holiday and away pictures.
+# Sextant: Pets Toybox, by its integration domain: the cat board, the holiday sensor, the holiday and away pictures.
 ADDON_TOYBOX = "sextant_pets_toybox"
 # Its two sensors, which the core made until 2026.12: it makes neither now, and never deletes a registry entry
 # it made for one, which the add-on takes over with its history when it is installed.
@@ -52,9 +52,9 @@ ADDON_PETS = "sextant_pets"   # not in the lists below yet: nothing is yielded t
 # The diagnostic tools: only commands and pages, no rule of the cycle.
 ADDON_LAB = "sextant_lab"
 # What the user knows each as.
-ADDON_NAMES = {ADDON_TOYBOX: "Sextant Pets Toybox", ADDON_CALIBRATION: "Sextant Calibration",
-               ADDON_VACUUMS: "Sextant Vacuums", ADDON_RADAR: "Sextant Radar", ADDON_WIFI: "Sextant Wi-Fi",
-               ADDON_LAB: "Sextant Lab", ADDON_PEOPLE: "Sextant People", ADDON_PEOPLE_APPLE: "Sextant People: Apple"}
+ADDON_NAMES = {ADDON_TOYBOX: "Sextant: Pets Toybox", ADDON_CALIBRATION: "Sextant: Calibration",
+               ADDON_VACUUMS: "Sextant: Vacuums", ADDON_RADAR: "Sextant: Radar", ADDON_WIFI: "Sextant: Wi-Fi",
+               ADDON_LAB: "Sextant: Lab", ADDON_PEOPLE: "Sextant: People", ADDON_PEOPLE_APPLE: "Sextant: Apple Devices"}
 # Sextant itself first, then its add-ons: all that sextant.reload_code will reload.
 FAMILY = ("sextant", ADDON_TOYBOX, ADDON_CALIBRATION, ADDON_VACUUMS, ADDON_RADAR, ADDON_WIFI, ADDON_LAB, ADDON_PEOPLE,
           ADDON_PEOPLE_APPLE)

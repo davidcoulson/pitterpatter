@@ -1,6 +1,6 @@
 {
   "domain": "sextant_vacuums",
-  "name": "Sextant Vacuums",
+  "name": "Sextant: Vacuums",
   "after_dependencies": [
     "sextant"
   ],

@@ -1,6 +1,6 @@
 {
   "domain": "sextant_lab",
-  "name": "Sextant Lab",
+  "name": "Sextant: Lab",
   "after_dependencies": ["recorder", "sextant"],
   "codeowners": ["@davidcoulson"],
   "config_flow": true,

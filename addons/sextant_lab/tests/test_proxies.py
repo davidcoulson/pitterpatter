@@ -73,7 +73,7 @@ def _log(hass, folder, rows):
 
 @pytest.mark.parametrize("sampled", [True, False])
 def test_the_advice_is_the_core_s_own(hass, tmp_path, sampled):
-    if sampled:   # with Sextant Calibration; without it there is no pair and no self-test
+    if sampled:   # with Sextant: Calibration; without it there is no pair and no self-test
         samples = {f"{t}|{r}": [math.dist(PLACES[t], PLACES[r]) / 100 * 1.2] * 10 for t in PLACES for r in PLACES if t != r}
         api._registered(hass, "window")[object()] = lambda: samples
     now = time.time()

@@ -144,7 +144,7 @@ def test_without_people_it_waits_and_says_so_until_people_is_there(house, how):
         house.entries[PEOPLE] = []
     _waits(house)
     assert house.issues() == {"needs_sextant_people": "needs_missing"}
-    assert house.hass.data["issues"][DOMAIN, "needs_sextant_people"]["translation_placeholders"]["name"] == "Sextant People"
+    assert house.hass.data["issues"][DOMAIN, "needs_sextant_people"]["translation_placeholders"]["name"] == "Sextant: People"
     people.disabled_by, house.entries[PEOPLE] = None, [people]
     house.up()   # Home Assistant's next try
     assert _serving(house) and house.issues() == {}
@@ -293,7 +293,7 @@ def test_every_notice_has_its_text():
     assert set(texts) == {f"needs_{state}" for state in ("missing", "too_old", "not_loaded", "too_new", "not_running", "not_unloaded")}
     for text in texts.values():
         shown = (text["title"] + text["description"]).format(name="N", installed="1", minimum="2", url="U")
-        assert "Sextant People: Apple" in text["title"] and "receiver" not in shown
+        assert "Sextant: Apple Devices" in text["title"] and "receiver" not in shown
 
 
 def test_the_config_flow_asks_once():
@@ -301,4 +301,4 @@ def test_the_config_flow_asks_once():
     flow.async_show_form = lambda **kw: kw
     flow.async_create_entry = lambda **kw: kw
     assert asyncio.run(flow.async_step_user())["step_id"] == "user"
-    assert asyncio.run(flow.async_step_user({}))["title"] == "Sextant People: Apple"
+    assert asyncio.run(flow.async_step_user({}))["title"] == "Sextant: Apple Devices"

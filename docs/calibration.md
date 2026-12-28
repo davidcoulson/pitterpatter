@@ -3,7 +3,7 @@
 # Calibration
 
 > Calibration is the add-on
-> [Sextant Calibration](https://github.com/davidcoulson/sextant-calibration):
+> [Sextant: Calibration](https://github.com/davidcoulson/sextant-calibration):
 > install it from the Marketplace, restart Home Assistant and add it under
 > Settings > Devices & services. It brings the Calibration page, the runs,
 > auto-calibration, `binary_sensor.sextant_calibrating` and the five

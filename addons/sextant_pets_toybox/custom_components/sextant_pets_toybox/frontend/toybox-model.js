@@ -30,7 +30,7 @@ export function register(mine) {
     const at = pictures.findIndex((r) => r?.id === mine.id);
     at < 0 ? pictures.push(mine) : (pictures[at] = mine);
     window.dispatchEvent(new Event("sextant-addons"));
-  } catch (err) { console.warn("Sextant Pets Toybox: could not offer its pictures", err); }
+  } catch (err) { console.warn("Sextant: Pets Toybox: could not offer its pictures", err); }
 }
 
 /** The cat leaderboard's rows from sensor.sextant_cat_activity: [{slug, name, points, picture, person, location}], most

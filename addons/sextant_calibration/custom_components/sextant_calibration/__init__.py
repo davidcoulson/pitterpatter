@@ -1,4 +1,4 @@
-"""Sextant Calibration, an add-on to Sextant.
+"""Sextant: Calibration, an add-on to Sextant.
 
 It imports nothing from Sextant: it asks the object in hass.data["sextant"]["api"], fetched anew each time,
 so a reload of Sextant's code never leaves it holding the old one.
