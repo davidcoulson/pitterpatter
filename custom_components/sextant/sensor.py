@@ -9,8 +9,8 @@ import logging
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.restore_state import RestoreEntity
 
-from .const import ACCURACY_ENTITY_ID, FIT_ATTRIBUTES, GLOBAL_ENTITY_IDS, HABIT_PAUSES_ENTITY_ID, HOUSEHOLD_FLOOR_ENTITY_ID, PEOPLE_HOME_ENTITY_ID, TOYBOX_ENTITY_IDS, UNTRACKED_ENTITY_ID  # single source of truth (shared with __init__)
-from . import bermuda_source, group_vacuums, world
+from .const import ACCURACY_ENTITY_ID, ADDON_RADAR, FIT_ATTRIBUTES, GLOBAL_ENTITY_IDS, HABIT_PAUSES_ENTITY_ID, HOUSEHOLD_FLOOR_ENTITY_ID, PEOPLE_HOME_ENTITY_ID, TOYBOX_ENTITY_IDS, UNTRACKED_ENTITY_ID  # single source of truth (shared with __init__)
+from . import api, bermuda_source, group_vacuums, world
 from .storage import get_layout
 
 _LOGGER = logging.getLogger(__name__)
@@ -838,7 +838,8 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
         accuracy = SextantAccuracySensor()
         hass.data["sextant_sensors"][ACCURACY_ENTITY_ID] = accuracy
         new_sensors.append(accuracy)
-    if UNTRACKED_ENTITY_ID not in hass.data["sextant_sensors"]:
+    # Sextant Radar makes this one while it has an entry, under the same ids.
+    if UNTRACKED_ENTITY_ID not in hass.data["sextant_sensors"] and not api.yields(hass, ADDON_RADAR):
         untracked = SextantUntrackedSensor()
         hass.data["sextant_sensors"][UNTRACKED_ENTITY_ID] = untracked
         new_sensors.append(untracked)

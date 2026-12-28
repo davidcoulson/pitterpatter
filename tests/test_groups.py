@@ -35,7 +35,7 @@ CORE_NAMES = {
 # What the rest of the package reads of each group, by the file that does.
 GROUP_NAMES = {
     "radar": {
-        "__init__.py": {"TUNING", "attach", "_radar_loop", "fresh_targets", "let_go", "pins_changed"},
+        "__init__.py": {"TUNING", "attach", "_radar_loop", "fresh_targets", "let_go", "forget_timers", "pins_changed"},
         "ws.py": {"_radar_specs", "_radar_targets", "_radar_room"},
     },
     "vacuums": {
