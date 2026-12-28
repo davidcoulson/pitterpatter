@@ -237,6 +237,14 @@ def test_a_disabled_sensor_is_no_trouble_at_the_removal(house, caplog):
     assert not caplog.records
 
 
+def test_with_sextant_removed_first_the_removal_leaves_the_entries(house, caplog):
+    _up(house)
+    engine.rest(house.hass, {}, PERSON, ("Den", "Up"), False, 1_800_000_000.0)
+    house.entries.clear()
+    asyncio.run(sextant_people.async_remove_entry(house.hass, house.entry))
+    assert [e.platform for e in er.async_get(house.hass).entities.values()] == [DOMAIN] and not caplog.records
+
+
 def test_its_module_is_loaded_until_it_goes_and_its_folder_served_once(house, monkeypatch):
     loaded, served = [], []
 

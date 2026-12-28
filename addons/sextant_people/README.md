@@ -34,11 +34,11 @@ already has. The Slept In sensors move over with their names and history.
 
 ## While it is not loaded
 
-No events are told and the Slept In sensors are unavailable. Who arrived or left
-in the meantime is told when it is back within five minutes; after a longer time
-it takes up where everyone is and tells nothing. A room change in the meantime
-is never told. Someone placed by GPS alone reads away on their tracker after
-those five minutes.
+No events are told and the Slept In sensors are unavailable. When it is back it
+takes up where everyone is: an arrival, departure or room change in the meantime
+is not told. The exception is someone placed by GPS alone, whose arrival or
+departure is told if it is back within five minutes; after those they read away
+on their tracker.
 
 ## Removing
 
