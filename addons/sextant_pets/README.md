@@ -9,7 +9,7 @@ pets and things are, in Home Assistant.
 - **Cats:** a cat never reads Outside for where its position lands: past a wall, it
   is shown in the nearest room.
 - **Activity:** how many points a pet's motion collar earns.
-  [Sextant Pets Toybox](https://github.com/davidcoulson/sextant-pets-toybox) ranks
+  [Sextant: Pets Toybox](https://github.com/davidcoulson/sextant-pets-toybox) ranks
   the cats by them.
 
 There are no entities of its own.
