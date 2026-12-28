@@ -49,13 +49,19 @@ def _block(group, follows, *keys):
     return group, follows, {key: ((1.0, float, 0.0, 2.0), f"{key} label", f"{key} help") for key in keys}
 
 
-@pytest.mark.parametrize("follows, order", [("a", ["a", "x", "y", "b"]), (None, ["a", "b", "x", "y"]), ("gone", ["a", "b", "x", "y"])])
+@pytest.mark.parametrize("follows, order", [("a", ["a", "x", "y", "b"]), ("", ["x", "y", "a", "b"]), (None, ["a", "b", "x", "y"]), ("gone", ["a", "b", "x", "y"])])
 def test_a_block_goes_after_the_setting_it_names_or_at_the_end(follows, order):
     spec, page = {"a": (True, bool), "b": (True, bool)}, {"One": {"a": None, "b": ("B", "b help")}, "Two": {}}
     add(spec, [_block("One", follows, "x", "y")], page)
     assert list(page["One"]) == order and list(page) == ["One", "Two"]
     assert page["One"]["x"] == ("x label", "x help") and page["One"]["b"] == ("B", "b help")
     assert spec == {"a": (True, bool), "b": (True, bool), "x": (1.0, float, 0.0, 2.0), "y": (1.0, float, 0.0, 2.0)}
+
+
+def test_a_setting_may_come_without_a_text():
+    page = {"One": {}}
+    add({}, [("One", None, {"x": ((1.0, float, 0.0, 2.0), None, None)})], page)
+    assert page == {"One": {"x": None}}
 
 
 def test_a_group_not_in_the_table_comes_after_the_others():

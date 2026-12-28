@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 import pytest
 
 import sextant
-from sextant import group_wifi, sensor as sensor_mod, storage as st
+from sextant import group_people, group_wifi, sensor as sensor_mod, storage as st
 from conftest import make_hass
 
 PERSON, LOCATION = "person.robin", "sensor.robin_sextant_person_location"
@@ -46,14 +46,14 @@ def _house(tmp_path, monkeypatch, tuning=None, wifi_view=None, wifi_clients=None
     for name, value in {
         "_last_seen": {"phone": {"updated": heard}, **({"watch": {"updated": time.time()}} if watch else {})},
         "_person_last": {PERSON: (dict(KITCHEN, updated=heard, arrived=heard - 600), [])},
-        "_person_visits": visits, "_event_visits": dict(visits), "_events_from": 0.0,
+        "_person_visits": visits, "_event_visits": dict(visits), "_settle_visits": {}, "_events_from": 0.0, "_settles": 0.0,
         "_gps_fixes": {}, "_gps_asked": {}, "_exit_door_opened": {}, "_exit_out": {}, "_person_sleep": {}, "_person_places": {}, "_person_log_key": {},
         "_wifi_since": {}, "_wifi_held": {}, "_wifi_lost": {}, "_wifi_settle": {}, "_event_places": {}, "_place_pending": {}, "_wifi_now": {}, "_wifi_store": {},
         "_wifi_cycle": lambda *a: dict(wifi_view or {}), "_unifi_clients": lambda h: wifi_clients or {},
         "update_sextant_sensor_state": lambda h, e, s, a=None: written.__setitem__(e, (s, a)),
         "_ask_phones_for_location": lambda *a: False,
     }.items():
-        monkeypatch.setattr(group_wifi if hasattr(group_wifi, name) else sextant, name, value)
+        monkeypatch.setattr(next(m for m in (group_wifi, group_people, sextant) if hasattr(m, name)), name, value)
     monkeypatch.setattr(sensor_mod, "prune_person_sensors", lambda *a: None)
     monkeypatch.setattr(sensor_mod, "ensure_person_sensors", lambda *a: None)
 
@@ -267,7 +267,7 @@ def test_a_quiet_person_whose_phone_joined_a_neighbours_wifi_is_away(tmp_path, m
     # Eilee's fix: 160 m out, under gps_leave_m once accuracy is taken off, so GPS alone holds her in.
     states[APP] = _tracker("not_home", 51.50145, 60)
     ssids = [("djc-wifi", time.time() - 600)]
-    monkeypatch.setattr(sextant, "_phone_ssids", lambda *a: ssids)
+    monkeypatch.setattr(group_people, "_phone_ssids", lambda *a: ssids)
     assert cycle()[0] == "Kitchen"   # on the house's network: held
     ssids[:] = [("BigMutts guest", time.time() - 30)]
     state, _, _, events = cycle()

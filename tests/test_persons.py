@@ -2,7 +2,7 @@
 from datetime import datetime, timezone
 
 import sextant  # noqa: F401
-from sextant import persons
+from sextant import people, persons
 from sextant import sensor as sensor_mod
 
 NOW = 10_000.0
@@ -249,7 +249,7 @@ def test_a_thing_beyond_every_room_reads_outside():
 
 
 def test_should_ask_gps_once_per_quiet_spell():
-    ask = persons.should_ask_gps
+    ask = people.should_ask_gps
     assert ask("quiet", False, NOW - 130, None)
     assert not ask("quiet", False, NOW - 130, NOW - 130)  # already asked this spell
     assert ask("quiet", False, NOW - 130, NOW - 500)  # heard again since, quiet again
@@ -264,18 +264,18 @@ def test_room_changes_need_two_cycles_and_compare_floor():
     K, O, H1, H2 = ("Kitchen", "G"), ("Office", "G"), ("Hall", "G"), ("Hall", "U")
     base, pend = {"a": K, "b": K, "c": H1, "gone": K}, {}
     now = {"a": O, "b": K, "c": H2, "d": K, "pet": O}
-    base, pend, ev = persons.room_changes(base, pend, now, pets=("pet",))
+    base, pend, ev = people.room_changes(base, pend, now, pets=("pet",))
     assert ev == [] and pend == {"a": O, "c": H2} and base["a"] == K and "gone" not in base and "pet" not in base
-    base, pend, ev = persons.room_changes(base, pend, now, pets=("pet",))
+    base, pend, ev = people.room_changes(base, pend, now, pets=("pet",))
     assert [e[1]["person"] for e in ev] == ["a", "c"] and ev[1][1]["from_floor"] == "G" and ev[1][1]["floor"] == "U"
     assert base["a"] == O and pend == {}
     # a stray fix then back: nothing
-    base, pend, ev = persons.room_changes(base, {}, {**now, "a": K}, pets=("pet",))
-    base, pend, ev = persons.room_changes(base, pend, now, pets=("pet",))
+    base, pend, ev = people.room_changes(base, {}, {**now, "a": K}, pets=("pet",))
+    base, pend, ev = people.room_changes(base, pend, now, pets=("pet",))
     assert ev == [] and base["a"] == O
     # leaving and arriving make no room change
-    base, pend, ev = persons.room_changes(base, {}, {**now, "a": None}, pets=("pet",))
-    base, pend, ev = persons.room_changes(base, pend, {**now, "a": None}, pets=("pet",))
+    base, pend, ev = people.room_changes(base, {}, {**now, "a": None}, pets=("pet",))
+    base, pend, ev = people.room_changes(base, pend, {**now, "a": None}, pets=("pet",))
     assert ev == [] and base["a"] is None
 
 
@@ -331,28 +331,28 @@ def test_slept_in_is_the_room_with_most_of_the_night_and_survives_a_restart():
     tz = timezone.utc
     at = lambda h, m=0, d=20: datetime(2026, 11, d, h, m, tzinfo=tz).timestamp()  # noqa: E731
     bed, sofa = ("Bedroom", "Second Floor"), ("Great Room", "Ground Floor")
-    t = persons.sleep_tally(None, sofa, at(21, 50), tz, 22, 6)
+    t = people.sleep_tally(None, sofa, at(21, 50), tz, 22, 6)
     assert t is None, "before the night: nothing counted"
     for m in range(0, 60, 5):                       # 22:00-23:00 on the sofa
-        t = persons.sleep_tally(t, sofa, at(22, m), tz, 22, 6)
-    t = persons.sleep_tally(t, bed, at(23, 0), tz, 22, 6)
+        t = people.sleep_tally(t, sofa, at(22, m), tz, 22, 6)
+    t = people.sleep_tally(t, bed, at(23, 0), tz, 22, 6)
     saved = json.loads(json.dumps(runtime.snapshot(at(23, 30), sleep={"person.alex": t})))
     t = runtime.restore(saved, at(2, 0, 21))["sleep"]["person.alex"]   # down until 2 am: the gap counts 5 min at most
     for m in range(0, 240, 5):                      # 02:00-05:55 in bed
-        t = persons.sleep_tally(t, bed, at(2 + m // 60, m % 60, 21), tz, 22, 6)
-    state, attrs = persons.sleep_state(t)
+        t = people.sleep_tally(t, bed, at(2 + m // 60, m % 60, 21), tz, 22, 6)
+    state, attrs = people.sleep_state(t)
     assert state == "Bedroom" and attrs["night"] == "2026-11-20" and attrs["floor"] == "Second Floor" and attrs["tonight"]
     assert attrs["minutes"] == {"Bedroom (Second Floor)": 240, "Great Room (Ground Floor)": 60}
-    t = persons.sleep_tally(t, sofa, at(9, 0, 21), tz, 22, 6)         # morning: last night stands
-    assert persons.sleep_state(t)[0] == "Bedroom" and not persons.sleep_state(t)[1]["tonight"]
-    t = persons.sleep_tally(t, sofa, at(22, 0, 21), tz, 22, 6)        # the next night starts afresh
-    assert persons.sleep_state(t) == ("unknown", {"night": "2026-11-21", "floor": None, "tonight": True, "minutes": {}})
+    t = people.sleep_tally(t, sofa, at(9, 0, 21), tz, 22, 6)         # morning: last night stands
+    assert people.sleep_state(t)[0] == "Bedroom" and not people.sleep_state(t)[1]["tonight"]
+    t = people.sleep_tally(t, sofa, at(22, 0, 21), tz, 22, 6)        # the next night starts afresh
+    assert people.sleep_state(t) == ("unknown", {"night": "2026-11-21", "floor": None, "tonight": True, "minutes": {}})
     # Same name on two floors: two rooms. Equal hours: off.
-    t = persons.sleep_tally(None, bed, at(23, 0), tz, 22, 6)
-    t = persons.sleep_tally(t, ("Bedroom", "Ground Floor"), at(23, 5), tz, 22, 6)
-    t = persons.sleep_tally(t, None, at(23, 6), tz, 22, 6)
-    assert persons.sleep_state(t)[1]["minutes"] == {"Bedroom (Second Floor)": 5, "Bedroom (Ground Floor)": 1}
-    assert persons.sleep_tally(None, bed, at(23, 0), tz, 22, 22) is None
+    t = people.sleep_tally(None, bed, at(23, 0), tz, 22, 6)
+    t = people.sleep_tally(t, ("Bedroom", "Ground Floor"), at(23, 5), tz, 22, 6)
+    t = people.sleep_tally(t, None, at(23, 6), tz, 22, 6)
+    assert people.sleep_state(t)[1]["minutes"] == {"Bedroom (Second Floor)": 5, "Bedroom (Ground Floor)": 1}
+    assert people.sleep_tally(None, bed, at(23, 0), tz, 22, 22) is None
     # A damaged save drops that person, not the restore.
     bad = {"saved_at": at(23, 0), "things": {}, "sleep": {"a": {"night": "x", "rooms": {"R (F)": 10 ** 400}, "places": {}}, "b": "junk"}}
     assert runtime.restore(bad, at(23, 1))["sleep"] == {}

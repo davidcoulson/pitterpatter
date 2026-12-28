@@ -14,7 +14,7 @@ import pytest
 from shapely.geometry import Point, box
 
 import sextant
-from sextant import bermuda_source, engine_state, group_radar, group_vacuums, hooks, replay, ws
+from sextant import bermuda_source, engine_state, group_apple, group_people, group_radar, group_vacuums, hooks, replay, ws
 from sextant import storage as st
 import test_replay_resolve
 from test_setup import _Entry, _full_hass
@@ -105,7 +105,9 @@ def _table(name):
     nested = {"thing_gain": lambda: sextant._fingerprint_db.thing_gain, "truth_buffer": lambda: sextant._truth_buffer._by_entity,
               "radar_claims": lambda: group_radar._radar_frame["claims"], "radar_still": lambda: group_radar._radar_still,
               "radar_last_pin": lambda: group_radar._radar_last_pin, "auto_pin_declined": lambda: group_radar._auto_pin_declined,
-              "robot_state": lambda: group_vacuums._robot_state}
+              "robot_state": lambda: group_vacuums._robot_state,
+              "gps_asked": lambda: group_people._gps_asked, "person_sleep": lambda: group_people._person_sleep,
+              "watch_worn": lambda: group_apple._watch_worn, "phone_use": lambda: group_apple._phone_use}
     return nested[name]() if name in nested else getattr(sextant, f"_{name}")
 
 
@@ -489,7 +491,7 @@ ENTRY_POINTS = {"_cycle_once", "_sync_addons", "_start_engine", "async_unload_en
                 "_update_people", "drop_thing", "sweep_untracked_things", "_import_layout", "_stage_marks", "addon_payload"}
 # The same for code that runs at import: only the groups attaching their hooks.
 AT_IMPORT = ["group_radar.attach(_engine.hooks)", "group_vacuums.attach(_engine.hooks)",
-             "group_wifi.attach(_engine.hooks)"]
+             "group_wifi.attach(_engine.hooks)", "group_people.attach(_engine.hooks)", "group_apple.attach(_engine.hooks)"]
 
 
 def _source(module):
@@ -566,7 +568,7 @@ def test_two_engines_share_no_hooks():
     a, b = engine_state.EngineState(), engine_state.EngineState()
     hooks.add(a.hooks, "things", "a", dict)
     assert b.hooks == hooks.new() == {"things": {}, "adjust_fix": {}, "forget": {}, "floor_moved": {}, "floor_factors": {},
-                                      "floor_cells": {}, "presence": {}, "payload": {}}
+                                      "floor_cells": {}, "presence": {}, "payload": {}, "people": {}, "adverts": {}}
 
 
 class _Poisoned:

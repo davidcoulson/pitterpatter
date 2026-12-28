@@ -20,7 +20,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.service import async_register_admin_service
 
-from . import calibration, election_log, history, person_log, world
+from . import calibration, election_log, history, person_log, runtime, watch_adverts, world
 from .activity import FAST_WEIGHT
 from .const import (
     ADDON_COMMANDS, ADDON_NAMES, ADDON_RADAR, ADDON_SECTIONS, ADDON_SERVICES, DOMAIN, FAMILY, GROUP_COMMANDS, GROUP_TAPS, HANDED_OVER,
@@ -53,6 +53,10 @@ _SERVICE_SCHEMAS = {
     "set_auto_calibration": vol.Schema({vol.Required("enabled"): cv.boolean}),
 }
 PRESENCE_CALLS = ("begin", "clients", "word", "learn", "sample", "state", "restore", "save")
+PEOPLE_CALLS = ("begin", "evidence", "ask", "told", "unknown", "rest", "events", "state", "restore")
+ADVERT_CALLS = ("worn", "in_use", "attributes")
+# The kinds of hook that are an object, and the calls each has.
+OBJECTS = {"presence": PRESENCE_CALLS, "people": PEOPLE_CALLS, "adverts": ADVERT_CALLS}
 # What placed() gives of a row, with the add-on's own fields.
 _ROW_FIELDS = ("cords", "raw", "zone", "sub_zone", "floor", "updated")
 # The keys of the callbacks that failed on their last call, each warned about already.
@@ -188,9 +192,24 @@ class SextantApi:
         "presence" is instead an object with PRESENCE_CALLS, as group_wifi.SOURCE: it keeps its own signal map, is
         handed by restore() what was learned before it came
         (and, on its own, {"heat": the core's signal map} with what of it was not saved), and is asked by state() for what is to be kept.
+
+        "people" is an object with PEOPLE_CALLS, as group_people.SOURCE. Each cycle, in this order:
+        begin(hass, layout, by_person, visits, settles): forget who is not in by_person; when ``settles`` (when telling
+        events starts) is not the one it has, take it, and ``visits`` as what the events were last told from.
+        For each person evidence(hass, layout, person, now) -> {"sources": usable fixes in their order, "ignored":
+        [{"entity", "reason"}], "leave_m": metres from home that end the hold, 0 = off, "networks": [(name, since)] of
+        their phones}; ask(hass, layout, person, presence, placed, last_heard) -> whether it asked a phone where it is;
+        told(person) -> the visit the events last told from, or None; unknown(person): drop that;
+        rest(hass, layout, person, (room, floor) or None, is_pet, now): the night. Then events(hass, visits, places, pets, now).
+        And state() -> {"sleep", "asked"}, which is saved (a part left out keeps its last), and restore(that): you begin
+        serving now, so forget the visits, rooms and pending changes the events were told from; begin() gives the visits.
+        The core's own group is asked first until the core yields it.
+        "adverts" is an object with ADVERT_CALLS, as group_apple.SOURCE: worn(hass, thing, max_age) -> bool or None;
+        in_use(hass, thing, max_age, tracker) -> bool or None, ``tracker`` the device_tracker of a thing not named after
+        its own, else None; attributes(watches, phones, screens, now, before) -> the location sensor's ADVERT_FIELDS.
         Like after_cycle's it stays across a reload of Sextant."""
-        if kind == "presence" and (lacks := [n for n in PRESENCE_CALLS if not callable(getattr(function, n, None))]):
-            raise ValueError(f"a presence source also has {lacks}")
+        if lacks := [n for n in OBJECTS.get(kind, ()) if not callable(getattr(function, n, None))]:
+            raise ValueError(f"{'an' if kind == 'adverts' else 'a'} {kind} source also has {lacks}")
         kinds = [known for known in _core().hooks.KINDS if known in LAYOUT_ARGUMENT]
         key = (kind, _handed_over(addon))
         forget = self._register("hooks", {(known, addon) for known in kinds}, key, function)
@@ -198,8 +217,8 @@ class SextantApi:
 
     def register_tuning(self, addon: str, blocks: list) -> Callable[[], None]:
         """Put the add-on's settings on the Tuning page and among what sextant.set_tuning takes, until the returned
-        remover is called. ``blocks`` is as TUNING in a group_*.py: [(group on the page, the setting it follows or
-        None, {name: ((default, type, lowest or choices, highest), label, help)})]. A setting of the group the add-on
+        remover is called. ``blocks`` is as TUNING in a group_*.py: [(group on the page, the setting it follows, ""
+        for the start or None, {name: ((default, type, lowest or choices, highest), label, help)})]. A setting of the group the add-on
         takes over is replaced; one of anybody else's is a ValueError, and nothing is registered.
 
         The core goes on declaring its group's settings while the add-on registers none. A stored value stays in the
@@ -655,7 +674,7 @@ _TAPS = {"reads": "READERS", "tick": "TICKS", "pushes": "PUSHES"}
 # Which argument of a kind of hook (hooks.KINDS) is the layout, None for no argument. A kind not in here is refused.
 LAYOUT_ARGUMENT = {"things": 0, "adjust_fix": 2, "forget": None, "floor_moved": None, "floor_factors": 1, "floor_cells": None,
                    "presence": None,   # an object: _shown_presence shows it the layout
-                   "payload": None}
+                   "payload": None, "people": None, "adverts": None}   # objects: _shown_people, _shown_adverts
 
 
 def _addon(addon: str) -> str:
@@ -738,25 +757,28 @@ def _is_view(view) -> bool:
         for mine in assigned.values())
 
 
+def _guard(kind: str, addon: str, source, name: str, otherwise=lambda: None, good=lambda answer: True) -> Callable:
+    """One call of an add-on's object, answering ``otherwise()`` when it fails or its answer is not ``good``."""
+    ask = getattr(source, name)
+
+    def call(*args):
+        key = (kind, addon, name)
+        try:
+            answer = ask(*args)
+            if not good(answer):
+                raise ValueError(f"answered a {type(answer).__name__} of the wrong shape")
+        except (Exception, asyncio.CancelledError):  # noqa: BLE001 - as in run_after_cycle
+            _say_failed(key, ask, f"{kind} source's {name}")
+            return otherwise()
+        _failing.discard(key)
+        return answer
+    return call
+
+
 def _shown_presence(addon: str, source):
     """An add-on's presence source as the engine asks it: only the shared sections, and a call that fails or answers
     something of the wrong shape answers nothing."""
-    def guard(name, otherwise=lambda: None, good=lambda answer: True):
-        ask = getattr(source, name)
-
-        def call(*args):
-            key = ("presence", addon, name)
-            try:
-                answer = ask(*args)
-                if not good(answer):
-                    raise ValueError(f"answered a {type(answer).__name__} of the wrong shape")
-            except (Exception, asyncio.CancelledError):  # noqa: BLE001 - as in run_after_cycle
-                _say_failed(key, ask, f"presence source's {name}")
-                return otherwise()
-            _failing.discard(key)
-            return answer
-        return call
-
+    guard = functools.partial(_guard, "presence", addon, source)
     begin, sample, save = guard("begin", good=_is_view), guard("sample"), getattr(source, "save")
     word = guard("word", lambda: UNREAD, lambda answer: answer is None or isinstance(answer, dict) and _text_or_none(answer.get("entity")))
     read = True
@@ -789,6 +811,103 @@ def _shown_presence(addon: str, source):
         state=guard("state", good=lambda answer: answer is None or isinstance(answer, dict)), restore=guard("restore"))
 
 
+def _number(value, low=-math.inf, high=math.inf) -> bool:
+    try:
+        return low <= _finite(value, "it") <= high
+    except ValueError:
+        return False
+
+
+def _number_or_none(value) -> bool:
+    return value is None or _number(value)
+
+
+def _is_accuracy(value) -> bool:
+    """As people.judge_source has it: whatever reads as a finite number, a text too."""
+    try:
+        return value is None or math.isfinite(float(value))
+    except (TypeError, ValueError, OverflowError):
+        return False
+
+
+def _is_source(row) -> bool:
+    """Whether this is a fix as people.usable_gps gives it: a tracker, its zone, and a place on the globe or none."""
+    if not (isinstance(row, dict) and isinstance(row.get("entity"), str) and isinstance(row.get("zone"), str)):
+        return False
+    lat, lon = row.get("latitude"), row.get("longitude")
+    return ((lat is None and lon is None or _number(lat, -90, 90) and _number(lon, -180, 180))
+            and _is_accuracy(row.get("accuracy")) and all(_number_or_none(row.get(name)) for name in ("reported", "fix_at"))
+            and isinstance(row.get("stationary", False), bool) and isinstance(row.get("out"), (str, bool, type(None))))   # out: the reason
+
+
+def _is_evidence(answer) -> bool:
+    return (isinstance(answer, dict) and all(isinstance(answer.get(name), list) for name in ("sources", "ignored", "networks"))
+            and all(isinstance(row, dict) and all(map(_text_or_none, row.values())) for row in answer["ignored"])
+            and _number(answer.get("leave_m"))
+            and all(isinstance(pair, (tuple, list)) and len(pair) == 2 and _text_or_none(pair[0]) and _number_or_none(pair[1])
+                    for pair in answer["networks"]))
+
+
+def _is_visit(answer) -> bool:
+    """Whether this is a visit as persons.visit gives it: exactly one of the two holds a time, as runtime.restore has it."""
+    return answer is None or (isinstance(answer, dict) and _text_or_none(answer.get("via"))
+                              and all(answer.get(name) is None or runtime._epoch(answer[name]) is not None for name in ("arrived", "departed"))
+                              and (answer.get("arrived") is None) != (answer.get("departed") is None))
+
+
+def _shown_people(addon: str, source):
+    """An add-on's people source as the person stage asks it: only the shared sections, and a call that fails or answers
+    something of the wrong shape answers as if nobody served."""
+    guard = functools.partial(_guard, "people", addon, source)
+    nobody = _core()._NO_PEOPLE
+
+    def shown(name, *how):
+        ask = guard(name, *how)
+        return lambda hass, layout, *rest: ask(hass, _shown(layout, SHARED_SECTIONS), *rest)
+
+    begin, found, tell, events = shown("begin"), shown("evidence", nobody.evidence, _is_evidence), guard("told", good=_is_visit), guard("events")
+
+    def evidence(*args) -> dict:
+        answer = found(*args)   # a bad fix is left out alone: the rest still stands
+        return {**answer, "sources": [dict(row) for row in answer["sources"] if _is_source(row)], "ignored": [dict(row) for row in answer["ignored"]],
+                "networks": [tuple(pair) for pair in answer["networks"]]}
+
+    def told(person):
+        visit = tell(person)
+        return visit and {name: visit.get(name) for name in ("arrived", "departed", "via")}
+
+    # The core's own tables are handed on as copies; ``source`` tells _sync_addons whether another one serves.
+    return types.SimpleNamespace(
+        source=source, evidence=evidence, told=told, unknown=guard("unknown"), rest=shown("rest"),
+        begin=lambda hass, layout, by_person, visits, settles: begin(
+            hass, layout, {p: list(things) for p, things in by_person.items()}, {p: dict(v) for p, v in visits.items()}, settles),
+        ask=shown("ask", lambda: False, lambda answer: isinstance(answer, bool)),
+        events=lambda hass, visits, places, *rest: events(hass, {p: dict(v) for p, v in visits.items()}, dict(places), *rest),
+        state=guard("state", good=lambda answer: answer is None or isinstance(answer, dict)), restore=guard("restore"))
+
+
+# What an adverts source's attributes() may give, and whether each value is good.
+ADVERT_FIELDS = {**dict.fromkeys(("watches", "phones", "screens"), lambda value: isinstance(value, bool)),
+                 **dict.fromkeys(("watches_since", "phones_since"), lambda value: isinstance(value, (list, tuple)) and len(value) == 2
+                                 and _number(value[0]) and isinstance(value[1], bool))}
+
+
+def _are_adverts(answer) -> bool:
+    return isinstance(answer, dict) and all(
+        name in ADVERT_FIELDS and isinstance(rows, dict)
+        and all(isinstance(thing, str) and ADVERT_FIELDS[name](value) for thing, value in rows.items()) for name, rows in answer.items())
+
+
+def _shown_adverts(addon: str, source):
+    """An add-on's reader of the watches' and screens' advertisements. It is given a thing's tracker, never its id."""
+    guard = functools.partial(_guard, "adverts", addon, source)
+    in_use = guard("in_use", good=lambda answer: answer is None or isinstance(answer, bool))
+    return types.SimpleNamespace(
+        worn=guard("worn", good=lambda answer: answer is None or isinstance(answer, bool)),
+        in_use=lambda hass, ent, max_age, irk=None: in_use(hass, ent, max_age, watch_adverts.tracker_of(hass, irk) if irk else None),
+        attributes=guard("attributes", dict, _are_adverts))
+
+
 def _counted(addon: str, function):
     """An add-on's floor_cells: a count, or nothing when it fails, so a layout import goes on."""
     def cells(floor) -> int:
@@ -818,7 +937,7 @@ def addon_hooks(hass) -> list[tuple[str, str, Callable]]:
         if not yields(hass, addon):
             continue
         if kind in _core().hooks.KINDS and kind in LAYOUT_ARGUMENT:
-            wrap = {"presence": _shown_presence, "floor_cells": _counted}.get(kind)
+            wrap = {"presence": _shown_presence, "people": _shown_people, "adverts": _shown_adverts, "floor_cells": _counted}.get(kind)
             found.append((addon, kind, wrap(addon, function) if wrap else shown(LAYOUT_ARGUMENT[kind], function)))
         else:
             _LOGGER.warning("%s gives Sextant a hook this version does not know, which is left out: %s", ADDON_NAMES[addon], kind)

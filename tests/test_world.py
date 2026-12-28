@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 import sextant
-from sextant import binary_sensor, group_vacuums, group_wifi, sensor, switch, watch_adverts, world, ws  # noqa: F401 - a platform names its tick on import
+from sextant import binary_sensor, group_vacuums, group_people, group_wifi, sensor, switch, watch_adverts, world, ws  # noqa: F401 - a platform names its tick on import
 
 
 def run(coro):
@@ -777,7 +777,7 @@ def test_a_companion_phone_s_notifier_and_network_sensors(monkeypatch):
     phone = _entry("device_tracker.phone", config_entry_id="e1")
     _registries(monkeypatch, {e.entity_id: e for e in (
         phone, _entry("sensor.phone_ssid"), _entry("sensor.phone_battery"), _entry("device_tracker.gps", "life360", "d2"))})
-    monkeypatch.setattr(sextant, "slugify", lambda text: text.lower().replace(" ", "_"))
+    monkeypatch.setattr(group_people, "slugify", lambda text: text.lower().replace(" ", "_"))
     sent = []
     up = {"mobile_app_my_phone"}
 
@@ -787,28 +787,28 @@ def test_a_companion_phone_s_notifier_and_network_sensors(monkeypatch):
     hass.config_entries = types.SimpleNamespace(async_get_entry=lambda i: types.SimpleNamespace(data={"device_name": "My Phone"}))
     hass.services = types.SimpleNamespace(has_service=lambda domain, name: name in up, async_call=async_call)
     hass.async_create_task = run
-    monkeypatch.setattr(sextant.persons_mod, "gps_sources", lambda layout, person: ["device_tracker.phone", "device_tracker.gps", "device_tracker.gone"])
-    assert [ssid for ssid, _at in sextant._phone_ssids(hass, {}, "person.a")] == ["home-net"]
-    assert sextant._ask_phones_for_location(hass, {}, "person.a") is True
+    monkeypatch.setattr(group_people.people, "gps_sources", lambda layout, person: ["device_tracker.phone", "device_tracker.gps", "device_tracker.gone"])
+    assert [ssid for ssid, _at in group_people._phone_ssids(hass, {}, "person.a")] == ["home-net"]
+    assert group_people._ask_phones_for_location(hass, {}, "person.a") is True
     assert sent == [("notify", "mobile_app_my_phone", "request_location_update")]
     up.clear()
-    assert sextant._ask_phones_for_location(hass, {}, "person.a") is False
+    assert group_people._ask_phones_for_location(hass, {}, "person.a") is False
 
 
 def _two_phones(monkeypatch, asked):
     """Two companion phones; the registry fails on the second."""
     phones = {e: _entry(e, device_id=e, config_entry_id=e) for e in ("device_tracker.one", "device_tracker.two")}
     _registries(monkeypatch, {**phones, "sensor.one_ssid": _entry("sensor.one_ssid", device_id="device_tracker.one")})
-    whole = sextant.er.async_get(None).async_get
+    whole = group_people.er.async_get(None).async_get
 
     def get(eid):
         asked.append(eid)
         if eid == "device_tracker.two":
             raise RuntimeError("registry trouble")
         return whole(eid)
-    monkeypatch.setattr(sextant.er, "async_get", lambda h: asked.append("registry") or types.SimpleNamespace(async_get=get))
-    monkeypatch.setattr(sextant, "slugify", lambda text: text)
-    monkeypatch.setattr(sextant.persons_mod, "gps_sources", lambda layout, person: list(phones))
+    monkeypatch.setattr(group_people.er, "async_get", lambda h: asked.append("registry") or types.SimpleNamespace(async_get=get))
+    monkeypatch.setattr(group_people, "slugify", lambda text: text)
+    monkeypatch.setattr(group_people.people, "gps_sources", lambda layout, person: list(phones))
     hass = _hass(_state("sensor.one_ssid", "home-net"))
     hass.config_entries = types.SimpleNamespace(async_get_entry=lambda i: types.SimpleNamespace(data={"device_name": "one"}))
     hass.services = types.SimpleNamespace(has_service=lambda *a: True, async_call=lambda *a, **k: asked.append("push"))
@@ -822,16 +822,16 @@ def test_a_phone_is_asked_before_the_next_is_looked_up(monkeypatch, recording):
     hass = _two_phones(monkeypatch, asked)
     if recording:
         world.record(Sink())
-    assert sextant._ask_phones_for_location(hass, {}, "person.a") is True
+    assert group_people._ask_phones_for_location(hass, {}, "person.a") is True
     assert asked == ["registry", "device_tracker.one", "push", "device_tracker.two"]
     assert not recording or world.mode == "record"
 
     def no_registry(_hass):
         raise RuntimeError("not up")
-    monkeypatch.setattr(sextant.er, "async_get", no_registry)
+    monkeypatch.setattr(group_people.er, "async_get", no_registry)
     with pytest.raises(RuntimeError, match="not up"):   # no phone's own trouble: the caller's
-        sextant._ask_phones_for_location(hass, {}, "person.a")
-    assert sextant._phone_ssids(hass, {}, "person.a") == []
+        group_people._ask_phones_for_location(hass, {}, "person.a")
+    assert group_people._phone_ssids(hass, {}, "person.a") == []
 
 
 @pytest.mark.parametrize("recording", [False, True])
@@ -840,7 +840,7 @@ def test_the_networks_read_before_an_error_count(monkeypatch, recording):
     hass = _two_phones(monkeypatch, asked)
     if recording:
         world.record(Sink())
-    assert [ssid for ssid, _at in sextant._phone_ssids(hass, {}, "person.a")] == ["home-net"]
+    assert [ssid for ssid, _at in group_people._phone_ssids(hass, {}, "person.a")] == ["home-net"]
     assert asked == ["registry", "device_tracker.one", "device_tracker.two"]
 
 
@@ -889,10 +889,10 @@ def test_only_an_outside_door_s_own_change_is_a_push(monkeypatch):
 def test_no_entity_registry_still_raises_out_of_the_location_request(monkeypatch):
     def gone(_hass):
         raise KeyError("entity_registry")
-    monkeypatch.setattr(sextant.er, "async_get", gone)
-    monkeypatch.setattr(sextant.persons_mod, "gps_sources", lambda layout, person: ["device_tracker.phone"])
+    monkeypatch.setattr(group_people.er, "async_get", gone)
+    monkeypatch.setattr(group_people.people, "gps_sources", lambda layout, person: ["device_tracker.phone"])
     with pytest.raises(KeyError, match="entity_registry"):
-        sextant._ask_phones_for_location(_no_hass(), {}, "person.a")
+        group_people._ask_phones_for_location(_no_hass(), {}, "person.a")
 
 
 def test_a_layout_error_after_the_charge_history_is_still_a_history_failure(monkeypatch, caplog):

@@ -2873,7 +2873,7 @@ def test_an_anchor_moves_the_room_at_once_even_through_a_lock():
     assert elect(450, 64.0)[0] == "Office"                              # anchor gone: the shares carry it
 
 
-def test_a_fix_and_the_nearest_proxy_agreeing_move_the_room_without_waiting_out_the_lock():
+def test_a_fix_and_the_nearest_proxy_agreeing_move_the_room_without_waiting_out_the_lock(monkeypatch):
     """David's phone, Office to Kitchen: the fix was there in 3 s and the room 56 s later."""
     rooms = [("Kitchen", Polygon([(0, 0), (400, 0), (400, 400), (0, 400)]), 5.0, False),
              ("Den", Polygon([(400, 0), (800, 0), (800, 400), (400, 400)]), 5.0, False)]
@@ -2896,6 +2896,8 @@ def test_a_fix_and_the_nearest_proxy_agreeing_move_the_room_without_waiting_out_
     assert run(450, None)[-1] == ("Kitchen", True)               # not a phone or watch: no nearest proxy passed
     assert run(450, 600, zone_agree_secs=0)[-1] == ("Kitchen", True)   # off
     assert run(450, 600, hold=True)[-1][0] == "Kitchen"          # a floor challenge holds the room
+    monkeypatch.delitem(sextant.TUNING_SPEC, "zone_agree_secs")   # nobody declares it: the step is off
+    assert run(450, 600)[-1] == ("Kitchen", True)
 
 
 def test_a_thing_that_just_arrived_is_not_held_on_its_floor():
@@ -4261,7 +4263,7 @@ def test_a_still_watch_keeps_the_floor_its_owners_phone_is_on(monkeypatch):
     monkeypatch.setattr(sextant._engine, "floor_challenge", {})
     monkeypatch.setattr(sextant._engine, "outside_state", {})
     carried = {"phone": True}
-    monkeypatch.setattr(sextant, "_carried", lambda hass, layout, ent: carried[ent])
+    monkeypatch.setattr(sextant, "_carried", lambda state, hass, layout, ent: carried[ent])
     holds = lambda: sextant._companion_holds_floor(sextant._engine, None, layout, "watch", "Ground", 100.0)  # noqa: E731
     assert holds()
     carried["phone"] = False   # on its charger: it says nothing of where she is
@@ -4288,6 +4290,10 @@ def test_a_still_watch_keeps_the_floor_its_owners_phone_is_on(monkeypatch):
     assert not holds()
     layout["thing_owners"]["phone"] = "person.m"
     layout["tuning"]["floor_companion_secs"] = 0.0
+    assert not holds()
+    layout["tuning"]["floor_companion_secs"] = 60.0
+    assert holds()
+    monkeypatch.delitem(sextant.TUNING_SPEC, "floor_companion_secs")   # nobody declares it: the step is off
     assert not holds()
 
 

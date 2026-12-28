@@ -13,7 +13,7 @@ from . import api
 from .const import ADDON_PAYLOAD
 
 # Say of a new kind which of its arguments is the layout: api.LAYOUT_ARGUMENT.
-KINDS = ("things", "adjust_fix", "forget", "floor_moved", "floor_factors", "floor_cells", "presence", "payload")
+KINDS = ("things", "adjust_fix", "forget", "floor_moved", "floor_factors", "floor_cells", "presence", "payload", "people", "adverts")
 
 
 def new() -> dict[str, dict[str, Callable]]:

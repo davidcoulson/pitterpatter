@@ -74,7 +74,8 @@ def test_without_an_add_on_every_group_is_the_core_s(hass):
 def test_the_core_yields_a_group_with_an_add_on_and_takes_it_back(hass):
     before = _owners()
     _own(hass, *GROUPS)
-    assert _owners() == {kind: ["vacuums"] if kind == "things" else [] for kind in hooks.KINDS} | {"payload": [ADDON_RADAR, ADDON_WIFI]}
+    assert _owners() == {**dict.fromkeys(hooks.KINDS, []), "things": ["vacuums"], "payload": [ADDON_RADAR, ADDON_WIFI],
+                         "people": ["people"], "adverts": ["apple"]}
     assert hooks.things(sextant._engine.hooks, LAYOUT) == {"vacuum_rocky": False}, "the layout still says which vacuums there are"
     assert api._failing == set(), "an add-on that is still starting is no failure to warn of"
 
@@ -216,6 +217,20 @@ def test_no_kind_of_hook_is_handed_an_id(hass, kind):
         shown.sample(hass, LAYOUT, {}, {}, [], {}, 0.0)
         layouts = [arg for arg in seen if isinstance(arg, dict) and "floor" in arg]
         assert len(layouts) == 2 and SECRET not in str(layouts)   # (hass itself holds the whole layout)
+        return
+    if kind in ("people", "adverts"):
+        answers = {"evidence": sextant._NO_PEOPLE.evidence(), "ask": True, "attributes": {}}
+        source = types.SimpleNamespace(**{name: lambda *args, name=name: seen.extend(args) or answers.get(name) for name in api.OBJECTS[kind]})
+        api.get(hass).register_hook(ADDON_WIFI, kind, source)
+        shown = sextant._engine.hooks[kind][ADDON_WIFI]
+        if kind == "people":
+            shown.begin(hass, LAYOUT, {}, {}, 0.0), shown.evidence(hass, LAYOUT, "p", 0.0), shown.rest(hass, LAYOUT, "p", None, False, 0.0)
+            assert shown.ask(hass, LAYOUT, "p", "quiet", False, 0.0) is True
+            assert len([arg for arg in seen if isinstance(arg, dict) and "floor" in arg]) == 4
+        else:
+            shown.in_use(hass, "ipad", 60.0, SECRET)
+            assert seen[1:] == ["ipad", 60.0, None]   # no such entry: no tracker, and never the id asked with
+        assert SECRET not in repr([arg for arg in seen if arg is not hass])
         return
     api.get(hass).register_hook(ADDON_WIFI, kind, hook)
     # As the positioning calls them, not by what LAYOUT_ARGUMENT says: that may be wrong.

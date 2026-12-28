@@ -80,6 +80,7 @@ GROUP_TAPS = frozenset({
     "robot", "ecovacs", "registry.robot_map", "service.ecovacs.raw_get_positions",
     "service.roborock.get_vacuum_current_position", "entries.roborock", "radar", "registry.radars",
     "registry.device_count", "registry.access_points", "entries.unifi", "registry.wifi", "store.wifi_heat",
+    "registry.entities", "registry.phones", "entries.mobile_app",
 })
 # The sections of the layout an add-on may be shown, never thing_ids (Bermuda's device ids and IRKs), and those it may
 # write with what each is. A floor's radars and access points are saved with the floor, by the panel.
