@@ -63,8 +63,8 @@ who comes home on Bluetooth or GPS in the first five minutes gets no
   someone the events hold at home, it can come when Wi-Fi returns, up to an hour
   late.
 - If one of a person's trackers is unavailable and another says they are not home,
-  the first is waited for, for 45 seconds (again after a restart), so their
-  departure is told that much later.
+  the first is waited for, for up to 45 seconds from when it went (again after a
+  restart), so their departure is told that much later at most.
 - Someone who leaves while the controller is out of reach for more than an hour is
   not told as left.
 - After more than about six minutes out of reach, someone at home whose tracker
