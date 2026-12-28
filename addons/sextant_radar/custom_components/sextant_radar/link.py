@@ -60,7 +60,7 @@ def state(hass, entity_id):
 def room_presence(hass, rooms):
     # Also called while unloading, when Sextant may have been reloaded into a release without it.
     if (api := core(hass)) is not None and usable(api):
-        api.room_presence(rooms)
+        api.room_presence(DOMAIN, rooms)
 
 
 def push(hass, tracks):
@@ -70,7 +70,7 @@ def push(hass, tracks):
 
 
 async def add_pin(hass, entity, floor, x, y, **pin):
-    return await core(hass).add_pin(entity, floor, x, y, **pin)
+    return await core(hass).add_pin(DOMAIN, entity, floor, x, y, **pin)
 
 
 def tap(hass, kind, name, function, **how):

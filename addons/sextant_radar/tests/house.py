@@ -66,13 +66,15 @@ class FakeCore:
     def tap(self, kind, name, fn, **how):
         return fn
 
-    def room_presence(self, rooms):
+    def room_presence(self, addon, rooms):
+        assert addon == "sextant_radar"
         self.rooms.append(rooms)
 
     def push(self, *, radar_targets=None):
         self.pushed.append(radar_targets)
 
-    async def add_pin(self, entity, floor, x, y, *, source, since, frame):
+    async def add_pin(self, addon, entity, floor, x, y, *, source, since, frame):
+        assert addon == "sextant_radar"
         self.pins.append({"entity": entity, "floor": floor, "x": x, "y": y, "source": source, "since": since, "frame": frame})
         return True
 

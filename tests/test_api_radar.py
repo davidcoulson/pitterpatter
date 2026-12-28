@@ -33,13 +33,52 @@ def test_fixes_are_the_last_cycle_s_rows_in_the_floor_s_frame(tmp_path, monkeypa
     assert sextant.apitricords[0]["raw"][0] == 560, "copies"
 
 
+def _hand_over(monkeypatch, owned=True):
+    monkeypatch.setattr(api, "addon_owns", lambda _hass, domain: owned and domain == ADDON_RADAR)
+
+
+@pytest.mark.parametrize("addon, owned", [(ADDON_RADAR, False), ("sextant_vacuums", True)])
+def test_only_the_radar_add_on_that_has_the_group_says_the_rooms_and_pins(pinnable, monkeypatch, addon, owned):
+    hass, core, now = pinnable
+    _hand_over(monkeypatch, owned)
+    published = []
+    monkeypatch.setattr(sextant, "_publish_rooms", published.append)
+    with pytest.raises(ValueError, match="radar"):
+        core.room_presence(addon, {("Office Floor", "Office"): {"count": 1, "held": 0}})
+    with pytest.raises(ValueError, match="radar"):
+        run(core.add_pin(addon, "phone", "Office Floor", 500.0, 500.0, source="mmwave:a", since=now - 90, frame=0))
+    assert not published and not run(storage.load_truth(hass))["marks"]
+
+
+@pytest.mark.parametrize("seen", [{"held": 0}, {"count": "1", "held": 0}, {"count": 1}, {"count": 1, "held": None},
+                                  {"count": float("nan"), "held": 0}, {"count": 1, "held": 0, "pets": "x"},
+                                  {"count": 1, "held": 0, "unknown": []}])
+def test_a_room_without_numbers_is_refused_whole(tmp_path, monkeypatch, seen):
+    hass, core = _api(tmp_path)
+    _hand_over(monkeypatch)
+    published = []
+    monkeypatch.setattr(sextant, "_publish_rooms", published.append)
+    good = {"count": 1, "held": 0}
+    with pytest.raises(ValueError):
+        core.room_presence(ADDON_RADAR, {("Office Floor", "Hall"): good, ("Office Floor", "Office"): seen})
+    assert not published and "sextant_radar_rooms" not in hass.data
+
+
+def test_a_pin_s_source_has_a_length_limit(pinnable):
+    hass, core, now = pinnable
+    with pytest.raises(ValueError, match="source"):
+        _pin(core, now, source="mmwave:" + "a" * api.SOURCE_MAX)
+    assert _pin(core, now, source=("mmwave:" + "a" * api.SOURCE_MAX)[:api.SOURCE_MAX])
+
+
 def test_an_add_on_s_say_on_the_rooms_is_published(tmp_path, monkeypatch):
     hass, core = _api(tmp_path)
+    _hand_over(monkeypatch)
     published = []
     monkeypatch.setattr(sextant, "_publish_rooms", lambda h: published.append(dict(h.data["sextant_radar_rooms"])))
     seen = {("Office Floor", "Office"): {"count": 1, "held": 0, "unknown": 1, "pets": 0}}
-    core.room_presence(seen)
-    core.room_presence({})
+    core.room_presence(ADDON_RADAR, seen)
+    core.room_presence(ADDON_RADAR, {})
     assert published == [seen, {}]
 
 
@@ -47,6 +86,7 @@ def test_an_add_on_s_say_on_the_rooms_is_published(tmp_path, monkeypatch):
 def pinnable(tmp_path, monkeypatch):
     """A thing with five recorded cycles at (500, 500), after twelve elsewhere."""
     hass, core = _api(tmp_path)
+    _hand_over(monkeypatch)
     now = time.time()
     buf = truth.Buffer()
     jobs = [{"floor": "Office Floor", "weighted": ((0.0, 0.0, 5.0, 1.0, 5.0),), "bounds": None, "min_wr": 50.0, "scale": 100.0}]
@@ -61,7 +101,7 @@ def pinnable(tmp_path, monkeypatch):
 def _pin(core, now, **change):
     args = {"source": "mmwave:Office Presence", "since": now - 90, "frame": 0, **change}
     floor, x, y = args.pop("floor", "Office Floor"), args.pop("x", 500.0), args.pop("y", 500.0)
-    return run(core.add_pin("phone", floor, x, y, **args))
+    return run(core.add_pin(ADDON_RADAR, "phone", floor, x, y, **args))
 
 
 def test_an_add_on_s_pin_takes_the_cycles_since_it_saw_the_thing_settle(pinnable):

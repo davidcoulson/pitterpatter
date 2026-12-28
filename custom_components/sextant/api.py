@@ -22,7 +22,7 @@ from homeassistant.helpers.service import async_register_admin_service
 from . import calibration, world
 from .activity import FAST_WEIGHT
 from .const import (
-    ADDON_COMMANDS, ADDON_NAMES, ADDON_SECTIONS, ADDON_SERVICES, DOMAIN, FAMILY, GROUP_COMMANDS, GROUP_TAPS, HANDED_OVER,
+    ADDON_COMMANDS, ADDON_NAMES, ADDON_RADAR, ADDON_SECTIONS, ADDON_SERVICES, DOMAIN, FAMILY, GROUP_COMMANDS, GROUP_TAPS, HANDED_OVER,
     SHARED_SECTIONS)
 from .storage import LAYOUT_LOCK, get_layout, get_layout_for_edit, get_layout_version, load_truth, save_layout
 
@@ -37,6 +37,7 @@ REGISTERED = "sextant_registered"
 # What an add-on may put in a floor's stamp, which goes with the layout to every browser.
 REASON_MAX = 500     # characters of a revert's reason
 SELFTEST_MAX = 4096  # characters of a revert's verdict as JSON; the core's own is under 400
+SOURCE_MAX = 500       # characters of an automatic pin's source: its prefix and its radars' names
 # What a calibration command or service answers with no handler of Sextant Calibration's.
 NO_CALIBRATION = "Sextant Calibration is not installed, or not running"
 # The fields of each service an add-on may answer: fixed here, as its name is (const.ADDON_SERVICES).
@@ -443,17 +444,24 @@ class SextantApi:
                 for r in core.apitricords
                 if isinstance(r, dict) and (r.get("updated") or 0) > core._frame_moved_at.get(r.get("floor"), 0.0)]
 
-    def room_presence(self, rooms: dict) -> None:
-        """Which rooms the radars hold occupied, {(floor, room): {"count", "held", "unknown", "pets"}}: published at once."""
-        _core().radar_rooms(self._hass, {key: dict(seen) for key, seen in rooms.items()})
+    def room_presence(self, addon: str, rooms: dict) -> None:
+        """Which rooms the radars hold occupied, {(floor, room): {"count", "held", "unknown", "pets"}}: published at once.
+        Each room has numbers for "count" and "held", or none of them is taken."""
+        _radar(self._hass, addon)
+        rooms = {key: dict(seen) for key, seen in rooms.items()}
+        for seen in rooms.values():
+            for name in ("count", "held", "unknown", "pets"):
+                _finite(seen.get(name, None if name in ("count", "held") else 0), name)
+        _core().radar_rooms(self._hass, rooms)
 
-    async def add_pin(self, entity: str, floor: str, x: float, y: float, *, source: str, since: float, frame: int) -> bool:
+    async def add_pin(self, addon: str, entity: str, floor: str, x: float, y: float, *, source: str, since: float, frame: int) -> bool:
         """An automatic location pin at (x, y), from the cycles the positioning recorded of the thing since ``since``.
 
         ``source`` is "mmwave:<radar names>" and ``frame`` the floor's frame when x and y were read. False with too few
         cycles, a recent such pin that close, or a floor moved since."""
+        _radar(self._hass, addon)
         core, layout = _core(), get_layout(self._hass)
-        if not isinstance(source, str) or not source.startswith(f"{core.group_radar.AUTO_PIN_SOURCE}:"):
+        if not isinstance(source, str) or len(source) > SOURCE_MAX or not source.startswith(f"{core.group_radar.AUTO_PIN_SOURCE}:"):
             raise ValueError(f"not the source of an automatic pin: {source!r}")
         floors = layout.get("floor", []) if isinstance(layout, dict) else []
         scale = next((f.get("scale") for f in floors if f.get("name") == floor), None)
@@ -506,6 +514,11 @@ def _handed_over(addon: str) -> str:
     if _addon(addon) not in HANDED_OVER:   # it would run beside the core's own
         raise ValueError(f"this Sextant cannot hand over the rules of {addon}")
     return addon
+
+
+def _radar(hass, addon: str) -> None:
+    if addon != ADDON_RADAR or not yields(hass, addon):   # else the core's own radar group is in charge
+        raise ValueError(f"{addon} does not have the radar group")
 
 
 def _shown(layout, names: Iterable[str]) -> dict:
