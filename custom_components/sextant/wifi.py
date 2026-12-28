@@ -271,9 +271,10 @@ def suggest(store: dict, tracker: str, names: dict | None = None) -> tuple:
 # The word on a person when Wi-Fi could not be read: no word either way, which is not "gone". Text, so that the core and
 # the add-on have the same one.
 UNREAD = "unread"
-# How long an unavailable tracker is waited for when another of that person's works and says they are not home. Well below
-# the hour the events hold somebody Wi-Fi lost (WIFI_LOST_S): past that, their leaving is told to nobody.
-UNAVAILABLE_S = 600.0
+# How long an unavailable tracker is waited for when another of that person's works and says they are not home: a
+# controller that is back restores its trackers within seconds of each other. Below the core's WIFI_GRACE_S (60 s) with a
+# cycle to spare: past that the events settle first, and a real departure is told five minutes later still.
+UNAVAILABLE_S = 45.0
 
 
 def unread(store: dict, since: dict, states, cands: dict, assigned: dict, taken, names: dict, now: float) -> set:
