@@ -770,6 +770,42 @@ def test_an_add_on_neither_touches_nor_drops_a_thing_of_somebody_else(placing):
     assert [(r["ent"], r["updated"]) for r in sextant.apitricords] == [("phone", NOW)]
 
 
+@pytest.mark.parametrize("act", [
+    lambda a: a.touch_thing(ADDON_VACUUMS, "phone", NOW + 5),
+    lambda a: asyncio.run(a.drop_thing(ADDON_VACUUMS, "phone")),
+    lambda a: _place(a, thing="phone"),
+    lambda a: a.record_path(ADDON_VACUUMS, "phone", "F", [(50, 50)], NOW - 30, NOW)], ids=["touch", "drop", "place", "line"])
+def test_an_add_on_whose_hook_names_somebody_elses_thing_does_not_get_it(placing, act):
+    """The layout says which vacuums there are, not the add-on: a faulty hook must not move or drop a phone."""
+    _hass, a, sensors, points = placing
+    a.register_hook(ADDON_VACUUMS, "things", lambda layout: {"vacuum_rocky": True, "phone": True})
+    sextant.apitricords[0].update(robot="vacuum.rocky", robot_state="cleaning")   # as if it had placed it before
+    before = copy.deepcopy(sextant.apitricords)
+    try:
+        act(a)   # a touch or a drop is passed over, the others are refused
+    except ValueError as err:
+        assert "not a thing" in str(err)
+    assert sextant.apitricords == before and sensors == {} and points == []
+
+
+def test_a_new_vacuum_is_placed_as_soon_as_its_first_line_up_is_saved(placing):
+    hass, a, _sensors, _points = placing
+    del hass.data["sextant"]["layout"]["robots"]
+    a.register_hook(ADDON_VACUUMS, "things", lambda layout: {thing: True for thing in ("vacuum_rocky",) if layout.get("robots")})
+    with pytest.raises(ValueError):
+        _place(a)
+    asyncio.run(a.edit_sections(ADDON_VACUUMS, lambda own: own.update(robots={"vacuum.rocky": {"floor": "F"}})))
+    _place(a)
+    assert "vacuum_rocky" in a.placed(ADDON_VACUUMS)
+
+
+def test_the_refusal_of_a_malformed_point_does_not_say_where_it_is(placing):
+    _hass, a, _sensors, _points = placing
+    with pytest.raises(ValueError, match="point") as refused:
+        a.record_path(ADDON_VACUUMS, "vacuum_rocky", "F", [(4321, 8765, 1)], NOW - 30, NOW)
+    assert "4321" not in str(refused.value) and "8765" not in str(refused.value)
+
+
 def test_an_add_on_that_has_stopped_places_nothing(placing):
     """A read that comes back after its unload, or while a Sextant that runs the vacuums itself has taken over."""
     hass, a, _sensors, _points = placing

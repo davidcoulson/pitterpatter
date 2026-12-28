@@ -283,7 +283,7 @@ class SextantApi:
         self._places(addon, thing)
         for point in points:
             if point is not None and len(point) != 2:
-                raise ValueError(f"not a point: {point!r}")
+                raise ValueError("a point of the line is not a pair")   # not which: it may say where somebody is
         points = [None if point is None else (_finite(point[0], "x"), _finite(point[1], "y")) for point in points]
         _core().record_path(self._hass, get_layout(self._hass), thing, floor, points,
                             _finite(since, "since"), _finite(at, "at"), new=new)
@@ -294,9 +294,13 @@ class SextantApi:
             raise ValueError(f"{thing} is not a thing {addon} places now")
 
     def _its_things(self, addon: str) -> dict | None:
-        """What the add-on's "things" hook says now, None while it is not running."""
+        """What the add-on's "things" hook says now of the vacuums in the layout, None while it is not running."""
         things = _core()._engine.hooks["things"].get(_handed_over(addon))
-        return None if things is None else things(get_layout(self._hass))
+        if things is None:
+            return None
+        layout = get_layout(self._hass)
+        vacuums = _core().group_vacuums._vacuum_things(layout)   # not on its word alone: a faulty one could name a phone
+        return {thing: places for thing, places in things(layout).items() if thing in vacuums}
 
     def robot_timeout(self) -> float:
         """Seconds a vacuum's position counts after it was read."""
