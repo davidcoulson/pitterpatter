@@ -185,7 +185,7 @@ def test_a_mark_scores_the_fit_with_the_other_floors_proxies_beside_it():
     job = {"floor": "F", "weighted": own, "bounds": (-200, -200, 1000, 1000), "min_wr": 50.0, "scale": S}
     below = ((300.0, 300.0, 0.5 * S, 0.5, 1.0 * S),)          # a light under the floor, right at the mark
     for i in range(4):
-        b.remember("cat", [job], {}, 1.0, "geometric", now=i, cross={"F": (below, [["light", 0.5]])} if i else None)
+        b.remember("cat", [job], {}, 1.0, "geometric", now=i, cross={"F": below} if i else None)
     samples = b.samples("cat")
     assert "cross" not in samples[0]["floors"]["F"] and samples[1]["floors"]["F"]["cross"] == below
     args = (samples, "F", (300.0, 300.0), S, lambda p: None, sextant._solve_floor_jobs, lambda gain: None)

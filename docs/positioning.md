@@ -140,15 +140,12 @@ field, so a stroke can be graded against what really happened before it
 ships.
 `election_log_hours` on the Tuning page keeps those cycles on disk, and
 `tools/replay_floors.py` replays the whole election - margin, dwell,
-proximity weight - over them (see [Tuning](tuning.md)). While it records,
-each floor's entry also carries `cross`: the fix that floor would have
-had with the other floors' proxies helping (their plan positions carried
-through the pins, the slant shortened by the storey between them, half
-weight, 6 m at most). It is logged only; nothing is placed by it yet.
-`tools/replay_cross_floor.py` reads the log and says which fix was
-steadier, more often in the published room, and closer to the proxy a
-thing was sitting on.
-`tools/receiver_report.py` reads the same log and lists, per proxy,
+proximity weight - over them (see [Tuning](tuning.md)). Logs from before the
+cycle speed-up also carry `cross` per floor, the fix that floor would have
+had with the other floors' proxies helping; it placed nothing and is no
+longer worked out. `tools/replay_cross_floor.py` still reads those logs.
+A truth pin's comparison on the Things page still shows that fit.
+`tools/receiver_report.py` reads the election log and lists, per proxy,
 how often it was in the elected floor's fix and how far its ranges sat
 from that fix (a steady bias means a misplaced or miscalibrated
 proxy), with the placed proxies that never took part. The Health

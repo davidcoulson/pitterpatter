@@ -616,7 +616,7 @@ UNDER_LEG_THING_MAX_M = 0.5  # only things this low (pets, robots): a carried ph
 # smoothed per-floor probability, and the elected floor only changes when a
 # challenger clearly and persistently outscores the incumbent.
 FLOOR_CANDIDATES = 3         # solve at most this many floors per cycle
-# Cross-floor shadow fix (logged only, see _cross_floor_points): a slant longer
+# Cross-floor points (kept for truth marks only, see _cross_floor_points): a slant longer
 # than this through a slab says little, and a borrowed reading counts for half
 # because the slab's own loss is not corrected yet.
 CROSS_FLOOR_MAX_M = 6.0
@@ -3948,8 +3948,8 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
             },
         })
     # Keep this cycle's inputs so a truth mark can re-solve it under other settings.
-    # The other floors' proxies as points on each floor's plan: kept with the
-    # mark's inputs, and solved as a shadow below while the election log records.
+    # The other floors' proxies as points on each floor's plan are kept with the
+    # mark's inputs: truth.evaluate solves them as a comparison.
     # Donors are every floor that heard it, not just the solved ones: one
     # basement light is exactly the reading worth borrowing.
     borrowed = {}
@@ -3976,14 +3976,6 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
         results = await hass.async_add_executor_job(_solve_floor_jobs, jobs)
     else:
         results = []
-    # Shadow only, and only while the election log records: what each floor's
-    # fix would be with the other floors' proxies helping. Nothing reads it.
-    shadows = {}
-    if results and borrowed and _tuning(layout, "election_log_hours") > 0:
-        try:
-            shadows = await hass.async_add_executor_job(_solve_cross_floor, jobs, results, borrowed)
-        except Exception as e:  # noqa: BLE001 - a log line must never cost the thing its position
-            _LOGGER.debug("Cross-floor shadow fix skipped for %s: %s", entity, e)
     for job, outcome in zip(jobs, results, strict=False):
         if outcome is None:
             continue  # this floor's readings don't converge; not a contender
@@ -4017,7 +4009,7 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
         # behavior: sensors keep their last value until pruned).
         return
 
-    c = _FloorCase(state, hass, entity, layout, candidates, solved, shadows, replay_in, incumbent,
+    c = _FloorCase(state, hass, entity, layout, candidates, solved, replay_in, incumbent,
                    _version_of_data(hass, new_global_data))
     (lowest_floor_name,) = _run_steps(FLOOR_STEPS, c)
     if lowest_floor_name is None:
@@ -6623,7 +6615,7 @@ def _cross_floor_points(layout, frames, targets, donors, thing_h):
     most of the ground floor's own proxies. Its plan position goes through
     the house frame (registration.py) onto the other floor's plan, and the
     slant loses its vertical leg: the two floors' elevations plus the mount
-    height against the thing's. Returns ``{floor: (points, heard)}`` for the
+    height against the thing's. Returns ``{floor: points}`` for the
     registered floors that have anything to borrow.
     """
     floors = {f.get("name"): f for f in (layout or {}).get("floor", []) if isinstance(f, dict)}
@@ -6632,7 +6624,7 @@ def _cross_floor_points(layout, frames, targets, donors, thing_h):
         home = frames.get(cand["name"])
         if not home or not home.get("ok"):
             continue
-        points, heard = [], []
+        points = []
         own = {slug for slug, _m in cand.get("heard") or ()}  # a proxy placed on both floors counts once
         for other in donors:
             frame = frames.get(other["name"])
@@ -6651,44 +6643,8 @@ def _cross_floor_points(layout, frames, targets, donors, thing_h):
                 # Floored like a same-floor mount height (see the slant correction).
                 horizontal = math.sqrt(max(metres * metres - dz * dz, min(metres * metres, MIN_WEIGHT_RADIUS_M ** 2)))
                 points.append((x, y, horizontal * home["scale"], CROSS_FLOOR_WEIGHT, metres * home["scale"]))
-                heard.append([slug, round(horizontal, 2)])
         if points:
-            out[cand["name"]] = (points, heard)
-    return out
-
-
-def _solve_cross_floor(jobs, results, borrowed):
-    """The shadow fix per solved floor: its own points plus the borrowed ones.
-
-    Pure CPU, executor-safe. ``{floor: {"fix", "own", "rms_m", "own_rms_m", "n"}}``
-    (``own`` is the same solve without the borrowed points, ``n`` how many
-    were borrowed; which ones is in the other floors' own ``heard``):
-    rms over every point, and over the floor's own points alone so it pairs
-    with the floor's own ``rms_m``.
-    """
-    out = {}
-    for job, outcome in zip(jobs, results, strict=False):
-        points, heard = borrowed.get(job["floor"]) or ((), ())
-        if outcome is None or not points or len(job["weighted"]) < 3:
-            continue
-        every = list(job["weighted"]) + list(points)
-        fix = trilaterate(every, bounds=job["bounds"], min_weight_radius=job["min_wr"], stable_hint=job["stable_hint"])
-        if fix is None:
-            continue
-        # The like-for-like partner: the floor's published fix may be fused with
-        # the fingerprint, which the shadow is not.
-        own = outcome[3]["geo"] if outcome[3] else outcome[0]  # no match: the fix is the geometric one
-        rms_m = _score_floor_fit(fix, every, job["scale"])[1]
-        own_rms_m = _score_floor_fit(fix, job["weighted"], job["scale"])[1]
-        if own is None or not all(math.isfinite(v) for v in (fix[0], fix[1], own[0], own[1], rms_m, own_rms_m)):
-            continue  # this goes out as JSON
-        out[job["floor"]] = {
-            "fix": [round(float(fix[0]), 1), round(float(fix[1]), 1)],
-            "own": [round(float(own[0]), 1), round(float(own[1]), 1)],
-            "rms_m": round(rms_m, 3),
-            "own_rms_m": round(own_rms_m, 3),
-            "n": len(heard),   # not the list: it tripled the election log
-        }
+            out[cand["name"]] = points
     return out
 
 
@@ -6913,14 +6869,14 @@ def _update_floor_probabilities(state, entity, scores, valid_floors=None, now=No
 
 class _FloorCase:
     """One thing's floor election in one cycle: what it is given, and below that what its steps work out."""
-    __slots__ = ("state", "hass", "entity", "layout", "candidates", "solved", "shadows", "replay_in", "incumbent", "version",
+    __slots__ = ("state", "hass", "entity", "layout", "candidates", "solved", "replay_in", "incumbent", "version",
                  "valid_floors", "prox_scores", "biases", "wifi_factors", "habit_factors", "scores", "floor_cands", "now", "probs",
                  "margin", "switch_secs", "shut_in", "held", "companion", "collar", "parked", "floor", "came_from")
 
-    def __init__(self, state, hass, entity, layout, candidates, solved, shadows, replay_in, incumbent, version=None):
+    def __init__(self, state, hass, entity, layout, candidates, solved, replay_in, incumbent, version=None):
         self.version = version   # the layout's, which is a copy
         self.state, self.hass, self.entity, self.layout = state, hass, entity, layout
-        self.candidates, self.solved, self.shadows, self.replay_in, self.incumbent = candidates, solved, shadows, replay_in, incumbent
+        self.candidates, self.solved, self.replay_in, self.incumbent = candidates, solved, replay_in, incumbent
 
 
 def _floor_gone(c):
@@ -7025,8 +6981,6 @@ def _floor_report(c):
             "heard": [[name, metres] for name, metres in (c.solved[f].get("heard") or [])],
             # The voters beyond the cap that the fit was also scored on (_extra_voters).
             **({"voters": [[name, metres] for name, metres in c.solved[f]["vote_heard"]]} if c.solved[f].get("vote_heard") else {}),
-            # The shadow fix with the other floors' proxies borrowed (logged only).
-            **({"cross": c.shadows[f]} if f in c.shadows else {}),
         }
         for f in c.scores
     }
