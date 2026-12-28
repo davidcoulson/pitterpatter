@@ -2,7 +2,10 @@
 import re
 from pathlib import Path
 
+import pytest
+
 from conftest import make_hass  # noqa: F401 - the stubs, before the core is imported
+import sextant
 from sextant import api, const as core, group_pets
 from sextant_pets import const, engine
 
@@ -17,6 +20,21 @@ def test_its_copies_of_the_core_s_files_are_identical():
 
 def test_its_settings_are_the_core_s():
     assert engine.TUNING == group_pets.TUNING
+
+
+@pytest.mark.parametrize("cls", ["cat", "dog", "paw", "phone", None])
+def test_its_outside_rule_is_the_core_s(monkeypatch, cls):
+    settings = [{}, *({name: value} for name in ("outside_faint_prox", "outside_faint_m", "outside_near_m") for value in (0, 2.0, 5.0))]
+    answers = set()
+    for tuning in settings:
+        layout = {"tuning": tuning}
+        monkeypatch.setattr(engine, "tuning", lambda name: sextant._tuning(layout, name))
+        for n_prox in (0, 1, 2, 5, 6, 7, 20):
+            for nearest in (None, 0.0, 1.5, 1.6, 2.0, 3.0, 4.9, 5.0, 30.0):
+                heard = None, layout, "x", cls, n_prox, nearest
+                assert engine.outside(*heard) == group_pets.outside(*heard), (tuning, n_prox, nearest)
+                answers.add(engine.outside(*heard))
+    assert answers == {"cat": {"exempt"}, "dog": {"out", "in", "between", None}}.get(cls, {None})
 
 
 def test_its_name_is_the_core_s():

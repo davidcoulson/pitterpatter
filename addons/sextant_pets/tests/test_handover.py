@@ -6,6 +6,8 @@ from collections import deque
 from pathlib import Path
 
 import pytest
+from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange, ConfigEntryState
+from homeassistant.exceptions import ConfigEntryNotReady
 
 import conftest  # noqa: F401 - the stubs, before the core is imported
 import sextant
@@ -18,6 +20,8 @@ from sextant_pets.const import DOMAIN
 ADDONS = Path(__file__).resolve().parents[2]
 sys.path += [str(ADDONS.parent / "tests"), str(ADDONS / "sextant_pets_toybox/custom_components")]   # last: this folder's go first
 import cycle_house  # noqa: E402 - the core's own house for real engine passes
+import test_setup as core_setup  # noqa: E402 - its stand-ins for a whole setup
+from test_cycle_recorder import _state  # noqa: E402
 from sextant_pets_toybox import sensor as toybox  # noqa: E402
 
 IN, OUT = (0.5, 0.5), (5.0, 5.0)   # by a proxy, and seven metres from every one of four
@@ -27,7 +31,7 @@ class RealHouse(House):
     """A cat and a dog. ``beyond`` holds the things whose smoothed fix is three metres past the wall, ``moving``
     ({thing: (Shake, Fall)}) what their collars said for the ten seconds up to each cycle."""
 
-    def __init__(self, tmp_path, monkeypatch, pets=True):
+    def __init__(self, tmp_path, monkeypatch, pets=True, outside_secs=0.0):
         self.loop, self.beyond, self.moving, self.where = asyncio.new_event_loop(), set(), {}, {}
         kalman = sextant._kalman_position_update
         monkeypatch.setattr(sextant, "_kalman_position_update",
@@ -40,12 +44,13 @@ class RealHouse(House):
             layout["thing_classes"].update(meg="cat", rex="dog")
             layout["thing_owners"].update(meg="person.meg")
             self.where = {"meg": IN, "rex": IN}
-        layout["tuning"].update(outside_secs=0.0)
+        layout["tuning"].update(outside_secs=outside_secs)
+        layout["floor"][0]["zones"][1]["door"] = cycle_house.DOOR   # the Dining room's
+        self.door("on")
         hass._store_backing[storage.STORAGE_KEY_LAYOUT] = layout
         self.loop.run_until_complete(cycle_house.start(hass))
         sextant._serve_addons(hass)
-        self.api = hass.data["sextant"]["api"]
-        self.api.release = sextant_pets.MIN_SEXTANT
+        monkeypatch.setattr(sextant_pets, "MIN_SEXTANT", "2000.1.1")
 
     def _shook(self, state, thing, beacon, now):
         if thing not in self.moving:
@@ -62,7 +67,7 @@ class RealHouse(House):
 
     def install(self):
         """Its entry is there, and it is not set up yet: Home Assistant starting, or the add-on slow to."""
-        self.entries[DOMAIN] = [types.SimpleNamespace(entry_id="pets", disabled_by=None)]
+        self.entries[DOMAIN] = [types.SimpleNamespace(entry_id="pets", disabled_by=None, state=ConfigEntryState.LOADED)]
         sextant._sync_addons(self.hass)
 
     def remove(self):
@@ -72,8 +77,56 @@ class RealHouse(House):
         asyncio.run(sextant_pets.async_remove_entry(self.hass, self.entry))
         sextant._sync_addons(self.hass)
 
+    def door(self, says):
+        new, get = _state(cycle_house.DOOR, says), self.hass.states.get
+        self.hass.states.get = lambda eid: new if eid == cycle_house.DOOR else get(eid)
+
+    def _core_is(self, state):
+        self.core.state = state
+        sextant.async_dispatcher_send(self.hass, SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange.UPDATED, self.core)
+
+    def whole(self, monkeypatch):
+        """What the core's own unload and setup need besides. Its two loops are not started: cycle() is their pass."""
+        hass, entries = self.hass, self.hass.config_entries
+
+        async def nothing(*args, **more):
+            return True
+
+        def create_task(coro):
+            if coro.__name__ in ("update_tracked_entities", "_radar_loop"):
+                return core_setup._Task(coro)
+            return self.loop.create_task(coro)
+
+        full = core_setup._full_hass(Path(hass.config.path("")), None)
+        hass.http, hass.services, hass.is_running, hass.state, hass.async_create_task = full.http, full.services, True, full.state, create_task
+        hass.bus.async_listen_once = lambda event, target: lambda: None
+        entries.async_forward_entry_setups = entries.async_unload_platforms = nothing
+        monkeypatch.setattr(sextant.panel_custom, "async_register_panel", nothing)
+        core, was = core_setup._Entry(), self.core
+        core.entry_id, core.domain, core.state, core.disabled_by = was.entry_id, was.domain, was.state, None
+        self.core = self.entries["sextant"][0] = core
+
+    def stop_core(self, new_code=False):
+        """``new_code``: nothing is left in memory, as after reload_code or a restart; else the entry is reloaded only."""
+        self._core_is(ConfigEntryState.UNLOAD_IN_PROGRESS)
+        assert self.loop.run_until_complete(sextant.async_unload_entry(self.hass, self.core))
+        while self.core.on_unload:
+            self.core.on_unload.pop()()
+        self._core_is(ConfigEntryState.NOT_LOADED)
+        if new_code:
+            self.loop.run_until_complete(sextant._reset_runtime_state(self.hass))
+            cycle_house._reset_thing_state()
+            sextant._cat_activity.clear()
+            sextant._engine.hooks = AT_IMPORT
+
+    def start_core(self):
+        self._core_is(ConfigEntryState.SETUP_IN_PROGRESS)
+        assert self.loop.run_until_complete(sextant.async_setup_entry(self.hass, self.core))
+        self.loop.run_until_complete(sextant._start_layout(self.hass))   # its loops' first step
+        self._core_is(ConfigEntryState.LOADED)
+
     def points(self, thing="meg"):
-        return sum(self.api.pet_activity()["things"][thing]["buckets"].values())
+        return sum(self.hass.data["sextant"]["api"].pet_activity()["things"][thing]["buckets"].values())
 
 
 @pytest.fixture
@@ -89,6 +142,7 @@ def make(tmp_path, monkeypatch):
 
     yield make
     for house in made:
+        sextant._stop_loops(house.hass)
         house.loop.run_until_complete(sextant.cycle_recorder.async_close(house.hass))
         house.loop.close()
     sextant._engine.hooks = was[0]
@@ -102,6 +156,7 @@ def house(make):
     return make()
 
 
+AT_IMPORT = sextant._engine.hooks   # the core's own groups
 STEPS = {"install": ("install", "up"), "reload": ("down", "up"), "remove": ("remove",)}
 
 
@@ -262,6 +317,65 @@ def test_a_pet_shut_in_is_let_out_at_the_same_moment_whoever_comes_or_goes(house
     assert _shut_in(house, monkeypatch, {20: ["install"], 40: ["up"]}) == undisturbed, "into the add-on"
     assert _shut_in(house, monkeypatch, {20: ["down"], 40: ["up"]}) == undisturbed, "a reload of it"
     assert _shut_in(house, monkeypatch, {30: ["remove"]}) == undisturbed, "back to the core"
+
+
+# --- the core itself starting and reloading -------------------------------------------- #
+
+def _served_by_it():
+    (serves, source), = sextant._engine.hooks["pets"].items()
+    return serves == DOMAIN and source is not sextant._PETS_LATE
+
+
+def _long_outside(house):
+    """The dog, in the garden for as long as it takes."""
+    house.cycle(rex=OUT)
+    sextant._engine.outside_state["rex"]["out_since"] -= 45
+    return house.cycle(rex=OUT)["rex"] == "Outside"
+
+
+def test_set_up_before_sextant_it_waits_and_serves_once_sextant_is_there(make, monkeypatch):
+    house = make()
+    house.whole(monkeypatch)
+    house.stop_core(new_code=True)
+    house.entries[DOMAIN] = [types.SimpleNamespace(entry_id="pets", disabled_by=None, state=ConfigEntryState.SETUP_RETRY)]
+    with pytest.raises(ConfigEntryNotReady):
+        house.up()
+    assert not house.hass.data.get(DOMAIN)
+    house.start_core()
+    house.beyond.add("meg")
+    house.moving["meg"] = True, False
+    assert "Outside" not in house.cycle(rex=OUT).values() and house.points() == 0
+    assert sextant._engine.hooks["pets"] == {DOMAIN: sextant._PETS_LATE}
+    house.up()
+    assert _served_by_it()
+    rooms = house.cycle(rex=OUT)
+    assert rooms["rex"] == "Outside" and rooms["meg"] != "Outside" and house.points() == pytest.approx(REGULAR)
+
+
+@pytest.mark.parametrize("new_code", [False, True])
+def test_sextant_reloaded_with_the_add_on_there(make, monkeypatch, new_code):
+    """Left out: the platforms' own setup, the two loops, and importing the code anew (what it held is cleared instead)."""
+    house = make(outside_secs=45.0)
+    house.whole(monkeypatch)
+    house.install(), house.up()
+    house.moving["meg"] = True, False
+    house.cycle(meg=(8.0, 6.0))
+    house.door("off")
+    assert _long_outside(house)
+    shut, points = sextant._engine.shut_in["meg"], house.points()
+    assert shut[:2] == ("F", "Dining") and points == pytest.approx(3 * REGULAR)
+
+    house.stop_core(new_code)
+    assert new_code is not bool(sextant._cat_activity)
+    house.start_core()
+    assert _served_by_it() and house.reloads == []
+    assert tuple(sextant._engine.shut_in["meg"]) == tuple(shut)
+    assert house.points() == pytest.approx(points)
+    rooms = house.cycle(rex=OUT)
+    assert (rooms["rex"] == "Outside") is not new_code, "Outside is not kept over new code"
+    assert rooms["meg"] == "Dining" and tuple(sextant._engine.shut_in["meg"]) == tuple(shut)
+    assert house.points() == pytest.approx(points + REGULAR), "the next stretch, once"
+    assert _long_outside(house)
 
 
 # --- a house without pets, and what the add-on is shown ------------------------------- #

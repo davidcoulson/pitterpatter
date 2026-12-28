@@ -51,6 +51,9 @@ alone: outside only when that is well past the outer walls. Collars earn no
 activity points in that time; the points already earned are safe, because
 Sextant keeps them. The same holds while its entry is disabled.
 
+A dog whose position is on an upper floor reads inside at once, without the five
+minutes.
+
 After a restart of Home Assistant every pet starts inside, so a dog in the garden
 near the house reads Outside only once Sextant Pets has run for `outside_secs`.
 
