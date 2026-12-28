@@ -21,12 +21,13 @@
 //   id      your own, or the id of one of the panel's tabs to take its place; "setup" is the Setup button's, and refused
 //   label, icon  the tab's text, and its icon ("mdi:...")
 //   admin, setup, floors  true or false: only administrators see it; it is behind Setup; it has the floor picker
-//   load({ lit, ui })  define the tab's element and answer its tag name, or a promise of it. Asked once, when the tab
-//     is first opened (again only after a failure). lit and ui are the panel's own lit.js and sextant-ui.js: use
-//     them rather than import a second copy.
+//   load({ lit, ui, map })  define the tab's element and answer its tag name, or a promise of it. Asked once, when the tab
+//     is first opened (again only after a failure). lit, ui and map are the panel's own lit.js, sextant-ui.js and
+//     sextant-map.js: use them rather than import a second copy.
 // The panel reads a tab's fields once: to change a tab, register a new object under its id.
 // The panel sets hass, data (the answer of sextant/layout/get), floor, expert and narrow on the element, before it is
-// shown and at every change. The element fires "layout-changed", bubbling and composed, after it changes the layout.
+// shown and at every change. The element fires "layout-changed", bubbling and composed, after it changes the layout,
+// and "show-spots" the same way, with detail { floor, spots: [{ x, y, ... }] }, to open the editor with these places marked.
 //
 // The other things Sextant's pages draw are lists too: layers, tools, liveOverlays, thingsSections, proxySections,
 // personSections, thingOptions, roomOptions, liveBadges, liveDetails, ownPlaces and cardBadges. Push into one as into tabs, making it first:
