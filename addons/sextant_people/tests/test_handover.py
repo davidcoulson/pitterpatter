@@ -574,6 +574,118 @@ def test_gps_that_cannot_be_read_says_nobody_has_left(house, fails):
     assert house.cycle() == LEFT and house.cycle() == []
 
 
+@pytest.fixture
+def two(house, monkeypatch):
+    """Robin is home by GPS alone; Sam has a phone and no tracker. two.sam: whether the proxies hear it; two.broken: GPS fails."""
+    said, sam = types.SimpleNamespace(sam=True, broken=None), "person.sam"
+    monkeypatch.setitem(house.hass.data["sextant"], "layout", {
+        "floor": [], "person_trackers": {PERSON: [APP]}, "thing_owners": {"tag": PERSON, "phone": sam},
+        "thing_classes": {"phone": "phone"}, "tuning": {"person_log_hours": 0.0}})
+    cycle, usable = house.cycle, engine.people.usable_gps
+
+    def heard(later=10):
+        if said.sam:
+            sextant._last_seen["phone"] = {"updated": house.clock[0] + later}
+        return cycle(later)
+
+    def read(state, layout, person, *rest):
+        return 1 / 0 if said.broken in ("both", person) else usable(state, layout, person, *rest)
+
+    monkeypatch.setattr(engine.people, "usable_gps", read)
+    house.cycle = heard
+    since = {"arrived": house.clock[0] - 9000, "departed": None}
+    house.start({PERSON: {**since, "via": "gps"}, sam: {**since, "via": "ble"}})
+    house.settled()
+    house.install(), house.up(), house.cycle()
+    return said
+
+
+@pytest.mark.parametrize("broken", ["both", PERSON])
+@pytest.mark.parametrize("comes", [True, False])
+@pytest.mark.parametrize("long", [False, True])
+def test_who_comes_or_goes_while_gps_fails_does_not_empty_or_fill_the_house(house, two, comes, long, broken):
+    """Robin is home all the time, and nobody can say so while GPS fails."""
+    two.sam = False
+    if comes:
+        assert [e for later in (10, 1000, 10) for e in house.cycle(later)] == LEFT[:1]
+    else:
+        assert house.cycle(700 if long else 880) == []
+    two.broken = broken
+    house.cycle()
+    if long:
+        assert house.cycle(310) == []
+    two.sam = comes
+    assert [e for _ in range(3) for e in house.cycle()] == [], "nobody can say whether that was the last"
+    two.broken = None
+    assert house.cycle() == ([] if long else ARRIVED[:1] if comes else LEFT[:1])
+    assert [e for later in (10, 10) for e in house.cycle(later)] == []
+    two.sam = not comes   # what follows is told once, and Robin still counts
+    assert [e for later in (10, 1000, 10) for e in house.cycle(later)] == (LEFT[:1] if comes else ARRIVED[:1])
+
+
+def test_what_changed_while_gps_failed_is_told_by_whoever_takes_over_within_minutes(house, two):
+    two.sam = False
+    assert house.cycle(880) == []
+    two.broken = PERSON
+    assert [e for _ in range(3) for e in house.cycle()] == []
+    house.down()
+    assert house.cycle() == []
+    two.broken = None
+    house.up()
+    assert [e for _ in range(3) for e in house.cycle()] == LEFT[:1]
+
+
+def test_a_start_with_nobody_serving_goes_by_ble_alone(house, two):
+    house.down()
+    house.start({})
+    assert house.cycle() == [] and sextant._person_visits["person.sam"]["via"] == "ble"
+
+
+def test_gps_that_fails_while_a_start_settles_loses_nobody_who_left_before_it(house, two):
+    since = {"arrived": house.clock[0] - 9000, "departed": None}
+    house.start({PERSON: {**since, "via": "gps"}, "person.sam": {**since, "via": "ble"}})
+    house.go(home=False)
+    two.broken = PERSON
+    assert house.cycle() == [] and house.cycle() == []
+    two.broken = None
+    assert house.cycle() == [] and house.cycle(sextant.EVENTS_SETTLE_S + 1) == LEFT[:1]
+
+
+@pytest.mark.parametrize("fails", [False, True])
+@pytest.mark.parametrize("other", [None, "phone", "phone without a position", "watch"])
+def test_a_watch_left_at_home_brings_nobody_back_while_nobody_reads_gps(house, monkeypatch, fails, other):
+    """GPS had them down the road and the watch ruled out. Only their phone, or the watch on the wrist, says they are back."""
+    monkeypatch.setitem(house.hass.data["sextant"], "layout", {
+        "floor": [], "person_trackers": {PERSON: [APP]}, "thing_owners": {"watch": PERSON, "phone": PERSON},
+        "thing_classes": {"watch": "watch", "phone": "phone"}, "tuning": {"person_log_hours": 0.0}})
+    rest, heard, cycle = {"watch": house.clock[0] - 9000, "phone": house.clock[0]}, {"watch"}, house.cycle
+    monkeypatch.setattr(sextant, "_arrived_at", lambda state, hass, layout, ent, row, now: rest[ent])
+
+    def hear(later=10):
+        now = house.clock[0] + later
+        sextant._last_seen.update({thing: {"updated": now} for thing in heard})
+        house.hass.data["sextant"]["apitricords"] = [
+            {"ent": thing, "updated": now, "zone": "Den", "sub_zone": "unknown", "floor": "Up"} for thing in heard
+            if thing != "phone" or other == "phone"]
+        return cycle(later)
+
+    house.cycle = hear
+    house.settled()
+    house.go(home=False)
+    assert house.cycle() == LEFT and house.cycle() == []
+    back = _unread(house, fails, monkeypatch)
+    assert [e for later in (10, 400, 10) for e in house.cycle(later)] == []
+    if other:
+        thing = other.split()[0]
+        heard.add(thing)
+        rest[thing] = house.clock[0]
+        house.go(home=True)
+        house.cycle(), house.cycle()
+    assert (PERSON in sextant._gps_unknown) == (other is None)
+    back()
+    assert [e for later in (10, 10, 400) for e in house.cycle(later)] == []
+
+
 @pytest.mark.parametrize("back", [False, True])
 def test_someone_who_owns_nothing_any_more_loses_the_sensor_after_a_change_of_hands_too(house, back):
     house.settled()

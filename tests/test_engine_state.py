@@ -702,6 +702,7 @@ def test_a_person_stage_reads_the_activity_off_the_engine_it_is_given(hass, cloc
     asyncio.run(st.save_layout(hass, layout))
     hass.data["sextant"]["apitricords"] = [{"ent": "x", "updated": NOW, "zone": "Kitchen", "sub_zone": "unknown", "floor": "F"}]
     monkeypatch.setattr(sextant, "_last_seen", {"x": {"updated": NOW}})
+    monkeypatch.setattr(sextant, "_gps_held", {})   # another test's would have the things judged twice
     seen, kept = [], sextant.persons_mod.without_left_behind
     monkeypatch.setattr(sextant.persons_mod, "without_left_behind", lambda candidates, *a: seen.extend(candidates) or kept(candidates, *a))
     engine = engine_state.EngineState()

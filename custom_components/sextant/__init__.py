@@ -6016,6 +6016,7 @@ def _update_person_sensors(state, hass):
         _settle_visits, _events_from = dict(_person_visits), now + EVENTS_SETTLE_S
     untold = now < _events_from or now - _served_at < EVENTS_SETTLE_S
     people.begin(hass, layout, by_person, _settle_visits if untold else _told_visits(people), _events_from)
+    served = people is not _NO_PEOPLE
     near = (lambda floor, a, b: frozenset((a, b)) in _room_pairs(hass, layout, floor)) if _tuning(layout, "together_hold") else None
     for person, things in by_person.items():
         candidates, heard, presence_by_ent, locked = [], {}, {}, set()
@@ -6077,6 +6078,7 @@ def _update_person_sensors(state, hass):
         slug = person.split(".", 1)[1]
         seen_by = people.evidence(hass, layout, person, now)
         gps_read = people is not _NO_PEOPLE and seen_by is not None   # None: an add-on's that failed
+        served = served and gps_read
         if gps_read:
             _gps_held[person] = (seen_by, now)
         elif person in _gps_held and now - _gps_held[person][1] < EVENTS_SETTLE_S:
@@ -6234,8 +6236,15 @@ def _update_person_sensors(state, hass):
             _wifi_lost.setdefault(person, given)
         via = persons_mod.home_via(presence, gps, wifi_home)
         # Nobody reads GPS: no word that who was home by it has left, and the next source would tell an arrival.
-        read_at = _gps_held[person][1] if person in _gps_held else 0.0
-        if not (presence == "here" or wifi_home) and not gps_read and prev_visit and now >= max(_events_from, read_at + EVENTS_SETTLE_S):
+        read_at, here = _gps_held[person][1] if person in _gps_held else 0.0, presence == "here"
+        if here and not gps_read and person in _gps_held:
+            # Nor is a watch that GPS last ruled out, as left behind, a word that they are back.
+            known = _gps_held[person][0]
+            left = persons_mod.without_left_behind(
+                candidates, persons_mod.choose_gps(known["sources"], presence, last_heard, home, known["leave_m"]),
+                now, stale, home, known["leave_m"])[1]
+            here = any(p == "here" and not any(c["ent"] == e for c in left) for e, p in presence_by_ent.items())
+        if not (here or wifi_home) and not gps_read and prev_visit and now >= max(_events_from, read_at + EVENTS_SETTLE_S):
             _gps_unknown.add(person)
             _settle_visits.pop(person, None)
             if person in _wifi_lost:   # nor does Wi-Fi's return tell anything: as after its hour
@@ -6286,12 +6295,16 @@ def _update_person_sensors(state, hass):
         hass.async_add_executor_job(person_log_mod.append, hass.config.path(person_log_mod.LOG_DIRNAME), log_rows,
                                     _tuning(layout, "person_log_hours"))
     told = _told_visits(people)
-    people.events(hass, told, _person_places, pets, now)
-    if people is not _NO_PEOPLE:
+    # Not while GPS fails for anybody: the last one home may be the one it cannot read.
+    if served:
+        people.events(hass, told, _person_places, pets, now)
         _served_at = now
-    if now >= _events_from and (people is not _NO_PEOPLE or not untold):
+    elif not untold:   # the source goes on after it, and tells nothing this old
+        for person in by_person:
+            people.unknown(person)
+    if now >= _events_from and (served or not untold):
         _settle_visits = told
-    elif people is not _NO_PEOPLE:   # so that whoever takes over while settling tells no arrival twice
+    elif served:   # so that whoever takes over while settling tells no arrival twice
         _settle_visits = {p: v for p in _person_visits if (v := people.told(p) or _settle_visits.get(p)) is not None}
     try:
         source.sample(hass, layout, view, by_person, rows, classes, now)
