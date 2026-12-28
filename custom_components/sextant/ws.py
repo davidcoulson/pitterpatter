@@ -1983,6 +1983,7 @@ MAX_PERSON_TRACKERS = 20
 })
 @websocket_api.require_admin
 @websocket_api.async_response
+@_yields
 async def ws_person_trackers_set(hass, connection, msg):
     """A person's GPS trackers, in the order they are tried when Sextant has
     lost them (layout person_trackers; see persons.choose_gps)."""

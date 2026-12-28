@@ -85,7 +85,7 @@ from .storage import (
     save_layout,
 )
 from .const import BERMUDA_FEATURES, BERMUDA_URL, MIN_BERMUDA_FORK
-from .const import ACCURACY_ENTITY_ID, ADDON_CALIBRATION, ADDON_RADAR, ADDON_TOYBOX, ADDON_VACUUMS, ADDON_WIFI, CAT_ACTIVITY_ENTITY_ID, HABIT_PAUSES_ENTITY_ID, HOLIDAY_ENTITY_ID, HOUSEHOLD_FLOOR_ENTITY_ID, PEOPLE_HOME_ENTITY_ID
+from .const import ACCURACY_ENTITY_ID, ADDON_CALIBRATION, ADDON_PEOPLE, ADDON_RADAR, ADDON_TOYBOX, ADDON_VACUUMS, ADDON_WIFI, CAT_ACTIVITY_ENTITY_ID, HABIT_PAUSES_ENTITY_ID, HOLIDAY_ENTITY_ID, HOUSEHOLD_FLOOR_ENTITY_ID, PEOPLE_HOME_ENTITY_ID
 from . import history as history_mod
 from . import habits as habits_mod
 from . import bermuda_source
@@ -740,7 +740,7 @@ group_people.attach(_engine.hooks)
 group_apple.attach(_engine.hooks)
 # Each group by the add-on it is yielded to: what it attaches, and its settings. In the order they are asked.
 _GROUPS = {ADDON_RADAR: (group_radar.attach, group_radar.TUNING), ADDON_VACUUMS: (group_vacuums.attach, group_vacuums.TUNING),
-           ADDON_WIFI: (group_wifi.attach, group_wifi.TUNING)}
+           ADDON_WIFI: (group_wifi.attach, group_wifi.TUNING), ADDON_PEOPLE: (group_people.attach, group_people.TUNING)}
 
 _local_tz = None                    # the house's time zone, for the hour of the day
 HABIT_CONFIDENT_SHARE = 0.8         # an election counts toward the habits only when this sure
@@ -1409,6 +1409,8 @@ def _adverts(engine):
 def _people_state(hass, engine) -> dict:
     """The nights and who was asked for a location, from whoever keeps them; of each the last known while nobody says."""
     state, kept = _people(engine).state() or {}, hass.data.setdefault(_PEOPLE_SECTION, {})
+    if not any(state.get(part) for part in ("sleep", "asked")):   # an add-on that stopped while Sextant was disabled has emptied it
+        return kept
     for part, clean in (("sleep", runtime_mod.clean_sleep), ("asked", runtime_mod.clean_asked)):
         if isinstance(state.get(part), dict):
             kept[part] = clean(state[part])
@@ -1439,11 +1441,13 @@ def _wifi_hand_over(hass, engine) -> None:
 
 def _told_visits(people) -> dict:
     """The visits as the events are told them, and as they are saved: nobody can say whether those lost with
-    Wi-Fi have left, so theirs stays the one the events last heard of."""
+    Wi-Fi have left, so theirs stays the one the events last heard of. Those in _gps_unknown are left out: whoever
+    reads GPS next takes them as found."""
     now, last = time.time(), _settle_visits or {}   # the core's own memory, for when nobody serves or cannot say
     held = [p for p, v in _person_visits.items()
             if p in _wifi_lost or (now < _wifi_settle.get(p, 0.0) and v.get("arrived") is None)]
-    return {**_person_visits, **{p: told for p in held if (told := people.told(p) or last.get(p)) is not None}}
+    visits = {**_person_visits, **{p: told for p in held if (told := people.told(p) or last.get(p)) is not None}}
+    return {p: v for p, v in visits.items() if p not in _gps_unknown}
 
 
 def _frame_moved(hass, engine, floor) -> None:
@@ -1469,7 +1473,6 @@ def _sync_addons(hass) -> None:
     for addon, (attach, _) in _GROUPS.items():
         if not api_mod.yields(hass, addon):
             attach(made)
-    group_people.attach(made)
     group_apple.attach(made)
     for addon, kind, function in registered:
         hooks.add(made, kind, addon, function)
@@ -1487,6 +1490,7 @@ def _sync_addons(hass) -> None:
     has = _people(_engine)
     if getattr(has, "source", has) is not getattr(had, "source", had):   # an add-on's is wrapped anew at every sync
         has.restore(copy.deepcopy(kept))
+        hass.data.pop("sextant_person_owners", None)   # the sensors that came with it may be of somebody who owns nothing now
 
     spec, page = _tuning_with(api_mod.addon_tuning(hass))
     # In place, where others hold them, and never without a setting that stays: another thread may be reading.
@@ -5264,6 +5268,14 @@ WIFI_LOST_S = 3600.0
 # last told from (the first cycle's, until something is told), for a source of them that comes late or cannot say.
 _settle_visits = None
 _events_from = 0.0
+# When somebody last served People: what changes in a gap shorter than EVENTS_SETTLE_S is told by the next to serve.
+_served_at = 0.0
+# person -> (the last GPS evidence, when): it stands for EVENTS_SETTLE_S while add-on and core change places and nobody
+# reads GPS, or someone home by it alone would read away.
+_gps_held = {}
+# After that: those whom neither BLE nor Wi-Fi reads home, also while BLE has only gone quiet (GPS would end that).
+# They may be home by GPS or gone, so their visit stands still.
+_gps_unknown = set()
 # person -> (room, floor) while in a real room.
 _person_places = {}
 EVENTS_SETTLE_S = 300.0
@@ -5963,11 +5975,12 @@ def _update_person_sensors(state, hass):
         del _wifi_settle[person]
     for person in [p for p in _wifi_lost if p not in by_person]:
         del _wifi_lost[person]
+    _gps_unknown.intersection_update(by_person)
     for person in [p for p in _person_log_key if p not in by_person]:
         _person_log_key.pop(person, None)
         _wifi_since.pop(person, None)
     log_rows = []
-    global _settle_visits, _events_from, _exit_doors
+    global _settle_visits, _events_from, _served_at, _exit_doors
     people, adverts = _people(state), _adverts(state)
     if not by_person:
         people.begin(hass, layout, by_person, {}, _events_from)   # the nights of those who are gone
@@ -6001,7 +6014,9 @@ def _update_person_sensors(state, hass):
                   if c.get("ssid") and isinstance(c["ssid"], str)}   # a router may say a number, or worse
     if _settle_visits is None:
         _settle_visits, _events_from = dict(_person_visits), now + EVENTS_SETTLE_S
-    people.begin(hass, layout, by_person, _settle_visits if now < _events_from else _told_visits(people), _events_from)
+    untold = now < _events_from or now - _served_at < EVENTS_SETTLE_S
+    people.begin(hass, layout, by_person, _settle_visits if untold else _told_visits(people), _events_from)
+    served = people is not _NO_PEOPLE
     near = (lambda floor, a, b: frozenset((a, b)) in _room_pairs(hass, layout, floor)) if _tuning(layout, "together_hold") else None
     for person, things in by_person.items():
         candidates, heard, presence_by_ent, locked = [], {}, {}, set()
@@ -6062,6 +6077,14 @@ def _update_person_sensors(state, hass):
         presences = list(presence_by_ent.values())
         slug = person.split(".", 1)[1]
         seen_by = people.evidence(hass, layout, person, now)
+        gps_read = people is not _NO_PEOPLE and seen_by is not None   # None: an add-on's that failed
+        served = served and gps_read
+        if gps_read:
+            _gps_held[person] = (seen_by, now)
+        elif person in _gps_held and now - _gps_held[person][1] < EVENTS_SETTLE_S:
+            seen_by = _gps_held[person][0]
+        elif seen_by is None:
+            seen_by = _NO_PEOPLE.evidence()
         leave_m = seen_by["leave_m"]
         last_heard = max(heard.values()) if heard else None
         # The first usable source, unless BLE has lost them and another has a newer fix
@@ -6211,7 +6234,25 @@ def _update_person_sensors(state, hass):
             _wifi_lost.pop(person, None)   # something says where they are
         elif not said and prev_visit.get("via") == "wifi":
             _wifi_lost.setdefault(person, given)
-        _person_visits[person] = persons_mod.visit(_person_visits.get(person), persons_mod.home_via(presence, gps, wifi_home), last_heard, now)
+        via = persons_mod.home_via(presence, gps, wifi_home)
+        # Nobody reads GPS: no word that who was home by it has left, and the next source would tell an arrival.
+        read_at, here = _gps_held[person][1] if person in _gps_held else 0.0, presence == "here"
+        if here and not gps_read and person in _gps_held:
+            # Nor is a watch that GPS last ruled out, as left behind, a word that they are back.
+            known = _gps_held[person][0]
+            left = persons_mod.without_left_behind(
+                candidates, persons_mod.choose_gps(known["sources"], presence, last_heard, home, known["leave_m"]),
+                now, stale, home, known["leave_m"])[1]
+            here = any(p == "here" and not any(c["ent"] == e for c in left) for e, p in presence_by_ent.items())
+        if not (here or wifi_home) and not gps_read and prev_visit and now >= max(_events_from, read_at + EVENTS_SETTLE_S):
+            _gps_unknown.add(person)
+            _settle_visits.pop(person, None)
+            if person in _wifi_lost:   # nor does Wi-Fi's return tell anything: as after its hour
+                _wifi_lost[person] = now - WIFI_LOST_S - 1
+        else:
+            _gps_unknown.discard(person)
+            if via or gps_read or prev_visit.get("via") != "gps":
+                _person_visits[person] = persons_mod.visit(_person_visits.get(person), via, last_heard, now)
         people.rest(hass, layout, person, _person_places.get(person), person in pets, now)
         try:
             if _tuning(layout, "person_log_hours") > 0:
@@ -6254,10 +6295,16 @@ def _update_person_sensors(state, hass):
         hass.async_add_executor_job(person_log_mod.append, hass.config.path(person_log_mod.LOG_DIRNAME), log_rows,
                                     _tuning(layout, "person_log_hours"))
     told = _told_visits(people)
-    people.events(hass, told, _person_places, pets, now)
-    if now >= _events_from:
+    # Not while GPS fails for anybody: the last one home may be the one it cannot read.
+    if served:
+        people.events(hass, told, _person_places, pets, now)
+        _served_at = now
+    elif not untold:   # the source goes on after it, and tells nothing this old
+        for person in by_person:
+            people.unknown(person)
+    if now >= _events_from and (served or not untold):
         _settle_visits = told
-    elif people is not _NO_PEOPLE:   # so that whoever takes over while settling tells no arrival twice
+    elif served:   # so that whoever takes over while settling tells no arrival twice
         _settle_visits = {p: v for p in _person_visits if (v := people.told(p) or _settle_visits.get(p)) is not None}
     try:
         source.sample(hass, layout, view, by_person, rows, classes, now)
