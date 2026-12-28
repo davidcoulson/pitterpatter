@@ -884,6 +884,14 @@ def test_a_drawn_line_starts_after_what_is_kept_and_only_of_a_thing_of_its_own(p
     assert len(points) == 2
 
 
+def test_a_things_hook_that_answers_nothing_is_an_add_on_that_is_not_there(placing, monkeypatch):
+    _hass, a, _sensors, _points = placing
+    monkeypatch.setitem(sextant._engine.hooks["things"], ADDON_VACUUMS, lambda layout: None)
+    assert a.placed(ADDON_VACUUMS) == {}
+    with pytest.raises(ValueError, match="places now"):
+        _place(a)
+
+
 def test_how_long_a_vacuums_position_counts(placing):
     _hass, a, _sensors, _points = placing
     assert a.robot_timeout() == 50.0   # robot_poll_secs' 30 and two passes, over the house's 20
