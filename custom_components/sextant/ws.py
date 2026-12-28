@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import functools
 import json
 import logging
 import math
@@ -29,7 +30,7 @@ from homeassistant.components import websocket_api
 
 from . import api, bermuda_source, kpi, layout_check, world
 from . import history as history_mod
-from .const import PROBE_BEACON_UUID
+from .const import ADDON_NAMES, GROUP_COMMANDS, PROBE_BEACON_UUID
 from . import fingerprint as fingerprint_mod
 from . import truth as truth_mod
 from . import robots as robots_mod
@@ -57,6 +58,28 @@ def _core():
 
 def _error(connection, msg, message, code="sextant_error"):
     connection.send_error(msg["id"], code, str(message))
+
+
+async def _to_addon(hass, connection, msg, not_running: str) -> None:
+    """Answer a command with an add-on's handler (api.register_command), or say there is none."""
+    if (handler := api.command(hass, msg["type"])) is None:
+        return _error(connection, msg, not_running)
+    try:
+        payload = await handler(hass, msg)
+    except ValueError as e:   # a refusal
+        return _error(connection, msg, e)
+    connection.send_result(msg["id"], payload)
+
+
+def _yields(func):
+    """A group's command: its add-on's to answer while the group is yielded to it. Put it under require_admin, which stays the core's."""
+    @functools.wraps(func)
+    async def handler(hass, connection, msg):
+        addon = GROUP_COMMANDS[msg["type"]]
+        if api.yields(hass, addon):
+            return await _to_addon(hass, connection, msg, f"{ADDON_NAMES[addon]} is not installed, or not running")
+        return await func(hass, connection, msg)
+    return handler
 
 
 def _safe(func, fallback):
@@ -283,6 +306,7 @@ async def ws_layout_get(hass, connection, msg):
         "scanner_diagnostics": _safe(lambda: core._scanner_diagnostics(hass, layout or ""), {"unmatched_receivers": [], "unplaced_scanners": []}),
         "tuning_spec": _tuning_spec_json(core.TUNING_SPEC),
         "features": sorted(bermuda_source.async_features(hass)),
+        **core.addon_payload("layout"),
     })
 
 
@@ -1059,22 +1083,11 @@ async def ws_history_clear(hass, connection, msg):
 # --- calibration, self-test, receivers ------------------------------------------
 
 
-async def _to_calibration(hass, connection, msg) -> None:
-    """Answer a calibration command with Sextant Calibration's handler (api.register_command), or say there is none."""
-    if (handler := api.command(hass, msg["type"])) is None:
-        return _error(connection, msg, api.NO_CALIBRATION)
-    try:
-        payload = await handler(hass, msg)
-    except ValueError as e:   # a refusal
-        return _error(connection, msg, e)
-    connection.send_result(msg["id"], payload)
-
-
 @websocket_api.websocket_command({vol.Required("type"): "sextant/calibration/status"})
 @websocket_api.require_admin
 @websocket_api.async_response
 async def ws_calibration_status(hass, connection, msg):
-    await _to_calibration(hass, connection, msg)
+    await _to_addon(hass, connection, msg, api.NO_CALIBRATION)
 
 
 @websocket_api.websocket_command({
@@ -1087,7 +1100,7 @@ async def ws_calibration_status(hass, connection, msg):
 @websocket_api.require_admin
 @websocket_api.async_response
 async def ws_calibration_action(hass, connection, msg):
-    await _to_calibration(hass, connection, msg)
+    await _to_addon(hass, connection, msg, api.NO_CALIBRATION)
 
 
 @websocket_api.websocket_command({vol.Required("type"): "sextant/selftest"})
@@ -2019,6 +2032,7 @@ async def ws_person_trackers_set(hass, connection, msg):
 })
 @websocket_api.require_admin
 @websocket_api.async_response
+@_yields
 async def ws_person_wifi_set(hass, connection, msg):
     """A person's Wi-Fi client trackers (their phone, their watch), the ones
     that say they are home when BLE has lost them (layout person_wifi; see
@@ -2064,6 +2078,7 @@ async def ws_person_wifi_set(hass, connection, msg):
                                    vol.Optional("band"): vol.In(["2.4", "5", "6"])})
 @websocket_api.require_admin
 @websocket_api.async_response
+@_yields
 async def ws_wifi_heat(hass, connection, msg):
     """The Wi-Fi signal map (heat.py): one floor's cells when ``floor`` is
     given, and every floor's rooms, weakest first; with ``field``, also the
@@ -2086,6 +2101,7 @@ async def ws_wifi_heat(hass, connection, msg):
 @websocket_api.websocket_command({vol.Required("type"): "sextant/wifi/heat/clear"})
 @websocket_api.require_admin
 @websocket_api.async_response
+@_yields
 async def ws_wifi_heat_clear(hass, connection, msg):
     """Start the signal map over: after moving or replacing access points,
     the old cells describe a network that is gone."""
@@ -2276,6 +2292,7 @@ def _robot_public(hass, vac, cfg):
 @websocket_api.websocket_command({vol.Required("type"): "sextant/robot/list"})
 @websocket_api.require_admin
 @websocket_api.async_response
+@_yields
 async def ws_robot_list(hass, connection, msg):
     """Supported robot vacuums and the geometry sensors available to them."""
     robots = (get_layout(hass) or {}).get("robots") or {}
@@ -2409,6 +2426,7 @@ async def _robot_align(hass, vac, floor_name, dock_plan=None, map_entity=None, r
 })
 @websocket_api.require_admin
 @websocket_api.async_response
+@_yields
 async def ws_robot_align(hass, connection, msg):
     """Line a vacuum's map up with a floor from the rooms both name (and the
     dock, once marked). Reads the map once through the Roborock integration's
@@ -2438,6 +2456,7 @@ async def ws_robot_align(hass, connection, msg):
 })
 @websocket_api.require_admin
 @websocket_api.async_response
+@_yields
 async def ws_robot_dock(hass, connection, msg):
     """Where the vacuum's dock is on the plan: the fit's most trusted point.
     The robot reports its dock itself, so it need not be on it."""
@@ -2453,6 +2472,7 @@ async def ws_robot_dock(hass, connection, msg):
 @websocket_api.websocket_command({vol.Required("type"): "sextant/radar/devices"})
 @websocket_api.require_admin
 @websocket_api.async_response
+@_yields
 async def ws_radar_devices(hass, connection, msg):
     """Every device that reports mmWave target coordinates, for the Edit page:
     its name, model, area, range and installation angle as set on the device."""
@@ -2489,6 +2509,7 @@ async def ws_radar_devices(hass, connection, msg):
 })
 @websocket_api.require_admin
 @websocket_api.async_response
+@_yields
 async def ws_radar_targets(hass, connection, msg):
     """One radar's targets right now, placed as the Edit page has it (which
     may not be saved yet): what you see while you walk past it to check the
@@ -2575,6 +2596,7 @@ async def ws_interval_set(hass, connection, msg):
 @websocket_api.websocket_command({vol.Required("type"): "sextant/robot/remove", vol.Required("vacuum"): str})
 @websocket_api.require_admin
 @websocket_api.async_response
+@_yields
 async def ws_robot_remove(hass, connection, msg):
     """Stop placing a vacuum. Its sensors go with the next reconcile."""
     vac = str(msg["vacuum"])

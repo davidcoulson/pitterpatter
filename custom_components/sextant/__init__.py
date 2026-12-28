@@ -58,7 +58,7 @@ except ImportError:  # very old shapely
 from asyncio import wait_for, TimeoutError
 
 from .const import INVALID_RANGE_M
-from .const import ADDON_NAMES, DOMAIN, DEFAULT_UPDATE_INTERVAL, FAMILY, FIT_ATTRIBUTES, OPTION_SHOW_SIDEBAR_PANEL, OPTION_UPDATE_INTERVAL
+from .const import ADDON_NAMES, ADDON_PAYLOAD, DOMAIN, DEFAULT_UPDATE_INTERVAL, FAMILY, FIT_ATTRIBUTES, OPTION_SHOW_SIDEBAR_PANEL, OPTION_UPDATE_INTERVAL
 from .calibration import DUMP_DEVICES_TIMEOUT_S, _scanner_token
 from .storage import (
     maps_dir,
@@ -84,7 +84,7 @@ from .storage import (
     save_layout,
 )
 from .const import BERMUDA_FEATURES, BERMUDA_URL, MIN_BERMUDA_FORK
-from .const import ACCURACY_ENTITY_ID, ADDON_CALIBRATION, ADDON_TOYBOX, CAT_ACTIVITY_ENTITY_ID, HABIT_PAUSES_ENTITY_ID, HOLIDAY_ENTITY_ID, HOUSEHOLD_FLOOR_ENTITY_ID, PEOPLE_HOME_ENTITY_ID
+from .const import ACCURACY_ENTITY_ID, ADDON_CALIBRATION, ADDON_RADAR, ADDON_TOYBOX, ADDON_VACUUMS, ADDON_WIFI, CAT_ACTIVITY_ENTITY_ID, HABIT_PAUSES_ENTITY_ID, HOLIDAY_ENTITY_ID, HOUSEHOLD_FLOOR_ENTITY_ID, PEOPLE_HOME_ENTITY_ID
 from . import history as history_mod
 from . import habits as habits_mod
 from . import bermuda_source
@@ -733,6 +733,9 @@ _engine = EngineState()
 group_radar.attach(_engine.hooks)
 group_vacuums.attach(_engine.hooks)
 group_wifi.attach(_engine.hooks)
+# Each group by the add-on it is yielded to: what it attaches, and its settings. In the order they are asked.
+_GROUPS = {ADDON_RADAR: (group_radar.attach, group_radar.TUNING), ADDON_VACUUMS: (group_vacuums.attach, group_vacuums.TUNING),
+           ADDON_WIFI: (group_wifi.attach, group_wifi.TUNING)}
 
 _local_tz = None                    # the house's time zone, for the hour of the day
 HABIT_CONFIDENT_SHARE = 0.8         # an election counts toward the habits only when this sure
@@ -1372,6 +1375,90 @@ TUNING_SPEC = {
 REMOVED_TUNING = frozenset({"zone_cross_secs", "zone_cross_floor", "zone_cross_stay_secs", "zone_cross_still_secs",
                             "zone_circle_exit_m", "zone_circle_exit_secs"})
 tuning_page.add(TUNING_SPEC, group_vacuums.TUNING + group_radar.TUNING + group_wifi.TUNING)   # in the order of the page
+# The two as they are with no add-on: _sync_addons starts from them.
+_CORE_TUNING = dict(TUNING_SPEC), {group: dict(rows) for group, rows in tuning_page.PAGE.items()}
+
+
+@callback
+def _sync_addons(hass) -> None:
+    """Give the engine its hooks and the Tuning page its settings: each group's own, or its add-on's while that has an entry.
+
+    Called at setup, when an entry comes or goes, and when an add-on registers something or takes it out. Never in a
+    recorded tick: a replay has no add-ons, and the groups of the core."""
+    made, registered = hooks.new(), api_mod.addon_hooks(hass)
+    for addon, (attach, _) in _GROUPS.items():
+        if not api_mod.yields(hass, addon):
+            attach(made)
+    for addon, kind, function in registered:
+        hooks.add(made, kind, addon, function)
+    if api_mod.yields(hass, ADDON_VACUUMS) and ADDON_VACUUMS not in made["things"]:
+        hooks.add(made, "things", "vacuums", hooks.not_running)
+    for addon in ADDON_PAYLOAD:   # the core's own fields are of a group it no longer runs
+        if api_mod.yields(hass, addon) and addon not in made["payload"]:
+            hooks.add(made, "payload", addon, hooks.no_fields)
+    _engine.hooks = made
+
+    spec, page = _tuning_with(api_mod.addon_tuning(hass))
+    # In place, where others hold them, and never without a setting that stays: another thread may be reading.
+    for table, now in ((TUNING_SPEC, spec), (tuning_page.PAGE, page)):
+        for key in table.keys() - now.keys():
+            del table[key]
+        table.update(now)
+
+
+def _serve_addons(hass) -> None:
+    """Give the add-ons their object, and take up what they registered or took out while there was none to tell."""
+    hass.data.setdefault(DOMAIN, {}).setdefault("api", api_mod.SextantApi(hass))
+    _sync_addons(hass)
+
+
+def _stop_serving(hass) -> None:
+    """First at any end: an add-on must not read an engine being taken down, nor a start still at work go on."""
+    hass.data.get(DOMAIN, {}).pop("api", None)
+    hass.data.pop("sextant_initialized", None)
+
+
+def addon_payload(what: str) -> dict:
+    """The add-ons' fields in what the pages get: {} while every group is the core's."""
+    return hooks.payload(_engine.hooks, what)
+
+
+def _tuning_with(registered) -> tuple[dict, dict]:
+    """TUNING_SPEC and tuning_page.PAGE with these add-ons' settings, one add-on's all or none."""
+    spec, page = _CORE_TUNING
+    for addon, blocks in registered:
+        new_spec, new_page = dict(spec), {group: dict(rows) for group, rows in page.items()}
+        try:
+            _put_tuning(new_spec, new_page, addon, blocks)
+        except ValueError as e:   # checked when it was registered, but this core may be a newer one
+            _LOGGER.warning("The settings of %s are left out: %s", ADDON_NAMES[addon], e)
+            continue
+        spec, page = new_spec, new_page
+    return spec, page
+
+
+def _put_tuning(spec, page, addon, blocks) -> None:
+    keys = [key for _, _, settings in blocks for key in settings]
+    if gone := sorted(REMOVED_TUNING.intersection(keys)):
+        raise ValueError(f"no longer settings, and dropped at every save: {gone}")
+    for _, _, settings in blocks:
+        for key, (declared, _label, _help) in settings.items():
+            try:
+                default, kind, *limits = declared
+                if kind is bool:
+                    good = isinstance(default, bool)
+                elif kind is str:
+                    good = default in list(limits[0])
+                elif kind is dict:
+                    good = isinstance(default, dict) and limits[0] <= limits[1]
+                else:
+                    good = kind in (int, float) and limits[0] <= default <= limits[1]
+            except (TypeError, ValueError, IndexError):
+                good = False
+            if not good:
+                raise ValueError(f"not a declaration of a setting: {key}")
+    _, own = _GROUPS.get(addon, (None, ()))
+    tuning_page.put(spec, blocks, {key for _, _, settings in own for key in settings}, page)
 
 # Reference fingerprints: receiver-to-receiver ranges, refreshed on a slow
 # cadence at the top of the loop (the receivers do not move).
@@ -2756,7 +2843,8 @@ async def _cycle_once(hass):
             layout, version = get_layout(hass) or {}, get_layout_version(hass)   # a list until a plan is drawn
             epochs = dict(_frame_epoch)   # the frames this layout copy is in (sextant.import_layout's transform)
             _refresh_fingerprint_references(hass, layout, now_ts)
-            new_global_data = [{"entity": ent, "data": _thing_layout(layout), "epochs": epochs} for ent in unique_values]
+            new_global_data = [{"entity": ent, "data": _thing_layout(layout), "epochs": epochs, "version": version}
+                               for ent in unique_values]
 
             started = time.perf_counter()
             await process_entities(_engine, hass, new_global_data, cycle=(layout, version))
@@ -3872,7 +3960,8 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
         if jobs and _tuning(layout, "election_log_hours") > 0 else None
     if jobs:
         try:
-            borrowed = _cross_floor_points(layout, _floor_frames(hass, layout), to_solve, candidates, _thing_height(layout, entity))
+            borrowed = _cross_floor_points(layout, _floor_frames(hass, layout, _version_of_data(hass, new_global_data)),
+                                           to_solve, candidates, _thing_height(layout, entity))
         except Exception as e:  # noqa: BLE001 - a comparison must never cost the thing its position
             _LOGGER.debug("Cross-floor points skipped for %s: %s", entity, e)
         _truth_buffer.remember(entity, jobs, thing_vec if estimator != "geometric" else fingerprint.thing_vector(layout), fp_gain, estimator,
@@ -3928,7 +4017,8 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
         # behavior: sensors keep their last value until pruned).
         return
 
-    c = _FloorCase(state, hass, entity, layout, candidates, solved, shadows, replay_in, incumbent)
+    c = _FloorCase(state, hass, entity, layout, candidates, solved, shadows, replay_in, incumbent,
+                   _version_of_data(hass, new_global_data))
     (lowest_floor_name,) = _run_steps(FLOOR_STEPS, c)
     if lowest_floor_name is None:
         return  # held dark, or nothing electable this cycle: keep last values
@@ -6644,15 +6734,17 @@ def _score_floor_fit(fix, weighted, scale):
     return 0.5 * coverage + 0.5 * quality, rms_m, coverage
 
 
-def _floor_frames(hass, layout):
-    """Each floor's frame into house metres, cached per layout version."""
+def _floor_frames(hass, layout, version=None):
+    """Each floor's frame into house metres, cached per layout version: ``version`` where ``layout`` is a cycle's copy."""
     cache = _zone_poly_cache(hass)
-    version = get_layout_version(hass)
+    if version is None:
+        version = _version_of(hass, layout)
     cached = cache.get(("registration",))
     if cached is not None and cached[0] == version:
         return cached[1]
     frames = registration.solve(layout).get("floors", {})
-    cache[("registration",)] = (version, frames)
+    if version is not None:
+        cache[("registration",)] = (version, frames)
     return frames
 
 
@@ -6821,11 +6913,12 @@ def _update_floor_probabilities(state, entity, scores, valid_floors=None, now=No
 
 class _FloorCase:
     """One thing's floor election in one cycle: what it is given, and below that what its steps work out."""
-    __slots__ = ("state", "hass", "entity", "layout", "candidates", "solved", "shadows", "replay_in", "incumbent",
+    __slots__ = ("state", "hass", "entity", "layout", "candidates", "solved", "shadows", "replay_in", "incumbent", "version",
                  "valid_floors", "prox_scores", "biases", "wifi_factors", "habit_factors", "scores", "floor_cands", "now", "probs",
                  "margin", "switch_secs", "shut_in", "held", "companion", "collar", "parked", "floor", "came_from")
 
-    def __init__(self, state, hass, entity, layout, candidates, solved, shadows, replay_in, incumbent):
+    def __init__(self, state, hass, entity, layout, candidates, solved, shadows, replay_in, incumbent, version=None):
+        self.version = version   # the layout's, which is a copy
         self.state, self.hass, self.entity, self.layout = state, hass, entity, layout
         self.candidates, self.solved, self.shadows, self.replay_in, self.incumbent = candidates, solved, shadows, replay_in, incumbent
 
@@ -6914,7 +7007,7 @@ def _floor_report(c):
     # each fix is also given in the shared house frame, in metres. Two floors
     # that both hear a thing line-of-sight should put it in the same place;
     # how far apart they put it is evidence no single floor's fit contains.
-    frames = _floor_frames(c.hass, c.layout)
+    frames = _floor_frames(c.hass, c.layout, c.version)
     c.floor_cands = {
         f: {
             "fix": [round(float(c.solved[f]["fix"][0]), 1), round(float(c.solved[f]["fix"][1]), 1)],
@@ -7995,7 +8088,7 @@ def _inset_m(zone_polys, zone, point, scale):
 def _room_pairs(hass, layout, floor_name):
     """Neighbouring rooms on a floor ({frozenset((a, b))}: outlines within
     kpi.NEIGHBOUR_REACH_M, drawn as positioning draws them), kept until the layout changes."""
-    cache, version = _zone_poly_cache(hass), get_layout_version(hass)
+    cache, version = _zone_poly_cache(hass), _version_of(hass, layout)
     hit = cache.get(("pairs", floor_name))
     if hit is not None and hit[0] == version:
         return hit[1]
@@ -8008,7 +8101,8 @@ def _room_pairs(hass, layout, floor_name):
                  if z.get("entity_id") and not z.get("no_go") and (poly := _zone_polygon(z)) is not None]
         pairs |= {frozenset((a, b)) for (a, pa), (b, pb) in itertools.combinations(polys, 2)
                   if pa.distance(pb) <= kpi.NEIGHBOUR_REACH_M * scale}
-    cache[("pairs", floor_name)] = (version, pairs)
+    if version is not None:
+        cache[("pairs", floor_name)] = (version, pairs)
     return pairs
 
 
@@ -8418,6 +8512,20 @@ def _zone_poly_cache(hass) -> dict:
     return hass.data.setdefault(_ZONE_POLY_CACHE_KEY, {})
 
 
+def _version_of(hass, layout):
+    """The version what is made of ``layout`` is kept under. None, not kept, when another has been saved since it was read:
+    a save does not wait for who is using the old one."""
+    version = get_layout_version(hass)
+    return version if (saved := get_layout(hass)) is layout or not saved else None
+
+
+def _version_of_data(hass, data):
+    """As _version_of, for what the per-thing lookups are handed; a copy of the layout says which version it is of."""
+    if not data:
+        return None
+    return data[0]["version"] if "version" in data[0] else _version_of(hass, data[0]["data"])
+
+
 def _geometry_array(geoms):
     """A 1-D object array of shapely geometries (built element-wise: numpy
     would otherwise try to unpack the geometries as sequences)."""
@@ -8534,7 +8642,7 @@ def _floor_zone_polygons(hass, data, entity, floor_name):
     """
     cache = _zone_poly_cache(hass)
     cache_key = ("zones", floor_name)
-    version = get_layout_version(hass)
+    version = _version_of_data(hass, data)
     cached = cache.get(cache_key)
     if cached is not None and cached[0] == version:
         return cached[1]
@@ -8546,7 +8654,7 @@ def _floor_zone_polygons(hass, data, entity, floor_name):
         if entity_data["entity"] == entity:
             for floor in entity_data["data"]["floor"]:
                 if floor["name"] == floor_name:
-                    for zone in floor["zones"]:
+                    for zone in floor.get("zones") or []:
                         polygon = _zone_polygon(zone)
                         if polygon is None:
                             continue
@@ -8563,7 +8671,8 @@ def _floor_zone_polygons(hass, data, entity, floor_name):
 
     results = _FloorZones(results)
     results.doors = doors
-    cache[cache_key] = (version, results)
+    if version is not None:
+        cache[cache_key] = (version, results)
     return results
 
 
@@ -8780,7 +8889,7 @@ def _floor_sub_zone_polygons(hass, data, entity, floor_name):
     """
     cache = _zone_poly_cache(hass)
     cache_key = ("subzones", floor_name)
-    version = get_layout_version(hass)
+    version = _version_of_data(hass, data)
     cached = cache.get(cache_key)
     if cached is not None and cached[0] == version:
         return cached[1]
@@ -8816,7 +8925,8 @@ def _floor_sub_zone_polygons(hass, data, entity, floor_name):
                                 polygon, spot_classes(sub)))
         break
 
-    cache[cache_key] = (version, results)
+    if version is not None:
+        cache[cache_key] = (version, results)
     return results
 
 
@@ -8896,6 +9006,7 @@ def _push_payload(hass):
         # panel's signal lines: the layout snapshot's copy goes stale as a
         # phone roams.
         "wifi_aps": {e: c["ap"] for e, c in (group_wifi._wifi_now.get("candidates") or {}).items() if c.get("home") and c.get("ap")},
+        **addon_payload("positions"),
     }
 
 
@@ -8947,14 +9058,20 @@ async def async_apply_tuning(hass, settings, reset=False, keep_maps=False):
     value is refused with the allowed range, rather than silently ignored
     later. A key in REMOVED_TUNING is skipped, sent or stored. ``reset`` drops every override first; ``keep_maps`` spares the
     map-valued ones, which the panel cannot edit and so cannot send back.
+    A stored key nobody declares, which is an add-on's that is not running, stays in every case.
     Shared by the
     sextant.set_tuning service and the panel's websocket command.
     """
     updates = {}
+    layout = get_layout(hass)
+    was = layout.get("tuning") if isinstance(layout, dict) else None
+    was = was if isinstance(was, dict) else {}
     for key, value in (settings or {}).items():
         if key in REMOVED_TUNING:   # an automation or the panel sending a stored one back: not an error
             _LOGGER.info("sextant.set_tuning: %s is no longer a setting; skipped", key)
             continue
+        if key not in TUNING_SPEC and key in was and was[key] == value:
+            continue   # the panel sending back a stored one of an add-on that is not running: it stays as it is
         if key not in TUNING_SPEC:
             raise HomeAssistantError(f"unknown tuning key {key!r}; known: {', '.join(sorted(TUNING_SPEC))}", translation_domain=DOMAIN, translation_key="unknown_tuning_key", translation_placeholders={"key": repr(key), "known": ", ".join(sorted(TUNING_SPEC))})
         coerced = _coerce_tuning(key, value, None)
@@ -8976,7 +9093,7 @@ async def async_apply_tuning(hass, settings, reset=False, keep_maps=False):
         # a hand-edited non-map is dropped, and so is a setting that no longer exists
         tuning = {k: v for k, v in stored.items() if k not in REMOVED_TUNING} if isinstance(stored, dict) else {}
         if reset:
-            tuning = {k: v for k, v in tuning.items() if keep_maps and k in TUNING_SPEC and TUNING_SPEC[k][1] is dict}
+            tuning = {k: v for k, v in tuning.items() if k not in TUNING_SPEC or (keep_maps and TUNING_SPEC[k][1] is dict)}
         tuning.update(updates)
         if tuning:
             data["tuning"] = tuning
@@ -9615,7 +9732,8 @@ async def _reset_runtime_state(hass, forget: bool = False) -> list:
                                   api_mod.AFTER_CYCLE, api_mod.REGISTERED,  # the add-ons stay loaded and register once
                                   LAYOUT_VERSION,  # and may hold a version from before
                                   "sextant_started_requirements")  # installed only at a restart
-                    and not any(k == addon or str(k).startswith(f"{addon}_") for addon in FAMILY[1:])]:
+                    # The mmWave group's rooms are the core's, though the name begins as Sextant Radar's own do.
+                    and (k == "sextant_radar_rooms" or not any(k == addon or str(k).startswith(f"{addon}_") for addon in FAMILY[1:]))]:
             hass.data.pop(key, None)
         hass.data.pop(DOMAIN, None)
         return _forget_code(hass, __name__, DOMAIN) if forget else []
@@ -10197,14 +10315,21 @@ async def async_setup(hass, config):
         await _check_moved_toybox(hass)
         await _bump_card_resources(hass)
 
+        if not hass.data.get("sextant_initialized"):
+            return   # Home Assistant had just started, and Sextant was unloaded while this waited
+        # Between the layout, or after a code reload an add-on is shown an empty one, and the loops, whose cycles
+        # ask the add-ons' hooks. At a start of Home Assistant it is mostly there already.
+        _serve_addons(hass)
+
         old_task = hass.data.get("sextant_update_task")
         if old_task:
             old_task.cancel()
         hass.data["sextant_update_task"] = hass.async_create_task(update_tracked_entities(hass))
-        old_task = hass.data.get("sextant_radar_task")
+        old_task = hass.data.pop("sextant_radar_task", None)
         if old_task:
             old_task.cancel()
-        hass.data["sextant_radar_task"] = hass.async_create_task(group_radar._radar_loop(hass))
+        if not api_mod.yields(hass, ADDON_RADAR):
+            hass.data["sextant_radar_task"] = hass.async_create_task(group_radar._radar_loop(hass))
 
         await _check_moved_calibration(hass)   # here, where the layout has been read
 
@@ -10216,7 +10341,12 @@ async def async_setup(hass, config):
         await initialize_sextant()
 
     if hass.is_running:
-        await initialize_sextant()
+        try:
+            await initialize_sextant()
+        except BaseException:   # Home Assistant sets the component up before any entry, and would take nothing back
+            _stop_serving(hass)
+            _stop_loops(hass)
+            raise
     else:
         # Kept so an unload before Home Assistant has started can take it back:
         # otherwise the event fires later and starts Sextant after its unload.
@@ -10245,7 +10375,7 @@ def _forget_setup(hass) -> None:
 async def _undo_setup(hass, entry) -> None:
     """Take back a setup that failed partway: Home Assistant unloads only an entry that was set up, and its next
     try would find this one's flag and platforms. The saved state is left alone: it may not have been read yet."""
-    hass.data.get(DOMAIN, {}).pop("api", None)
+    _stop_serving(hass)
     _stop_loops(hass)
     try:
         if stop_robots := hass.data.get("sextant_robot_tick_stop"):
@@ -10267,7 +10397,7 @@ async def _undo_setup(hass, entry) -> None:
 async def async_unload_entry(hass: HomeAssistant, entry):
     """Remove a configuration entry"""
     _LOGGER.info("Attempting to offload platforms for entry: %s", entry.entry_id)
-    hass.data.get(DOMAIN, {}).pop("api", None)   # first: an add-on must not read an engine being taken down
+    _stop_serving(hass)
 
     # The robot timer first: a pass must not publish into platforms torn down below.
     if stop_robots := hass.data.get("sextant_robot_tick_stop"):
@@ -10390,6 +10520,15 @@ async def _check_bermuda(hass) -> None:
         _LOGGER.exception("Could not check the installed Bermuda")
 
 
+def _stop_yielded(hass) -> None:
+    """Stop the loops of the groups an add-on has taken over. A setup starts them again when it is removed."""
+    if api_mod.yields(hass, ADDON_VACUUMS) and (stop := hass.data.get("sextant_robot_tick_stop")):
+        stop()
+    if api_mod.yields(hass, ADDON_RADAR) and (task := hass.data.pop("sextant_radar_task", None)):
+        task.cancel()
+        group_radar.let_go(hass, time.time())
+
+
 async def _check_addon(hass, addon: str, started: bool = False) -> None:
     """Say in Repairs when an add-on has an entry but is not running: nobody makes its sensors then."""
     issue_id = f"addon_not_running_{addon}"
@@ -10424,6 +10563,7 @@ async def _set_up_entry(hass, entry):
     _LOGGER.info("async_setup_entry called")
     # After an unload (reload_code, an options change) this runs first, and async_setup inside it.
     await cycle_recorder.async_open(hass, _CODE_VERSION)
+    _sync_addons(hass)   # before the first thing asks what there is
     await _start_engine(hass)
 
     waited = set()   # the add-on entries whose last setup had to wait
@@ -10434,6 +10574,9 @@ async def _set_up_entry(hass, entry):
     @callback
     def _on_entry_change(change, changed) -> None:
         """Any integration's config entry was added, removed or changed state."""
+        if change is not ConfigEntryChange.UPDATED and changed.domain in _GROUPS:
+            _sync_addons(hass)   # Home Assistant says ADDED before it sets the add-on up
+            _stop_yielded(hass)
         if change is ConfigEntryChange.ADDED and changed.domain == ADDON_TOYBOX:
             ir.async_delete_issue(hass, DOMAIN, _MOVED_TOYBOX)   # what moved to it is back
         if changed.domain == ADDON_CALIBRATION:
@@ -10500,10 +10643,9 @@ async def _set_up_entry(hass, entry):
     """Set up Sextant from a config entry."""
     ok = await async_setup(hass, entry)
     if ok:
-        # After the layout is loaded, so a code reload never shows an add-on an empty one.
-        hass.data.setdefault(DOMAIN, {})["api"] = api_mod.SextantApi(hass)
-
-        group_vacuums.start(hass, entry)
+        _serve_addons(hass)   # at a start of Home Assistant, before it loads the layout and starts the loops
+        if not api_mod.yields(hass, ADDON_VACUUMS):
+            group_vacuums.start(hass, entry)
         # Marketplace raises its repair after it has written the files, so the check then sees the new Python.
         # Listening before the sweep, so a repair raised in between is not missed; a re-download updates it.
         async def _on_issue(event) -> None:

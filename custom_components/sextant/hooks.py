@@ -1,13 +1,19 @@
 """What the groups of rules in this package attach to an engine (EngineState.hooks), and how the core asks them.
 
-For code inside this repository only: a hook may be handed the layout, which holds the Bermuda device ids."""
+A group's hook is handed the layout itself, which holds the Bermuda device ids; an add-on's gets the sections
+of it an add-on may see (api.addon_hooks)."""
 import asyncio
+import copy
 import math
 from collections.abc import Callable, Mapping
 
-from . import api
+from homeassistant.helpers.json import json_bytes
 
-KINDS = ("things", "adjust_fix", "forget", "floor_moved", "floor_factors")
+from . import api
+from .const import ADDON_PAYLOAD
+
+# Say of a new kind which of its arguments is the layout: api.LAYOUT_ARGUMENT.
+KINDS = ("things", "adjust_fix", "forget", "floor_moved", "floor_factors", "payload")
 
 
 def new() -> dict[str, dict[str, Callable]]:
@@ -21,12 +27,56 @@ def add(hooks: dict, kind: str, owner: str, function: Callable) -> None:
     hooks[kind][owner] = function
 
 
+def not_running(_layout) -> None:
+    """The source of things of a group whose add-on is installed but not running: what it places is unknown."""
+
+
+def no_fields(_what: str) -> dict:
+    """The payload of an add-on that gives none, or is not running."""
+    return {}
+
+
+def payload(hooks: dict, what: str) -> dict:
+    """The fields of the add-ons in what the pages get (const.ADDON_PAYLOAD), the empty value for one not given, or that
+    Home Assistant could not send: it would refuse the whole message for it."""
+    found = {}
+    for owner, function in hooks["payload"].items():
+        if not (fields := ADDON_PAYLOAD.get(owner, {}).get(what)):
+            continue
+        key, own = ("payload", owner, what), {}
+        try:
+            own = function(what)
+            if not isinstance(own, Mapping):
+                raise TypeError("not a mapping of names to values")
+            own = {name: own[name] for name in fields if name in own}
+            api._failing.discard(key)
+        except (Exception, asyncio.CancelledError):  # noqa: BLE001 - as in api.run_after_cycle
+            own = {}
+            api._say_failed(key, function, "payload")
+        for name, empty in fields.items():
+            found[name] = copy.deepcopy(empty)
+            if name not in own:
+                continue
+            try:
+                if not isinstance(own[name], (list, type(None)) if empty is None else type(empty)):
+                    raise TypeError(f"not a {'list or None' if empty is None else type(empty).__name__}")
+                json_bytes(own[name])
+                found[name] = own[name]
+                api._failing.discard((*key, name))
+            except (Exception, asyncio.CancelledError):  # noqa: BLE001 - as above
+                api._say_failed((*key, name), function, f"payload field {name}")
+    return found
+
+
 def things(hooks: dict, layout) -> dict[str, bool] | None:
     """Every thing the groups place themselves, and whether it may have sensors now.
 
-    None when a source failed: its things are then unknown, not gone, and nothing may be deleted on this answer."""
+    None when a source failed or is not running: its things are then unknown, not gone, and nothing may be deleted on this answer."""
     found, failed = {}, False
     for owner, function in hooks["things"].items():
+        if function is not_running:   # no failure to warn of: it may be starting
+            failed = True
+            continue
         key = ("things", owner)
         try:
             own = function(layout)

@@ -35,7 +35,7 @@ CORE_NAMES = {
 # What the rest of the package reads of each group, by the file that does.
 GROUP_NAMES = {
     "radar": {
-        "__init__.py": {"TUNING", "attach", "_radar_loop", "fresh_targets", "pins_changed"},
+        "__init__.py": {"TUNING", "attach", "_radar_loop", "fresh_targets", "let_go", "pins_changed"},
         "ws.py": {"_radar_specs", "_radar_targets", "_radar_room"},
     },
     "vacuums": {
@@ -146,7 +146,8 @@ def test_a_group_reads_the_settings_it_declares(path):
 def test_every_group_is_attached_at_import():
     """No setup has run here: a cycle that finds a group missing would sweep the settings of its things."""
     attached = {kind: list(owners) for kind, owners in sextant._engine.hooks.items()}
-    assert attached == {"things": ["vacuums"], "adjust_fix": ["radar"], "forget": ["radar"], "floor_moved": ["radar", "wifi"], "floor_factors": ["wifi"]}
+    assert attached == {"things": ["vacuums"], "adjust_fix": ["radar"], "forget": ["radar"], "floor_moved": ["radar", "wifi"],
+                        "floor_factors": ["wifi"], "payload": []}
     assert {owner for owners in attached.values() for owner in owners} == {_name(path) for path in GROUPS}
 
 
