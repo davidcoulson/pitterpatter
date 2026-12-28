@@ -126,8 +126,9 @@ def restore(saved) -> None:
     """Serving begins now: begin() gives the visits, and the rooms are taken as found."""
     global _event_visits, _settles, _event_places, _place_pending
     _event_visits, _settles, _event_places, _place_pending = {}, None, {}, {}
-    _person_sleep.update(saved.get("sleep") or {})
-    _gps_asked.update(saved.get("asked") or {})
+    for table, part in ((_person_sleep, "sleep"), (_gps_asked, "asked")):
+        table.clear()   # what it kept from before may be long out of date
+        table.update(saved.get(part) or {})
 
 
 @world.reads("registry.entities", plain=lambda registry: None)
