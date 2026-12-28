@@ -177,9 +177,11 @@ resting by a wall splits its evidence and stays under the rules above.
 **Moving, and out of its room.** Clear moves want one room to have most of
 the fix, and a fix between two rooms never gives it. A tag that reports its
 own motion helps: while it says moving and its fix is more than
-`zone_unlock_margin` outside the room, for `zone_clear_secs`, it is shown in
-the room the fix is in, though no room leads yet. It also gives up its spot as
-soon as it is `subzone_unlock_margin` off it. A tag at rest, or one that says
+`zone_unlock_margin` outside the room, for `zone_clear_secs`
+(`zone_switch_secs` with that at 0), it is shown in the room the fix is in,
+though no room leads yet; one not next door has to hold the fix for
+`far_move_secs`. It also gives up its spot as
+soon as it is `subzone_lock_release_m` off it. A tag at rest, or one that says
 nothing about motion, keeps to the rules above.
 
 **Put down.** A carried thing - a bag, a wallet, a laptop, AirPods in their

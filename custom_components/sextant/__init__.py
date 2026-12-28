@@ -7857,28 +7857,30 @@ def _room_left(c):
     # though no one room has the lead yet, so it takes the room its fix is in, lock or not. The smoothed
     # shares forget the old room slowly and split the rest among the rooms walked through: Fry,
     # 2026-12-27 22:56, 10 m from the Sewing Room, was shown in it for 47 s while Kitchen, Morning Room
-    # and Great Room shared the evidence. Phones and watches have no such word and
-    # keep to the rules below: replayed, they flipped more for the same wait.
-    out = None
-    if (c.slot in TAG_MOVED and not c.hold and not c.still and not c.lone_secs and not c.parked and c.incumbent != c.home
-            and isinstance(c.scale, (int, float)) and c.scale > 0 and not _point_in_no_go(c.center, c.zone_polys)):
-        poly = next((p for zid, p, _b, _n in c.zone_polys if zid == c.incumbent), None)
-        if poly is not None and poly.distance(Point(c.center)) > _tuning(c.layout, "zone_unlock_margin") * c.scale:
-            was = c.st.get("out")
-            # A silence is not time spent out of it.
-            kept_on = was and was[0] == c.incumbent and c.now - was[2] <= max(CROSS_GAP_S, 2.0 * float(secToUpdate))
-            out = (c.incumbent, was[1] if kept_on else c.now, c.now)
-    c.st.pop("out", None)   # only there while it is out: the saved form is as it was
-    if out:
-        c.st["out"] = out
-    top = max((z for z in c.shares if z != c.incumbent and z not in c.barred), key=c.shares.get, default=None)
-    if out is None or top is None:
+    # and Great Room shared the evidence. Phones and watches have no such word and keep to the rules below:
+    # replayed, they flipped more for the same wait.
+    was = c.st.pop("out", None)   # (room left, since, last seen out, room the fix is in, since)
+    if (c.slot not in TAG_MOVED or c.hold or c.still or c.lone_secs or c.parked or c.incumbent == c.home
+            or not isinstance(c.scale, (int, float)) or c.scale <= 0 or _point_in_no_go(c.center, c.zone_polys)):
         return None
-    dwell = _tuning(c.layout, "zone_clear_secs") or _tuning(c.layout, "zone_switch_secs")
-    if _far_move(c.zone_polys, c.incumbent, top, c.scale):
-        dwell = max(dwell, _tuning(c.layout, "far_move_secs"))
-    if c.now - out[1] >= dwell:
-        return _take_room(c, top)
+    here = Point(c.center[0], c.center[1])
+    rooms = [(zid, p) for zid, p, _b, no_go in c.zone_polys if not no_go]
+    left = next((p for zid, p in rooms if zid == c.incumbent), None)
+    if left is None or left.distance(here) <= _tuning(c.layout, "zone_unlock_margin") * c.scale:
+        return None
+    room = next((zid for zid, p in rooms if p.covers(here)), None)
+    # A silence is not time spent out of it.
+    if not was or was[0] != c.incumbent or c.now - was[2] > max(CROSS_GAP_S, 2.0 * float(secToUpdate)):
+        was = (c.incumbent, c.now, c.now, None, c.now)
+    c.st["out"] = out = (c.incumbent, was[1], c.now, room, was[4] if room == was[3] else c.now)
+    if room is None or room in c.barred:
+        return None
+    # Not next door: the fix has to have been in that room itself for far_move_secs.
+    if _far_move(c.zone_polys, c.incumbent, room, c.scale) and c.now - out[4] < _tuning(c.layout, "far_move_secs"):
+        return None
+    if c.now - out[1] >= (_tuning(c.layout, "zone_clear_secs") or _tuning(c.layout, "zone_switch_secs")):
+        c.st.pop("out")
+        return _take_room(c, room)
 
 
 def _room_habits(c):
@@ -8442,6 +8444,12 @@ def _elect_subzone(state, entity, floor_name, zone, zone_locked, point, kf_state
     # 1.8 m apart are both within the release distance, so Sam's phone
     # stayed on Alex's table all night (2026-11-06).
     on_other = any(poly.contains(Point(*center)) for sid, _p, poly in polys if sid != current)
+    # Well off it on a collar that says moving, with no proxy or pin of the spot saying otherwise: not a wander to wait
+    # out, locked or not, and the smoothed share is of where it was. The next spot is entered as ever.
+    if slot in TAG_MOVED and away_px is not None and away_px > release_px > 0 and shares.get(current, 0.0) < enter_for(current):
+        probs.pop(current, None)
+        st["value"], st["pending"], st["since"] = ("unknown", zone), None, now
+        return st["value"]
     if current != "unknown" and zone_locked and away_px is not None and away_px <= release_px and not on_other:
         st["pending"] = None
         # A still thing stays on its couch / table / hook: its fix wanders
@@ -8461,10 +8469,6 @@ def _elect_subzone(state, entity, floor_name, zone, zone_locked, point, kf_state
                 candidate = st["value"]
             else:
                 candidate = ("unknown", zone)
-        # Off it on a collar that says moving: not a wander to wait out.
-        if candidate[0] == "unknown" and slot in TAG_MOVED:
-            st["value"], st["pending"], st["since"] = candidate, None, now
-            return candidate
     else:
         # Each spot against its own threshold: the best one that clears it.
         cleared = {s: p for s, p in contenders.items() if p >= enter_for(s)}
