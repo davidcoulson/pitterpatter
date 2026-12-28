@@ -6,7 +6,7 @@ PARENT = "sextant"
 PARENT_NAME = "Sextant"
 PARENT_URL = "https://github.com/davidcoulson/sextant"
 # The release that carries the radar interface: set it to that release's number before publishing.
-MIN_SEXTANT = "2026.12.28.1"
+MIN_SEXTANT = "2026.12.27.2"
 INTERFACES = (1,)
 # The identifier of the core's own device, which the sensor sits on.
 CORE_DEVICE = ("sextant", "sextant_system")
