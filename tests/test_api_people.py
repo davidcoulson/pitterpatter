@@ -218,6 +218,15 @@ def test_someone_home_by_gps_alone_is_not_told_to_come_home_when_the_source_chan
     assert cycle()[1:] == ("gps", APP, []) and cycle()[3] == []
 
 
+def test_an_add_on_whose_gps_fails_reads_as_nobody_serving(gps_only, monkeypatch):
+    _states, cycle = gps_only
+    _serve(monkeypatch, people=_people_source(evidence=RuntimeError("broken")))
+    evidence, at = sextant._gps_held[PERSON]
+    assert cycle()[1:3] == ("gps", APP) and sextant._gps_held[PERSON] == (evidence, at)
+    monkeypatch.setitem(sextant._gps_held, PERSON, (evidence, at - sextant.EVENTS_SETTLE_S))
+    assert cycle()[1] != "gps" and sextant._person_visits[PERSON]["arrived"] == 5.0
+
+
 def test_someone_who_goes_while_nobody_serves_is_told_to_have_left_once(gps_only, monkeypatch):
     states, cycle = gps_only
     _serve(monkeypatch, people=None)
@@ -334,7 +343,7 @@ def test_good_answers_are_passed_on():
     {"sources": None}, {"sources": ({},)}, {"ignored": ["x"]}, {"ignored": [{"entity": 5}]},
     {"leave_m": None}, {"leave_m": True}, {"leave_m": float("nan")}, {"networks": None}, {"networks": ["net"]}, {"networks": [("net", "now")]}])
 def test_evidence_of_another_shape_is_none_at_all(over):
-    assert _people_source(evidence=_evidence(**over)).evidence(None, {}, PERSON, AT) == {"sources": [], "ignored": [], "leave_m": 0.0, "networks": []}
+    assert _people_source(evidence=_evidence(**over)).evidence(None, {}, PERSON, AT) is None
 
 
 @pytest.mark.parametrize("bad", ["x", {}, *({**FIX, **wrong} for wrong in (
@@ -468,7 +477,8 @@ def test_a_new_source_is_given_what_the_last_one_kept(hass, monkeypatch):
 
 @pytest.mark.parametrize("state, sleep, asked", [
     ({}, {PERSON: NIGHT}, {PERSON: AT}), ({"sleep": [], "asked": 5}, {PERSON: NIGHT}, {PERSON: AT}),
-    ({"sleep": {}, "asked": {}}, {}, {}),
+    ({"sleep": {}, "asked": {}}, {PERSON: NIGHT}, {PERSON: AT}),   # as an add-on that has stopped says
+    ({"sleep": {}, "asked": {PERSON: AT}}, {}, {PERSON: AT}),
     ({"sleep": {PERSON: NIGHT, "person.a": {"night": 5}, "person.b": 1, "person.c": {**NIGHT, "rooms": {"Kitchen (F)": "long"}}},
       "asked": {PERSON: AT, "person.a": "now"}}, {PERSON: NIGHT}, {PERSON: AT})])
 def test_what_a_source_says_is_kept_section_by_section_and_cleaned(hass, monkeypatch, state, sleep, asked):

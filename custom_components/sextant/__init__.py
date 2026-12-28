@@ -1409,6 +1409,8 @@ def _adverts(engine):
 def _people_state(hass, engine) -> dict:
     """The nights and who was asked for a location, from whoever keeps them; of each the last known while nobody says."""
     state, kept = _people(engine).state() or {}, hass.data.setdefault(_PEOPLE_SECTION, {})
+    if not any(state.get(part) for part in ("sleep", "asked")):   # an add-on that stopped while Sextant was disabled has emptied it
+        return kept
     for part, clean in (("sleep", runtime_mod.clean_sleep), ("asked", runtime_mod.clean_asked)):
         if isinstance(state.get(part), dict):
             kept[part] = clean(state[part])
@@ -1486,6 +1488,7 @@ def _sync_addons(hass) -> None:
     has = _people(_engine)
     if getattr(has, "source", has) is not getattr(had, "source", had):   # an add-on's is wrapped anew at every sync
         has.restore(copy.deepcopy(kept))
+        hass.data.pop("sextant_person_owners", None)   # the sensors that came with it may be of somebody who owns nothing now
 
     spec, page = _tuning_with(api_mod.addon_tuning(hass))
     # In place, where others hold them, and never without a setting that stays: another thread may be reading.
@@ -6067,10 +6070,13 @@ def _update_person_sensors(state, hass):
         presences = list(presence_by_ent.values())
         slug = person.split(".", 1)[1]
         seen_by = people.evidence(hass, layout, person, now)
-        if people is not _NO_PEOPLE:
+        gps_read = people is not _NO_PEOPLE and seen_by is not None   # None: an add-on's that failed
+        if gps_read:
             _gps_held[person] = (seen_by, now)
         elif person in _gps_held and now - _gps_held[person][1] < EVENTS_SETTLE_S:
             seen_by = _gps_held[person][0]
+        elif seen_by is None:
+            seen_by = _NO_PEOPLE.evidence()
         leave_m = seen_by["leave_m"]
         last_heard = max(heard.values()) if heard else None
         # The first usable source, unless BLE has lost them and another has a newer fix
@@ -6222,7 +6228,7 @@ def _update_person_sensors(state, hass):
             _wifi_lost.setdefault(person, given)
         via = persons_mod.home_via(presence, gps, wifi_home)
         # Nobody reads GPS: no word that who was home by it has left, and the next source would tell an arrival.
-        if via or people is not _NO_PEOPLE or prev_visit.get("via") != "gps":
+        if via or gps_read or prev_visit.get("via") != "gps":
             _person_visits[person] = persons_mod.visit(_person_visits.get(person), via, last_heard, now)
         people.rest(hass, layout, person, _person_places.get(person), person in pets, now)
         try:

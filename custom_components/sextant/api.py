@@ -859,16 +859,17 @@ def _shown_people(addon: str, source):
     """An add-on's people source as the person stage asks it: only the shared sections, and a call that fails or answers
     something of the wrong shape answers as if nobody served."""
     guard = functools.partial(_guard, "people", addon, source)
-    nobody = _core()._NO_PEOPLE
 
     def shown(name, *how):
         ask = guard(name, *how)
         return lambda hass, layout, *rest: ask(hass, _shown(layout, SHARED_SECTIONS), *rest)
 
-    begin, found, tell, events = shown("begin"), shown("evidence", nobody.evidence, _is_evidence), guard("told", good=_is_visit), guard("events")
+    begin, found, tell, events = shown("begin"), shown("evidence", lambda: None, _is_evidence), guard("told", good=_is_visit), guard("events")
 
-    def evidence(*args) -> dict:
-        answer = found(*args)   # a bad fix is left out alone: the rest still stands
+    def evidence(*args) -> dict | None:
+        if (answer := found(*args)) is None:
+            return None
+        # A bad fix is left out alone: the rest still stands.
         return {**answer, "sources": [dict(row) for row in answer["sources"] if _is_source(row)], "ignored": [dict(row) for row in answer["ignored"]],
                 "networks": [tuple(pair) for pair in answer["networks"]]}
 

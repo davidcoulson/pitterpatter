@@ -443,3 +443,60 @@ def test_someone_only_gps_knows_is_told_after_a_long_gap_too(house, home):
     assert [e for later in (10, 400, 10) for e in house.cycle(later)] == []
     back()
     assert house.cycle() == (ARRIVED if home else LEFT) and house.cycle() == []
+
+
+# --- an add-on that fails, and a Sextant that is away ----------------------------------- #
+
+@pytest.mark.parametrize("fails", [1, 50])
+def test_gps_that_cannot_be_read_says_nobody_has_left(house, fails):
+    house.settled()
+    house.install(), house.up(), house.cycle()
+
+    def broken(*args):
+        raise RuntimeError("broken")
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(engine.people, "usable_gps", broken)
+        assert [e for _ in range(fails) for e in house.cycle()] == []
+    assert house.cycle() == [] and house.cycle() == []
+    house.go(home=False)
+    assert house.cycle() == LEFT and house.cycle() == []
+
+
+@pytest.mark.parametrize("back", [False, True])
+def test_someone_who_owns_nothing_any_more_loses_the_sensor_after_a_change_of_hands_too(house, back):
+    house.settled()
+    house.install(), house.up(), house.cycle()
+    house.down()
+    house.hass.data["sextant"]["layout"] = {**LAYOUT, "thing_owners": {}}   # the core has seen it, and has no such sensor now
+    house.cycle()
+    assert PET_SLEEP in house.sleepers()
+    if back:
+        house.entry = Entry()
+        del house.entries[DOMAIN]
+        asyncio.run(sextant_people.async_remove_entry(house.hass, house.entry))
+        sextant._sync_addons(house.hass)
+    else:
+        house.up()
+    house.cycle()
+    assert set(house.sleepers()) == {SLEEP}
+
+
+@pytest.mark.parametrize("removed", [True, False])
+def test_the_nights_outlive_a_sextant_that_was_disabled(house, removed):
+    house.settled()
+    house.install(), house.up(), house.cycle(), house.cycle()
+    engine._gps_asked[PERSON] = 7.0
+    nights = engine.state()
+    sextant._stop_serving(house.hass)   # its unload, in this order
+    asyncio.run(sextant._save_runtime(house.hass, final=True))
+    house.down()                        # the add-on's reload, whose setup waits
+    if removed:
+        del house.entries[DOMAIN]
+        asyncio.run(sextant_people.async_remove_entry(house.hass, house.entry))
+    sextant._sync_addons(house.hass)
+    asyncio.run(sextant._restore_runtime(house.hass))
+    sextant._serve_addons(house.hass)
+    if not removed:
+        house.up()
+    assert nights["sleep"] and (group_people if removed else engine).state() == nights
