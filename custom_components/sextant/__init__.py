@@ -1407,10 +1407,12 @@ def _adverts(engine):
 
 
 def _people_state(hass, engine) -> dict:
-    """The nights and who was asked for a location, from whoever keeps them; the last known while nobody does."""
-    if (state := _people(engine).state()) is not None:
-        hass.data[_PEOPLE_SECTION] = state
-    return hass.data.get(_PEOPLE_SECTION) or {}
+    """The nights and who was asked for a location, from whoever keeps them; of each the last known while nobody says."""
+    state, kept = _people(engine).state() or {}, hass.data.setdefault(_PEOPLE_SECTION, {})
+    for part, clean in (("sleep", runtime_mod.clean_sleep), ("asked", runtime_mod.clean_asked)):
+        if isinstance(state.get(part), dict):
+            kept[part] = clean(state[part])
+    return kept
 
 
 def _wifi_state(hass, engine) -> dict | None:
@@ -1438,10 +1440,10 @@ def _wifi_hand_over(hass, engine) -> None:
 def _told_visits(people) -> dict:
     """The visits as the events are told them, and as they are saved: nobody can say whether those lost with
     Wi-Fi have left, so theirs stays the one the events last heard of."""
-    now = time.time()
+    now, last = time.time(), _settle_visits or {}   # the core's own memory, for when nobody serves or cannot say
     held = [p for p, v in _person_visits.items()
             if p in _wifi_lost or (now < _wifi_settle.get(p, 0.0) and v.get("arrived") is None)]
-    return {**_person_visits, **{p: told for p in held if (told := people.told(p)) is not None}}
+    return {**_person_visits, **{p: told for p in held if (told := people.told(p) or last.get(p)) is not None}}
 
 
 def _frame_moved(hass, engine, floor) -> None:
@@ -1479,10 +1481,12 @@ def _sync_addons(hass) -> None:
         if api_mod.yields(hass, addon) and addon not in made["payload"]:
             hooks.add(made, "payload", addon, hooks.no_fields)
     _wifi_state(hass, _engine)   # from the source that is going, for the one that comes
-    kept = _people_state(hass, _engine)
+    kept, had = _people_state(hass, _engine), _people(_engine)
     _engine.hooks = made
     _wifi_hand_over(hass, _engine)
-    _people(_engine).restore(kept)
+    has = _people(_engine)
+    if getattr(has, "source", has) is not getattr(had, "source", had):   # an add-on's is wrapped anew at every sync
+        has.restore(kept)
 
     spec, page = _tuning_with(api_mod.addon_tuning(hass))
     # In place, where others hold them, and never without a setting that stays: another thread may be reading.
@@ -5256,8 +5260,8 @@ _wifi_settle = {}
 WIFI_GRACE_S = 60.0
 WIFI_LOST_S = 3600.0
 # When telling the events starts: a restart's first minutes, with GPS and Wi-Fi not loaded yet,
-# can read someone away who never moved, and that must not run a routine. And the visits they are
-# told from until then, for a source of them that comes late: the first cycle's, with what was told since.
+# can read someone away who never moved, and that must not run a routine. And the visits they were
+# last told from (the first cycle's, until something is told), for a source of them that comes late or cannot say.
 _settle_visits = None
 _events_from = 0.0
 # person -> (room, floor) while in a real room.
@@ -5578,7 +5582,8 @@ async def _restore_runtime(hass):
         if "wifi_lost" in v:
             _wifi_lost[person] = v.pop("wifi_lost")
     hass.data[_PEOPLE_SECTION] = {part: back.get(part) or {} for part in ("sleep", "asked")}
-    _people(_engine).restore(hass.data[_PEOPLE_SECTION])
+    if _settle_visits is None:   # else only the entry was reloaded: whoever serves goes on, and restore() would start them anew
+        _people(_engine).restore(hass.data[_PEOPLE_SECTION])
     _last_charging.update(back.get("charging") or {})
     # Doors and who was shut in behind them: without these every reload made a closed door one
     # nobody saw shut, which a long lead through the wall may enter.
@@ -5963,11 +5968,9 @@ def _update_person_sensors(state, hass):
         _wifi_since.pop(person, None)
     log_rows = []
     global _settle_visits, _events_from, _exit_doors
-    people, adverts, now = _people(state), _adverts(state), time.time()
-    if by_person and _settle_visits is None:
-        _settle_visits, _events_from = dict(_person_visits), now + EVENTS_SETTLE_S
-    people.begin(hass, layout, by_person, _settle_visits if now < _events_from else _person_visits, _events_from)
+    people, adverts = _people(state), _adverts(state)
     if not by_person:
+        people.begin(hass, layout, by_person, {}, _events_from)   # the nights of those who are gone
         return
     classes = layout.get("thing_classes") or {}
     pets = persons_mod.pet_persons(by_person, classes)
@@ -5975,7 +5978,7 @@ def _update_person_sensors(state, hass):
     rows = {r.get("ent"): r for r in (hass.data.get(DOMAIN, {}).get("apitricords") or []) if isinstance(r, dict)}
     chargers = layout.get("thing_charging_entity") or {}
     from . import watch_adverts  # noqa: PLC0415
-    stale = _tuning(layout, "stale_after_secs")
+    now, stale = time.time(), _tuning(layout, "stale_after_secs")
     home = (getattr(hass.config, "latitude", None), getattr(hass.config, "longitude", None))
     trackers = hass.data.get("sextant_trackers") or {}
     try:
@@ -5996,6 +5999,9 @@ def _update_person_sensors(state, hass):
     # The networks the router's clients are on: the house's own (persons.ssid_left).
     home_ssids = {c["ssid"] for c in (view.get("candidates") or {}).values()
                   if c.get("ssid") and isinstance(c["ssid"], str)}   # a router may say a number, or worse
+    if _settle_visits is None:
+        _settle_visits, _events_from = dict(_person_visits), now + EVENTS_SETTLE_S
+    people.begin(hass, layout, by_person, _settle_visits if now < _events_from else _told_visits(people), _events_from)
     near = (lambda floor, a, b: frozenset((a, b)) in _room_pairs(hass, layout, floor)) if _tuning(layout, "together_hold") else None
     for person, things in by_person.items():
         candidates, heard, presence_by_ent, locked = [], {}, {}, set()
@@ -6198,8 +6204,9 @@ def _update_person_sensors(state, hass):
         # shortcut: after the hour and then a restart, a return on BLE or GPS while the start settles tells no
         # arrival; telling it would risk a false one when the router's trackers load late.
         if (now - _wifi_lost.get(person, now) > WIFI_LOST_S and persons_mod.home_via(presence, gps, wifi_home) in (None, "wifi")
-                and ((not said and now >= _events_from) or (people.told(person) or {}).get("arrived") is None)):
+                and ((not said and now >= _events_from) or (people.told(person) or _settle_visits.get(person) or {}).get("arrived") is None)):
             people.unknown(person)   # gone for good, or back after that: the events take up the sensors, silently
+            _settle_visits.pop(person, None)
         if persons_mod.home_via(presence, gps, wifi_home) or gps_gone or (said and not wifi_raw):
             _wifi_lost.pop(person, None)   # something says where they are
         elif not said and prev_visit.get("via") == "wifi":
@@ -6246,9 +6253,12 @@ def _update_person_sensors(state, hass):
     if log_rows:
         hass.async_add_executor_job(person_log_mod.append, hass.config.path(person_log_mod.LOG_DIRNAME), log_rows,
                                     _tuning(layout, "person_log_hours"))
-    people.events(hass, _told_visits(people), _person_places, pets, now)
-    if now < _events_from and people is not _NO_PEOPLE:   # so that whoever takes over while settling tells no arrival twice
-        _settle_visits = {p: told for p in _person_visits if (told := people.told(p)) is not None}
+    told = _told_visits(people)
+    people.events(hass, told, _person_places, pets, now)
+    if now >= _events_from:
+        _settle_visits = told
+    elif people is not _NO_PEOPLE:   # so that whoever takes over while settling tells no arrival twice
+        _settle_visits = {p: v for p in _person_visits if (v := people.told(p) or _settle_visits.get(p)) is not None}
     try:
         source.sample(hass, layout, view, by_person, rows, classes, now)
     except Exception as e:  # noqa: BLE001 - the signal map is a picture, never a stop

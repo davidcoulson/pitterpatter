@@ -671,3 +671,72 @@ def test_an_answer_that_cannot_be_looked_up_stops_nobody_else(house, cycle, monk
     broken[0] = True
     cycle.on_wifi[0] = False   # Sam leaves while Robin's answer is bad
     assert cycle()[1] == ["sextant_person_left"]
+
+
+def _people_go(house, monkeypatch):
+    """The people source stops serving, as an add-on's does while it is reloaded."""
+    monkeypatch.setattr(group_people, "attach", lambda hooks: None)
+    sextant._sync_addons(house.hass)
+    assert not sextant._engine.hooks["people"]
+
+
+def _saved_visit(house, monkeypatch):
+    saved = {}
+    monkeypatch.setattr(sextant.runtime_mod, "snapshot", lambda now, **kwargs: saved.update(kwargs) or {})
+    asyncio.run(sextant._save_runtime(house.hass))
+    return saved["visits"][PERSON]
+
+
+@pytest.mark.parametrize("first", ["people", "wifi"])
+def test_people_and_wifi_both_away_and_back_tell_no_arrival(house, cycle, monkeypatch, first):
+    attach, entry = group_people.attach, _set_up(house)
+    since = cycle()[0]
+    _unload(house, entry)
+    assert cycle(30) == (since, []) and cycle(60) == (None, [])   # Wi-Fi's word is dropped; the events count them home
+    _people_go(house, monkeypatch)
+    for _ in range(2):
+        assert cycle() == (None, []) and _saved_visit(house, monkeypatch)["arrived"] == since
+    monkeypatch.setattr(group_people, "attach", attach)
+    monkeypatch.setattr(group_people, "_event_visits", {})   # one that knows nothing yet
+    monkeypatch.setattr(group_people, "_settles", None)
+    if first == "people":
+        sextant._sync_addons(house.hass)
+        assert cycle() == (None, []) and _saved_visit(house, monkeypatch)["arrived"] == since
+    _set_up(house)
+    arrived, events = cycle()
+    assert arrived and events == [] and cycle(400) == (arrived, [])
+
+
+def test_someone_gone_past_the_hour_is_forgotten_with_nobody_serving_people_too(house, cycle, monkeypatch):
+    entry = _set_up(house)
+    since = cycle()[0]
+    _unload(house, entry)
+    cycle(30), cycle(60)
+    _people_go(house, monkeypatch)
+    assert cycle()[1] == [] and _saved_visit(house, monkeypatch)["arrived"] == since
+    cycle(sextant.WIFI_LOST_S)
+    assert _saved_visit(house, monkeypatch)["arrived"] is None
+
+
+def test_a_people_source_whose_told_fails_does_not_lose_who_wifi_lost(house, cycle):
+    entry = _set_up(house)
+    since = cycle()[0]
+    _unload(house, entry)
+    cycle(30), cycle(60)
+    broken = types.SimpleNamespace(**{**vars(group_people.SOURCE), "told": lambda person: 1 / 0})
+    assert sextant._told_visits(api._shown_people("sextant_wifi", broken))[PERSON]["arrived"] == since
+
+
+def test_leaving_while_home_assistant_was_down_is_told_by_a_people_source_that_comes_late(house, cycle, monkeypatch):
+    attach, entry = group_people.attach, _set_up(house)
+    cycle()
+    _restart(house, monkeypatch)
+    cycle.clock[0] += 7200
+    cycle.on_wifi[0] = False
+    _unload(house, entry)
+    _people_go(house, monkeypatch)
+    assert cycle()[1] == []
+    monkeypatch.setattr(group_people, "attach", attach)
+    _set_up(house)
+    assert cycle()[1] == []   # settling
+    assert cycle(400) == (None, LEFT) and cycle(400) == (None, [])

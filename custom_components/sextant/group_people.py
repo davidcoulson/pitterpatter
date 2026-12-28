@@ -123,6 +123,9 @@ def state() -> dict:
 
 
 def restore(saved) -> None:
+    """Serving begins now: begin() gives the visits, and the rooms are taken as found."""
+    global _event_visits, _settles, _event_places, _place_pending
+    _event_visits, _settles, _event_places, _place_pending = {}, None, {}, {}
     _person_sleep.update(saved.get("sleep") or {})
     _gps_asked.update(saved.get("asked") or {})
 
