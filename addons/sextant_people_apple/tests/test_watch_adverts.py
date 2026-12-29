@@ -1,6 +1,16 @@
-"""Apple manufacturer data split into messages (sextant.watch_adverts)."""
-import sextant  # noqa: F401
-from sextant import watch_adverts as wa
+"""Apple manufacturer data split into messages (watch_adverts.py)."""
+import types
+
+import pytest
+
+from conftest import _stubs
+from sextant_people_apple import link, watch_adverts as wa
+
+
+@pytest.fixture(autouse=True)
+def _tapped(monkeypatch):
+    """Sextant's recorder, which records nothing here."""
+    monkeypatch.setattr(link, "api", lambda: types.SimpleNamespace(tap=lambda kind, name, fn, **how: fn))
 
 
 def test_nearby_info_is_found_among_other_messages():
@@ -137,12 +147,11 @@ def test_a_thing_whose_sensors_were_renamed_reads_the_tracker_on_their_device(mo
     from types import SimpleNamespace as NS
     import homeassistant.components as comps
     from homeassistant.helpers import entity_registry as er
-    from conftest import FakeEntityRegistry
     info = NS(time=time.monotonic(), manufacturer_data={wa.APPLE: bytes.fromhex("10057b1caabbcc")})
     bluetooth = NS(async_last_service_info=lambda h, a, c: info if a == "AA" else None)
     monkeypatch.setitem(sys.modules, "homeassistant.components.bluetooth", bluetooth)
     monkeypatch.setattr(comps, "bluetooth", bluetooth, raising=False)
-    reg = FakeEntityRegistry()
+    reg = _stubs.FakeEntityRegistry()
     reg.add("sensor.m_phone_estimated_distance", platform="private_ble_device", device_id="d1")
     reg.add("sensor.other_phone_estimated_distance", platform="bermuda", device_id="d2")
     for eid, dev, platform in (("device_tracker.m_new_iphone_bermuda_tracker", "d1", "bermuda"),
@@ -224,6 +233,15 @@ def test_an_advert_home_assistant_drops_is_read_from_the_scanners(monkeypatch):
 def test_a_tracker_is_its_own():
     """Sextant: Apple Devices is given the tracker (api._shown_adverts), never the id."""
     assert wa.tracker_of(None, "device_tracker.ipad") == "device_tracker.ipad"
+
+
+def test_a_things_id_or_tracker_is_no_part_of_the_in_use_key(monkeypatch):
+    asked, keys = [], []
+    monkeypatch.setattr(wa, "_latest", lambda hass, ent, max_age, irk=None: asked.append(irk))
+    monkeypatch.setattr(link, "api", lambda: types.SimpleNamespace(
+        tap=lambda kind, name, fn, **how: lambda held, *key: keys.append((name, key)) or fn(held, *key)))
+    assert wa.in_use_now(None, "laptop", 60, "made-up-id") is None
+    assert asked == ["made-up-id"] and keys == [("adverts.in_use_now", ("laptop", 60))]
 
 
 def test_a_start_that_fails_halfway_takes_everything_back(monkeypatch):

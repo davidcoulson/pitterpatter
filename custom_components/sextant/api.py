@@ -18,9 +18,10 @@ import voluptuous as vol
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.service import async_register_admin_service
 
-from . import activity, calibration, election_log, history, person_log, runtime, tuning_page, watch_adverts, wifi, world
+from . import activity, calibration, election_log, history, person_log, runtime, tuning_page, wifi, world
 from .const import (
     ADDON_COMMANDS, ADDON_NAMES, ADDON_RADAR, ADDON_SECTIONS, ADDON_SERVICES, DOMAIN, DROPPED, FAMILY, GROUP_COMMANDS, GROUP_TAPS, HANDED_OVER,
     PLACED_FIELDS, SHARED_SECTIONS)
@@ -208,7 +209,7 @@ class SextantApi:
         And state() -> {"sleep", "asked"}, which is saved (a part left out keeps its last), and restore(that): you begin
         serving now, so forget the visits, rooms and pending changes the events were told from; begin() gives the visits.
         The core's own group is asked first until the core yields it.
-        "adverts" is an object with ADVERT_CALLS, as group_apple.SOURCE: worn(hass, thing, max_age) -> bool or None;
+        "adverts" is an object with ADVERT_CALLS, as SOURCE in its engine.py: worn(hass, thing, max_age) -> bool or None;
         in_use(hass, thing, max_age, tracker) -> bool or None, ``tracker`` the device_tracker of a thing not named after
         its own, else None; attributes(watches, phones, screens, now, before) -> the location sensor's ADVERT_FIELDS.
         "pets" is an object with PET_CALLS, as group_pets.SOURCE: outside(hass, layout, thing, class, proxies that hear it,
@@ -910,13 +911,27 @@ def _are_adverts(answer) -> bool:
         and all(isinstance(thing, str) and ADVERT_FIELDS[name](value) for thing, value in rows.items()) for name, rows in answer.items())
 
 
+def _tracker_of(hass, irk) -> str | None:
+    """The tracker of the Private BLE Device entry with this id, or None."""
+    try:
+        registry = er.async_get(hass)
+        for entry in hass.config_entries.async_entries("private_ble_device"):
+            if entry.data.get("irk") == irk:
+                for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
+                    if entity.entity_id.startswith("device_tracker."):
+                        return entity.entity_id
+    except Exception:  # noqa: BLE001 - no registry: nothing found
+        pass
+    return None
+
+
 def _shown_adverts(addon: str, source):
     """An add-on's reader of the watches' and screens' advertisements. It is given a thing's tracker, never its id."""
     guard = functools.partial(_guard, "adverts", addon, source)
     in_use = guard("in_use", lambda: UNREAD, lambda answer: answer is None or isinstance(answer, bool))
     return types.SimpleNamespace(
         worn=guard("worn", lambda: UNREAD, lambda answer: answer is None or isinstance(answer, bool)),
-        in_use=lambda hass, ent, max_age, irk=None: in_use(hass, ent, max_age, watch_adverts.tracker_of(hass, irk) if irk else None),
+        in_use=lambda hass, ent, max_age, irk=None: in_use(hass, ent, max_age, _tracker_of(hass, irk) if irk else None),
         attributes=guard("attributes", dict, _are_adverts))
 
 

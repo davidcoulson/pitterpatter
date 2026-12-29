@@ -12,7 +12,7 @@ PACKAGE = REPO / "addons/sextant_people_apple/custom_components/sextant_people_a
 
 
 def test_its_copies_of_the_core_s_files_are_identical():
-    for name in ("requires.py", "watch_adverts.py", "person_log.py"):
+    for name in ("requires.py", "person_log.py"):
         assert (PACKAGE / name).read_bytes() == (REPO / "custom_components/sextant" / name).read_bytes(), name
 
 

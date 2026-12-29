@@ -353,7 +353,7 @@ def test_a_phone_on_another_floor_beats_a_watch_that_was_still_ten_minutes_befor
 
 
 def test_a_watch_that_says_it_is_worn_speaks_for_its_owner_and_a_locked_one_drops_out():
-    # The watch's own lock bit (watch_adverts.worn_now) settles what stillness can only guess.
+    # The watch's own lock bit settles what stillness can only guess.
     watch = dict(thing("watch", "watch", still_for=1900, zone="Jack's Room", floor="Second Floor"), conf=0.9)
     phone = dict(thing("phone", "phone", still_for=760, zone="Basement", floor="Basement"), conf=0.5)
     # Unknown: the old rule (phone carried to another floor) stands.
@@ -372,7 +372,7 @@ def test_a_watch_that_says_it_is_worn_speaks_for_its_owner_and_a_locked_one_drop
 
 
 def test_a_phone_in_use_speaks_for_its_owner_after_a_worn_watch():
-    """An iPhone in use (watch_adverts.in_use_now) is in its owner's hand: it beats a watch whose
+    """An iPhone in use is in its owner's hand: it beats a watch whose
     lock state is unknown and its own charger, but not a watch that says it is worn."""
     watch = dict(thing("watch", "watch", still_for=30, zone="Kitchen", floor="Ground Floor"), conf=0.9)
     phone = dict(thing("phone", "phone", still_for=1900, zone="Master Bedroom", floor="Second Floor"), conf=0.5)

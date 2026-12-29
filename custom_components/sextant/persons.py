@@ -12,11 +12,11 @@ hour does not; the watch that just crossed the room does. So:
    nightstand whose fix alternates between two points reads as moving. Among those,
    what is usually on a body wins: a pet's own tag, a watch, a phone.
    A watch that says it is worn and unlocked beats all of this, and one that
-   says it is locked takes no part (watch_adverts.worn_now); the rules here
+   says it is locked takes no part (Sextant: Apple Devices reads that); the rules here
    and below guess only for a watch whose lock state is unknown. Their phone
    speaks in its place while the two are together (_phones_beside), unless the
    two name neighbouring rooms and the watch's is the one they were in. Next, an
-   iPhone that says it is in use is in its owner's hand (watch_adverts.in_use_now).
+   iPhone that says it is in use is in its owner's hand (that add-on too).
 3. When nothing is on the move, the thing that arrived where it is most
    recently wins: the phone that came downstairs this morning, not the
    watch that has sat on its charger since last night. Class does not
@@ -304,7 +304,7 @@ def pick(things, now: float, stale_after: float, watch_still: float = 14400.0,
         recent = age <= RECENT_MOVE_SECS
         return (not recent, -CARRY_PRIORITY.get(t.get("cls"), 0) if recent else 0, age)
 
-    # A watch worn and unlocked is on its owner (watch_adverts.worn_now): it speaks for them.
+    # A watch worn and unlocked is on its owner: it speaks for them.
     if worn := [t for t in fresh if t.get("worn")]:
         beside = _phones_beside(worn, fresh, now, together_m, together_wait, together)
         if not beside:

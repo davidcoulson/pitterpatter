@@ -14,7 +14,7 @@ import pytest
 from shapely.geometry import Point, box
 
 import sextant
-from sextant import bermuda_source, engine_state, group_apple, hooks, replay, ws
+from sextant import bermuda_source, engine_state, hooks, replay, ws
 from sextant import storage as st
 import test_replay_resolve
 from test_setup import _Entry, _full_hass
@@ -81,8 +81,6 @@ def _seeds(n):
         "range_scale": 1.1 + n / 100,
         "thing_gain": 1.2 + n / 100,
         "last_charging": at - 32,
-        "watch_worn": [True, at - 33, False, False],
-        "phone_use": [False, at - 34, False, False],
         "charging_asked": True,
         "together": at - 35,
         "truth_buffer": deque([{"t": at - 36, "gain": 1.0, "estimator": "geometric", "thing_vec": {"r0": 1.5},
@@ -98,8 +96,7 @@ SETS = {"released", "charging_asked"}
 def _table(name):
     if name in engine_state.EngineState.__slots__:
         return getattr(sextant._engine, name)
-    nested = {"thing_gain": lambda: sextant._fingerprint_db.thing_gain, "truth_buffer": lambda: sextant._truth_buffer._by_entity,
-              "watch_worn": lambda: group_apple._watch_worn, "phone_use": lambda: group_apple._phone_use}
+    nested = {"thing_gain": lambda: sextant._fingerprint_db.thing_gain, "truth_buffer": lambda: sextant._truth_buffer._by_entity}
     return nested[name]() if name in nested else getattr(sextant, f"_{name}")
 
 
@@ -306,7 +303,7 @@ def test_what_the_store_lacks_of_a_thing_it_holds_stays_as_it_is_in_memory(hass,
 # --- forgetting a thing ------------------------------------------------------ #
 
 NEVER = {"released", "tag_beacons", "tag_activity", "door_seen", "door_kept", "habits_last", "habits_step", "habits",
-         "last_charging", "watch_worn", "phone_use", "charging_asked", "together", "truth_buffer"}
+         "last_charging", "charging_asked", "together", "truth_buffer"}
 COLLAR = {"minor_counts", "last_moving", "still_spot", "shown_activity", "activity_at", "still_since", "collar_run", "slot_runs", "cat_activity"}
 SIGHTING = {"last_seen", "presence_published", "auto_pin_declined", "thing_error_counts"}
 # On disk, and what a restart reads back from it, when nothing is written at the time, and of what no way of forgetting clears.
