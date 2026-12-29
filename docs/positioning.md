@@ -25,11 +25,12 @@ than dropped. A fix that lands outside every room is snapped to the
 nearest room, unless it stays more than `outside_margin_m` beyond every room for
 `outside_secs`, when the thing reads **Outside** instead (`kind: outside`, and
 `outside_m` in its fix). Only the ground floor (level 0, or a plan's only floor
-when none has a level) has a way out: on any other floor the fix is always snapped into a room. A dog has a second way out, since a garden fix lands
+when none has a level) has a way out: on any other floor the fix is always snapped into a room.
+With the add-on [Sextant: Pets](https://github.com/davidcoulson/sextant-pets) a dog has a second way out, since a garden fix lands
 in a room all the same (no proxy out there pulls it out): heard by no more
 than `outside_faint_prox` proxies with the nearest `outside_faint_m` or more
 away, for `outside_secs`, it reads **Outside** too, and comes back in once a
-proxy is within `outside_near_m`. And once no proxy hears her at all, a dog whose GPS tracker (her collar, set on the People card; needs the add-on Sextant: People) says home reads **Outside** rather than home. Never for a cat. A fix in a no-go area is snapped out of it, to the room the
+proxy is within `outside_near_m`. And once no proxy hears her at all, a dog whose GPS tracker (her collar, set on the People card; needs the add-on Sextant: People) says home reads **Outside** rather than home. With Sextant: Pets a cat never reads **Outside** for where its fix lands; without it a cat is placed like any other thing. A fix in a no-go area is snapped out of it, to the room the
 thing is already in while that room's wall is within 1.5 m of the nearest one
 (a fix inside a void is no evidence for either side of it).
 

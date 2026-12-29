@@ -86,11 +86,11 @@ distances in metres.
 | `far_move_secs` | 45 | held that long before a far move; 0 = no longer than any move |
 | `stationary_speed` | 0.3 | m/s; slower is "still" |
 | `stationary_secs` | 20 | still this long locks the room |
-| `outside_margin_m` | 1.0 | metres beyond every room before a fix reads **Outside** (never for a cat, and only on the ground floor); 0 turns it off |
+| `outside_margin_m` | 1.0 | metres beyond every room before a fix reads **Outside** (never for a cat with the add-on Sextant: Pets, and only on the ground floor); 0 turns it off |
 | `outside_secs` | 45 | seconds it must hold, either way |
-| `outside_faint_prox` | 6 | a dog heard by no more than this many proxies, with the nearest `outside_faint_m` or more away, for `outside_secs`, reads **Outside** even when its fix lands in a room (there is no proxy in the garden to pull it out); 0 turns it off |
-| `outside_faint_m` | 3.0 | the nearest proxy this far or farther, with few hearing the dog, means the garden |
-| `outside_near_m` | 1.5 | a proxy within this means the dog is back in the house |
+| `outside_faint_prox` | 6 | with the add-on [Sextant: Pets](https://github.com/davidcoulson/sextant-pets), as the next two: a dog heard by no more than this many proxies, with the nearest `outside_faint_m` or more away, for `outside_secs`, reads **Outside** even when its fix lands in a room (there is no proxy in the garden to pull it out); 0 turns it off |
+| `outside_faint_m` | 3.0 | with the same add-on: the nearest proxy this far or farther, with few hearing the dog, means the garden |
+| `outside_near_m` | 1.5 | with the same add-on: a proxy within this means the dog is back in the house |
 | `zone_unlock_margin` | 1.0 | metres outside the locked room |
 | `zone_unlock_secs` | 30 | for this long to unlock |
 | `zone_clear_secs` | 10 | a fix wholly inside another room (90% of its uncertainty) and `zone_clear_inset_m` in from that room's walls for this long moves the room at once: no smoothing, dwell or lock to wait out. A tag that says it is moving, and is `zone_unlock_margin` out of its room this long, moves too, into the room its fix is in (one not next door has to hold the fix for `far_move_secs`). Lower is quicker and bounces more. 0 turns the clear move off, and such a tag then waits `zone_switch_secs` |

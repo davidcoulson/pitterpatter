@@ -684,8 +684,10 @@ entities:
 
 The cat board card and its sensor, `sensor.sextant_cat_activity`, are in the
 add-on [Sextant: Pets Toybox](https://github.com/davidcoulson/sextant-pets-toybox): install it, and see its README for the
-card, its pictures and a markdown table of the same points. Sextant itself
-only counts each collar's moving minutes for it.
+card, its pictures and a markdown table of the same points. What a moving
+collar earns is said by the add-on
+[Sextant: Pets](https://github.com/davidcoulson/sextant-pets): without it no new points
+are earned. Sextant itself only keeps them.
 
 ### Where they have been today
 
