@@ -11,10 +11,10 @@ A vacuum is placed from its own map, so it needs no tag and no Bluetooth.
 - Sextant @MIN_SEXTANT@ or later, installed and set up. If it is missing or too
   old, Sextant: Vacuums waits and Repairs says what to do.
 - Home Assistant 2026.10.0 or later.
-- A Roborock with the Roborock integration, or an Ecovacs with the Ecovacs
-  integration and Ecovacs Map Data. Sextant's page on
-  [vacuums](https://github.com/davidcoulson/sextant/blob/main/docs/things.md)
-  says which version and which sensor.
+- A Roborock with the Roborock integration and its
+  `roborock.get_vacuum_map_rooms` action (see [Line a vacuum up](#line-a-vacuum-up)),
+  or an Ecovacs with the Ecovacs integration and Ecovacs Map Data (see
+  [Ecovacs Deebot](#ecovacs-deebot)).
 
 ## Install
 
@@ -32,13 +32,86 @@ sensors stay Sextant's own.
 
 ## Line a vacuum up
 
-Open **Things** in Sextant and find **Robot vacuums**. Pick the floor and choose
-**Line up**: rooms with the same name on both maps are matched, and the robot's
-map is laid over the floor. Then select the robot on **Live** and use **Mark
-dock**, which is needed if only two rooms match.
+Roborock vacuums do not advertise over Bluetooth, but each knows exactly where
+it is on its own map. Open **Things** in Sextant and find the **Robot vacuums**
+card at the bottom of the page, which lines that map up with one of your
+floors. The floor needs a scale, set on the Edit page. Lining up is for Home
+Assistant administrators. To set a vacuum up:
 
-How often a vacuum that is out is asked where it is, is a setting on Sextant's
-Tuning page.
+1. Pick the floor the vacuum cleans and press **Line up**. Sextant reads
+   the robot's map once, pairs the rooms both maps name - by room name, or
+   by the Home Assistant area a room is linked to, so the robot's "Sam
+   Bedroom" finds the room linked to `sam_bedroom` - and fits the robot's
+   map onto the plan: turned, moved and (usually) mirrored, never stretched,
+   because the robot's millimetres are real ones. The card shows how well
+   the rooms agree (a few tenths of a metre is good) and any room left out
+   because the two maps disagree about it; a Foyer that is the front hall on
+   one map and the whole open ground floor on the other is typical. The
+   fit's numbers, read counts and unmatched rooms are under **Details**.
+2. On Live, select the robot and use **Mark dock**
+   (<ha-icon icon="mdi:home-import-outline"></ha-icon>), then tap where
+   its dock is. The robot reports its dock itself, so it need not be on it.
+   The dock counts for three rooms, and it is the only way to settle a map
+   with just two matching rooms, which cannot tell a mirrored map from a
+   turned one.
+
+After that the robot is a thing like any other - `sensor.vacuum_<name>_sextant_room`,
+`_floor`, `_spot`, `_location` (with the vacuum's own state in
+`vacuum_state`), a trail on Live and a history. While docked it is at its
+dock and is not polled; while out it is asked where it is every
+`robot_poll_secs` (30 s). Roborock reads fetch and parse its map; Ecovacs uses
+Home Assistant's `ecovacs.raw_get_positions` action. A failed read keeps the
+last position; Ecovacs positions are accepted only when the response reports
+`invalid: 0`.
+
+A Roborock that keeps a map per floor is placed only while the map it was
+lined up on is the one it has selected. Carried to another floor, it reports
+positions on that floor's map, so Sextant stops placing it and the card says
+which map it is on, until it is back.
+
+A Roborock needs the `roborock.get_vacuum_map_rooms` action, which Home Assistant's
+built-in Roborock integration does not have yet; the
+[roborock override](https://github.com/davidcoulson/ha-roborock-override)
+2026.9.3.2 or later adds it.
+
+To stop placing a vacuum, press the bin button (**Stop placing**) on its card.
+
+## Ecovacs Deebot
+
+Install the official Ecovacs Home Assistant integration and the
+[Ecovacs Map Data companion integration](https://github.com/ju1ced/ecovacs-map-data).
+The companion exposes room polygons, the active map's rotation, and separate
+`deebot` and `charger` positions through a `sensor.*_map_geometry` entity; it
+uses the existing Home Assistant connection and makes no additional cloud
+requests.
+
+In the **Robot vacuums** card, choose the Deebot's map geometry sensor (Sextant
+will suggest one on the same device), select the floor, and press **Line up**.
+Rooms match by name or linked area; use **Room-name overrides** when an
+Ecovacs room name needs an explicit plan-room match. Sextant fits the sensor's
+room geometry and charger to the floor, then uses Home Assistant's
+`ecovacs.raw_get_positions` action to follow the robot while it is away from
+the dock. Polling uses the shared `robot_poll_secs` interval; the selected
+geometry sensor is still needed for room alignment, map rotation and dock
+position. Mark the dock on Live if the room matches alone cannot settle the
+fit. At least two fit points are needed (matching rooms plus the marked dock,
+when needed). The companion sensor must have an active map and usable room
+geometry before alignment. If the action read fails, has an invalid position,
+or reports a different map, Sextant keeps the last good position.
+
+## Settings
+
+On Sextant's **Settings → Tuning**, under **Robots and mmWave**:
+
+| Setting | Default | What it does |
+|---|---|---|
+| `robot_poll_secs` (Robot position every) | 30 s (10 to 600) | how often a robot vacuum that is out is asked where it is; docked robots are not polled. Roborock fetches and parses its map; Ecovacs uses Home Assistant's `ecovacs.raw_get_positions` action while the geometry sensor continues to provide alignment data. |
+
+## Sensors
+
+A lined-up vacuum's `sensor.vacuum_<name>_sextant_room`, `_floor`, `_spot` and
+`_location` are Sextant's own sensors. Sextant: Vacuums supplies the position
+and `vacuum_state`. A vacuum never counts towards a room's occupancy.
 
 ## Load an update without a restart
 
@@ -55,6 +128,10 @@ data:
 ```
 
 A restart works too, and is needed when an update changes the config flow.
+
+## Known limits
+
+- A vacuum that is `unavailable` or `unknown` is not placed.
 
 ## Disabling and removing
 

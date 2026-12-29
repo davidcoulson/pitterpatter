@@ -15,6 +15,11 @@ follows around the house, in Home Assistant:
 - Sextant @MIN_SEXTANT@ or later, installed and set up. If it is missing or too
   old, Toybox waits and Repairs says what to do.
 - Home Assistant 2026.10.0 or later.
+- Each cat's class set to cat on Sextant's Things page, and its person under
+  **Belongs to**: the cat board takes the cat's name and photo from it.
+- For new points on the cat board,
+  [Sextant: Pets](https://github.com/davidcoulson/sextant-pets) and a motion
+  collar.
 
 ## Install
 
@@ -62,6 +67,7 @@ type: custom:sextant-cat-board
 entity: sensor.sextant_cat_activity
 style: podium   # or meter
 span: day       # or week
+title: Most active cats   # optional: the heading ("" for none)
 christmas_pictures:   # optional: by the cat's person slug (person.leela is leela)
   leela: /local/leela-christmas.jpg
   fry: /local/fry-christmas.jpg
