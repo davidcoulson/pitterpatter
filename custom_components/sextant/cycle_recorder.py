@@ -27,7 +27,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.storage import Store
 
 from . import bermuda_source, cycle_log, storage, world
-from .const import DOMAIN
+from .const import DOMAIN, FAMILY
 from .storage import get_layout, get_layout_version
 
 _LOGGER = logging.getLogger(__name__)
@@ -291,7 +291,7 @@ class Recorder:
     # --- the listeners --- #
 
     def _meet(self, entry) -> None:
-        if entry.platform == DOMAIN:
+        if entry.platform in FAMILY:
             self._ours.add(entry.entity_id)
         elif entry.platform == "private_ble_device":
             # What follows the id names the kind of sensor. An id may hold a _ of its own, so the tracker's goes in whole too.

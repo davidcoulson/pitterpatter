@@ -1711,6 +1711,19 @@ def test_an_id_the_recorder_learns_has_an_unchanged_state_recorded_again(tmp_pat
     asyncio.run(go())
 
 
+def test_what_the_add_ons_entities_publish_is_written(tmp_path, bermuda):
+    async def scenario():
+        hass = _wire(make_hass(tmp_path))
+        hass._store_backing[_WINDOW] = {"until": time.time() + 3600, "max_mb": 100}
+        cycle_recorder.er.async_get(hass).add("sensor.calibrating", platform="sextant_calibration")
+        await cycle_recorder.async_open(hass, "1.2.3")
+        hass.bus.async_fire("state_changed", {"entity_id": "sensor.calibrating", "new_state": _state("sensor.calibrating")})
+        await hass.data[cycle_recorder.DATA].async_close()
+        assert [line.get("e") for line in _lines(tmp_path)] == ["sensor.calibrating"]
+
+    asyncio.run(scenario())
+
+
 def test_the_readers_are_imported_off_the_loop(tmp_path, bermuda, monkeypatch):
     """Their modules may be read from disk then: in Home Assistant's own start the platforms are not loaded yet."""
     asked, readers = [], cycle_recorder._readers
