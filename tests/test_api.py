@@ -666,10 +666,18 @@ def test_calibration_auto_without_enabled_is_refused_and_not_sent_on(tmp_path):
     ((float("inf"), float, 0.0, float("inf")), "Label", "Help"),
     ((1.0, float, 0.0, float("inf")), "Label", "Help"),
     (("a", str, ("a", object())), "Label", "Help"),
+    ((1.0, float, 0.0, 2.0), "\ud800", "Help"),
+    ({False: None, bool: None}, "Label", "Help"),
 ])
 def test_a_setting_the_pages_could_not_be_sent_is_refused(declared, label, text):
     with pytest.raises(ValueError, match="not a declaration of a setting"):
         sextant._put_tuning(dict(sextant._CORE_TUNING[0]), {}, ADDON_CALIBRATION, [("g", "", {"new_one": (declared, label, text)})])
+
+
+@pytest.mark.parametrize("group, after, key", [(frozenset("g"), "", "new_one"), ("g", 7, "new_one"), ("g", "", ("new", "one")), ("\ud800", "", "new_one")])
+def test_a_setting_or_group_whose_name_is_no_text_is_refused(group, after, key):
+    with pytest.raises(ValueError, match="not the name of a setting or group"):
+        sextant._put_tuning(dict(sextant._CORE_TUNING[0]), {}, ADDON_CALIBRATION, [(group, after, {key: ((1.0, float, 0.0, 2.0), "Label", "Help")})])
 
 
 def test_a_setting_with_no_text_registers():

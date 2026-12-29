@@ -36,6 +36,7 @@ from homeassistant.config_entries import ConfigEntryChange, ConfigEntryState
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.loader import DATA_CUSTOM_COMPONENTS, DATA_INTEGRATIONS, async_get_custom_components
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.json import json_bytes
 import logging
 import asyncio
 from datetime import datetime, timezone
@@ -1537,11 +1538,24 @@ def _tuning_with(registered) -> tuple[dict, dict]:
     return spec, page
 
 
+def _sendable(value) -> bool:
+    """Whether the pages can be sent this: one setting they cannot be sent breaks them all."""
+    try:
+        json.dumps(value, allow_nan=False)   # json_bytes makes a NaN or an infinity a null
+        json_bytes(value)
+    except (TypeError, ValueError):
+        return False
+    return True
+
+
 def _put_tuning(spec, page, addon, blocks) -> None:
     keys = [key for _, _, settings in blocks for key in settings]
     if gone := sorted(REMOVED_TUNING.intersection(keys)):
         raise ValueError(f"no longer settings, and dropped at every save: {gone}")
-    for _, _, settings in blocks:
+    for group, after, settings in blocks:
+        for name in (group, after or "", *settings):
+            if not (isinstance(name, str) and _sendable(name)):
+                raise ValueError(f"not the name of a setting or group: {name!r}")
         for key, (declared, label, text) in settings.items():
             try:
                 default, kind, *limits = declared
@@ -1553,8 +1567,8 @@ def _put_tuning(spec, page, addon, blocks) -> None:
                     good = isinstance(default, dict) and limits[0] <= limits[1]
                 else:
                     good = kind in (int, float) and limits[0] <= default <= limits[1]
-                json.dumps([default, *limits], allow_nan=False)   # one the pages cannot be sent breaks them all
-                good = good and all(t is None or isinstance(t, str) for t in (label, text))
+                good = (good and isinstance(declared, (tuple, list)) and _sendable([default, *limits, label, text])
+                        and all(t is None or isinstance(t, str) for t in (label, text)))
             except (TypeError, ValueError, IndexError):
                 good = False
             if not good:
