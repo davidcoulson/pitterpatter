@@ -1,4 +1,4 @@
-"""The pet rules behind the "pets" object: the core's own, nobody's, late, or an add-on's that fails."""
+"""The pet rules behind the "pets" object: those of Sextant: Pets, nobody's, late, or an add-on's that fails."""
 import asyncio
 import types
 
@@ -6,7 +6,8 @@ import pytest
 
 import sextant
 import cycle_house
-from sextant import api, group_pets, storage as st
+import pets_addon
+from sextant import api, storage as st
 from sextant.const import ADDON_PETS, ADDON_WIFI, SHARED_SECTIONS
 from conftest import make_hass
 from test_api_groups import LAYOUT, SECRET, _core_as_it_was, _own, hass  # noqa: F401 - the fixtures
@@ -46,6 +47,7 @@ def garden(tmp_path, monkeypatch):
     layout["tuning"].update(outside_secs=0.0)
     house_hass._store_backing[st.STORAGE_KEY_LAYOUT] = layout
     loop.run_until_complete(cycle_house.start(house_hass))
+    pets_addon.serve(house_hass, monkeypatch)
 
     def cycle(thing, place=IN):
         bermuda(True, more={(thing, "02:00:00:00:03:02"): place})
@@ -59,10 +61,10 @@ def garden(tmp_path, monkeypatch):
 
 
 def _says(monkeypatch, how):
-    """What serves "pets": the core, nobody, an add-on that has the place and is not there yet, or one that fails."""
+    """What serves "pets": Sextant: Pets, nobody, an add-on that has the place and is not there yet, or one that fails."""
     sources = {"nobody": None, "late": sextant._PETS_LATE, "raises": _pets_source(outside=RuntimeError("broken")),
                "wrong": _pets_source(outside="Garden")}
-    if how != "core":
+    if how != "pets":
         _serve(monkeypatch, pets=sources[how])
 
 
@@ -70,7 +72,7 @@ def _outside_state(thing):
     return dict(sextant._engine.outside_state.get(thing) or {})
 
 
-@pytest.mark.parametrize("how, outside", [("core", False), ("late", False), ("raises", False), ("wrong", False), ("nobody", True)])
+@pytest.mark.parametrize("how, outside", [("pets", False), ("late", False), ("raises", False), ("wrong", False), ("nobody", True)])
 def test_a_cat_whose_fix_is_past_the_wall(garden, monkeypatch, how, outside):
     cycle, beyond = garden
     beyond.add("meg")
@@ -82,7 +84,7 @@ def test_a_cat_whose_fix_is_past_the_wall(garden, monkeypatch, how, outside):
     assert (row.get("outside_m") is not None) is outside
 
 
-@pytest.mark.parametrize("how, outside", [("core", False), ("late", True), ("raises", True), ("wrong", True), ("nobody", False)])
+@pytest.mark.parametrize("how, outside", [("pets", False), ("late", True), ("raises", True), ("wrong", True), ("nobody", False)])
 def test_a_dog_in_the_garden_stays_there_until_somebody_can_say(garden, monkeypatch, how, outside):
     cycle, _beyond = garden
     assert cycle("rex", OUT) == "Outside"
@@ -93,7 +95,7 @@ def test_a_dog_in_the_garden_stays_there_until_somebody_can_say(garden, monkeypa
         assert _outside_state("rex")["outside_at"] == was
 
 
-@pytest.mark.parametrize("how, outside", [("core", True), ("late", False), ("raises", False), ("wrong", False), ("nobody", False)])
+@pytest.mark.parametrize("how, outside", [("pets", True), ("late", False), ("raises", False), ("wrong", False), ("nobody", False)])
 def test_a_dog_indoors_stays_in_until_somebody_can_say(garden, monkeypatch, how, outside):
     cycle, _beyond = garden
     assert cycle("rex", IN) != "Outside"
@@ -226,17 +228,10 @@ def test_only_a_pet_s_way_out_is_asked_for_and_once_a_cycle(garden, monkeypatch)
     assert _outside_state("phone")["outside"] and _outside_state("tag")["outside"], "theirs is the core's own rule, whoever has the pets"
 
 
-def test_the_core_s_rule_of_each_class(hass):
-    ask = lambda cls, n, m, layout=LAYOUT: group_pets.outside(hass, layout, "x", cls, n, m)
-    assert ask("cat", 4, 4.2) == "exempt"
-    assert [ask("dog", *heard) for heard in ((4, 4.2), (11, 0.8), (8, 4.2), (4, 2.0))] == ["out", "in", "between", "between"]
-    assert ask("dog", 4, 4.2, {"tuning": {"outside_faint_prox": 0}}) is None and ask("paw", 4, 4.2) is None
-
-
 # --- an add-on that has the place, before it serves ------------------------------- #
 
-def test_the_core_waits_for_an_add_on_with_an_entry_and_takes_the_pets_back(hass, points):
-    assert sextant._pets(sextant._engine) is group_pets.SOURCE
+def test_the_core_waits_for_an_add_on_with_an_entry_and_has_no_opinion_without(hass, points):
+    assert sextant._pets(sextant._engine) is sextant._NO_PETS
     _own(hass, ADDON_PETS)
     late = sextant._pets(sextant._engine)
     assert late.outside(hass, {}, "meg", "cat", 4, 1.0) == api.UNREAD and late.moved("meg", 0.0, 10.0, True, False) is None
@@ -246,7 +241,7 @@ def test_the_core_waits_for_an_add_on_with_an_entry_and_takes_the_pets_back(hass
     assert sextant._pets(sextant._engine) is sextant._PETS_LATE
     hass.config_entries.by_domain.clear()
     sextant._sync_addons(hass)
-    assert sextant._pets(sextant._engine) is group_pets.SOURCE
+    assert sextant._pets(sextant._engine) is sextant._NO_PETS
     assert points == POINTS, "whoever comes and goes"
 
 
@@ -258,7 +253,7 @@ def test_with_no_add_on_and_nobody_serving_there_is_no_opinion(hass, monkeypatch
 
 # --- the points --------------------------------------------------------------------- #
 
-@pytest.mark.parametrize("how", ["core", "add-on", "nobody", "late", "raises", "wrong", "too much"])
+@pytest.mark.parametrize("how", ["pets", "add-on", "nobody", "late", "raises", "wrong", "too much"])
 def test_the_core_adds_what_a_moving_collar_earned_to_the_points_it_keeps(garden, points, monkeypatch, how):
     cycle, _beyond = garden
     asked, hour = [], []
@@ -269,7 +264,7 @@ def test_the_core_adds_what_a_moving_collar_earned_to_the_points_it_keeps(garden
         return 0.5
     theirs = _source(api.PET_CALLS)
     theirs.moved = moved
-    if how != "core":
+    if how != "pets":
         _serve(monkeypatch, pets={
             "add-on": api._shown_pets(ADDON_WIFI, theirs), "nobody": None, "late": sextant._PETS_LATE,
             "raises": _pets_source(moved=RuntimeError("broken")), "wrong": _pets_source(moved=[1]),
@@ -281,7 +276,7 @@ def test_the_core_adds_what_a_moving_collar_earned_to_the_points_it_keeps(garden
     monkeypatch.setattr(sextant, "_slot_share", runs)
     cycle("meg")
     earned = {hour_: value for hour_, value in points["meg"].items() if hour_ != HOUR}
-    assert list(earned.values()) == {"core": [0.5], "add-on": [0.5]}.get(how, []) and points["rex"] == POINTS["rex"]
+    assert list(earned.values()) == {"pets": [0.5], "add-on": [0.5]}.get(how, []) and points["rex"] == POINTS["rex"]
     assert how != "add-on" or asked == [("meg", 30.0, True, False)] and list(earned) == hour
 
 
@@ -319,7 +314,8 @@ def test_the_let_out_is_off_while_nobody_declares_its_setting(monkeypatch):
     from test_positioning import _cat_shut_in_walking
     for name in ("zone_state", "shut_in", "away_since", "let_out", "door_out"):
         monkeypatch.setattr(sextant._engine, name, {})
-    assert _cat_shut_in_walking(monkeypatch, "shake")[-1][1] == "Office"
-    monkeypatch.delitem(sextant.TUNING_SPEC, "door_pet_out_secs")
+    assert "door_pet_out_secs" not in sextant.TUNING_SPEC
     assert {room for _t, room in _cat_shut_in_walking(monkeypatch, "shake", {"door_pet_out_secs": 600.0})} == {"Hall"}
     assert "socks" in sextant._engine.shut_in, "the door still holds it"
+    pets_addon.declare(monkeypatch)
+    assert _cat_shut_in_walking(monkeypatch, "shake")[-1][1] == "Office"

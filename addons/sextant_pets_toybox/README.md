@@ -127,7 +127,9 @@ its cards ask for, a card with holiday pictures asks it for
 day (`none` before any has), with `day` and `week` ranking every cat (each
 by its person's name) by points: a minute of moving is one point, a minute
 of running about (the collar's fast slot) `fast_weight` (4). Only collars
-that send the motion slots earn points; a cat on an older collar shows 0.
+that send the motion slots earn points; a cat on an older collar shows 0. What a
+motion earns is said by [Sextant: Pets](https://github.com/davidcoulson/sextant-pets):
+without it the board keeps its points and no new ones are earned.
 The points are kept by the hour for a week and survive a restart. Each
 row's `person` is the cat's person entity.
 

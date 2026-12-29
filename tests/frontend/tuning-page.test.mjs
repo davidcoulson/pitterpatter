@@ -77,3 +77,12 @@ test("Apply leaves out a stored setting the server does not declare, which keeps
   await el._saveTuning();
   assert.deepEqual(sent[0].settings, { z_wait_s: 7 });
 });
+
+test("Tuning says which settings come with Sextant: Pets, until its own are there", () => {
+  const line = 'The settings for cats and dogs come with the add-on <a href="https://github.com/davidcoulson/sextant-pets" target="_blank" rel="noopener">Sextant: Pets</a>.';
+  assert.ok(text(page(SPEC).el._renderTuning()).includes(line));
+  assert.doesNotMatch(text(page({ ...SPEC, outside_faint_prox: { ...SPEC.loose, group: "Rooms" } }).el._renderTuning()), /Sextant: Pets/);
+  const { el } = page(SPEC);
+  el.data = null;
+  assert.doesNotMatch(text(el._renderTuning()), /Sextant: Pets/, "nothing is known yet");
+});

@@ -42,7 +42,7 @@ HOLIDAY_ENTITY_ID = "sensor.sextant_holiday"
 TOYBOX_ENTITY_IDS = frozenset({CAT_ACTIVITY_ENTITY_ID, HOLIDAY_ENTITY_ID})
 # The add-on that measures the proxies against each other and corrects their ranges.
 ADDON_CALIBRATION = "sextant_calibration"
-# Each has the rules of a group_*.py, which the core yields while the add-on has a config entry (api.yields).
+# Each has a group of rules the core had once (DROPPED).
 ADDON_VACUUMS = "sextant_vacuums"
 ADDON_RADAR = "sextant_radar"
 ADDON_WIFI = "sextant_wifi"
@@ -70,6 +70,7 @@ DROPPED: frozenset[str] = frozenset({
     ADDON_WIFI,
     ADDON_PEOPLE,
     ADDON_PEOPLE_APPLE,
+    ADDON_PETS,
 })
 # The websocket commands and the sextant.* services an add-on may answer (api.py): no others.
 ADDON_COMMANDS = frozenset({"sextant/calibration/status", "sextant/calibration/action"})

@@ -50,7 +50,8 @@ stays inside, counted from the first time its position is judged without the
 add-on. After that a cat reads inside, and a dog goes by its position
 alone: outside only when that is well past the outer walls. Collars earn no
 activity points in that time; the points already earned are safe, because
-Sextant keeps them. The same holds while its entry is disabled.
+Sextant keeps them. A pet that walks about behind a shut door is not let out, and
+its `door_pet_out_secs` start again once the add-on is back. The same holds while its entry is disabled.
 
 A dog whose position is on an upper floor reads inside at once, without the five
 minutes.
@@ -61,9 +62,11 @@ near the house reads Outside only once Sextant: Pets has run for `outside_secs`.
 ## Removing
 
 Delete the **Sextant: Pets** entry under Settings > Devices & services, then remove
-the download in the Marketplace. Sextant then does this work itself again. A later
-Sextant release will take its own part out; from then on, removing this add-on ends
-it. The stored settings and the points stay.
+the download in the Marketplace. The rules end with it: a cat or dog is then placed
+like any other thing, so a cat near an outside wall can read Outside and a dog in
+the garden can read a room, a pet that walks about is no longer let out of a shut
+room, and collars earn no more points. The settings and the points so far stay
+stored, and are used again if you add it again.
 
 ## Problems and source
 

@@ -1,101 +1,11 @@
-"""The border between the core (sextant/__init__) and the groups split out of it (group_*.py): which names cross it, each way."""
-import ast
-from collections import defaultdict
-from pathlib import Path
-
-import pytest
-
+"""What the engine has attached before any setup: the core has no group of rules (group_*.py) left."""
 import sextant
 from sextant.const import ADDON_PEOPLE, ADDON_RADAR, ADDON_WIFI
-
-PACKAGE = Path(sextant.__file__).parent
-GROUPS = sorted(PACKAGE.glob("group_*.py"))
-
-# What each group reads of the core. A name more is a decision to take, not a list to keep up: never an election's table.
-CORE_NAMES = {
-    "pets": {"_tuning"},
-}
-
-# What the rest of the package reads of each group, by the file that does.
-GROUP_NAMES = {
-    "pets": {"__init__.py": {"TUNING", "attach"}},
-}
-
-# The settings of the Tuning page each group brings (TUNING in its file).
-SETTINGS = {
-    "pets": {"outside_faint_prox", "outside_faint_m", "outside_near_m", "door_pet_out_secs"},
-}
-# Declared by a group, for a step that is the core's (and off without the setting).
-CORE_STEPS = {"door_pet_out_secs"}
-
-MOVED = {
-    "pets": {"_faint_signal"},
-}
-
-
-def _name(path):
-    return path.stem.removeprefix("group_")
-
-
-def _read(tree, is_module):
-    """The attributes read straight off the nodes ``is_module`` picks, and the lines that use such a node in any other way."""
-    direct = {id(node.value): node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)}
-    found = [node for node in ast.walk(tree) if is_module(node)]
-    return {direct[id(node)] for node in found if id(node) in direct}, [node.lineno for node in found if id(node) not in direct]
-
-
-def _is_core(node):
-    return isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "_core"
-
-
-@pytest.mark.parametrize("path", GROUPS, ids=_name)
-def test_a_group_uses_only_the_core_names_listed_for_it(path):
-    tree = ast.parse(path.read_text())
-    names, otherwise = _read(tree, _is_core)
-    assert names == CORE_NAMES[_name(path)]
-    assert otherwise == [], "the core is read as _core().name: no getattr, no name kept for it"
-    assert [name for name in names if not hasattr(sextant, name)] == []
-    # From the package itself only its modules: another name would be the core's, copied at import.
-    imported = [alias.name for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.level == 1 and not node.module
-                for alias in node.names]
-    assert [name for name in imported if not (PACKAGE / f"{name}.py").exists()] == []
-    assert [node.lineno for node in ast.walk(tree) if "_engine" in (getattr(node, "id", None), getattr(node, "attr", None))] == []
-
-
-def test_the_core_uses_only_these_names_of_a_group():
-    read = {_name(path): defaultdict(set) for path in GROUPS}
-    for path in sorted(set(PACKAGE.glob("*.py")) - set(GROUPS)):
-        tree = ast.parse(path.read_text())
-        for node in ast.walk(tree):
-            if isinstance(node, ast.ImportFrom):
-                assert "group_" not in (node.module or ""), f"{path.name}:{node.lineno} takes a name out of a group"
-                assert not [a for a in node.names if a.name.startswith("group_") and a.asname], f"{path.name}:{node.lineno}"
-        for group, files in read.items():
-            names, otherwise = _read(tree, lambda node, module=f"group_{group}": isinstance(node, ast.Name) and node.id == module)
-            assert otherwise == [], path.name
-            if names:
-                files[path.name] = names
-    assert read == GROUP_NAMES
-
-
-@pytest.mark.parametrize("path", GROUPS, ids=_name)
-def test_a_group_reads_the_settings_it_declares(path):
-    declared = [key for _, _, settings in getattr(sextant, path.stem).TUNING for key in settings]
-    assert sorted(declared) == sorted(SETTINGS[_name(path)])
-    read = {node.args[1].value for node in ast.walk(ast.parse(path.read_text()))
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "_tuning" and _is_core(node.func.value)}
-    assert set(declared) - CORE_STEPS <= read and not CORE_STEPS & read
 
 
 def test_every_group_is_attached_at_import():
     """No setup has run here: a cycle that finds a group missing would sweep the settings of its things."""
     attached = {kind: list(owners) for kind, owners in sextant._engine.hooks.items()}
-    assert attached == {"things": ["vacuums"], "adjust_fix": [], "forget": [], "floor_moved": [], "floor_factors": [],
-                        "floor_cells": [], "presence": [], "payload": [ADDON_RADAR, ADDON_WIFI], "people": [ADDON_PEOPLE], "adverts": [], "pets": ["pets"]}
     # "vacuums" is the core's own, of the layout; Radar's and Wi-Fi's are empty fields, and People speaks for itself
-    assert {owner for owners in attached.values() for owner in owners} == {_name(path) for path in GROUPS} | {"vacuums", ADDON_RADAR, ADDON_WIFI, ADDON_PEOPLE}
-
-
-@pytest.mark.parametrize("path", GROUPS, ids=_name)
-def test_moved_names_are_gone_from_the_package(path):
-    assert sorted(name for name in MOVED[_name(path)] if hasattr(sextant, name)) == []
+    assert attached == {"things": ["vacuums"], "adjust_fix": [], "forget": [], "floor_moved": [], "floor_factors": [],
+                        "floor_cells": [], "presence": [], "payload": [ADDON_RADAR, ADDON_WIFI], "people": [ADDON_PEOPLE], "adverts": [], "pets": []}
