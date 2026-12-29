@@ -731,9 +731,6 @@ NO_GO_SNAP_STICK_M = 1.5
 
 # The per-thing tables that have moved to engine_state.py. Never rebound.
 _engine = EngineState()
-# Each group by the add-on it is yielded to: what it attaches, and its settings. In the order they are asked.
-_GROUPS = {
-}
 
 _local_tz = None                    # the house's time zone, for the hour of the day
 HABIT_CONFIDENT_SHARE = 0.8         # an election counts toward the habits only when this sure
@@ -1331,8 +1328,6 @@ TUNING_SPEC = {
 # never an error: an automation may still send it, and the Tuning page sends every stored key back.
 REMOVED_TUNING = frozenset({"zone_cross_secs", "zone_cross_floor", "zone_cross_stay_secs", "zone_cross_still_secs",
                             "zone_circle_exit_m", "zone_circle_exit_secs"})
-tuning_page.add(TUNING_SPEC, [   # in the order of the page
-])
 # The two as they are with no add-on: _sync_addons starts from them.
 _CORE_TUNING = dict(TUNING_SPEC), {group: dict(rows) for group, rows in tuning_page.PAGE.items()}
 
@@ -1429,9 +1424,9 @@ def _wifi_hand_over(hass, engine, changed: bool = True) -> None:
 
 
 def _told_visits(people) -> dict:
-    """The visits as the events are told them, and as they are saved: nobody can say whether those lost with
-    Wi-Fi have left, so theirs stays the one the events last heard of. Those in _gps_unknown are left out: whoever
-    reads GPS next takes them as found."""
+    """The visits as the events are told them: nobody can say whether those lost with Wi-Fi have left, so theirs
+    stays the one the events last heard of. Those in _gps_unknown are left out: whoever reads GPS next takes them as
+    found. Saved the same way, those in _gps_unknown too, but marked (_save_runtime)."""
     now, last = time.time(), _settle_visits or {}   # the core's own memory, for when nobody serves or cannot say
     held = [p for p, v in _person_visits.items()
             if p in _wifi_lost or (now < _wifi_settle.get(p, 0.0) and v.get("arrived") is None)]
@@ -1440,49 +1435,45 @@ def _told_visits(people) -> dict:
 
 
 def _frame_moved(hass, engine, floor) -> None:
-    """A floor's frame has moved: the groups drop what they keep in the old one."""
+    """A floor's frame has moved: the add-ons drop what they keep in the old one."""
     hooks.floor_moved(engine.hooks, floor)
     if _presence(engine) is _NO_WIFI:   # its signal map is stored: remembered until somebody is there to drop the cells
         carried = hass.data.setdefault(_WIFI_SECTION, {"aps": {}, "matches": {}})
         carried["moved"] = sorted({*carried.get("moved", ()), floor})
 
 
-def _hooks_with(registered, yielded, late=()) -> dict:
-    """The engine's hooks: each group's own, or for a yielded one what its add-on registered. ``late``: the yielded ones
-    whose add-on has an entry, so that one serving nothing yet is still to come."""
+def _hooks_with(registered, late=()) -> dict:
+    """The engine's hooks: what the add-ons registered. ``late``: those with an entry, so that one serving nothing yet is
+    still to come."""
     made = hooks.new()
-    for addon, (attach, _) in _GROUPS.items():
-        if addon not in yielded:
-            attach(made)
     for addon, kind, function in registered:
         hooks.add(made, kind, addon, function)
     if ADDON_VACUUMS not in made["things"]:
         hooks.add(made, "things", "vacuums", robots._vacuum_things)   # the layout says which there are, whoever places them
     if ADDON_PETS in late and not made["pets"]:
         hooks.add(made, "pets", ADDON_PETS, _PETS_LATE)
-    if ADDON_PEOPLE in yielded and ADDON_PEOPLE not in late and not made["people"]:
+    if ADDON_PEOPLE not in late and not made["people"]:
         hooks.add(made, "people", ADDON_PEOPLE, _PEOPLE_ABSENT)
-    for addon in ADDON_PAYLOAD:   # the core's own fields are of a group it no longer runs
-        if addon in yielded and addon not in made["payload"]:
+    for addon in ADDON_PAYLOAD:
+        if addon not in made["payload"]:
             hooks.add(made, "payload", addon, hooks.no_fields)
     return made
 
 
-_engine.hooks = _hooks_with((), api_mod.DROPPED)   # a replay goes on with these: it has no add-ons
+_engine.hooks = _hooks_with(())   # a replay goes on with these: it has no add-ons
 
 
 @callback
 def _sync_addons(hass) -> None:
-    """Give the engine its hooks and the Tuning page its settings: each group's own, or its add-on's while that has an entry.
+    """Give the engine its hooks and the Tuning page its settings: the core's, and those of each add-on that has an entry.
 
     Called at setup, when an entry comes or goes, and when an add-on registers something or takes it out. Never in a
-    recorded tick: a replay has no add-ons, and the groups of the core."""
-    yielded = {addon for addon in FAMILY[1:] if api_mod.yields(hass, addon)}
-    late = {addon for addon in yielded if api_mod.addon_owns(hass, addon)}
-    made = _hooks_with(api_mod.addon_hooks(hass), yielded, late)
+    recorded tick: a replay has no add-ons."""
+    late = {addon for addon in HANDED_OVER if api_mod.addon_owns(hass, addon)}
+    made = _hooks_with(api_mod.addon_hooks(hass), late)
     _wifi_state(hass, _engine)   # from the source that is going, for the one that comes
     for addon, held in ((ADDON_PEOPLE, _gps_held), (ADDON_WIFI, _wifi_held), (ADDON_PEOPLE_APPLE, _adverts_held)):
-        if addon in yielded - late:
+        if addon not in late:
             held.clear()   # a last word is held for an add-on that is coming, and none is
     kept, had, heard = _people_state(hass, _engine), _people(_engine), _presence(_engine)
     _engine.hooks = made
@@ -1514,7 +1505,7 @@ def _stop_serving(hass) -> None:
 
 
 def addon_payload(what: str) -> dict:
-    """The add-ons' fields in what the pages get: {} while every group is the core's."""
+    """The add-ons' fields in what the pages get, those of one that serves none empty."""
     return hooks.payload(_engine.hooks, what)
 
 
@@ -1567,8 +1558,7 @@ def _put_tuning(spec, page, addon, blocks) -> None:
                 good = False
             if not good:
                 raise ValueError(f"not a declaration of a setting: {key}")
-    _, own = _GROUPS.get(addon, (None, ()))
-    tuning_page.put(spec, blocks, {key for _, _, settings in own for key in settings}, page)
+    tuning_page.add(spec, blocks, page)
 
 # Reference fingerprints: receiver-to-receiver ranges, refreshed on a slow
 # cadence at the top of the loop (the receivers do not move).
@@ -4916,7 +4906,7 @@ async def sweep_untracked_things(hass, tracked):
     sweep finishes what the Forget button does by hand (ws_thing_forget):
     settings, remembered sighting, history and learned gain all go.
 
-    ``tracked`` must be Bermuda's FULL tracked set. The things the groups place
+    ``tracked`` must be Bermuda's FULL tracked set. The things the add-ons place
     themselves are asked for here, after whatever the caller waited for; when
     a source fails nothing is swept. An
     empty set sweeps nothing (a Bermuda reload reports nothing for a moment),
@@ -5225,7 +5215,7 @@ async def process_entities(state, hass, new_global_data, cycle=None):
 
 
 async def place_thing(hass, layout, thing, floor, xy, at, *, estimator, rms_m, extra: dict, location: dict) -> None:
-    """Publish a thing a group has placed itself, at ``xy`` on the plan: no election, only the snap to a room.
+    """Publish a thing an add-on has placed itself, at ``xy`` on the plan: no election, only the snap to a room.
     ``extra`` ends its row, ``location`` its location sensor's attributes."""
     global apitricords
     scale = next((f.get("scale") for f in layout.get("floor", []) if f.get("name") == floor), None)
@@ -5693,6 +5683,8 @@ async def _restore_runtime(hass):
     for person, v in (back.get("visits") or {}).items():
         if "wifi_lost" in v:
             _wifi_lost[person] = v.pop("wifi_lost")
+        if v.pop("gps_unknown", None):
+            _gps_unknown.add(person)
     hass.data[_PEOPLE_SECTION] = {part: back.get(part) or {} for part in ("sleep", "asked")}
     if _settle_visits is None:   # else only the entry was reloaded: whoever serves goes on, and restore() would start them anew
         _people(_engine).restore(copy.deepcopy(hass.data[_PEOPLE_SECTION]))
@@ -5851,8 +5843,8 @@ async def _save_runtime(hass, final=False):
         rows = _rows_with_last_seen(rows, _last_seen)
         kept = _people_state(hass, _engine)
         visits, marks = _told_visits(_people(_engine)), dict(_wifi_lost)
-        if _people(_engine) is _PEOPLE_ABSENT:   # since when they are away; the next start is in the same doubt
-            visits.update({p: _person_visits[p] for p in _gps_unknown if _person_visits[p].get("arrived") is None})
+        # Those too whom nobody could judge, marked: the next start is in the same doubt.
+        visits.update({p: {**_person_visits[p], "gps_unknown": True} for p in _gps_unknown})
         for person, v in visits.items():   # Wi-Fi's add-on may not come up after the restart: mark who is home by it
             if v.get("via") == "wifi":
                 marks.setdefault(person, _wifi_held.get(person, (None, time.time()))[1])
@@ -6113,7 +6105,10 @@ def _update_person_sensors(state, hass):
     home_ssids = {c["ssid"] for c in (view.get("candidates") or {}).values()
                   if c.get("ssid") and isinstance(c["ssid"], str)}   # a router may say a number, or worse
     if _settle_visits is None:
-        _settle_visits, _events_from = dict(_person_visits), now + EVENTS_SETTLE_S
+        # shortcut: someone in doubt is no part of the baseline, so a real arrival of theirs while this start settles is
+        # not told; give the add-on a way to take them in then, if that ever matters.
+        _settle_visits = {p: v for p, v in _person_visits.items() if p not in _gps_unknown}
+        _events_from = now + EVENTS_SETTLE_S
     untold = now < _events_from or now - _served_at < EVENTS_SETTLE_S
     people.begin(hass, layout, by_person, _settle_visits if untold else _told_visits(people), _events_from)
     served = people is not _NO_PEOPLE
@@ -6353,7 +6348,7 @@ def _update_person_sensors(state, hass):
             _settle_visits.pop(person, None)
             if person in _wifi_lost:   # nor does Wi-Fi's return tell anything: as after its hour
                 _wifi_lost[person] = now - WIFI_LOST_S - 1
-        else:
+        elif via or gps_read:   # not the settling of a start alone: a restored doubt is no smaller for it
             _gps_unknown.discard(person)
         if ends or (person not in _gps_unknown and (via or gps_read or prev_visit.get("via") != "gps")):
             _person_visits[person] = persons_mod.visit(_person_visits.get(person), via, last_heard, now)
@@ -6590,7 +6585,7 @@ _rooms_from = 0.0     # when the rooms first published this run
 
 
 def radar_rooms(hass, rooms: dict) -> None:
-    """Take a group's say on which rooms are occupied, {(floor, room): {"count", "held", ...}}, and publish it at once."""
+    """Take an add-on's say on which rooms are occupied, {(floor, room): {"count", "held", ...}}, and publish it at once."""
     _end_rooms_wait(hass)
     hass.data.pop("sextant_rooms_until", None)
     hass.data["sextant_radar_rooms"] = rooms
@@ -9278,14 +9273,15 @@ def _register_websocket(hass) -> None:
     hass.data["sextant_ws_registered"] = True
 
 
-async def async_apply_tuning(hass, settings, reset=False, keep_maps=False):
+async def async_apply_tuning(hass, settings, reset=False, keep_maps=False, shown=None):
     """Validate and store tuning overrides (TUNING_SPEC); returns the stored map.
 
     Validation is strict here where a human is typing, and lenient in
     _tuning where the store is read: an unknown key or an out-of-range
     value is refused with the allowed range, rather than silently ignored
     later. A key in REMOVED_TUNING is skipped, sent or stored. ``reset`` drops every override first; ``keep_maps`` spares the
-    map-valued ones, which the panel cannot edit and so cannot send back.
+    map-valued ones, which the panel cannot edit and so cannot send back; ``shown``, the keys a page was drawn with,
+    confines it to those: an add-on that came since has settings the page knows nothing of.
     A stored key nobody declares, which is an add-on's that is not running, stays in every case.
     Shared by the
     sextant.set_tuning service and the panel's websocket command.
@@ -9321,7 +9317,8 @@ async def async_apply_tuning(hass, settings, reset=False, keep_maps=False):
         # a hand-edited non-map is dropped, and so is a setting that no longer exists
         tuning = {k: v for k, v in stored.items() if k not in REMOVED_TUNING} if isinstance(stored, dict) else {}
         if reset:
-            tuning = {k: v for k, v in tuning.items() if k not in TUNING_SPEC or (keep_maps and TUNING_SPEC[k][1] is dict)}
+            tuning = {k: v for k, v in tuning.items() if k not in TUNING_SPEC or (keep_maps and TUNING_SPEC[k][1] is dict)
+                      or (shown is not None and k not in shown)}
         tuning.update(updates)
         if tuning:
             data["tuning"] = tuning
@@ -9681,6 +9678,8 @@ def _register_calibration_services(hass) -> None:
         staged = await hass.async_add_executor_job(reframe)
         for name, _t in transforms:
             counts[name]["wifi_map_cells_dropped"] = sum(cells(name) for cells in _engine.hooks["floor_cells"].values())
+            if not _engine.hooks["floor_cells"]:
+                counts[name]["wifi_map_cells_note"] = "Not counted: Sextant: Wi-Fi is not running. Once it runs, it drops the cells it kept for this floor."
         return (None if dry or not any(v["truth_marks"] for v in counts.values()) else (staged, store)), counts
 
     def _switch_frames(layout_import, transforms, marks):
@@ -11647,7 +11646,7 @@ async def _used_pets(_hass, layout) -> bool:
     return any(cls in ("cat", "dog") for cls in (layout.get("thing_classes") or {}).values())
 
 
-# Of each group that can be dropped: whether what is stored says that this house used it.
+# Of each group: whether what is stored says that this house used it.
 _MOVED = {
     ADDON_LAB: _used_lab,
     ADDON_VACUUMS: _used_vacuums,
@@ -11660,7 +11659,7 @@ _MOVED = {
 
 
 async def _check_moved_groups(hass) -> None:
-    """Say in Repairs where each dropped group went, to a house that used it and has no such add-on. Its entry, running
+    """Say in Repairs where each group went, to a house that used it and has no such add-on. Its entry, running
     or not, clears the notice. Only stored data decides, so one the user ignored is not taken away and made anew."""
     for addon, used in _MOVED.items():
         issue_id, url = f"moved_{addon}", f"https://github.com/davidcoulson/{addon.replace('_', '-')}"
@@ -11668,8 +11667,7 @@ async def _check_moved_groups(hass) -> None:
             layout = get_layout(hass)
             layout = layout if isinstance(layout, dict) else {}   # a fresh install's is an empty list
             # Asked again after the wait for a store: the add-on may have come meanwhile.
-            if (addon in api_mod.DROPPED and not api_mod.addon_owns(hass, addon) and await used(hass, layout)
-                    and not api_mod.addon_owns(hass, addon)):
+            if not api_mod.addon_owns(hass, addon) and await used(hass, layout) and not api_mod.addon_owns(hass, addon):
                 ir.async_create_issue(hass, DOMAIN, issue_id, is_fixable=False, severity=ir.IssueSeverity.WARNING,
                                       translation_key=issue_id, learn_more_url=url,
                                       translation_placeholders={"url": url})

@@ -14,7 +14,7 @@ import { roomRows } from "./sextant-settings.js";
 import { optionMatcher } from "./sextant-find.js";
 import { sharedStyles, widgetStyles, toast, callWS, confirmAsync, fmtNum, fmtLen, uiField, uiSelect, uiSwitch, uiButton, uiIconButton, uiMenu, uiSegmented, proxyName, lenUnit, toDisplayLen, fromDisplayLen, fmtScale, isImperial, THING_CLASSES, CLASS_FAMILIES, mapOverlayStyles, renderScaleBar, uiColour, mapUrlFor } from "./sextant-ui.js";
 import * as ui from "./sextant-ui.js";
-import { slot, answered, drawn, said, toolRows, mapTool } from "./sextant-addons.js";
+import { absent, slot, answered, drawn, said, toolRows, mapTool } from "./sextant-addons.js";
 import "./sextant-addon-box.js";
 import { lostShapes, planKey, freeName, sameName, slugTwin } from "./sextant-shapes.js";
 import { ROOM_STEPS, areaEntities, suggestions, picked, toggled } from "./sextant-room-setup.js";
@@ -1387,6 +1387,8 @@ class SextantEdit extends LitElement {
             <div class="row small muted">${(f.receivers || []).length} proxies · ${(f.zones || []).filter((z) => !z.no_go).length} rooms · ${(f.zones || []).filter((z) => z.no_go).length} no-go · ${(f.subzones || []).length} spots${(f.access_points || []).length ? ` · ${f.access_points.length} access point${f.access_points.length === 1 ? "" : "s"}` : ""}</div>
             ${slot("tools").some((t) => t.id === "radar") ? nothing
               : html`<p class="small muted">The mmWave tool and a room's mmWave settings come with the add-on <a href="https://github.com/davidcoulson/sextant-radar" target="_blank" rel="noopener">Sextant: Radar</a>.</p>`}
+            ${absent(this.data, "sextant_wifi")
+              ? html`<p class="small muted">Placing Wi-Fi access points, and seeing them on the plan, comes with the add-on <a href="https://github.com/davidcoulson/sextant-wifi" target="_blank" rel="noopener">Sextant: Wi-Fi</a>.</p>` : nothing}
             <details class="more"><summary>More options</summary>
             <div class="row small muted">Level: storey number, 0 = ground, -1 = basement; orders the floor picker top-down. Elevation: this floor's finished floor above the ground floor's, so ceiling height plus the floor structure; blank assumes 3 m a storey. Bias: election prior, 1.2 = a 20 % head start every cycle.</div>
             <div class="row">

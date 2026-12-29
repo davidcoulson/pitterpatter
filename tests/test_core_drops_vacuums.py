@@ -19,11 +19,12 @@ from test_addon_notice import _to, _with_addon
 from test_api_groups import _call
 from test_requires import house, issues  # noqa: F401 - house is a fixture
 from conftest import make_hass
+from test_ws import tuning_page as drawn_page, tuning_page_sends
 from test_setup import _Entry, run
 
 ADDON = Path(__file__).resolve().parents[1] / "addons/sextant_vacuums/custom_components"
 MOVED, NOT_RUNNING = ("sextant", "moved_sextant_vacuums"), ("sextant", "addon_not_running_sextant_vacuums")
-COMMANDS = [name for name, addon in const.GROUP_COMMANDS.items() if addon == ADDON_VACUUMS]
+COMMANDS = [name for name, addon in const.ADDON_COMMANDS.items() if addon == ADDON_VACUUMS]
 ROOM = {"entity_id": "Den", "poly": True, "cords": [{"x": 0, "y": 0}, {"x": 500, "y": 0}, {"x": 500, "y": 500}, {"x": 0, "y": 500}]}
 FLOOR = {"name": "G", "scale": 100.0, "receivers": [], "subzones": [], "zones": [ROOM]}
 LINED_UP = {"floor": "G", "dock_map": [1000.0, 1000.0], "fit": {"rms_m": 0.4, "transform": {
@@ -126,7 +127,6 @@ def test_a_robot_row_outlives_a_position_timeout_shorter_than_the_robot_timer(mo
 # --- without the add-on ------------------------------------------------------------ #
 
 def test_the_vacuums_are_not_the_core_s():
-    assert ADDON_VACUUMS in const.DROPPED and ADDON_VACUUMS not in sextant._GROUPS
     for module in ("group_vacuums", "ecovacs"):
         assert importlib.util.find_spec(f"sextant.{module}") is None
     assert "robot_poll_secs" not in sextant._CORE_TUNING[0]
@@ -156,7 +156,7 @@ def test_what_is_stored_outlives_a_floor_save_a_setting_and_a_restart(house):  #
     saved["floor"][0]["name_shown"] = "Ground"
     run(st.save_layout(house.hass, saved))
     run(sextant.async_apply_tuning(house.hass, {"zone_switch_secs": 12.0}))
-    run(sextant.async_apply_tuning(house.hass, {}, reset=True))
+    run(tuning_page_sends(house.hass, drawn_page(house.hass)))
     run(sextant.async_unload_entry(house.hass, house.entry))
     house.hass.data.pop("sextant", None)
     house.hass.data["sextant"] = {}
@@ -283,7 +283,7 @@ def test_the_published_add_on_does_all_of_it_on_this_core(addon):
     assert (Path(served.path) / "sextant-vacuums.js").is_file()
     assert set(sextant.api_mod._registered(hass, "commands")) == set(COMMANDS)
     assert sextant._engine.hooks["things"].keys() == {ADDON_VACUUMS}, "the core's own word is not asked beside it"
-    assert "robot_poll_secs" in sextant.TUNING_SPEC and "robot_poll_secs" in tuning_page.PAGE["Robots and mmWave"]
+    assert sextant.TUNING_SPEC["robot_poll_secs"] == (30.0, float, 10.0, 600.0) and "robot_poll_secs" in tuning_page.PAGE["Robots and mmWave"]
     assert sextant.api_mod.get(hass).robot_timeout() == 320.0, "its setting, as stored before it was added"
     (tick,) = addon.house.timers
     run(tick(None))

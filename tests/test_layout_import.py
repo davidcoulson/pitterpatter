@@ -472,10 +472,12 @@ def test_adopting_with_a_transform_moves_sextants_items_marks_and_wifi_map(tmp_p
     hass, imp = _hass(tmp_path, monkeypatch, {"floor": [mine], "tuning": {}})
     run(st.save_truth(hass, {"marks": [{"id": 1, "floor": "Ground Floor", "x": 100.0, "y": 0.0},
                                        {"id": 2, "floor": "Upstairs", "x": 1.0, "y": 1.0}], "next_id": 3}))
-    cells = _signal_map(monkeypatch, {"Ground Floor": 1, "Upstairs": 1})
     shift = {"a": 2.0, "b": 0.0, "c": 0.0, "d": 2.0, "tx": 7.0, "ty": 0.0}
     sent = _floor(adopt=True, transform=shift, rooms=None, pins=None)   # only the kitchen proxy is DF's
     before = copy.deepcopy(st.get_layout(hass))
+    unknown = run(imp(_Call(source="df", floors=[sent], dry_run=True)))["floors"][0]["moved"]
+    assert unknown["wifi_map_cells_dropped"] == 0 and "Sextant: Wi-Fi" in unknown["wifi_map_cells_note"], "nobody to count them"
+    cells = _signal_map(monkeypatch, {"Ground Floor": 1, "Upstairs": 1})
     out = run(imp(_Call(source="df", floors=[sent], dry_run=True)))
     assert out["floors"][0]["moved"] == {"zones": 1, "subzones": 1, "receivers": 2, "truth_marks": 1, "wifi_map_cells_dropped": 1}
     assert st.get_layout(hass) == before and len(cells) == 2

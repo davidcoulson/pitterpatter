@@ -57,7 +57,7 @@
     },
     "moved_sextant_pets": {
       "title": "The rules for cats and dogs have moved to Sextant: Pets",
-      "description": "Sextant itself no longer has rules of its own for cats and dogs, and this house has at least one. Until Sextant: Pets is installed, they are placed like any other thing: a cat near an outside wall can read Outside, a dog in the garden can read a room, and pets earn no activity points.\n\nNothing stored is lost: your pets, their tags and their settings are kept. Install [Sextant: Pets]({url}) from the Marketplace, restart Home Assistant and add it under Settings > Devices & services. This notice then clears itself. If you do not want it, ignore this notice."
+      "description": "Sextant itself no longer has rules of its own for cats and dogs, and this house has at least one. Until Sextant: Pets is installed, they are placed like any other thing: a cat near an outside wall can read Outside, a dog in the garden can read a room, a pet that walks about after it was shut in a room is no longer let out of it, and pets earn no activity points.\n\nNothing stored is lost: your pets, their tags and their settings are kept. Install [Sextant: Pets]({url}) from the Marketplace, restart Home Assistant and add it under Settings > Devices & services. This notice then clears itself. If you do not want it, ignore this notice."
     },
     "needs_missing": {
       "title": "{name} is not set up",

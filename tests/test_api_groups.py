@@ -1,4 +1,4 @@
-"""What an add-on may register of a group (vacuums, mmWave, Wi-Fi), and how the core yields that group and takes it back."""
+"""What an add-on may register of a group (vacuums, mmWave, Wi-Fi), and how that comes and goes with the add-on."""
 import asyncio
 import copy
 import re
@@ -12,13 +12,13 @@ from homeassistant.exceptions import HomeAssistantError
 import sextant
 from sextant import api, const, hooks, layout_check, robots, storage, tuning_page, world, ws
 from sextant.const import (
-    ADDON_LAB, ADDON_NAMES, ADDON_PEOPLE, ADDON_PEOPLE_APPLE, ADDON_PETS, ADDON_RADAR, ADDON_SECTIONS, ADDON_VACUUMS, ADDON_WIFI, FAMILY, GROUP_COMMANDS, GROUP_TAPS, SHARED_SECTIONS,
+    ADDON_CALIBRATION, ADDON_COMMANDS, ADDON_LAB, ADDON_NAMES, ADDON_PEOPLE, ADDON_PEOPLE_APPLE, ADDON_PETS, ADDON_RADAR, ADDON_SECTIONS, ADDON_VACUUMS, ADDON_WIFI, FAMILY, GROUP_TAPS, SHARED_SECTIONS,
 )
 from conftest import make_hass
 import test_floor_steps
 from test_api import _Entries, _reloaded_api
 from test_setup import _Entry, _full_hass
-from test_ws import _Conn
+from test_ws import _Conn, tuning_page as drawn_page, tuning_page_sends
 
 SECRET = "0123456789abcdef-an-irk"
 LAYOUT = {"floor": [{"name": "F", "scale": 50.0, "receivers": []}], "robots": {"vacuum.rocky": {"floor": "F"}},
@@ -31,7 +31,6 @@ GROUPS = {ADDON_VACUUMS: "vacuums", ADDON_RADAR: "radar", ADDON_WIFI: "wifi", AD
 @pytest.fixture(autouse=True)
 def _core_as_it_was(monkeypatch):
     monkeypatch.setattr(api, "_failing", set())
-    monkeypatch.setattr(api, "HANDED_OVER", frozenset({*GROUPS, ADDON_LAB}))   # as on a core with every add-on's own part in
     was = sextant._engine.hooks, dict(sextant.TUNING_SPEC), {group: dict(rows) for group, rows in tuning_page.PAGE.items()}
     yield
     sextant._engine.hooks = was[0]
@@ -59,20 +58,20 @@ def _owners():
     return {kind: list(owners) for kind, owners in sextant._engine.hooks.items()}
 
 
-def test_the_vacuums_are_handed_over():
+def test_every_group_is_handed_over():
     assert const.HANDED_OVER == {ADDON_VACUUMS, ADDON_LAB, ADDON_RADAR, ADDON_WIFI, ADDON_PEOPLE, ADDON_PEOPLE_APPLE, ADDON_PETS}
 
 
 # --- hooks ----------------------------------------------------------------------
 
 
-def test_without_an_add_on_every_group_is_the_core_s(hass):
+def test_without_an_add_on_the_hooks_are_those_of_the_import(hass):
     before = _owners()
     sextant._sync_addons(hass)
     assert _owners() == before and sextant._engine.hooks["things"]["vacuums"] is robots._vacuum_things
 
 
-def test_the_core_yields_a_group_with_an_add_on_and_takes_it_back(hass):
+def test_an_add_on_s_hooks_come_and_go_with_it(hass):
     before = _owners()
     _own(hass, *GROUPS)
     assert _owners() == {**dict.fromkeys(hooks.KINDS, []), "things": ["vacuums"], "payload": [ADDON_RADAR, ADDON_WIFI], "pets": [ADDON_PETS]}
@@ -90,20 +89,15 @@ def test_the_core_yields_a_group_with_an_add_on_and_takes_it_back(hass):
     assert _owners() == before
 
 
-def test_a_group_this_core_cannot_hand_over_stays_the_core_s(hass, monkeypatch):
-    """An add-on that needs a newer core has an entry too, and refuses to run: the group would run nowhere."""
-    monkeypatch.setattr(api, "HANDED_OVER", frozenset({ADDON_VACUUMS}))
+def test_an_add_on_that_has_no_group_registers_no_hook_and_no_setting(hass):
     before = _owners()
-    _own(hass, ADDON_RADAR)
+    _own(hass, ADDON_CALIBRATION)
     assert _owners() == before
     a = api.get(hass)
-    with pytest.raises(ValueError, match="hand over"):   # or it would run beside the core's
-        a.register_hook(ADDON_RADAR, "forget", print)
     with pytest.raises(ValueError, match="hand over"):
-        a.register_tuning(ADDON_RADAR, [])
-
-    _own(hass, ADDON_VACUUMS)
-    assert _owners()["things"] == ["vacuums"]
+        a.register_hook(ADDON_CALIBRATION, "forget", print)
+    with pytest.raises(ValueError, match="hand over"):
+        a.register_tuning(ADDON_CALIBRATION, [])
 
 
 def test_registrations_of_a_group_an_older_core_cannot_hand_over_are_ignored(hass, monkeypatch):
@@ -169,7 +163,7 @@ def test_an_add_on_s_floor_factors_reach_the_floor_scores_and_see_only_the_share
     _own(hass, ADDON_WIFI)
     seen = []
     api.get(hass).register_hook(ADDON_WIFI, "floor_factors", lambda *asked: seen.append(asked) or {"Up": 0.5})
-    assert _owners()["floor_factors"] == [ADDON_WIFI], "and not the core's Wi-Fi beside it"
+    assert _owners()["floor_factors"] == [ADDON_WIFI]
     state = sextant.engine_state.EngineState()
     state.hooks = sextant._engine.hooks
     case = test_floor_steps._elect(state, None, F=0.6, Up=0.6)[1]
@@ -318,6 +312,23 @@ def test_a_stored_setting_nobody_declares_blocks_no_save_and_is_kept(hass):
     assert layout_check.layout_problem(layout) is None
     asyncio.run(storage.save_layout(hass, layout))
     assert storage.get_layout(hass)["tuning"] == {"robot_trail": False} and "section_of_an_absent_add_on" in storage.get_layout(hass)
+
+
+def test_a_tuning_page_drawn_before_an_add_on_came_leaves_its_settings_alone(hass):
+    stored = hass.data["sextant"]["layout"]["tuning"]
+    stored.update(robot_trail=False, zone_switch_secs=12)
+    page = drawn_page(hass)
+    assert "robot_trail" not in page[0]
+    _own(hass, ADDON_VACUUMS)
+    api.get(hass).register_tuning(ADDON_VACUUMS, BLOCKS)   # the page is still open
+    assert asyncio.run(tuning_page_sends(hass, page, {"zone_switch_secs": 25})) == {"zone_switch_secs": 25, "robot_trail": False}
+    assert asyncio.run(tuning_page_sends(hass, page)) == {"robot_trail": False}, "Restore defaults is of what it shows"
+    assert asyncio.run(tuning_page_sends(hass, drawn_page(hass))) is None, "drawn again, it shows them"
+
+    stored = {"zone_switch_secs": 12, "robot_trail": False}
+    asyncio.run(storage.save_layout(hass, {**storage.get_layout(hass), "tuning": stored}))
+    assert _apply(hass, {}, True, shown=["zone_switch_secs", "robot_nope"]) == {"robot_trail": False}, "a name that is no setting does nothing"
+    assert _apply(hass, {}, True) == {}, "a service, or an older page, sends no list: all of them"
 
 
 # --- the layout's sections ------------------------------------------------------
@@ -484,6 +495,17 @@ def test_a_layout_payload_that_goes_on_failing_is_warned_of_once(hass, caplog):
     assert len(caplog.records) == 1
 
 
+def test_the_layout_answer_says_which_add_ons_have_an_entry(hass):
+    def told():
+        conn = _Conn()
+        asyncio.run(ws.ws_layout_get(hass, conn, {"id": 1, "type": "sextant/layout/get"}))
+        return conn.results[0][1]["addons"]
+
+    assert told() == []
+    _own(hass, ADDON_WIFI, ADDON_CALIBRATION)   # neither has registered anything
+    assert told() == [ADDON_CALIBRATION, ADDON_WIFI]
+
+
 def test_the_layout_answer_has_the_add_on_s_fields(hass):
     _own(hass, ADDON_WIFI)
     api.get(hass).register_hook(ADDON_WIFI, "payload", lambda what: {"access_points": [{"mac": "a"}]})
@@ -504,28 +526,28 @@ def test_a_push_reaches_the_pages(hass):
 
 # --- commands -------------------------------------------------------------------
 
-HANDLERS = {name: getattr(ws, "ws_" + name.removeprefix("sextant/").replace("/", "_")) for name in GROUP_COMMANDS}
+HANDLERS = {name: getattr(ws, "ws_" + name.removeprefix("sextant/").replace("/", "_")) for name in ADDON_COMMANDS}
 
 
 def _call(hass, name, **msg):
     conn = _Conn()
-    asyncio.run(HANDLERS[name](hass, conn, {"id": 1, "type": name, **msg}))
+    asyncio.run(HANDLERS[name](hass, conn, {"id": 1, "type": name, "action": "start", **msg}))
     return conn
 
 
-def test_a_group_s_commands_go_to_its_add_on_while_it_has_an_entry(hass):
-    assert set(GROUP_COMMANDS.values()) == {*GROUPS, ADDON_LAB} - {ADDON_PEOPLE_APPLE, ADDON_PETS} and set(HANDLERS.values()) <= set(ws.COMMANDS)
+def test_a_command_goes_to_its_add_on_or_says_that_there_is_none(hass):
+    assert set(ADDON_COMMANDS.values()) == {*GROUPS, ADDON_LAB, ADDON_CALIBRATION} - {ADDON_PEOPLE_APPLE, ADDON_PETS} and set(HANDLERS.values()) <= set(ws.COMMANDS)
 
     async def answer(_hass, msg):
         return {"asked": msg["type"]}
 
-    removers = [api.get(hass).register_command(name, answer) for name in GROUP_COMMANDS]
-    _own(hass, *GROUPS, ADDON_LAB)
-    for name in GROUP_COMMANDS:
+    removers = [api.get(hass).register_command(name, answer) for name in ADDON_COMMANDS]
+    _own(hass, *GROUPS, ADDON_LAB, ADDON_CALIBRATION)
+    for name in ADDON_COMMANDS:
         assert _call(hass, name).results == [(1, {"asked": name})]
     for remove in removers:
         remove()
-    for name, addon in GROUP_COMMANDS.items():
+    for name, addon in ADDON_COMMANDS.items():
         conn = _call(hass, name)
         assert conn.results == [] and conn.errors == [(1, "sextant_error", f"{ADDON_NAMES[addon]} is not installed, or not running")]
 
@@ -666,7 +688,7 @@ def test_every_tap_of_a_group_may_be_an_add_on_s():
 
 
 def test_the_groups_add_ons_are_of_the_family():
-    assert set(GROUPS) <= set(FAMILY) and set(sextant._GROUPS) == set(GROUPS) - const.DROPPED and set(ADDON_SECTIONS) <= set(GROUPS)
+    assert set(GROUPS) <= set(FAMILY) and set(ADDON_SECTIONS) <= set(GROUPS)
     assert "thing_ids" not in SHARED_SECTIONS and _reloaded_api().INTERFACE == 1
 
 

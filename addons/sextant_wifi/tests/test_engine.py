@@ -68,6 +68,12 @@ def test_a_moved_floor_drops_its_cells_only(house):
     engine._wifi_heat["cells"] = {}
 
 
+def test_a_floor_moved_before_there_is_a_map_is_nothing_to_do(house, monkeypatch):
+    monkeypatch.setattr(engine, "_wifi_heat", {})
+    engine._wifi_floor_moved("Ground")
+    assert engine._wifi_heat == {}
+
+
 def test_the_page_s_extras_carry_the_trackers(house):
     hass, _api = house
     hass.config_entries = type("E", (), {"async_entries": lambda self, domain: []})()

@@ -254,7 +254,7 @@ def test_a_source_that_changes_while_settling_starts_from_what_was_told(house, m
 
 def _dropped(monkeypatch, *, entry):
     late = {ADDON_PEOPLE} if entry else ()
-    monkeypatch.setattr(sextant._engine, "hooks", sextant._hooks_with((), frozenset({ADDON_PEOPLE}), late))
+    monkeypatch.setattr(sextant._engine, "hooks", sextant._hooks_with((), late))
     if not entry:
         monkeypatch.setattr(sextant, "_gps_held", {})   # as _sync_addons does
 

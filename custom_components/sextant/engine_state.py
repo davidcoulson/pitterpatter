@@ -83,7 +83,7 @@ class EngineState:
         # loaded, so read it at each use: one held over an await would take what is learned out of sight.
         self.habits = {}
         self.learn_habits = True   # off in a replay
-        self.hooks = hooks.new()   # what the groups attached: no table, so clear() leaves it
+        self.hooks = hooks.new()   # what the add-ons attached: no table, so clear() leaves it
 
     def forget(self, ent: str) -> None:
         for name in RELEASE:

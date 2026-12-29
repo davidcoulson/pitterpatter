@@ -62,7 +62,7 @@ The `sources` attribute says why the room is on: `bluetooth`, `radar`,
 | **Other tracked things** (keys, a wallet, a suitcase) | Listed under `things`, but they do not turn the room on. | n/a | n/a |
 | **A thing nobody owns** (a guest's phone) | Counts by its class: a phone, watch, person, child or pet class turns the room on. A thing's own **Gives the owner's location** setting on the [Things page](things.md) wins over its class. | The same as a person's thing. | Who it belongs to. |
 | **mmWave radar that tracks** (LD2450 type, such as an Everything Presence or an Apollo R PRO-1), placed on the plan; needs the add-on [Sextant: Radar](https://github.com/davidcoulson/sextant-radar) | On while a track is in the room, whether or not the person carries anything. A new target must be seen for 2 seconds (`mmwave_verify_s`) before it counts, so a reflection does not. Counts as a person on the people sensor, unless a pet's tag (class cat, dog or paw) is on the track; a track the tag leaves while it is held stays the pet's. | `mmwave_hold_s` (10 s) after the radar loses everyone, or the room's own **Stays occupied for**. | A person from a pet. Someone lying very still can drop out of view. It sees through drywall, so targets outside the radar's own room are dropped. |
-| **Presence sensor** (an LD2412, or any occupancy, presence or motion binary sensor), set as the room's **Presence sensor**; needs the add-on Sextant: Radar | On while it reads `on`. Counts as one person (`radar: 1`) whoever is there, even beside a pet's track, since it cannot tell the pet from someone sitting still. | The same hold as the tracking radar. | Where in the room, or how many. It is read on the radar's clock, so it only counts while at least one mmWave radar is placed on the plan. |
+| **Presence sensor** (an LD2412, or any occupancy, presence or motion binary sensor), set as the room's **Presence sensor**; needs the add-on Sextant: Radar | On while it reads `on`. Counts as one person (`radar: 1`) whoever is there, even beside a pet's track, since it cannot tell the pet from someone sitting still. | The same hold as the tracking radar. | Where in the room, or how many. It counts with or without an mmWave radar on the plan. |
 | **Motion sensor**, listed under **Other sensors** | On while it reads `on`. Counts as a person on the people sensor. | Only as long as the sensor itself stays `on`, plus the room's clear-after hold. | Someone sitting still. A pet. |
 | **Media player**, listed under **Other sensors** | On while it reads `playing`. | While it plays. | Whether anyone is watching. |
 | **A number**, listed under **Other sensors** with a test, such as `sensor.tv_power>20`, `sensor.desk_lux<5` or a camera's person count (`sensor.hall_person_count>0`) | On while the test is true (`>`, `>=`, `<`, `<=`). An unavailable or non-numeric reading counts as nothing. | While the test is true. | Anything but the number. |
@@ -174,8 +174,8 @@ select the room, and its **Occupancy sensor** block takes:
 - **Door contact**.
 - **Has an outside door**.
 
-With the add-on Sextant: Radar and a radar on the floor, a room also takes **Stays occupied for** (its own
-`mmwave_hold_s`) and **Presence sensor**.
+With the add-on Sextant: Radar a room also takes **Stays occupied for** (its own
+`mmwave_hold_s`) and **Presence sensor**, with or without a radar on the plan.
 
 ## Worked examples
 

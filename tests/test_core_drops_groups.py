@@ -1,4 +1,4 @@
-"""A group in const.DROPPED is no longer the core's, with an add-on or without one; a house that used it is told where it went."""
+"""The groups in const.HANDED_OVER are not the core's, with an add-on or without one; a house that used one is told where it went."""
 import json
 import time
 import types
@@ -32,20 +32,6 @@ USED = {ADDON_VACUUMS: [{"floor": [FLOOR], "robots": {"vacuum.rocky": {"floor": 
         ADDON_PEOPLE_APPLE: [OWNED], ADDON_PETS: [PET], ADDON_LAB: [{"floor": [FLOOR]}]}
 
 
-@pytest.fixture
-def drop(monkeypatch):
-    return lambda *addons: monkeypatch.setattr(api, "DROPPED", frozenset(addons))
-
-
-def test_a_dropped_group_is_yielded_with_no_entry_too(hass, drop):  # noqa: F811
-    assert const.DROPPED <= const.HANDED_OVER
-    drop()
-    assert not any(api.yields(hass, addon) for addon in ALL)
-    drop(ADDON_RADAR)
-    assert [addon for addon in ALL if api.yields(hass, addon)] == [ADDON_RADAR]
-    assert not api.addon_owns(hass, ADDON_RADAR)
-
-
 # --- the notices ----------------------------------------------------------------- #
 
 def _setup(house, layout, addon=None):  # noqa: F811
@@ -63,13 +49,12 @@ def _notices(house):  # noqa: F811
 
 
 @pytest.mark.parametrize("addon, layout", [(addon, layout) for addon, layouts in USED.items() for layout in layouts])
-def test_a_house_that_used_a_dropped_group_is_told_where_it_went(house, monkeypatch, drop, addon, layout):  # noqa: F811
-    drop(addon)
+def test_a_house_that_used_a_dropped_group_is_told_where_it_went(house, monkeypatch, addon, layout):  # noqa: F811
     _with_addon(house, monkeypatch, addon)
     added = house.addons.pop()
     _setup(house, layout, addon)
-    notice = _notices(house)[addon]
-    assert set(_notices(house)) == {addon} and notice["severity"] == "warning" and notice["is_fixable"] is False
+    told, notice = {addon, ADDON_PEOPLE} if layout is OWNED else {addon}, _notices(house)[addon]
+    assert set(_notices(house)) == told and notice["severity"] == "warning" and notice["is_fixable"] is False
     url = "https://github.com/davidcoulson/" + addon.replace("_", "-")
     assert notice["learn_more_url"] == url and notice["translation_key"] == "moved_" + addon
     text = TEXTS["moved_" + addon]
@@ -78,66 +63,52 @@ def test_a_house_that_used_a_dropped_group_is_told_where_it_went(house, monkeypa
 
     house.addons.append(added)
     _to(house, "NOT_LOADED", change="ADDED", entry=added)
-    assert _notices(house) == {}
+    assert set(_notices(house)) == told - {addon}
     house.addons.clear()
     _to(house, "NOT_LOADED", change="REMOVED", entry=added)
-    assert set(_notices(house)) == {addon}, "and removing it says so again"
+    assert set(_notices(house)) == told, "and removing it says so again"
 
 
 def _heat_store(house):  # noqa: F811
     return st.Store(house.hass, st.STORAGE_VERSION, st.STORAGE_KEY_WIFI_HEAT)
 
 
-def test_a_signal_map_alone_is_a_use_of_wi_fi(house, drop):  # noqa: F811
-    drop(ADDON_WIFI)
+def test_a_signal_map_alone_is_a_use_of_wi_fi(house):  # noqa: F811
     run(_heat_store(house).async_save(HEAT))
     _setup(house, {"floor": [FLOOR]})
     assert set(_notices(house)) == {ADDON_WIFI}
 
 
-def test_a_house_that_used_none_of_it_is_told_nothing(house, drop):  # noqa: F811
-    drop(*ALL)
+def test_a_house_that_used_none_of_it_is_told_nothing(house):  # noqa: F811
     run(_heat_store(house).async_save({"cells": {}}))
     _setup(house, {"floor": [{**FLOOR, "radars": [], "access_points": []}], "robots": {}, "thing_classes": {"bag": "bag"}})
     assert _notices(house) == {}
 
 
-def test_a_fresh_install_is_told_nothing(house, drop, caplog):  # noqa: F811
-    drop(*ALL)
+def test_a_fresh_install_is_told_nothing(house, caplog):  # noqa: F811
     run(sextant.async_setup_entry(house.hass, house.entry))
     assert _notices(house) == {} and "has moved to" not in caplog.text
 
 
-def test_a_house_of_pets_alone_is_not_told_of_people(house, drop):  # noqa: F811
-    drop(ADDON_PEOPLE, ADDON_PEOPLE_APPLE, ADDON_PETS)
+def test_a_house_of_pets_alone_is_not_told_of_people(house):  # noqa: F811
     _setup(house, PET, ADDON_PEOPLE_APPLE)
     assert set(_notices(house)) == {ADDON_PETS}
 
 
-def test_an_owned_phone_with_no_private_ble_device_is_no_use_of_apple_devices(house, drop):  # noqa: F811
-    drop(ADDON_PEOPLE_APPLE)
+def test_an_owned_phone_with_no_private_ble_device_is_no_use_of_apple_devices(house):  # noqa: F811
     _setup(house, OWNED)
-    assert _notices(house) == {}
+    assert set(_notices(house)) == {ADDON_PEOPLE}
 
 
 @pytest.mark.parametrize("addon", ALL)
-def test_a_house_with_the_add_on_is_told_nothing_even_when_it_is_disabled(house, monkeypatch, drop, addon):  # noqa: F811
-    drop(addon)
+def test_a_house_with_the_add_on_is_told_nothing_even_when_it_is_disabled(house, monkeypatch, addon):  # noqa: F811
     _with_addon(house, monkeypatch, addon).addons[0].disabled_by = "user"
     _setup(house, USED[addon][0], addon)
-    assert _notices(house) == {}
+    assert addon not in _notices(house)
 
 
-@pytest.mark.parametrize("addon", ALL)
-def test_a_group_that_is_still_the_core_s_has_no_notice(house, drop, addon):  # noqa: F811
-    drop()
-    _setup(house, USED[addon][0], addon)
-    assert _notices(house) == {}
-
-
-def test_a_notice_that_stands_is_not_deleted_first(house, monkeypatch, drop):  # noqa: F811
+def test_a_notice_that_stands_is_not_deleted_first(house, monkeypatch):  # noqa: F811
     """Home Assistant forgets with the notice that the user ignored it."""
-    drop(ADDON_PETS)
     _setup(house, PET)
     gone = []
     monkeypatch.setattr(sextant.ir, "async_delete_issue", lambda _hass, _domain, issue: gone.append(issue))
@@ -145,9 +116,7 @@ def test_a_notice_that_stands_is_not_deleted_first(house, monkeypatch, drop):  #
     assert "moved_" + ADDON_PETS not in gone
 
 
-def test_a_store_that_cannot_be_read_fails_no_setup_and_changes_no_notice(house, monkeypatch, drop, caplog):  # noqa: F811
-    drop(ADDON_LAB, ADDON_PETS)
-
+def test_a_store_that_cannot_be_read_fails_no_setup_and_changes_no_notice(house, monkeypatch, caplog):  # noqa: F811
     async def broken(_hass):
         raise ValueError("unreadable")
     monkeypatch.setattr(sextant, "load_kpi_baselines", broken)
@@ -156,8 +125,7 @@ def test_a_store_that_cannot_be_read_fails_no_setup_and_changes_no_notice(house,
     assert "Sextant: Lab" in caplog.text
 
 
-def test_a_signal_map_that_cannot_be_read_changes_no_notice(house, monkeypatch, drop):  # noqa: F811
-    drop(ADDON_WIFI)
+def test_a_signal_map_that_cannot_be_read_changes_no_notice(house, monkeypatch):  # noqa: F811
     run(st._wifi_heat_store(house.hass).async_save(HEAT))
     _setup(house, {"floor": [FLOOR]})
 
@@ -180,23 +148,21 @@ def test_every_group_has_a_notice_text_of_its_own():
 # --- the engine without the group -------------------------------------------------- #
 
 @pytest.mark.parametrize("addons", [*[(addon,) for addon in GROUPS], tuple(GROUPS)], ids=lambda a: a[0] if len(a) == 1 else "all")
-def test_without_the_add_on_the_hooks_are_those_of_one_that_serves_nothing(hass, drop, addons):  # noqa: F811
+def test_without_the_add_on_the_hooks_are_those_of_one_that_serves_nothing(hass, addons):  # noqa: F811
     spec = dict(sextant.TUNING_SPEC)
-    drop(*addons)
     _own(hass, *addons)
     late = _owners()
     hass.config_entries.by_domain.clear()
     sextant._sync_addons(hass)
     # Without an entry nobody is coming: the pets are nobody's, and People says so.
-    assert _owners() == {**late, "pets": [] if ADDON_PETS in addons else late["pets"], "people": [ADDON_PEOPLE] if ADDON_PEOPLE in addons else late["people"]}
-    assert sextant._engine.hooks == sextant._hooks_with((), frozenset(addons)), "what a replay runs with"
+    assert _owners() == {**late, "pets": [], "people": [ADDON_PEOPLE]}
+    assert sextant._engine.hooks == sextant._hooks_with(()), "what a replay runs with"
     assert sextant.TUNING_SPEC == spec, "nothing declared or undeclared by an entry going"
 
 
-def test_an_add_on_whose_entry_is_gone_serves_nothing_any_more(hass, drop):  # noqa: F811
-    """Its unload failed, so what it registered is still there. No setting of the vacuums stays declared, and Radar's
-    are the core's to declare only while Radar has an entry."""
-    drop(ADDON_VACUUMS, ADDON_RADAR)
+def test_an_add_on_whose_entry_is_gone_serves_nothing_any_more(hass):  # noqa: F811
+    """Its unload failed, so what it registered is still there. No setting of the vacuums stays declared, nor
+    Radar's, which the core declares while Radar has an entry."""
     _own(hass, ADDON_VACUUMS, ADDON_RADAR)
     api.get(hass).register_hook(ADDON_VACUUMS, "things", lambda layout: {"rocky": True})
     api.get(hass).register_tuning(ADDON_VACUUMS, BLOCKS)
@@ -210,16 +176,14 @@ def test_an_add_on_whose_entry_is_gone_serves_nothing_any_more(hass, drop):  # n
         api.get(hass).room_presence(ADDON_RADAR, {("F", "Den"): {"count": 1, "held": 0}})
 
 
-def test_the_pets_of_an_add_on_that_is_late_wait_and_of_none_do_not(hass, drop):  # noqa: F811
-    drop(ADDON_PETS)
+def test_the_pets_of_an_add_on_that_is_late_wait_and_of_none_do_not(hass):  # noqa: F811
     sextant._sync_addons(hass)
     assert sextant._pets(sextant._engine).outside() is None
     _own(hass, ADDON_PETS)
     assert sextant._pets(sextant._engine).outside() == api.UNREAD
 
 
-def test_what_the_devices_last_said_is_held_for_an_add_on_that_is_late_and_not_for_none(hass, drop, monkeypatch):  # noqa: F811
-    drop(ADDON_PEOPLE_APPLE)
+def test_what_the_devices_last_said_is_held_for_an_add_on_that_is_late_and_not_for_none(hass, monkeypatch):  # noqa: F811
     monkeypatch.setattr(sextant, "_adverts_held", {("worn", "watch", 60): (False, time.time())})
     _own(hass, ADDON_PEOPLE_APPLE)
     assert sextant._advert(sextant._engine, "worn", hass, "watch", 60) is False
@@ -228,8 +192,7 @@ def test_what_the_devices_last_said_is_held_for_an_add_on_that_is_late_and_not_f
     assert sextant._advert(sextant._engine, "worn", hass, "watch", 60) is None
 
 
-def test_the_last_word_of_wi_fi_and_gps_is_held_for_an_add_on_that_is_late_and_not_for_none(hass, drop, monkeypatch):  # noqa: F811
-    drop(ADDON_WIFI, ADDON_PEOPLE)
+def test_the_last_word_of_wi_fi_and_gps_is_held_for_an_add_on_that_is_late_and_not_for_none(hass, monkeypatch):  # noqa: F811
     monkeypatch.setattr(sextant, "_wifi_held", {PERSON: ({"home": True}, time.time())})
     monkeypatch.setattr(sextant, "_gps_held", {PERSON: ({"sources": []}, time.time())})
     _own(hass, ADDON_WIFI, ADDON_PEOPLE)
@@ -239,7 +202,6 @@ def test_the_last_word_of_wi_fi_and_gps_is_held_for_an_add_on_that_is_late_and_n
     assert not sextant._wifi_held and not sextant._gps_held
 
 
-def test_the_commands_of_a_dropped_group_say_that_it_is_not_installed(hass, drop):  # noqa: F811
-    drop(*ALL)
-    for command, addon in const.GROUP_COMMANDS.items():
+def test_the_commands_of_an_add_on_say_that_it_is_not_installed(hass):  # noqa: F811
+    for command, addon in const.ADDON_COMMANDS.items():
         assert f"{const.ADDON_NAMES[addon]} is not installed, or not running" in str(_call(hass, command).errors), command

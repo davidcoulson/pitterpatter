@@ -474,8 +474,8 @@ FIELDS = ("last_floor", "floor_since", "floor_probability", "floor_probability_a
 ENTRY_POINTS = {"_cycle_once", "_sync_addons", "_start_engine", "async_unload_entry", "_save_runtime", "_restore_runtime",
                 "_forget_thing_state", "release_thing", "forget_thing_settings", "carry_renamed_thing_settings", "_switch_frames",
                 "_update_people", "drop_thing", "sweep_untracked_things", "_import_layout", "_stage_marks", "addon_payload"}
-# The same for code that runs at import: only the groups attaching their hooks.
-AT_IMPORT = ["_engine.hooks = _hooks_with((), api_mod.DROPPED)"]
+# The same for code that runs at import.
+AT_IMPORT = ["_engine.hooks = _hooks_with(())"]
 
 
 def _source(module):

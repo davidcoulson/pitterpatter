@@ -670,7 +670,7 @@ def test_someone_gone_past_the_hour_is_forgotten_with_nobody_serving_people_too(
     _people_go(house)
     assert cycle()[1] == [] and _saved_visit(house, monkeypatch)["arrived"] == since
     cycle(sextant.WIFI_LOST_S)
-    assert _saved_visit(house, monkeypatch) is None, "neither home nor gone"
+    assert _saved_visit(house, monkeypatch)["gps_unknown"], "neither home nor gone"
 
 
 def test_a_people_source_whose_told_fails_does_not_lose_who_wifi_lost(house, cycle):

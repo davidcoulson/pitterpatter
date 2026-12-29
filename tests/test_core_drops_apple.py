@@ -10,7 +10,7 @@ import pytest
 
 import homeassistant.components as components
 import sextant
-from sextant import const, storage as st, world
+from sextant import storage as st, world
 from sextant.const import ADDON_PEOPLE, ADDON_PEOPLE_APPLE
 
 from apple_addon import house as devices, sextant_people_apple
@@ -86,7 +86,6 @@ def _advert(home, ask, ent):
 # --- without the add-on ------------------------------------------------------------- #
 
 def test_the_core_has_none_of_it():
-    assert ADDON_PEOPLE_APPLE in const.DROPPED and ADDON_PEOPLE_APPLE not in sextant._GROUPS
     for gone in ("group_apple.py", "watch_adverts.py"):
         assert not (PACKAGE / gone).exists(), gone
     assert not {"adverts.worn_now", "adverts.in_use_now"} & world.READERS.keys()

@@ -14,10 +14,13 @@ from test_core_drops_calibration import _Conn, _hass
 from test_radar_handover import OFFICE, house, office  # noqa: F401 - house is a fixture
 from test_requires import issues
 from test_setup import run
+from test_ws import tuning_page as drawn_page, tuning_page_sends
 
 MOVED = ("sextant", "moved_sextant_radar")
 TUNED = {"mmwave_hold_s": 60.0, "mmwave_rooms": False}
-SETTINGS = {key for _, _, settings in tuning_page.RADAR_TUNING for key in settings}
+SETTINGS = {"mmwave_fusion": (True, bool), "mmwave_auto_pins": (True, bool), "mmwave_rooms": (True, bool),
+            "mmwave_pair_m": (1.5, float, 0.3, 5.0), "mmwave_merge_m": (0.8, float, 0.2, 2.0), "mmwave_tick_s": (0.5, float, 0.2, 15.0),
+            "mmwave_verify_s": (2.0, float, 0.0, 30.0), "mmwave_hold_s": (10.0, float, 0.0, 3600.0)}
 
 
 def _stored():
@@ -61,7 +64,7 @@ def test_a_house_without_the_add_on_cycles_keeps_what_is_stored_and_is_told(hous
         await house.core_up()
         assert house.running() == [] and "sextant_radar_task" not in hass.data
         assert issues(hass)[MOVED]["learn_more_url"].endswith("/sextant-radar")
-        assert not SETTINGS & set(sextant.TUNING_SPEC) and tuning_page.PAGE["Robots and mmWave"].keys().isdisjoint(SETTINGS)
+        assert not SETTINGS.keys() & set(sextant.TUNING_SPEC) and tuning_page.PAGE["Robots and mmWave"].keys().isdisjoint(SETTINGS)
         await sextant._cycle_once(hass)
         assert sextant._push_payload(hass)["radar_targets"] == []
         for conn in await _commands(hass):
@@ -73,7 +76,8 @@ def test_a_house_without_the_add_on_cycles_keeps_what_is_stored_and_is_told(hous
         conn = _Conn()
         await ws.ws_layout_save(hass, conn, {"id": 2, "type": "sextant/layout/save", "layout": layout})
         assert conn.errors == []
-        await sextant.async_apply_tuning(hass, {**TUNED, "zone_switch_secs": 12.0})   # as the Tuning page sends them back
+        drawn = drawn_page(hass)
+        assert await tuning_page_sends(hass, drawn, {"zone_switch_secs": 12.0}) == {**TUNED, "zone_switch_secs": 12.0}
         await house.core_down()
         hass.data["sextant"].pop("layout", None)   # a restart reads the file
         await house.core_up()
@@ -88,6 +92,7 @@ def test_a_house_without_the_add_on_cycles_keeps_what_is_stored_and_is_told(hous
         await house.add_on_up()
         assert house.running() == ["add-on"] and MOVED not in issues(hass)
         assert api.get(hass).tuning("mmwave_hold_s") == 60.0 and api.get(hass).tuning("mmwave_rooms") is False
+        assert await tuning_page_sends(hass, drawn, {"zone_switch_secs": 9.0}) == {**TUNED, "zone_switch_secs": 9.0}, "the page was open all the time"
         await house.add_on_down()
         await house.core_down()
 
@@ -124,7 +129,7 @@ def test_the_published_add_on_is_served_all_it_uses(house):  # noqa: F811
         for conn in await _commands(house.hass):
             assert conn.errors == [] and len(conn.results) == 1
         # Its release registers no settings: the core declares them for it.
-        assert SETTINGS <= set(sextant.TUNING_SPEC) and SETTINGS <= set(tuning_page.PAGE["Robots and mmWave"])
+        assert SETTINGS.items() <= sextant.TUNING_SPEC.items() and list(tuning_page.PAGE["Robots and mmWave"]) == list(SETTINGS)
         assert api.get(house.hass).tuning("mmwave_tick_s") == 0.5
         a_later_release = api.get(house.hass).register_tuning(ADDON_RADAR, [
             ("Robots and mmWave", None, {"mmwave_tick_s": ((1.0, float, 0.2, 15.0), "Read", "how often")})])
@@ -147,7 +152,7 @@ def test_an_add_on_that_is_there_and_not_running_is_waited_for(house, disabled):
         await house.core_up()
         house.install()
         house.entry.disabled_by, house.entry.state = disabled, ConfigEntryState.NOT_LOADED
-        assert house.running() == [] and SETTINGS <= set(sextant.TUNING_SPEC)
+        assert house.running() == [] and SETTINGS.keys() <= set(sextant.TUNING_SPEC)
         await sextant._cycle_once(hass)
         assert sextant._push_payload(hass)["radar_targets"] == []
         for conn in await _commands(hass):

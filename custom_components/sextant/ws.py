@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import asyncio
 import copy
-import functools
 import json
 import logging
 import math
@@ -29,7 +28,7 @@ from homeassistant.components import websocket_api
 
 from . import api, bermuda_source, layout_check, world
 from . import history as history_mod
-from .const import ADDON_NAMES, ADDON_RADAR, ADDON_WIFI, GROUP_COMMANDS, PROBE_BEACON_UUID
+from .const import ADDON_COMMANDS, ADDON_NAMES, ADDON_WIFI, PROBE_BEACON_UUID
 from . import fingerprint as fingerprint_mod
 from . import truth as truth_mod
 from . import robots as robots_mod
@@ -53,30 +52,16 @@ def _error(connection, msg, message, code="sextant_error"):
     connection.send_error(msg["id"], code, str(message))
 
 
-async def _to_addon(hass, connection, msg, not_running: str) -> None:
-    """Answer a command with an add-on's handler (api.register_command), or say there is none."""
-    if (handler := api.command(hass, msg["type"])) is None:
-        return _error(connection, msg, not_running)
+async def _to_addon(hass, connection, msg) -> None:
+    """Answer a command with an add-on's handler (api.register_command), or say there is none. A handler left behind by
+    an add-on whose entry is gone answers nobody."""
+    if (handler := api.command(hass, msg["type"])) is None or not api.addon_owns(hass, ADDON_COMMANDS[msg["type"]]):
+        return _error(connection, msg, f"{ADDON_NAMES[ADDON_COMMANDS[msg['type']]]} is not installed, or not running")
     try:
         payload = await handler(hass, msg)
     except ValueError as e:   # a refusal
         return _error(connection, msg, e)
     connection.send_result(msg["id"], payload)
-
-
-async def _group_to_addon(hass, connection, msg):
-    """A group's command, for its add-on to answer."""
-    await _to_addon(hass, connection, msg, f"{ADDON_NAMES[GROUP_COMMANDS[msg['type']]]} is not installed, or not running")
-
-
-def _yields(func):
-    """A group's command: its add-on's to answer while the group is yielded to it. Put it under require_admin, which stays the core's."""
-    @functools.wraps(func)
-    async def handler(hass, connection, msg):
-        if api.yields(hass, GROUP_COMMANDS[msg["type"]]):
-            return await _group_to_addon(hass, connection, msg)
-        return await func(hass, connection, msg)
-    return handler
 
 
 def _safe(func, fallback):
@@ -288,6 +273,7 @@ async def ws_layout_get(hass, connection, msg):
         "scanner_diagnostics": _safe(lambda: core._scanner_diagnostics(hass, layout or ""), {"unmatched_receivers": [], "unplaced_scanners": []}),
         "tuning_spec": _tuning_spec_json(core.TUNING_SPEC),
         "features": sorted(bermuda_source.async_features(hass)),
+        "addons": sorted(addon for addon in ADDON_NAMES if api.addon_owns(hass, addon)),   # those with an entry, running or not
         **core.addon_payload("layout"),
     })
 
@@ -396,6 +382,7 @@ async def ws_layout_save(hass, connection, msg):
     vol.Optional("keep_maps"): bool,
     vol.Optional("settings", default=dict): dict,
     vol.Optional("reset", default=False): bool,
+    vol.Optional("shown"): [str],   # the settings the page was drawn with; without it a reset is of all there are
 })
 @websocket_api.require_admin
 @websocket_api.async_response
@@ -406,7 +393,7 @@ async def ws_tuning_set(hass, connection, msg):
             hass, msg.get("settings") or {}, bool(msg.get("reset")),
             # A save from the panel resets and resends what it shows, which
             # leaves out the maps; Restore defaults does not ask to keep them.
-            keep_maps=bool(msg.get("keep_maps")))
+            keep_maps=bool(msg.get("keep_maps")), shown=msg.get("shown"))
     except Exception as e:  # noqa: BLE001 - HomeAssistantError or ValueError: message for the user
         return _error(connection, msg, e)
     connection.send_result(msg["id"], {"tuning": tuning})
@@ -1067,7 +1054,7 @@ async def ws_history_clear(hass, connection, msg):
 @websocket_api.require_admin
 @websocket_api.async_response
 async def ws_calibration_status(hass, connection, msg):
-    await _to_addon(hass, connection, msg, api.NO_CALIBRATION)
+    await _to_addon(hass, connection, msg)
 
 
 @websocket_api.websocket_command({
@@ -1082,7 +1069,7 @@ async def ws_calibration_status(hass, connection, msg):
 async def ws_calibration_action(hass, connection, msg):
     if msg["action"] == "auto" and "enabled" not in msg:
         return _error(connection, msg, 'The "auto" action needs "enabled": true or false')
-    await _to_addon(hass, connection, msg, api.NO_CALIBRATION)
+    await _to_addon(hass, connection, msg)
 
 
 @websocket_api.websocket_command({vol.Required("type"): "sextant/selftest"})
@@ -1447,17 +1434,17 @@ async def ws_replay(hass, connection, msg):
 })
 @websocket_api.require_admin
 @websocket_api.async_response
-@_yields
 async def ws_kpi(hass, connection, msg):
     """How steady the rooms and floors were over the window, and with ``baseline`` what changed since that one."""
+    await _to_addon(hass, connection, msg)
 
 
 @websocket_api.websocket_command({vol.Required("type"): "sextant/kpi/baselines"})
 @websocket_api.require_admin
 @websocket_api.async_response
-@_yields
 async def ws_kpi_baselines(hass, connection, msg):
     """The saved windows."""
+    await _to_addon(hass, connection, msg)
 
 
 @websocket_api.websocket_command({
@@ -1467,17 +1454,17 @@ async def ws_kpi_baselines(hass, connection, msg):
 })
 @websocket_api.require_admin
 @websocket_api.async_response
-@_yields
 async def ws_kpi_baseline_save(hass, connection, msg):
     """Keep the window as it is now under ``name``."""
+    await _to_addon(hass, connection, msg)
 
 
 @websocket_api.websocket_command({vol.Required("type"): "sextant/kpi/baseline/delete", vol.Required("name"): str})
 @websocket_api.require_admin
 @websocket_api.async_response
-@_yields
 async def ws_kpi_baseline_delete(hass, connection, msg):
     """Forget a saved window."""
+    await _to_addon(hass, connection, msg)
 
 
 # --- Bermuda management ------------------------------------------------------------
@@ -1775,9 +1762,9 @@ async def ws_scanner_ignore(hass, connection, msg):
 @websocket_api.websocket_command({vol.Required("type"): "sextant/advice"})
 @websocket_api.require_admin
 @websocket_api.async_response
-@_yields
 async def ws_advice(hass, connection, msg):
     """Which rooms the proxies serve worst, where one would help, and the predicted error of each floor."""
+    await _to_addon(hass, connection, msg)
 
 
 @websocket_api.websocket_command({
@@ -1842,11 +1829,7 @@ async def ws_thing_release(hass, connection, msg):
 async def ws_person_trackers_set(hass, connection, msg):
     """A person's GPS trackers, in the order they are tried when Sextant has
     lost them (layout person_trackers; see persons.choose_gps)."""
-    addon = GROUP_COMMANDS[msg["type"]]
-    await _to_addon(hass, connection, msg, f"{ADDON_NAMES[addon]} is not installed, or not running")
-
-
-_NO_WIFI = f"{ADDON_NAMES[ADDON_WIFI]} is not installed, or not running"
+    await _to_addon(hass, connection, msg)
 
 
 @websocket_api.websocket_command({
@@ -1858,7 +1841,7 @@ _NO_WIFI = f"{ADDON_NAMES[ADDON_WIFI]} is not installed, or not running"
 @websocket_api.require_admin
 @websocket_api.async_response
 async def ws_person_wifi_set(hass, connection, msg):
-    await _to_addon(hass, connection, msg, _NO_WIFI)
+    await _to_addon(hass, connection, msg)
 
 
 @websocket_api.websocket_command({vol.Required("type"): "sextant/wifi/heat", vol.Optional("floor"): str,
@@ -1868,14 +1851,14 @@ async def ws_person_wifi_set(hass, connection, msg):
 @websocket_api.async_response
 async def ws_wifi_heat(hass, connection, msg):
     """Admin only, like the history: the signal map's cells are where people's phones have been."""
-    await _to_addon(hass, connection, msg, _NO_WIFI)
+    await _to_addon(hass, connection, msg)
 
 
 @websocket_api.websocket_command({vol.Required("type"): "sextant/wifi/heat/clear"})
 @websocket_api.require_admin
 @websocket_api.async_response
 async def ws_wifi_heat_clear(hass, connection, msg):
-    await _to_addon(hass, connection, msg, _NO_WIFI)
+    await _to_addon(hass, connection, msg)
 
 
 @websocket_api.websocket_command({vol.Required("type"): "sextant/property"})
@@ -1890,6 +1873,9 @@ async def ws_property(hass, connection, msg):
     layout = get_layout(hass)
     # registration.solve searches the anchors for agreeing sets: off the loop.
     out = await hass.async_add_executor_job(property_view.view, layout if isinstance(layout, dict) else {})
+    if not api.addon_owns(hass, ADDON_WIFI):   # nobody can place or hide one then; the layout keeps them
+        for floor in out["floors"]:
+            floor["access_points"] = []
     out["home"] = {"lat": getattr(hass.config, "latitude", None), "lon": getattr(hass.config, "longitude", None)}
     out["map_tiles"] = "map_tiles" in hass.config.components
     connection.send_result(msg["id"], out)
@@ -1985,7 +1971,7 @@ async def ws_snapshots_restore(hass, connection, msg):
 @websocket_api.require_admin
 @websocket_api.async_response
 async def ws_robot_list(hass, connection, msg):
-    await _group_to_addon(hass, connection, msg)
+    await _to_addon(hass, connection, msg)
 
 
 @websocket_api.websocket_command({
@@ -1999,7 +1985,7 @@ async def ws_robot_list(hass, connection, msg):
 @websocket_api.require_admin
 @websocket_api.async_response
 async def ws_robot_align(hass, connection, msg):
-    await _group_to_addon(hass, connection, msg)
+    await _to_addon(hass, connection, msg)
 
 
 @websocket_api.websocket_command({
@@ -2012,14 +1998,14 @@ async def ws_robot_align(hass, connection, msg):
 @websocket_api.require_admin
 @websocket_api.async_response
 async def ws_robot_dock(hass, connection, msg):
-    await _group_to_addon(hass, connection, msg)
+    await _to_addon(hass, connection, msg)
 
 
 @websocket_api.websocket_command({vol.Required("type"): "sextant/radar/devices"})
 @websocket_api.require_admin
 @websocket_api.async_response
 async def ws_radar_devices(hass, connection, msg):
-    await _to_addon(hass, connection, msg, f"{ADDON_NAMES[ADDON_RADAR]} is not installed, or not running")
+    await _to_addon(hass, connection, msg)
 
 
 @websocket_api.websocket_command({
@@ -2038,7 +2024,7 @@ async def ws_radar_devices(hass, connection, msg):
 @websocket_api.require_admin
 @websocket_api.async_response
 async def ws_radar_targets(hass, connection, msg):
-    await _to_addon(hass, connection, msg, f"{ADDON_NAMES[ADDON_RADAR]} is not installed, or not running")
+    await _to_addon(hass, connection, msg)
 
 
 @websocket_api.websocket_command({vol.Required("type"): "sextant/election_log/clear"})
@@ -2069,9 +2055,9 @@ async def ws_election_log_usage(hass, connection, msg):
 })
 @websocket_api.require_admin
 @websocket_api.async_response
-@_yields
 async def ws_receiver_report(hass, connection, msg):
     """Each placed proxy's ranges against the fixes they went into."""
+    await _to_addon(hass, connection, msg)
 
 
 @websocket_api.websocket_command({
@@ -2096,7 +2082,7 @@ async def ws_interval_set(hass, connection, msg):
 @websocket_api.require_admin
 @websocket_api.async_response
 async def ws_robot_remove(hass, connection, msg):
-    await _group_to_addon(hass, connection, msg)
+    await _to_addon(hass, connection, msg)
 
 
 COMMANDS = (

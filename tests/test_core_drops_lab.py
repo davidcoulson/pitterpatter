@@ -8,8 +8,8 @@ import pytest
 
 import cycle_house
 import sextant
-from sextant import api, const, storage as st, ws
-from sextant.const import ADDON_LAB, GROUP_COMMANDS
+from sextant import api, storage as st, ws
+from sextant.const import ADDON_COMMANDS, ADDON_LAB
 
 from test_addon_notice import _to, _with_addon
 from test_requires import house, issues  # noqa: F401 - house is a fixture
@@ -22,7 +22,7 @@ import sextant_lab as lab  # noqa: E402
 
 MOVED = ("sextant", f"moved_{ADDON_LAB}")
 DOWN = "Sextant: Lab is not installed, or not running"
-HANDLERS = {name: getattr(ws, "ws_" + name.removeprefix("sextant/").replace("/", "_")) for name, addon in GROUP_COMMANDS.items() if addon == ADDON_LAB}
+HANDLERS = {name: getattr(ws, "ws_" + name.removeprefix("sextant/").replace("/", "_")) for name, addon in ADDON_COMMANDS.items() if addon == ADDON_LAB}
 SAVED = {"before": {"saved_at": "2026-12-01T00:00:00+00:00", "hours": 12.0, "entities": {"sensor.a_sextant_room": {"states": 1}},
                     "summary": {"sextant_room": {"changes_per_tracker_hour": 1.0}}}}
 CORNERS = [{"x": 0, "y": 0}, {"x": 400, "y": 0}, {"x": 400, "y": 400}, {"x": 0, "y": 400}]
@@ -74,7 +74,7 @@ def _stop(house):  # noqa: F811
 
 
 def test_the_code_is_gone_and_the_add_on_has_it():
-    assert ADDON_LAB in const.DROPPED and len(HANDLERS) == 6
+    assert len(HANDLERS) == 6
     for name in ("advice", "error_map", "kpi", "receiver_report"):
         assert not (Path(sextant.__file__).parent / f"{name}.py").exists() and (_ADDON / f"sextant_lab/{name}.py").exists()
 

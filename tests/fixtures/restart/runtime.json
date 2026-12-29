@@ -29,7 +29,8 @@
   },
   "person.sam": {
    "arrived": null,
-   "departed": 1800000005.0
+   "departed": 1800000005.0,
+   "gps_unknown": true
   }
  },
  "saved_at": 1800000200.0,

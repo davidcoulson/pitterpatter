@@ -115,7 +115,9 @@ What Apple devices say of themselves is read by the add-on
 [Sextant: Apple Devices](https://github.com/davidcoulson/sextant-people-apple)
 (it needs [Sextant: People](https://github.com/davidcoulson/sextant-people) as
 well). Without it the lock state of every watch is unknown, and so is whether an
-iPhone is in use: the rules above and the charger sensor below decide.
+iPhone is in use: the rules above and the charger sensor below decide. Its log,
+`config/sextant_watch_log`, holds Bluetooth addresses, and nothing deletes old
+files there once the add-on is gone: delete the folder yourself.
 
 An Apple Watch says whether it is on a wrist and unlocked: a bit in what it
 broadcasts, which clears when the watch locks, the moment it comes off a wrist,

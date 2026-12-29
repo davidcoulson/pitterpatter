@@ -305,6 +305,8 @@ def restore(data, now, max_age=DEFAULT_MAX_AGE_SECS):
                     kept["via"] = v["via"]
                 if _epoch(v.get("wifi_lost")) is not None:   # lost with Wi-Fi: no false arrival after a restart
                     kept["wifi_lost"] = _epoch(v["wifi_lost"])
+                if v.get("gps_unknown") is True:   # nobody could say whether they left: nor can the start
+                    kept["gps_unknown"] = True
                 out["visits"][person] = kept
     saved_at = data.get("saved_at")
     things = data.get("things")

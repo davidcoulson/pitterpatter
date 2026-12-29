@@ -13,7 +13,7 @@ import * as ui from "./sextant-ui.js";
 import { Sections } from "./sextant-settings.js";
 import { pointInPolygon } from "./sextant-map.js";
 import { debugInfo, reportUrl, copyText } from "./sextant-debug.js";
-import { slot, tabs } from "./sextant-addons.js";
+import { absent, slot, tabs } from "./sextant-addons.js";
 import { sharedStyles, widgetStyles, fmtAge, fmtNum, toast, callWS, confirmAsync, uiField, uiSelect, uiSwitch, uiButton, sortFloors, thingName, proxyName, fmtLen, isImperial } from "./sextant-ui.js";
 
 const QUIET_SECS = 120;   // online, but nothing heard for this long: "quiet"
@@ -141,13 +141,13 @@ class SextantHealth extends LitElement {
       if (!tuningChanged(v, s?.default)) continue;   // defaults are not stored as overrides
       settings[k] = s?.type === "bool" ? !!v : s?.type === "str" ? String(v) : Number(v);
     }
-    const r = await callWS(this, this.hass, { type: "sextant/tuning/set", settings, reset: true, keep_maps: true });
+    const r = await callWS(this, this.hass, { type: "sextant/tuning/set", settings, reset: true, keep_maps: true, shown: Object.keys(spec) });
     if (r) { toast(this, "Tuning applied live"); this._tuning = { ...r.tuning }; this.dispatchEvent(new CustomEvent("layout-changed")); }
   }
 
   async _resetTuning() {
     if (!(await confirmAsync("Restore every tuning value to its default?", { ok: "Restore defaults", danger: true }))) return;
-    const r = await callWS(this, this.hass, { type: "sextant/tuning/set", reset: true });
+    const r = await callWS(this, this.hass, { type: "sextant/tuning/set", reset: true, shown: Object.keys(this.data?.tuning_spec || {}) });
     if (r) { toast(this, "Defaults restored"); this._tuning = {}; this.dispatchEvent(new CustomEvent("layout-changed")); }
   }
 
@@ -338,6 +338,10 @@ class SextantHealth extends LitElement {
       <h3>Tuning <span class="muted small">applies live, no restart · distances here are metres, the solver's own unit</span></h3>
       <div class="row"><input class="tfilter" type="search" placeholder="Filter by key, label or help" aria-label="Filter tuning keys" .value=${this._tfilter} @input=${(e) => { this._tfilter = e.target.value; }}></div>
       ${!this.data || spec.outside_faint_prox ? nothing : html`<p class="small muted">The settings for cats and dogs come with the add-on <a href="https://github.com/davidcoulson/sextant-pets" target="_blank" rel="noopener">Sextant: Pets</a>.</p>`}
+      ${absent(this.data, "sextant_wifi") ? html`<p class="small muted">How much Wi-Fi counts in choosing a phone's floor comes with the add-on <a href="https://github.com/davidcoulson/sextant-wifi" target="_blank" rel="noopener">Sextant: Wi-Fi</a>.</p>` : nothing}
+      ${absent(this.data, "sextant_people") || absent(this.data, "sextant_people_apple") ? html`<p class="small muted">${absent(this.data, "sextant_people")
+        ? html`The GPS settings for people, and two more for their phones and watches, come with the add-on <a href="https://github.com/davidcoulson/sextant-people" target="_blank" rel="noopener">Sextant: People</a>. ` : nothing}${absent(this.data, "sextant_people_apple")
+        ? html`The settings under People for a phone together with a watch do nothing without the add-on <a href="https://github.com/davidcoulson/sextant-people-apple" target="_blank" rel="noopener">Sextant: Apple Devices</a>.` : nothing}</p>` : nothing}
       ${[...groups].map(([name, keys]) => {
         const vis = shown(keys);
         if (!vis.length) return nothing;
