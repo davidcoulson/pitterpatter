@@ -1009,8 +1009,8 @@ def _new_subzone_state(floor_name, zone, now):
 # and are set through the sextant.set_tuning service (never by editing
 # .storage/sextant under a running HA, which is silently lost on the next save).
 # Each entry is (default, type, min, max) for numbers, (default, bool) for
-# switches, or (default, str, allowed) for choices. The groups' own settings
-# (TUNING in group_*.py) are added below it.
+# switches, or (default, str, allowed) for choices. Add-ons register their
+# own (api.register_tuning).
 TUNING_SPEC = {
     # Which per-pair distance feeds the solver. "bermuda" is Bermuda's own
     # smoothed distance: a running-minimum-biased average built for "which

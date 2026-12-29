@@ -1,7 +1,7 @@
 """What the Tuning page shows: its groups, and in each the settings with their label and help, in the order drawn.
 
-None is a setting with no text yet. Ranges and defaults are in TUNING_SPEC (__init__.py). The settings of a
-group_*.py are in its TUNING, and add() puts them into both.
+None is a setting with no text yet. Ranges and defaults are in TUNING_SPEC (__init__.py). An add-on registers its own
+(api.register_tuning).
 """
 PAGE = {
     "Estimator": {

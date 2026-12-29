@@ -228,12 +228,11 @@ class SextantApi:
 
     def register_tuning(self, addon: str, blocks: list) -> Callable[[], None]:
         """Put the add-on's settings on the Tuning page and among what sextant.set_tuning takes, until the returned
-        remover is called. ``blocks`` is as TUNING in a group_*.py: [(group on the page, the setting it follows, ""
+        remover is called. ``blocks`` is [(group on the page, the setting it follows, ""
         for the start or None, {name: ((default, type, lowest or choices, highest), label, help)})]. A setting of the group the add-on
         takes over is replaced; one of anybody else's is a ValueError, and nothing is registered.
 
-        The core goes on declaring its group's settings while the add-on registers none. A stored value stays in the
-        layout when its setting goes. Like after_cycle's it stays across a reload of Sextant."""
+        A stored value stays in the layout when its setting goes. Like after_cycle's it stays across a reload of Sextant."""
         addon, blocks = _handed_over(addon), copy.deepcopy(blocks)
         others = [(other, theirs) for other, theirs in addon_tuning(self._hass) if other != addon]
         spec, page = _core()._tuning_with(others)

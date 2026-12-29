@@ -256,28 +256,25 @@ def _apply(hass, *args, **kwargs):
     return asyncio.run(sextant.async_apply_tuning(hass, *args, **kwargs))
 
 
-def test_an_add_on_s_settings_take_the_place_of_its_group_s_and_go_again(hass):
+def test_an_add_on_s_settings_come_and_go_with_it(hass):
     spec, page = dict(sextant.TUNING_SPEC), {group: dict(rows) for group, rows in tuning_page.PAGE.items()}
-    _own(hass, ADDON_PETS, ADDON_VACUUMS)
-    assert sextant.TUNING_SPEC == spec, "still declared while its add-on is not running: the core reads some"
-    floors, before, _rows = sextant._GROUPS[ADDON_PETS][1][1]
-    remove_pets = api.get(hass).register_tuning(ADDON_PETS, [(floors, before, {"door_pet_out_secs": ((5.0, float, 0.0, 60.0), "Let out", "Its help")})])
-    remove = api.get(hass).register_tuning(ADDON_VACUUMS, BLOCKS)   # the core has none of these, and has a group for one
-    assert sextant.TUNING_SPEC["door_pet_out_secs"][0] == api.get(hass).tuning("door_pet_out_secs") == 5.0
-    assert list(tuning_page.PAGE[floors]) == list(page[floors]), "in its old place"
-    assert tuning_page.PAGE[floors]["door_pet_out_secs"] == ("Let out", "Its help")
+    _own(hass, ADDON_VACUUMS)
+    remove = api.get(hass).register_tuning(ADDON_VACUUMS, BLOCKS)
     assert sextant.TUNING_SPEC["robot_poll_secs"][0] == api.get(hass).tuning("robot_poll_secs") == 45.0
     assert tuning_page.PAGE["Robots and mmWave"]["robot_poll_secs"] == ("Ask the vacuum", "Its help")
     assert list(tuning_page.PAGE)[-1] == "Vacuums" and ws._tuning_spec_json(sextant.TUNING_SPEC)["robot_trail"]["default"] is True
     assert _apply(hass, {"robot_trail": False}) == {"zone_switch_secs": 12, "robot_trail": False}
     assert api.get(hass).tuning("robot_trail") is False
-    assert remove() is None and remove_pets() is None
+    remove()
     assert (sextant.TUNING_SPEC, tuning_page.PAGE) == (spec, page) and list(tuning_page.PAGE) == list(page)
 
 
-@pytest.mark.parametrize("key", ["zone_switch_secs", "door_pet_out_secs", sorted(sextant.REMOVED_TUNING)[0]])
+@pytest.mark.parametrize("key", ["zone_switch_secs", "pet_x", sorted(sextant.REMOVED_TUNING)[0]])
 def test_a_setting_of_somebody_else_is_refused_and_nothing_changes(hass, key):
+    _own(hass, ADDON_PETS)
+    api.get(hass).register_tuning(ADDON_PETS, [("Pets", None, {"pet_x": ((True, bool), "a", "b")})])
     spec = dict(sextant.TUNING_SPEC)
+    assert "pet_x" in spec
     with pytest.raises(ValueError):
         api.get(hass).register_tuning(ADDON_VACUUMS, [("Vacuums", None, {"robot_trail": ((True, bool), "a", "b"), key: ((True, bool), "a", "b")})])
     sextant._sync_addons(hass)
@@ -292,13 +289,6 @@ def test_a_setting_the_panel_or_a_save_could_not_take_is_refused(hass, entry):
     with pytest.raises(ValueError):
         api.get(hass).register_tuning(ADDON_VACUUMS, [("Vacuums", None, {"robot_x": (entry, "a", "b")})])
     assert sextant.TUNING_SPEC == spec
-
-
-def test_the_groups_own_settings_would_be_taken_from_an_add_on(hass):
-    for addon, (_, own) in sextant._GROUPS.items():
-        api.get(hass).register_tuning(addon, own)
-    _own(hass, *sextant._GROUPS)
-    assert sextant.TUNING_SPEC == sextant._CORE_TUNING[0]
 
 
 def test_settings_a_newer_core_has_taken_do_not_stop_its_setup(hass, monkeypatch, caplog):
@@ -666,9 +656,8 @@ def test_a_disabled_or_failed_add_on_keeps_its_group_and_nothing_is_deleted(tmp_
 
 def test_every_tap_of_a_group_may_be_an_add_on_s():
     package = Path(sextant.__file__).parent
-    found = {name for path in package.glob("group_*.py") for name in re.findall(r'^@world\.\w+\("([^"]+)"', path.read_text(), re.M)}
     addons = package.parents[1] / "addons"   # the core has none of theirs
-    found |= set(re.findall(r'\.tap\(\s*"\w+", "([^"]+)"', (addons / "sextant_vacuums/custom_components/sextant_vacuums/vacuums.py").read_text()))
+    found = set(re.findall(r'\.tap\(\s*"\w+", "([^"]+)"', (addons / "sextant_vacuums/custom_components/sextant_vacuums/vacuums.py").read_text()))
     found |= {name for addon in ("sextant_people", "sextant_people_apple") for path in (addons / addon / "custom_components" / addon).glob("*.py")
               for name in re.findall(r'^@(?:link|world)\.\w+\("([^"]+)"', path.read_text(), re.M)}
     # Radar's and Wi-Fi's, tapped nowhere in the core any more.
