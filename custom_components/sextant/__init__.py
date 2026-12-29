@@ -1428,12 +1428,13 @@ def _wifi_state(hass, engine) -> dict | None:
     return hass.data.get(_WIFI_SECTION)
 
 
-def _wifi_hand_over(hass, engine) -> None:
+def _wifi_hand_over(hass, engine, changed: bool = True) -> None:
     owner = next(iter(engine.hooks["presence"]), None)
     if owner not in (None, "wifi") and (heat := hass.data.pop(_WIFI_HEAT, None)):
         _presence(engine).restore({"heat": heat})
     if carried := hass.data.get(_WIFI_SECTION):
-        _presence(engine).restore({part: value for part, value in carried.items() if part != "moved"})
+        if changed:   # restoring clears how long a tracker has been unavailable
+            _presence(engine).restore({part: value for part, value in carried.items() if part != "moved"})
         # An add-on's source drops them now, and saves; the core's waits for its map to be read (_wifi_reclaim).
         if owner not in (None, "wifi") and (drop := engine.hooks["floor_moved"].get(owner)):
             for floor in carried.pop("moved", ()):
@@ -1488,9 +1489,10 @@ def _sync_addons(hass) -> None:
     _wifi_state(hass, _engine)   # from the source that is going, for the one that comes
     if api_mod.yields(hass, ADDON_PEOPLE_APPLE):
         group_apple.disown()
-    kept, had = _people_state(hass, _engine), _people(_engine)
+    kept, had, heard = _people_state(hass, _engine), _people(_engine), _presence(_engine)
     _engine.hooks = made
-    _wifi_hand_over(hass, _engine)
+    hears = _presence(_engine)   # an add-on's is wrapped anew at every sync, as People's is
+    _wifi_hand_over(hass, _engine, getattr(hears, "source", hears) is not getattr(heard, "source", heard))
     has = _people(_engine)
     if getattr(has, "source", has) is not getattr(had, "source", had):   # an add-on's is wrapped anew at every sync
         has.restore(copy.deepcopy(kept))
