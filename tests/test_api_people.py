@@ -268,6 +268,140 @@ def test_a_source_that_changes_while_settling_starts_from_what_was_told(house, m
     assert cycle()[3] == LEFT
 
 
+# --- the group is dropped, and its add-on late or not there at all ------------------- #
+
+def _dropped(monkeypatch, *, entry):
+    late = {ADDON_PEOPLE} if entry else ()
+    monkeypatch.setattr(sextant._engine, "hooks", sextant._hooks_with((), frozenset({ADDON_PEOPLE}), late))
+    if not entry:
+        monkeypatch.setattr(sextant, "_gps_held", {})   # as _sync_addons does
+
+
+@pytest.mark.parametrize("entry", [False, True])
+def test_someone_bluetooth_loses_has_left_unless_an_add_on_is_still_to_speak(house, monkeypatch, entry):
+    _states, cycle, _written = house
+    _start(monkeypatch, {"arrived": 5.0, "departed": None, "via": "ble"})
+    _dropped(monkeypatch, entry=entry)
+    cycle()
+    assert sextant._person_visits[PERSON]["arrived"] == 5.0, "quiet, and still here"
+    monkeypatch.setattr(sextant, "_events_from", time.time() - 1)   # settled
+    monkeypatch.setattr(sextant, "_presence_of", lambda *_a: "away")
+    cycle()
+    assert (sextant._person_visits[PERSON]["arrived"] is None) is not entry
+    assert PERSON in sextant._gps_unknown, "for whoever reads GPS next"
+
+
+def test_someone_gps_alone_had_at_home_is_not_told_to_come_home_when_the_add_on_comes(gps_only, monkeypatch):
+    _states, cycle = gps_only
+    _dropped(monkeypatch, entry=False)
+    monkeypatch.setattr(sextant, "_served_at", 0.0)   # long ago
+    assert cycle()[1] != "gps", "nobody reads it, and nobody is waited for"
+    assert PERSON in sextant._gps_unknown and sextant._person_visits[PERSON]["arrived"] == 5.0
+    _next_source(monkeypatch)
+    assert cycle()[1:] == ("gps", APP, [])
+
+
+HOME = {APP: ("home", 51.50, 1), OTHER: ("home", 51.50, 1)}
+
+
+def _installed(monkeypatch, cycle, slow=False):
+    """The add-on's entry comes, and it serves at once or a cycle later; what is told in its first cycles."""
+    _dropped(monkeypatch, entry=True)
+    told = cycle()[3] if slow else []
+    _next_source(monkeypatch)
+    return told + cycle()[3] + cycle()[3]
+
+
+def _settled(monkeypatch):
+    monkeypatch.setattr(sextant, "_events_from", time.time() - 1)
+    if group_people._settles is not None:   # it serves already
+        monkeypatch.setattr(group_people, "_settles", sextant._events_from)
+
+
+def _restart(tmp_path, monkeypatch):
+    hass = make_hass(tmp_path)
+    asyncio.run(sextant._save_runtime(hass))
+    _start(monkeypatch, None)
+    sextant._person_visits.clear(), sextant._gps_unknown.clear(), sextant._wifi_lost.clear()
+    asyncio.run(sextant._restore_runtime(hass))
+
+
+def _comes_and_goes(states, cycle):
+    """What is told of somebody at home who leaves and is back later."""
+    _down_the_road(states)
+    left = cycle()[3]
+    states.update({e: _tracker(*fix) for e, fix in HOME.items()})
+    return left, cycle()[3]
+
+
+@pytest.mark.parametrize("slow", [False, True])
+@pytest.mark.parametrize("settled", [True, False])
+@pytest.mark.parametrize("restarts", [0, 1, 2])
+def test_installing_the_add_on_tells_nobody_at_home_as_come_home(gps_only, tmp_path, monkeypatch, restarts, settled, slow):
+    """An install takes a restart, and then its entry is added: after the start has settled, or before."""
+    states, cycle = gps_only
+    _dropped(monkeypatch, entry=False)
+    cycle()
+    for _ in range(restarts):
+        _restart(tmp_path, monkeypatch)
+        assert cycle()[3] == []
+        if settled:
+            _settled(monkeypatch)
+        cycle()
+    assert _installed(monkeypatch, cycle, slow) == []
+    _settled(monkeypatch)
+    assert cycle()[1:] == ("gps", APP, [])
+    assert _comes_and_goes(states, cycle) == (LEFT, ARRIVED)
+
+
+@pytest.mark.parametrize("restart", [False, True])
+def test_someone_away_when_the_add_on_is_installed_is_told_when_they_come_home(gps_only, tmp_path, monkeypatch, restart):
+    states, cycle = gps_only
+    _down_the_road(states)
+    assert cycle()[3] == LEFT
+    _dropped(monkeypatch, entry=False)
+    monkeypatch.setattr(sextant, "_served_at", 0.0)   # long ago
+    cycle()
+    if restart:
+        departed = sextant._person_visits[PERSON]["departed"]
+        _restart(tmp_path, monkeypatch)
+        cycle()
+        assert sextant._person_visits[PERSON]["departed"] == departed, "since when they are away is kept"
+        _settled(monkeypatch)
+        cycle()
+    assert _installed(monkeypatch, cycle) == []
+    states.update({e: _tracker(*fix) for e, fix in HOME.items()})
+    assert cycle()[3] == ARRIVED and cycle()[3] == []
+
+
+@pytest.mark.parametrize("slow", [False, True])
+@pytest.mark.parametrize("ago", [0, 3600])
+def test_someone_bluetooth_lost_at_home_is_not_told_to_come_home_when_the_add_on_comes(house, monkeypatch, ago, slow):
+    """Installed without a restart, or removed ``ago`` seconds before it is added again."""
+    states, cycle, _written = house
+    states.update({e: _tracker(*fix) for e, fix in HOME.items()})
+    _start(monkeypatch, {"arrived": 5.0, "departed": None, "via": "ble"})
+    cycle(), _settled(monkeypatch), cycle()
+    _dropped(monkeypatch, entry=False)
+    monkeypatch.setattr(sextant, "_served_at", time.time() - ago)
+    monkeypatch.setattr(sextant, "_presence_of", lambda *_a: "away")
+    cycle()
+    assert cycle()[0] == "away" and sextant._person_visits[PERSON]["arrived"] is None, "Bluetooth's word, with nobody to read GPS"
+    assert _installed(monkeypatch, cycle, slow) == []
+    assert _comes_and_goes(states, cycle) == (LEFT, ARRIVED)
+
+
+@pytest.mark.parametrize("slow", [False, True])
+def test_someone_who_comes_home_in_the_minutes_the_add_on_was_removed_is_told(gps_only, monkeypatch, slow):
+    states, cycle = gps_only
+    _down_the_road(states)
+    assert cycle()[3] == LEFT
+    _dropped(monkeypatch, entry=False)
+    cycle()
+    states.update({e: _tracker(*fix) for e, fix in HOME.items()})
+    assert cycle()[3] == [] and _installed(monkeypatch, cycle, slow) == ARRIVED
+
+
 # --- the core yields to the add-on --------------------------------------------------- #
 
 def test_the_nights_go_to_the_add_on_and_come_back(hass, monkeypatch):

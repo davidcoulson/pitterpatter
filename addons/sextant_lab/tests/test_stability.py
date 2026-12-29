@@ -5,6 +5,7 @@ import json
 import sys
 import types
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -13,7 +14,6 @@ import sextant_lab
 from house import LabApi
 from conftest import make_hass
 from sextant import storage as st
-from sextant import ws
 from sextant_lab import stability
 from sextant_lab.const import STORE_KEY
 
@@ -58,10 +58,10 @@ def ask(hass, command, **msg):
     return asyncio.run(sextant_lab._COMMANDS[command](hass, {"id": 1, "type": command, **msg}))
 
 
-def test_the_window_is_the_core_s_own_answer(hass):
+def test_the_window_is_what_the_core_answered(hass):
     mine = ask(hass, "sextant/kpi", hours=12.0)
-    theirs = asyncio.run(ws._compute_kpi(hass, 12.0))
-    assert {**mine, "generated_at": 0} == {**theirs, "generated_at": 0}
+    assert datetime.now(UTC) - datetime.fromisoformat(mine.pop("generated_at")) < timedelta(minutes=1)
+    assert mine == json.loads((Path(__file__).parent / "core_results.json").read_text())["kpi"]
     assert mine["entities"]["sensor.fry_sextant_room"]["far_moves_per_day"] > 0   # Far is no neighbour of Den's
 
 
@@ -137,9 +137,9 @@ def test_todays_key_wins_over_the_old_one():
 def test_the_lock_outlives_a_reload_of_the_code(hass):
     lock = stability._lock(hass)
     importlib.reload(stability)
-    assert stability._lock(hass) is lock is st.kpi_lock(hass)   # and is the core's
+    assert stability._lock(hass) is lock
     asyncio.run(sextant._reset_runtime_state(hass))   # a reload of the core's
-    assert stability._lock(hass) is lock is st.kpi_lock(hass)
+    assert stability._lock(hass) is lock
 
 
 def test_two_saves_at_once_keep_both(hass, monkeypatch):

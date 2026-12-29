@@ -148,8 +148,9 @@ A truth pin's comparison on the Things page still shows that fit.
 `tools/receiver_report.py` reads the election log and lists, per proxy,
 how often it was in the elected floor's fix and how far its ranges sat
 from that fix (a steady bias means a misplaced or miscalibrated
-proxy), with the placed proxies that never took part. The Health
-page shows the same report for the last six hours under **Proxies
+proxy), with the placed proxies that never took part. The Lab
+page of the add-on [Sextant: Lab](https://github.com/davidcoulson/sextant-lab)
+shows the same report for the last six hours under **Proxies
 against real fixes**. Finished hours of the log are gzipped; the tools
 read both.
 

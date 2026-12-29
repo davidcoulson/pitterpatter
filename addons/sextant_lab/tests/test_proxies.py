@@ -1,4 +1,4 @@
-"""The proxy report and the advice, set against what the core's own commands answer for the same house."""
+"""The proxy report and the advice, set against what the core's own commands answered for the same house (core_results.json)."""
 import asyncio
 import json
 import math
@@ -10,11 +10,12 @@ import pytest
 import sextant_lab
 from conftest import make_hass
 from house import LabApi
-from sextant import api, bermuda_source, election_log, person_log, ws
+from sextant import api, bermuda_source, election_log, person_log
 from sextant import storage as st
 from sextant_lab import advice, link
 
 IRK = "00112233445566778899aabbccddeeff"
+CORE = json.loads((Path(__file__).parent / "core_results.json").read_text())
 PLACES = {"a": (20, 20), "b": (380, 20), "c": (200, 380), "d": (380, 380)}
 
 
@@ -58,13 +59,6 @@ def mine(hass, command, **msg):
     return asyncio.run(sextant_lab._COMMANDS[command](hass, {"id": 1, "type": command, **msg}))
 
 
-def theirs(hass, handler, command, **msg):
-    conn = _Conn()
-    asyncio.run(handler(hass, conn, {"id": 1, "type": command, **msg}))
-    assert conn.error is None, conn.error
-    return conn.result
-
-
 def _log(hass, folder, rows):
     folder.mkdir(parents=True, exist_ok=True)
     now = time.time()
@@ -72,7 +66,7 @@ def _log(hass, folder, rows):
 
 
 @pytest.mark.parametrize("sampled", [True, False])
-def test_the_advice_is_the_core_s_own(hass, tmp_path, sampled):
+def test_the_advice_is_what_the_core_said(hass, tmp_path, sampled):
     if sampled:   # with Sextant: Calibration; without it there is no pair and no self-test
         samples = {f"{t}|{r}": [math.dist(PLACES[t], PLACES[r]) / 100 * 1.2] * 10 for t in PLACES for r in PLACES if t != r}
         api._registered(hass, "window")[object()] = lambda: samples
@@ -80,13 +74,13 @@ def test_the_advice_is_the_core_s_own(hass, tmp_path, sampled):
     _log(hass, tmp_path / person_log.LOG_DIRNAME, [{"t": now - s, "p": "ann", "place": [p, "F"]}
                                                    for s, p in ((900, "Hall"), (600, "Far"), (550, "Hall"), (10, "Hall"))])
     out = mine(hass, "sextant/advice")
-    assert out == theirs(hass, ws.ws_advice, "sextant/advice")
+    assert json.loads(json.dumps(out)) == CORE["advice"]["sampled" if sampled else "not sampled"]
     assert {r["room"]: r["time_share"] for r in out["rooms"]} == pytest.approx({"Hall": 12 / 13, "Far": 1 / 13}, abs=0.001)   # a step counts for five minutes at most
     assert out["model"]["calibrated"] is sampled and out["maps"]["F"]["grid"]
     assert [u["name"] for u in out["unplaced"]] == ["Spare"] and [u["name"] for u in out["ignored"]] == ["Kiosk"]
 
 
-def test_the_report_is_the_core_s_own(hass):
+def test_the_report_is_what_the_core_said(hass):
     now = time.time()
     assert mine(hass, "sextant/receiver_report", hours=6.0) == {"hours": 6.0, "rows": [], "silent": []}
     rows = [{"settings": LAYOUT, "t": now}] + [
@@ -95,7 +89,7 @@ def test_the_report_is_the_core_s_own(hass):
         for i in range(200) for ent in ("phone", "rocky", "tag")]
     _log(hass, Path(election_log.get(hass).dirpath), rows)
     out = mine(hass, "sextant/receiver_report", hours=6.0)
-    assert out == theirs(hass, ws.ws_receiver_report, "sextant/receiver_report", hours=6.0)
+    assert out == CORE["report"]
     assert out["rows"][0]["receiver"] == "b" and out["rows"][0]["heard"] == 600
     assert [s["receiver"] for s in out["silent"]] == ["c", "d"]
 

@@ -1,4 +1,4 @@
-"""Who answers the six commands as Sextant: Lab comes and goes: the core's own handlers, asked as the panel asks them."""
+"""Who answers the six commands as Sextant: Lab comes and goes: through the core's handlers, asked as the panel asks them."""
 import asyncio
 
 import pytest
@@ -16,9 +16,6 @@ DOWN = "Sextant: Lab is not installed, or not running"
 HANDLERS = {"sextant/kpi": ws.ws_kpi, "sextant/kpi/baselines": ws.ws_kpi_baselines, "sextant/kpi/baseline/save": ws.ws_kpi_baseline_save,
             "sextant/kpi/baseline/delete": ws.ws_kpi_baseline_delete, "sextant/receiver_report": ws.ws_receiver_report,
             "sextant/advice": ws.ws_advice}
-# What the core's own say in this empty house.
-OWN = {"sextant/kpi": "'entities': {}", "sextant/kpi/baselines": "{'baselines': []}", "sextant/kpi/baseline/save": "nothing to save",
-       "sextant/kpi/baseline/delete": "no KPI baseline named", "sextant/receiver_report": "No floor plan yet", "sextant/advice": "No floor plan yet"}
 
 
 @pytest.fixture
@@ -37,14 +34,14 @@ def house(tmp_path, monkeypatch):
 
 
 def _who(house):
-    """Who answers: "lab", "down" (nobody) or "core", the same for all six."""
+    """Who answers: "lab" or "down" (nobody), the same for all six."""
     found = set()
     assert set(HANDLERS) == COMMANDS
     for name, handler in HANDLERS.items():
         conn = _Conn()
         asyncio.run(handler(house.hass, conn, {"id": 1, "type": name, "name": "x", "hours": 6.0}))
         said = str(conn.error or conn.result)
-        found.add("lab" if conn.result == {"lab": name} else "down" if said == DOWN else "core" if OWN[name] in said else said)
+        found.add("lab" if conn.result == {"lab": name} else "down" if said == DOWN else said)
     (who,) = found
     return who
 
@@ -61,14 +58,14 @@ def _unload(house):
 
 
 def test_installed_after_the_core_and_removed_again(house):
-    assert _who(house) == "core"
+    assert _who(house) == "down"
     house.cores.append(house.lab)   # Home Assistant adds the entry, then sets it up
     assert _who(house) == "down"
     _set_up(house)
     assert _who(house) == "lab"
     _unload(house)
     house.cores.remove(house.lab)
-    assert _who(house) == "core"
+    assert _who(house) == "down"
 
 
 def test_set_up_before_the_core_it_waits_and_then_answers(house):
@@ -101,7 +98,7 @@ def test_its_own_reload_and_disabling_it(house):
     _set_up(house)
     assert _who(house) == "lab"
     _unload(house)
-    house.lab.disabled_by = "user"   # the entry stays, so the core does not take the tools back
+    house.lab.disabled_by = "user"   # the entry stays
     assert _who(house) == "down"
     house.lab.disabled_by = None
     _set_up(house)
@@ -123,4 +120,4 @@ def test_a_failed_setup_leaves_nobody_answering_until_it_works_or_is_removed(hou
     assert _who(house) == "lab"
     _unload(house)
     house.cores.remove(house.lab)
-    assert _who(house) == "core"
+    assert _who(house) == "down"

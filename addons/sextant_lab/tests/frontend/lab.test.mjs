@@ -97,6 +97,7 @@ test("the Lab page draws before anything was asked", () => {
   const { el } = open("lab");
   const page = text(el.render());
   for (const title of ["Stability", "Accuracy", "Try a room setting", "Proxy self-test", "Proxies against real fixes"]) assert.match(page, new RegExp(title));
+  assert.match(page, /Switch hold/, "a setting to try goes by the server's label");
 });
 
 test("stability: a window, a baseline saved, compared with and deleted", async () => {

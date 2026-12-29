@@ -115,7 +115,8 @@ and units:
 - **Setup**: [Bermuda](docs/bermuda.md), [Proxies](docs/proxies.md),
   [Calibration](docs/calibration.md) (with the add-on
   [Sextant: Calibration](https://github.com/davidcoulson/sextant-calibration)) and [Advice](docs/advice.md) on where
-  one more proxy would help most. Expert mode adds
+  one more proxy would help most (with the add-on
+  [Sextant: Lab](https://github.com/davidcoulson/sextant-lab)). Expert mode adds
   [Tuning](docs/tuning.md).
 
 <!-- SCREENSHOTS TO ADD: a small strip of Edit (drawing a room), Things

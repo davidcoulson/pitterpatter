@@ -8,8 +8,9 @@
  *   edit         the floor-plan editor
  *   things     what Bermuda tracks, and what it hears but does not
  *   bermuda      Bermuda's own things: global options, FindMy, Tiles
- *   proxies      proxy health, grouped by floor and room, plus the self-test
- *   tuning       stability KPI, live tuning, history retention
+ *   proxies      proxy health, grouped by floor and room
+ *   tuning       live tuning, forgetting history
+ *   advice       one line: it comes with the add-on Sextant: Lab
  * An add-on can add a mode, or take the place of one (sextant-addons.js).
  */
 import * as lit from "./lit.js";
@@ -461,8 +462,7 @@ class SextantPanel extends LitElement {
       case "tuning":
       case "advice":
         return html`<sextant-health .expert=${this._expert} .hass=${this.hass} .data=${this._data} .positions=${this._positions} .floor=${this._floor} .section=${this._mode}
-                                    @layout-changed=${() => this._onLayoutChanged()}
-                                    @show-spots=${this._onShowSpots}></sextant-health>`;
+                                    @layout-changed=${() => this._onLayoutChanged()}></sextant-health>`;
       default:
         if (this._property) {
           return html`<sextant-property .hass=${this.hass} .data=${this._data} .positions=${this._positions}

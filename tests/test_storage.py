@@ -276,13 +276,10 @@ def test_tracker_keys_are_renamed_to_thing_on_load(tmp_path):
 
 
 def test_thing_keys_are_renamed_at_every_depth_in_the_other_stores(tmp_path):
-    """The gains, truth and KPI stores carry the old word nested, not on top."""
+    """The gains and truth stores carry the old word nested, not on top."""
     hass = make_hass(tmp_path)
     hass._store_backing["sextant_fingerprint_gains"] = {"learned_gain": 1.1, "tracker_gain": {"cat": 0.9}}
     hass._store_backing["sextant_truth"] = {"next_id": 2, "marks": [{"id": 1, "samples": [{"tracker_vec": [1, 2]}]}]}
-    hass._store_backing["sextant_kpi_baselines"] = {
-        "b1": {"summary": {"sextant_room": {"changes_per_tracker_hour": 4.0, "flip_ratio": 0.1}}},
-    }
 
     gains = run(st.load_fp_gains(hass))
     assert gains["thing_gain"] == {"cat": 0.9} and "tracker_gain" not in gains and gains["learned_gain"] == 1.1
@@ -290,11 +287,6 @@ def test_thing_keys_are_renamed_at_every_depth_in_the_other_stores(tmp_path):
     truth = run(st.load_truth(hass))
     assert truth["marks"][0]["samples"][0]["thing_vec"] == [1, 2]
     assert "tracker_vec" not in truth["marks"][0]["samples"][0]
-
-    kpi = run(st.load_kpi_baselines(hass))
-    summary = kpi["b1"]["summary"]["sextant_room"]
-    assert summary["changes_per_thing_hour"] == 4.0 and "changes_per_tracker_hour" not in summary
-    assert summary["flip_ratio"] == 0.1
 
 
 def test_rename_leaves_a_new_style_layout_alone(tmp_path):

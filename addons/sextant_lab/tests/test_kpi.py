@@ -1,13 +1,16 @@
-"""The panel's stability KPI (custom_components/sextant/kpi.py).
+"""The stability figures (sextant_lab/kpi.py).
 
 The metric code is duplicated from tools/flap_kpi.py on purpose (see the
 module docstring); tests/test_flap_kpi.py covers that copy, this covers the
-integration's. The restart case is the one that matters: a day with three
+add-on's. The restart case is the one that matters: a day with three
 restarts used to read as a fleet-wide flap.
 """
+import sys
+import types
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
-from sextant import kpi
+from sextant_lab import kpi
 
 T0 = datetime(2026, 9, 24, 10, 0, tzinfo=timezone.utc)
 
@@ -123,3 +126,29 @@ def test_summary_rolls_far_moves_up_per_thing_day():
                    {"entities": {"sensor.a_sextant_room": {**a, "far_moves_per_day": 3.0}}, "summary": {"sextant_room": {**s["sextant_room"], "far_moves_per_thing_day": 2.5}}})
     assert d["entities"]["sensor.a_sextant_room"]["far_moves_per_day"] == -2.0
     assert d["summary"]["sextant_room"]["far_moves_per_thing_day"] == -2.0
+
+
+def test_kpi_metrics_match_the_command_line_tool():
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+    import flap_kpi
+    rows = [{"state": s, "last_changed": f"2026-09-17T05:{m:02d}:00+00:00"}
+            for m, s in enumerate(["Kitchen", "Kitchen", "Office", "Kitchen", "unknown", "Office"])]
+    assert kpi.compute_metrics(rows, 1.0) == flap_kpi.compute_metrics(rows, 1.0)
+    per = {"sensor.a_sextant_zone": kpi.compute_metrics(rows, 1.0)}
+    assert kpi.summarise(per) == flap_kpi.summarise(per)
+    # Recorder rows come as objects or minimal dicts; both feed the metrics.
+    objs = [types.SimpleNamespace(state="A", last_changed=datetime(2026, 9, 17, tzinfo=timezone.utc)), {"state": "B", "last_changed": "2026-09-17T00:10:00+00:00"}]
+    assert kpi.compute_metrics(kpi.rows_from_recorder(objs), 1.0)["changes"] == 1
+
+
+def test_kpi_deltas_compare_entities_and_summaries_present_on_both_sides():
+    current = {"entities": {"sensor.a_sextant_zone": {"changes_per_hour": 4.0, "flip_ratio": 0.2, "median_dwell_s": 300.0, "dead": 0},
+                            "sensor.new_sextant_zone": {"changes_per_hour": 1.0}},
+               "summary": {"sextant_zone": {"changes_per_thing_hour": 5.0, "flip_ratio": 0.3, "median_of_median_dwell_s": 200.0}}}
+    baseline = {"entities": {"sensor.a_sextant_zone": {"changes_per_hour": 10.0, "flip_ratio": 0.5, "median_dwell_s": 100.0, "dead": 1}},
+                "summary": {"sextant_zone": {"changes_per_thing_hour": 8.0, "flip_ratio": 0.4, "median_of_median_dwell_s": 150.0}}}
+    d = kpi.deltas(current, baseline)
+    # keys come back under the current names, whatever the recording called them
+    assert d["entities"] == {"sensor.a_sextant_room": {"changes_per_hour": -6.0, "flip_ratio": -0.3, "median_dwell_s": 200.0, "dead": -1}}
+    assert d["summary"] == {"sextant_room": {"changes_per_thing_hour": -3.0, "flip_ratio": -0.1, "median_of_median_dwell_s": 50.0}}
+    assert kpi.deltas({}, None) == {"entities": {}, "summary": {}}

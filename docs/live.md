@@ -235,7 +235,8 @@ it*. The mark clears itself when the readings match again; turning keep
 fresh off and on again accepts the pin's readings as they are now.
 
 Pins stay, with their samples, in `.storage/sextant_truth`, and do two
-more jobs. The Tuning page's **Accuracy** card re-solves every pin under
+more jobs. The **Accuracy** card of the add-on
+[Sextant: Lab](https://github.com/davidcoulson/sextant-lab) re-solves every pin under
 the settings in force and reports, per thing, the mean error in metres
 and the share of cycles in the right room: the accuracy figure the
 stability KPI cannot give. And each pin becomes a fingerprint reference

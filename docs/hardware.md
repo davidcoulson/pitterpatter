@@ -126,6 +126,7 @@ each node includes the same BLE package, which sets:
 
 ## Choosing where they go
 
-Placement beats hardware. The [Advice](advice.md) page ranks rooms by how
+Placement beats hardware. The [Advice](advice.md) page (with the add-on
+[Sextant: Lab](https://github.com/davidcoulson/sextant-lab)) ranks rooms by how
 badly their proxies serve them and says where one more would help, which is
 a better guide than adding another outlet to a room that already has three.

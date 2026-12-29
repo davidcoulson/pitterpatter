@@ -31,6 +31,34 @@
       "title": "Calibration has moved to Sextant: Calibration",
       "description": "This house has calibrated its proxies, and Sextant no longer does that itself: calibration runs, auto-calibration and the Calibration page are now the add-on Sextant: Calibration.\n\nThe corrections already stored keep being applied, so positions stay as they are. Nothing measures new ones until it is installed: a proxy that is moved, added or replaced keeps its old correction or has none. The self-test on the Proxies page and the position accuracy sensor have no samples until then either.\n\nInstall Sextant: Calibration from the Marketplace, restart Home Assistant and add it under Settings > Devices & services. This notice then clears itself, and auto-calibration goes on if it was on."
     },
+    "moved_sextant_lab": {
+      "title": "The Lab and Advice pages have moved to Sextant: Lab",
+      "description": "Sextant itself no longer has the Lab and Advice pages, and this house has saved stability baselines. Until Sextant: Lab is installed, the two pages, the stability figures and the proxy report are not available. Positions, rooms and people are not affected.\n\nNothing stored is lost: the saved baselines are kept. Install [Sextant: Lab]({url}) from the Marketplace, restart Home Assistant and add it under Settings > Devices & services. This notice then clears itself. If you do not want it, ignore this notice."
+    },
+    "moved_sextant_vacuums": {
+      "title": "Robot vacuums have moved to Sextant: Vacuums",
+      "description": "Sextant itself no longer places robot vacuums, and this house has at least one on its plan. Until Sextant: Vacuums is installed, the vacuums are not shown on the plan and their sensors are not available.\n\nNothing stored is lost: the vacuums you lined up stay lined up, and their sensors keep their names and history. Install [Sextant: Vacuums]({url}) from the Marketplace, restart Home Assistant and add it under Settings > Devices & services. This notice then clears itself. If you do not want it, ignore this notice."
+    },
+    "moved_sextant_radar": {
+      "title": "mmWave sensors have moved to Sextant: Radar",
+      "description": "Sextant itself no longer reads mmWave presence sensors, and this house has at least one on its plan. Until Sextant: Radar is installed, no targets are drawn, no location pins come from them, the rooms do not use them, and the count of untracked people is not available.\n\nNothing stored is lost: the sensors you placed stay where they are. Install [Sextant: Radar]({url}) from the Marketplace, restart Home Assistant and add it under Settings > Devices & services. This notice then clears itself. If you do not want it, ignore this notice."
+    },
+    "moved_sextant_wifi": {
+      "title": "Wi-Fi has moved to Sextant: Wi-Fi",
+      "description": "Sextant itself no longer uses the house Wi-Fi, and this house used it. Until Sextant: Wi-Fi is installed, Wi-Fi does not say that somebody is home when Bluetooth has lost them, it gives no hint of their floor, and the signal map does not grow.\n\nNothing stored is lost: the access points you placed, the trackers you picked and the signal map are kept. Install [Sextant: Wi-Fi]({url}) from the Marketplace, restart Home Assistant and add it under Settings > Devices & services. This notice then clears itself. If you do not want it, ignore this notice."
+    },
+    "moved_sextant_people": {
+      "title": "Arrivals, GPS and Slept In have moved to Sextant: People",
+      "description": "Sextant itself no longer tells when somebody arrives, leaves or changes rooms, and this house follows at least one person. Until Sextant: People is installed, automations that wait for those events do not run, GPS places nobody, and the Slept In sensors are not available. Bluetooth still says who is home and in which room.\n\nNothing stored is lost: the GPS trackers you picked and the sensors' history are kept. Install [Sextant: People]({url}) from the Marketplace, restart Home Assistant and add it under Settings > Devices & services. This notice then clears itself. If you do not want it, ignore this notice."
+    },
+    "moved_sextant_people_apple": {
+      "title": "Apple devices have moved to Sextant: Apple Devices",
+      "description": "Sextant itself no longer reads what Apple devices say of themselves, and this house may have some. Until Sextant: Apple Devices is installed, Sextant does not know whether an Apple Watch is on a wrist, or whether an iPhone, iPad or Mac is in use. A watch left on a table can then speak for its owner.\n\nNothing stored is lost: the devices and their owners are kept. Sextant: Apple Devices needs Sextant: People as well. Install [Sextant: Apple Devices]({url}) from the Marketplace, restart Home Assistant and add it under Settings > Devices & services. This notice then clears itself. If you do not want it, ignore this notice."
+    },
+    "moved_sextant_pets": {
+      "title": "The rules for cats and dogs have moved to Sextant: Pets",
+      "description": "Sextant itself no longer has rules of its own for cats and dogs, and this house has at least one. Until Sextant: Pets is installed, they are placed like any other thing: a cat near an outside wall can read Outside, a dog in the garden can read a room, and pets earn no activity points.\n\nNothing stored is lost: your pets, their tags and their settings are kept. Install [Sextant: Pets]({url}) from the Marketplace, restart Home Assistant and add it under Settings > Devices & services. This notice then clears itself. If you do not want it, ignore this notice."
+    },
     "needs_missing": {
       "title": "{name} is not set up",
       "description": "Sextant needs {name}. Install it from [the Marketplace]({url}), then add it under Settings > Devices & services."

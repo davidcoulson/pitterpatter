@@ -66,7 +66,7 @@ is, and which rooms are occupied. The map card shows the plan and the
 positions on it to anyone who can open the dashboard it is on.
 
 Changing anything needs an administrator. The Edit, Things, Bermuda,
-Proxies, Tuning and Advice pages, the add-on's Calibration page, the pin buttons on Live and
+Proxies, Tuning and Advice pages, the add-ons' Calibration and Lab pages, the pin buttons on Live and
 every `sextant.*` service are for administrators only, and Home Assistant
 refuses them for anyone else. The one exception is a room's
 [force occupied switch](occupancy.md), an ordinary Home Assistant switch

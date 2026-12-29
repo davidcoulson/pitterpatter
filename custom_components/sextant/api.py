@@ -22,7 +22,7 @@ from homeassistant.helpers.service import async_register_admin_service
 
 from . import activity, calibration, election_log, history, person_log, runtime, watch_adverts, wifi, world
 from .const import (
-    ADDON_COMMANDS, ADDON_NAMES, ADDON_RADAR, ADDON_SECTIONS, ADDON_SERVICES, DOMAIN, FAMILY, GROUP_COMMANDS, GROUP_TAPS, HANDED_OVER,
+    ADDON_COMMANDS, ADDON_NAMES, ADDON_RADAR, ADDON_SECTIONS, ADDON_SERVICES, DOMAIN, DROPPED, FAMILY, GROUP_COMMANDS, GROUP_TAPS, HANDED_OVER,
     PLACED_FIELDS, SHARED_SECTIONS)
 from .storage import LAYOUT_LOCK, get_layout, get_layout_for_edit, get_layout_version, load_truth, save_layout
 
@@ -77,9 +77,14 @@ def addon_owns(hass, domain: str) -> bool:
     return entries is not None and bool(entries(domain))
 
 
-def yields(hass, addon: str) -> bool:
-    """Whether the core leaves this add-on's group of rules to it, running or not."""
+def in_force(hass, addon: str) -> bool:
+    """Whether what this add-on registered counts: this core can hand it its group, and it has a config entry."""
     return addon in HANDED_OVER and addon_owns(hass, addon)
+
+
+def yields(hass, addon: str) -> bool:
+    """Whether the core leaves this add-on's group of rules to it, running or not, and for a dropped group installed or not."""
+    return addon in DROPPED or in_force(hass, addon)
 
 
 class SextantApi:
@@ -696,7 +701,7 @@ def _handed_over(addon: str) -> str:
 
 
 def _radar(hass, addon: str) -> None:
-    if addon != ADDON_RADAR or not yields(hass, addon):   # else the core's own radar group is in charge
+    if addon != ADDON_RADAR or not in_force(hass, addon):   # else the core's own radar group is in charge
         raise ValueError(f"{addon} does not have the radar group")
 
 
@@ -960,7 +965,7 @@ def addon_hooks(hass) -> list[tuple[str, str, Callable]]:
             lambda *args: function(*args[:at], _shown(args[at], SHARED_SECTIONS), *args[at + 1:]))
     found = []
     for (kind, addon), (_, function) in _registered(hass, "hooks").items():
-        if not yields(hass, addon):
+        if not in_force(hass, addon):
             continue
         if kind in _core().hooks.KINDS and kind in LAYOUT_ARGUMENT:
             wrap = {"presence": _shown_presence, "people": _shown_people, "adverts": _shown_adverts, "pets": _shown_pets, "floor_cells": _counted}.get(kind)
@@ -972,7 +977,7 @@ def addon_hooks(hass) -> list[tuple[str, str, Callable]]:
 
 def addon_tuning(hass) -> list[tuple[str, list]]:
     """The settings the add-ons in force registered: (add-on, blocks)."""
-    return [(addon, blocks) for addon, (_, blocks) in _registered(hass, "tuning").items() if yields(hass, addon)]
+    return [(addon, blocks) for addon, (_, blocks) in _registered(hass, "tuning").items() if in_force(hass, addon)]
 
 
 def command(hass, name: str) -> Callable | None:

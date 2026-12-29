@@ -14,7 +14,8 @@ last time it heard anything, its calibration correction and its height. A second
 lists what each proxy hears right now, so a proxy that is up but not
 scanning stands out.
 
-The **self-test** takes each proxy in turn, hides it, locates it from the
+The **self-test**, on the Lab page of the add-on
+[Sextant: Lab](https://github.com/davidcoulson/sextant-lab), takes each proxy in turn, hides it, locates it from the
 other proxies' readings of its beacon, and measures how far that lands from
 where you placed it. The result is broken down by floor and by room (median
 and CEP95, the worst proxy in each), with rooms that have no proxy in them
@@ -29,8 +30,8 @@ behind a thick wall or in a metal box can read far away while drawn right.
 The whole-house CEP95 is published as
 `sensor.sextant_position_accuracy` (metres) with per-floor and per-room
 figures in its attributes; the full detail is at `/api/sextant/selftest`.
-The self-test works from the samples of the add-on
-[Sextant: Calibration](https://github.com/davidcoulson/sextant-calibration), and has no figures
+`sensor.sextant_position_accuracy` and that address need only the samples of the add-on
+[Sextant: Calibration](https://github.com/davidcoulson/sextant-calibration), and have no figures
 without it. With it, a floor has figures once it has been sampled: a manual
 run samples one floor and replaces the window, while **Auto calibration** on
 its Calibration page keeps every floor sampled in a rolling six-hour window.

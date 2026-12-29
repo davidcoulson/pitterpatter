@@ -6,9 +6,9 @@
 
 The Tuning page is part of **Expert mode**: tick **Expert mode** at the right of the Setup bar to show it. The setting is kept per browser. Expert mode also shows the diagnostics under Proxies, the signal-link, range-circle and fingerprint layers and the Confidence and In the solve read-outs on Live, a floor's election bias, a proxy's Correction ×, a spot's Entry share, and a thing's routine pull, ref trim and positioning. With it off those stay at whatever they were set to and keep working; only the controls are hidden.
 
-The knobs are folded by group, each heading saying how many you have changed; the filter opens whatever it matches. Accuracy, **Try a room setting** and position history are under **Experiments and history** at the bottom.
+The knobs are folded by group, each heading saying how many you have changed; the filter opens whatever it matches. Clearing the position history is under **History** at the bottom. The stability KPI, Accuracy and **Try a room setting** are on the Lab page of the add-on [Sextant: Lab](https://github.com/davidcoulson/sextant-lab).
 
-The **stability KPI** reads the recorder for any window and reports, per
+The **stability KPI** (with the add-on Sextant: Lab) reads the recorder for any window and reports, per
 thing, room changes per hour, the share that were A → B → A flips, the
 median dwell, and *far moves* per day: changes to a room on the same floor
 whose outline is more than 2.5 m from the previous room's. A walked move
@@ -21,10 +21,10 @@ minutes. So the level is not alarming in itself; a rise after a change is.
 Since 2026.10.06 the room election holds a far move to `far_move_margin`
 and `far_move_secs` (0.3 and 45 s against 0.15 and 20 s for a move next
 door), so a jump has to persist before it is published; this KPI is how to
-see what that bought, and the two knobs are below it. Save a window as a named
+see what that bought. Save a window as a named
 baseline and compare later windows against it; the deltas turn green where
 the window is better. Every
-[tuning key](tuning.md#tuning-reference) is below it with a plain label, its meaning
+[tuning key](tuning.md#tuning-reference) is on the Tuning page with a plain label, its meaning
 and default written under the field and the key underneath, grouped by estimator, solver, rooms,
 spots, near-field anchor and floors, and applies on the next cycle without
 a restart. A key set away from its default is marked *changed* with a
@@ -35,7 +35,7 @@ the value itself is always metres. Apply stores only the values that
 differ from their defaults. Position history retention (off, one hour to seven
 days) and **Clear history** live here too.
 
-**Try a room setting** answers "what would this have done" before you apply
+**Try a room setting** (with the add-on Sextant: Lab) answers "what would this have done" before you apply
 it. Pick one of the room election's settings, a value and a window, and
 Sextant replays the election log twice, once with the settings as they are
 and once with yours, and shows the room switches and bounces (a switch
