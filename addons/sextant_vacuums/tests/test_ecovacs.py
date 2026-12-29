@@ -582,6 +582,17 @@ def test_start_places_a_docked_robot_on_the_timer_and_stops_in_order(tmp_path, m
     _run(scenario())
 
 
+def test_a_stop_cancels_the_reads_still_out_after_the_source_listener(tmp_path, monkeypatch):
+    hass, *_ = _runtime_setup(tmp_path)
+    order = []
+    monkeypatch.setattr(sys.modules["homeassistant.helpers.event"], "async_track_time_interval", lambda *_args: lambda: order.append("timer"))
+    hass.bus = types.SimpleNamespace(async_listen=lambda *_args: lambda: order.append("listener"))
+    group_vacuums.start(hass, types.SimpleNamespace(async_on_unload=lambda _stop: None))
+    group_vacuums._robot_state["vacuum.eco"] = {"task": types.SimpleNamespace(cancel=lambda: order.append("read"))}
+    hass.data["sextant_robot_tick_stop"]()
+    assert order == ["listener", "timer", "read"] and group_vacuums._robot_state == {}
+
+
 def test_a_change_still_at_work_when_the_vacuums_are_stopped_goes_no_further(tmp_path, monkeypatch):
     """Another may place them from then on: this one, waiting for its layout to be saved, must not publish or read again."""
     hass, *_ = _runtime_setup(tmp_path)

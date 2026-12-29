@@ -95,6 +95,27 @@ def test_a_still_target_and_a_still_thing_make_one_pin(tmp_path):
                    "since": t0, "frame": 3}
 
 
+def test_a_declined_pin_is_asked_for_again_and_somewhere_else_after_a_minute_there(tmp_path):
+    hass, core, states = house(tmp_path)
+    asked = []
+
+    async def declines(_addon, _entity, _floor, x, y, *, since, **_more):
+        asked.append((x, y, since - t0))
+        return False
+
+    core.add_pin = declines
+    t0 = 1_800_000_000.0
+    for dt in (0, 61, 62):
+        core.rows = [fix("phone", (520, 815), at=t0 + dt)]
+        _cycle(hass, t0 + dt)
+    assert asked == [(500.0, 800.0, 0.0)] * 2, "a pin Sextant did not take is no pin of the last half hour"
+    states["sensor.t1y"] = state(39.37 * 3, "in")   # two metres on
+    for dt in (70, 129, 131):
+        core.rows = [fix("phone", (520, 610), at=t0 + dt)]
+        _cycle(hass, t0 + dt)
+    assert asked[2:] == [(500.0, 600.0, 70.0)], "a new minute, from when they sat down there"
+
+
 def test_a_pin_seen_by_radars_with_long_names_stays_within_the_core_s_limit(tmp_path, monkeypatch):
     hass, core, _ = house(tmp_path)
     monkeypatch.setattr(engine, "_radar_names", lambda _target: ["a" * 255] * 3)
