@@ -172,6 +172,11 @@ differently, and this is a one-way trip.
 
 ## mmWave sensors
 
+This section, the **mmWave** tool and a room's **Presence sensor** come with the
+add-on [Sextant: Radar](https://github.com/davidcoulson/sextant-radar),
+installed separately. Without it nothing reads the sensors; what you placed
+and set is kept.
+
 An mmWave presence sensor that tracks people as coordinates - an Everything
 Presence Pro or Lite, an Apollo R PRO-1, anything reporting
 `target_1_x` / `target_1_y`, or an Inovelli Blue mmWave switch (VZM32-SN)

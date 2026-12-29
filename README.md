@@ -59,7 +59,8 @@ spot: the sofa, the bed, the dog basket.
 It doesn't have to rely on Bluetooth alone. Add the motion sensors,
 mmWave presence sensors, door contacts and TVs you already have to a room
 and Sextant counts them too, so a guest without a phone still lights up
-the room.
+the room. (The mmWave sensors need the add-on
+[Sextant: Radar](https://github.com/davidcoulson/sextant-radar).)
 
 ![A sketch plan of an invented single-floor house with seven rooms. Bluetooth proxies sit in most rooms, motion sensors in the Kitchen, Lounge, Study and Bedroom, a tracking mmWave radar and a presence sensor on the Study wall, a door contact on the Bedroom door, and a TV in the Kitchen whose power draw is used as a sensor. Sam is in the Study, Robin in the Bedroom and Pepper the cat in the Lounge.](docs/images/occupancy-house.svg)
 
