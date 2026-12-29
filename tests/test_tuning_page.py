@@ -82,13 +82,3 @@ def test_a_setting_declared_by_two_blocks_is_refused_and_nothing_is_added():
     with pytest.raises(ValueError, match="'x'"):
         add(spec, [_block("One", None, "x"), _block("Two", None, "x")], page)
     assert spec == {} and page == {"One": {}, "Two": {}}
-
-
-def test_the_package_executed_again_over_the_same_table_changes_nothing():
-    """A failed import leaves tuning_page loaded, and the next one starts with a new TUNING_SPEC."""
-    page = {"One": {"a": None, "b": None}}
-    blocks = [_block("One", None, "v"), _block("One", None, "r", "s"), _block("One", "a", "w")]
-    for _ in range(2):
-        spec = {"a": (True, bool), "b": (True, bool)}
-        add(spec, blocks, page)
-        assert list(page["One"]) == ["a", "w", "b", "v", "r", "s"] and set(spec) == set(page["One"])

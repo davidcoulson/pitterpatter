@@ -42,7 +42,7 @@ HOLIDAY_ENTITY_ID = "sensor.sextant_holiday"
 TOYBOX_ENTITY_IDS = frozenset({CAT_ACTIVITY_ENTITY_ID, HOLIDAY_ENTITY_ID})
 # The add-on that measures the proxies against each other and corrects their ranges.
 ADDON_CALIBRATION = "sextant_calibration"
-# Each has a group of rules the core had once (DROPPED).
+# Each has a group of rules the core had once (HANDED_OVER).
 ADDON_VACUUMS = "sextant_vacuums"
 ADDON_RADAR = "sextant_radar"
 ADDON_WIFI = "sextant_wifi"
@@ -59,23 +59,12 @@ ADDON_NAMES = {ADDON_TOYBOX: "Sextant: Pets Toybox", ADDON_CALIBRATION: "Sextant
 # Sextant itself first, then its add-ons: all that sextant.reload_code will reload.
 FAMILY = ("sextant", ADDON_TOYBOX, ADDON_CALIBRATION, ADDON_VACUUMS, ADDON_RADAR, ADDON_WIFI, ADDON_LAB, ADDON_PEOPLE,
           ADDON_PEOPLE_APPLE, ADDON_PETS)
-# The groups whose every part this core can leave to the add-on: only these are yielded to one that has an entry. An
-# add-on made for a newer core has an entry here too, and refuses to run. Each add-on's own branch puts its group in.
+# The groups are these add-ons', installed or not. What one registers counts while it has an entry (api.in_force); hooks
+# and settings of any other add-on are refused.
 HANDED_OVER = frozenset({ADDON_VACUUMS, ADDON_LAB, ADDON_RADAR, ADDON_WIFI, ADDON_PEOPLE, ADDON_PEOPLE_APPLE, ADDON_PETS})
-# Those that are no longer the core's at all, whether their add-on is installed or not.
-DROPPED: frozenset[str] = frozenset({
-    ADDON_LAB,
-    ADDON_VACUUMS,
-    ADDON_RADAR,
-    ADDON_WIFI,
-    ADDON_PEOPLE,
-    ADDON_PEOPLE_APPLE,
-    ADDON_PETS,
-})
-# The websocket commands and the sextant.* services an add-on may answer (api.py): no others.
-ADDON_COMMANDS = frozenset({"sextant/calibration/status", "sextant/calibration/action"})
-# The commands of the groups, and whose each is: the add-on answers while the group is yielded to it, else the core.
-GROUP_COMMANDS = {
+# The websocket commands an add-on may answer (api.py), and whose each is: no others.
+ADDON_COMMANDS = {
+    "sextant/calibration/status": ADDON_CALIBRATION, "sextant/calibration/action": ADDON_CALIBRATION,
     "sextant/robot/list": ADDON_VACUUMS, "sextant/robot/align": ADDON_VACUUMS,
     "sextant/robot/dock": ADDON_VACUUMS, "sextant/robot/remove": ADDON_VACUUMS,
     "sextant/radar/devices": ADDON_RADAR, "sextant/radar/targets": ADDON_RADAR,
@@ -105,6 +94,7 @@ ADDON_SECTIONS = {ADDON_VACUUMS: {"robots": dict, "thing_classes": dict}, ADDON_
                   ADDON_PEOPLE: {"person_trackers": dict}}
 # What an add-on may add to the row and to the location sensor of a thing it places, text or None each: every user sees both.
 PLACED_FIELDS = {ADDON_VACUUMS: {"row": ("robot", "robot_state"), "location": ("vacuum_state", "trail_d")}}
+# The sextant.* services an add-on may answer (api.py): no others.
 ADDON_SERVICES = frozenset({"start_calibration", "cancel_calibration", "apply_corrections", "reset_corrections", "set_auto_calibration"})
 # On while a calibration run samples, which the light proxies follow.
 CALIBRATING_ENTITY_ID = "binary_sensor.sextant_calibrating"

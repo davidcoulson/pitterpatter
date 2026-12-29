@@ -143,7 +143,7 @@ def test_todays_core_has_all_it_needs(tmp_path):
     house = _house(tmp_path)
     house.hass.data["sextant"]["api"] = real = api.SextantApi(house.hass)
     real.interface, real.release = INTERFACES[-1], MIN_SEXTANT
-    assert link.missing(real) == [] and api.yields(house.hass, lab.DOMAIN)
+    assert link.missing(real) == [] and api.in_force(house.hass, lab.DOMAIN)
     assert _set_up(house) is True
 
 

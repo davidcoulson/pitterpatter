@@ -9,7 +9,7 @@ import pytest
 
 import sextant
 from sextant import api, runtime, sensor as sensor_mod, storage as st, tuning_page, ws
-from sextant.const import ADDON_NAMES, ADDON_PAYLOAD, ADDON_WIFI, DROPPED, GROUP_COMMANDS
+from sextant.const import ADDON_COMMANDS, ADDON_NAMES, ADDON_PAYLOAD, ADDON_WIFI
 
 from test_addon_notice import _with_addon
 from test_requires import house, issues  # noqa: F401 - house is a fixture
@@ -126,7 +126,6 @@ def _stored(house):  # noqa: F811
 
 
 def test_the_core_has_no_wi_fi_group():
-    assert ADDON_WIFI in DROPPED and ADDON_WIFI not in sextant._GROUPS
     assert not any(kind.get("wifi") for kind in sextant._engine.hooks.values() if isinstance(kind, dict))
 
 
@@ -136,7 +135,7 @@ def test_without_the_add_on_the_router_holds_nobody_home_and_every_command_says_
     for what in ("positions", "layout"):
         given = sextant.addon_payload(what)
         assert {k: given[k] for k in ADDON_PAYLOAD[ADDON_WIFI][what]} == ADDON_PAYLOAD[ADDON_WIFI][what]
-    assert set(COMMANDS) == {command for command, addon in GROUP_COMMANDS.items() if addon == ADDON_WIFI}
+    assert set(COMMANDS) == {command for command, addon in ADDON_COMMANDS.items() if addon == ADDON_WIFI}
     for name, (handler, msg) in COMMANDS.items():
         conn = _ask(used.hass, handler, type=name, **msg)
         assert conn.results == [] and conn.errors == [(1, "sextant_error", "Sextant: Wi-Fi is not installed, or not running")]

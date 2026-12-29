@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 import sextant
-from sextant import api, const, storage as st
+from sextant import api, storage as st
 from sextant.const import ADDON_PETS
 
 from pets_addon import SETTINGS, engine, sextant_pets
@@ -71,7 +71,6 @@ def _nothing_is_lost(home):
 # --- without the add-on ------------------------------------------------------------- #
 
 def test_the_core_has_none_of_it():
-    assert ADDON_PETS in const.DROPPED and ADDON_PETS not in sextant._GROUPS
     assert not SETTINGS.keys() & sextant._CORE_TUNING[0].keys()
     for gone in ("group_pets.py", "pets.py"):
         assert not (PACKAGE / gone).exists(), gone

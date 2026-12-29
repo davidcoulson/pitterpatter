@@ -501,7 +501,7 @@ def _send(hass, **msg):
 
 def test_commands_and_services_go_to_the_add_on_or_refuse(tmp_path):
     hass, services = _with_calibration(tmp_path, types.SimpleNamespace(entry_id="cal"))
-    assert set(CALLS) == ADDON_SERVICES and {STATUS, ACTION} == ADDON_COMMANDS
+    assert set(CALLS) == ADDON_SERVICES and {STATUS, ACTION} == {name for name, addon in ADDON_COMMANDS.items() if addon == ADDON_CALIBRATION}
 
     # An entry that is not running: no handler, and so no service.
     for conn in (_send(hass, type=STATUS), _send(hass, type=ACTION, action="start", floor="F")):
@@ -548,7 +548,7 @@ def test_a_non_admin_call_never_reaches_an_add_on_s_handler(tmp_path):
         reached.append(args)
         return {}
 
-    for name in ADDON_COMMANDS:
+    for name in (STATUS, ACTION):
         api.get(hass).register_command(name, handler)
     for name in ADDON_SERVICES:
         api.get(hass).register_service(name, handler)

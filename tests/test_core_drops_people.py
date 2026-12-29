@@ -9,7 +9,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
 import sextant
-from sextant import api, const, sensor, storage as st, ws
+from sextant import api, sensor, storage as st, ws
 from sextant.const import ADDON_PEOPLE
 
 import people_addon
@@ -80,7 +80,6 @@ def _set_trackers(home, trackers):
 # --- without the add-on ------------------------------------------------------------- #
 
 def test_the_core_has_none_of_it():
-    assert ADDON_PEOPLE in const.DROPPED and ADDON_PEOPLE not in sextant._GROUPS
     assert not OWN & sextant._CORE_TUNING[0].keys()
     for gone in ("group_people.py", "people.py", "frontend/sextant-person-gps.js"):
         assert not (PACKAGE / gone).exists(), gone

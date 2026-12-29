@@ -23,7 +23,7 @@ from test_setup import _Entry, run
 
 ADDON = Path(__file__).resolve().parents[1] / "addons/sextant_vacuums/custom_components"
 MOVED, NOT_RUNNING = ("sextant", "moved_sextant_vacuums"), ("sextant", "addon_not_running_sextant_vacuums")
-COMMANDS = [name for name, addon in const.GROUP_COMMANDS.items() if addon == ADDON_VACUUMS]
+COMMANDS = [name for name, addon in const.ADDON_COMMANDS.items() if addon == ADDON_VACUUMS]
 ROOM = {"entity_id": "Den", "poly": True, "cords": [{"x": 0, "y": 0}, {"x": 500, "y": 0}, {"x": 500, "y": 500}, {"x": 0, "y": 500}]}
 FLOOR = {"name": "G", "scale": 100.0, "receivers": [], "subzones": [], "zones": [ROOM]}
 LINED_UP = {"floor": "G", "dock_map": [1000.0, 1000.0], "fit": {"rms_m": 0.4, "transform": {
@@ -126,7 +126,6 @@ def test_a_robot_row_outlives_a_position_timeout_shorter_than_the_robot_timer(mo
 # --- without the add-on ------------------------------------------------------------ #
 
 def test_the_vacuums_are_not_the_core_s():
-    assert ADDON_VACUUMS in const.DROPPED and ADDON_VACUUMS not in sextant._GROUPS
     for module in ("group_vacuums", "ecovacs"):
         assert importlib.util.find_spec(f"sextant.{module}") is None
     assert "robot_poll_secs" not in sextant._CORE_TUNING[0]

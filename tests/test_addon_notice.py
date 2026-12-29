@@ -8,7 +8,7 @@ import pytest
 import sextant
 from homeassistant.core import CoreState
 from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange, ConfigEntryState
-from sextant.const import ADDON_CALIBRATION, ADDON_NAMES, ADDON_TOYBOX, FAMILY, GROUP_COMMANDS
+from sextant.const import ADDON_CALIBRATION, ADDON_NAMES, ADDON_TOYBOX, FAMILY
 
 from test_requires import house, issues  # noqa: F401 - house is a fixture
 from test_setup import run
@@ -188,7 +188,5 @@ def test_the_text_and_the_names():
         assert "stays" in texts[key]["description"]
     assert set(ADDON_NAMES) == set(FAMILY[1:])
     for domain, name in ADDON_NAMES.items():
-        if domain in GROUP_COMMANDS.values() and not (root.parents[1] / "addons" / domain).exists():
-            continue   # the folder arrives with the add-on, after the core that can yield to it
         manifest = root.parents[1] / f"addons/{domain}/custom_components/{domain}/manifest.json"
         assert json.loads(manifest.read_text(encoding="utf-8"))["name"] == name

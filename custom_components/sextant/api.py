@@ -23,8 +23,8 @@ from homeassistant.helpers.service import async_register_admin_service
 
 from . import activity, calibration, election_log, history, person_log, runtime, tuning_page, wifi, world
 from .const import (
-    ADDON_COMMANDS, ADDON_NAMES, ADDON_RADAR, ADDON_SECTIONS, ADDON_SERVICES, DOMAIN, DROPPED, FAMILY, GROUP_COMMANDS, GROUP_TAPS, HANDED_OVER,
-    PLACED_FIELDS, SHARED_SECTIONS)
+    ADDON_COMMANDS, ADDON_NAMES, ADDON_RADAR, ADDON_SECTIONS, ADDON_SERVICES, DOMAIN, FAMILY, GROUP_TAPS, HANDED_OVER, PLACED_FIELDS,
+    SHARED_SECTIONS)
 from .storage import LAYOUT_LOCK, get_layout, get_layout_for_edit, get_layout_version, load_truth, save_layout
 
 _LOGGER = logging.getLogger(__name__)
@@ -39,7 +39,7 @@ REGISTERED = "sextant_registered"
 REASON_MAX = 500     # characters of a revert's reason
 SELFTEST_MAX = 4096  # characters of a revert's verdict as JSON; the core's own is under 400
 SOURCE_MAX = 500       # characters of an automatic pin's source: its prefix and its radars' names
-# What a calibration command or service answers with no handler of Sextant: Calibration's.
+# What a calibration service answers with no handler of Sextant: Calibration's.
 NO_CALIBRATION = "Sextant: Calibration is not installed, or not running"
 # The fields of each service an add-on may answer: fixed here, as its name is (const.ADDON_SERVICES).
 _SERVICE_SCHEMAS = {
@@ -79,13 +79,8 @@ def addon_owns(hass, domain: str) -> bool:
 
 
 def in_force(hass, addon: str) -> bool:
-    """Whether what this add-on registered counts: this core can hand it its group, and it has a config entry."""
+    """Whether what this add-on registered counts: it has a group of rules, and a config entry."""
     return addon in HANDED_OVER and addon_owns(hass, addon)
-
-
-def yields(hass, addon: str) -> bool:
-    """Whether the core leaves this add-on's group of rules to it, running or not, and for a dropped group installed or not."""
-    return addon in DROPPED or in_force(hass, addon)
 
 
 class SextantApi:
@@ -130,13 +125,12 @@ class SextantApi:
         return remove
 
     def register_command(self, name: str, handler: Callable[[HomeAssistant, dict], Awaitable[dict]]) -> Callable[[], None]:
-        """Answer this websocket command of the core's (const.ADDON_COMMANDS, or a group's of GROUP_COMMANDS, which
-        comes here while its add-on has an entry) until the returned remover is called. The core keeps its fields and
-        its administrator check.
+        """Answer this websocket command of the core's (const.ADDON_COMMANDS) until the returned remover is called. The
+        core keeps its fields and its administrator check.
 
         ``handler(hass, msg)`` answers the result. A later registration of the name replaces this one, and like
         after_cycle's it stays across a reload of Sextant."""
-        forget = self._register("commands", ADDON_COMMANDS | GROUP_COMMANDS.keys(), name, handler)
+        forget = self._register("commands", ADDON_COMMANDS, name, handler)
 
         def remove() -> None:   # nothing answered: Home Assistant refuses an unload callback that answers something true
             forget()
@@ -185,8 +179,8 @@ class SextantApi:
         return remove
 
     def register_hook(self, addon: str, kind: str, function: Callable) -> Callable[[], None]:
-        """Have the positioning call ``function`` as it calls a group of its own, while ``addon`` has a config entry
-        and until the returned remover is called: one of each kind (hooks.KINDS) for an add-on, the last registered.
+        """Have the positioning call ``function`` while ``addon`` has a config entry and until the returned remover
+        is called: one of each kind (hooks.KINDS) for an add-on, the last registered.
 
         things(layout) -> {thing: whether it may have sensors now}, every thing the add-on places itself;
         adjust_fix(entity, floor, layout) -> {"cords": (x, y), "conf": 0 to 1, "by": who says so} or None;
@@ -208,7 +202,6 @@ class SextantApi:
         rest(hass, layout, person, (room, floor) or None, is_pet, now): the night. Then events(hass, visits, places, pets, now).
         And state() -> {"sleep", "asked"}, which is saved (a part left out keeps its last), and restore(that): you begin
         serving now, so forget the visits, rooms and pending changes the events were told from; begin() gives the visits.
-        The core's own group is asked first until the core yields it.
         "adverts" is an object with ADVERT_CALLS, as SOURCE in its engine.py: worn(hass, thing, max_age) -> bool or None;
         in_use(hass, thing, max_age, tracker) -> bool or None, ``tracker`` the device_tracker of a thing not named after
         its own, else None; attributes(watches, phones, screens, now, before) -> the location sensor's ADVERT_FIELDS.
@@ -229,8 +222,8 @@ class SextantApi:
     def register_tuning(self, addon: str, blocks: list) -> Callable[[], None]:
         """Put the add-on's settings on the Tuning page and among what sextant.set_tuning takes, until the returned
         remover is called. ``blocks`` is [(group on the page, the setting it follows, ""
-        for the start or None, {name: ((default, type, lowest or choices, highest), label, help)})]. A setting of the group the add-on
-        takes over is replaced; one of anybody else's is a ValueError, and nothing is registered.
+        for the start or None, {name: ((default, type, lowest or choices, highest), label, help)})]. A setting there
+        is already, the core's or another add-on's, is a ValueError, and nothing is registered.
 
         A stored value stays in the layout when its setting goes. Like after_cycle's it stays across a reload of Sextant."""
         addon, blocks = _handed_over(addon), copy.deepcopy(blocks)
@@ -417,7 +410,7 @@ class SextantApi:
         if known is not function:
             if name not in GROUP_TAPS and not name.startswith(tuple(f"{addon}." for addon in FAMILY[1:])):
                 raise ValueError(f"{name} is not a tap of a group, nor named after an add-on")
-            getattr(world, _TAPS[kind]).pop(name, None)   # the group's own function, or the one before a reload of the add-on
+            getattr(world, _TAPS[kind]).pop(name, None)   # the one before a reload of the add-on
             made = getattr(world, kind)(name, **how)(function)
             self._taps[kind, name] = function, made
         return made
@@ -694,13 +687,13 @@ def _addon(addon: str) -> str:
 
 
 def _handed_over(addon: str) -> str:
-    if _addon(addon) not in HANDED_OVER:   # it would run beside the core's own
+    if _addon(addon) not in HANDED_OVER:
         raise ValueError(f"this Sextant cannot hand over the rules of {addon}")
     return addon
 
 
 def _radar(hass, addon: str) -> None:
-    if addon != ADDON_RADAR or not in_force(hass, addon):   # else the core's own radar group is in charge
+    if addon != ADDON_RADAR or not in_force(hass, addon):
         raise ValueError(f"{addon} does not have the radar group")
 
 

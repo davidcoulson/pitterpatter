@@ -1,7 +1,7 @@
-"""What the groups of rules in this package attach to an engine (EngineState.hooks), and how the core asks them.
+"""What the add-ons attach to an engine (EngineState.hooks), and how the core asks them.
 
-A group's hook is handed the layout itself, which holds the Bermuda device ids; an add-on's gets the sections
-of it an add-on may see (api.addon_hooks)."""
+These functions pass on the layout itself, which holds the Bermuda device ids; an add-on's hook is wrapped so that it
+gets only the sections it may see (api.addon_hooks)."""
 import asyncio
 import copy
 import math
@@ -65,7 +65,7 @@ def payload(hooks: dict, what: str) -> dict:
 
 
 def things(hooks: dict, layout) -> dict[str, bool] | None:
-    """Every thing the groups place themselves, and whether it may have sensors now.
+    """Every thing the add-ons place themselves, and whether it may have sensors now.
 
     None when a source failed: its things are then unknown, not gone, and nothing may be deleted on this answer."""
     found, failed = {}, False
@@ -90,7 +90,7 @@ def _number(value) -> bool:
 
 
 def adjusted_fix(hooks: dict, entity: str, floor: str, layout) -> dict | None:
-    """Where a group places a thing instead of its own fix: {"cords": (x, y), "conf", "by": who says so}, or None.
+    """Where an add-on places a thing instead of its own fix: {"cords": (x, y), "conf", "by": who says so}, or None.
 
     The first answer wins, in the order attached; one that fails, or answers no usable point, is as if it had none."""
     for owner, function in hooks["adjust_fix"].items():
@@ -115,7 +115,7 @@ def adjusted_fix(hooks: dict, entity: str, floor: str, layout) -> dict | None:
 
 
 def floor_factors(hooks: dict, entity: str, layout, floors: list[str]) -> dict[str, float]:
-    """{floor: what a thing's election score there is multiplied by}: the groups' factors multiplied, 1.0 where none has one.
+    """{floor: what a thing's election score there is multiplied by}: the add-ons' factors multiplied, 1.0 where none has one.
 
     A source that fails, or gives any floor something other than a finite number from 0 up, counts for no floor."""
     factors = dict.fromkeys(floors, 1.0)
