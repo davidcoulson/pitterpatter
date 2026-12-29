@@ -1,31 +1,23 @@
 """What Sextant: People shares with the core: files and constants, copied, and no import."""
+import inspect
 import re
 from pathlib import Path
 
 from conftest import make_hass  # noqa: F401 - the stubs, before the core is imported
 import sextant
 import sextant_people
-from sextant import api, group_people, persons, ws
-from sextant_people import const, engine
+from sextant import api, persons
+from sextant_people import const, engine, people
 
 REPO = Path(__file__).resolve().parents[3]
 PACKAGE = REPO / "addons/sextant_people/custom_components/sextant_people"
 
 
-def test_its_copies_of_the_core_s_files_are_identical():
-    for name in ("requires.py", "people.py"):
-        assert (PACKAGE / name).read_bytes() == (REPO / "custom_components/sextant" / name).read_bytes(), name
-
-
-def test_its_section_of_the_people_card_is_the_core_s():
-    mine, core = ((folder / "frontend/sextant-person-gps.js").read_text() for folder in (PACKAGE, REPO / "custom_components/sextant"))
-    assert mine == core.replace('import { builtin } from "./sextant-addons.js"', 'import { register } from "./register.js"').replace("\nbuiltin(", "\nregister(")
-
-
-def test_its_copied_constants_and_settings_are_the_core_s():
-    assert engine.TUNING == group_people.TUNING and engine.EVENTS_SETTLE_S == sextant.EVENTS_SETTLE_S
-    assert const.MAX_PERSON_TRACKERS == ws.MAX_PERSON_TRACKERS
-    assert (const.SLEEP, "Slept In") in persons.PERSON_SENSOR_KINDS
+def test_what_it_copies_of_the_core_is_identical():
+    assert (PACKAGE / "requires.py").read_bytes() == (REPO / "custom_components/sextant/requires.py").read_bytes()
+    for name in ("valid_time", "visit_attrs"):
+        assert inspect.getsource(getattr(people, name)) == inspect.getsource(getattr(persons, name)), name
+    assert engine.EVENTS_SETTLE_S == sextant.EVENTS_SETTLE_S
     for is_pet in (False, True):
         assert const.sleep_entity_id("meg", is_pet) == persons.sensor_entity_id("meg", const.SLEEP, is_pet)
 

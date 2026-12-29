@@ -1,8 +1,9 @@
 """The person cycle over several cycles (_update_person_sensors): a GPS
 departure that a later source saw first, the cycles its sources drop out for,
 the return, and a second trip before Bluetooth hears them again. The rules
-themselves are tested in test_person_fusion (usable_gps, choose_gps); this is
-the loop reading them the same from one cycle to the next."""
+themselves are tested in test_person_fusion (choose_gps) and the People
+add-on's test_rules (usable_gps); this is the loop reading them the same from
+one cycle to the next."""
 import asyncio
 import time
 import types
@@ -10,8 +11,10 @@ from datetime import datetime, timezone
 
 
 import sextant
-from sextant import group_people, sensor as sensor_mod, storage as st
+from sextant import sensor as sensor_mod, storage as st
+import people_addon
 from conftest import make_hass
+from people_addon import engine
 
 PERSON, LOCATION = "person.robin", "sensor.robin_sextant_person_location"
 APP, OTHER, ROUTER = "device_tracker.robins_iphone", "device_tracker.robin_smith", "device_tracker.robins_iphone_wifi"
@@ -56,6 +59,7 @@ def _house(tmp_path, monkeypatch, tuning=None, wifi_view=None, wifi_clients=None
     asyncio.new_event_loop().run_until_complete(st.save_layout(hass, {
         "floor": list(floor), "thing_owners": {"phone": PERSON, **({"watch": PERSON} if watch else {})}, "thing_classes": {"phone": cls, **({"watch": "watch"} if watch else {})},
         "person_trackers": {PERSON: [APP, OTHER]}, "tuning": {"person_log_hours": 0.0, **(tuning or {})}}))
+    people_addon.serve(hass, monkeypatch)
     states, written, heard = {}, {}, time.time() - 300
     hass.states = types.SimpleNamespace(get=lambda e: states.get(e))
     if watch:   # a watch left on the charger: heard right now, at rest long before the phone left
@@ -72,7 +76,7 @@ def _house(tmp_path, monkeypatch, tuning=None, wifi_view=None, wifi_clients=None
         "update_sextant_sensor_state": lambda h, e, s, a=None: written.__setitem__(e, (s, a)),
         "_ask_phones_for_location": lambda *a: False,
     }.items():
-        monkeypatch.setattr(next(m for m in (group_people, sextant) if hasattr(m, name)), name, value)
+        monkeypatch.setattr(next(m for m in (engine, sextant) if hasattr(m, name)), name, value)
     if wifi_view is not None:
         monkeypatch.setitem(sextant._engine.hooks["presence"], "wifi", Presence(wifi_view, wifi_clients or {}, wifi_word))
     monkeypatch.setattr(sensor_mod, "prune_person_sensors", lambda *a: None)
@@ -272,7 +276,7 @@ def test_a_quiet_person_whose_phone_joined_a_neighbours_wifi_is_away(tmp_path, m
     # Eilee's fix: 160 m out, under gps_leave_m once accuracy is taken off, so GPS alone holds her in.
     states[APP] = _tracker("not_home", 51.50145, 60)
     ssids = [("djc-wifi", time.time() - 600)]
-    monkeypatch.setattr(group_people, "_phone_ssids", lambda *a: ssids)
+    monkeypatch.setattr(engine, "_phone_ssids", lambda *a: ssids)
     assert cycle()[0] == "Kitchen"   # on the house's network: held
     ssids[:] = [("BigMutts guest", time.time() - 30)]
     state, _, _, events = cycle()

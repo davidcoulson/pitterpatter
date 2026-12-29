@@ -644,7 +644,7 @@ def test_the_header_names_the_readers_of_modules_the_start_has_not_imported_yet(
     done = subprocess.run([sys.executable, "-c", asked], cwd=Path(__file__).parent, capture_output=True, text=True, timeout=60)
     engine = Path(__file__).parents[1] / "custom_components" / "sextant"
     held = {name for path in engine.glob("*.py") for name in re.findall(r'^@(?:world\.)?reads\("([^"]+)"', path.read_text(), re.MULTILINE)}
-    assert len(held) >= 38 and done.stdout.split() == sorted(held), done.stderr
+    assert len(held) >= 35 and done.stdout.split() == sorted(held), done.stderr
 
 
 def test_a_layout_line_for_each_version(tmp_path, bermuda):
@@ -698,7 +698,9 @@ def test_what_sextant_publishes_is_written(tmp_path, bermuda):
 
 
 def test_every_event_the_engine_fires_has_a_listener():
-    source = "".join(p.read_text() for p in Path(sextant.__file__).parent.glob("*.py") if p.name != "cycle_recorder.py")
+    # A person's are Sextant: People's to fire, and written all the same.
+    people = Path(__file__).parents[1] / "addons/sextant_people/custom_components/sextant_people"
+    source = "".join(p.read_text() for p in (*Path(sextant.__file__).parent.glob("*.py"), *people.glob("*.py")) if p.name != "cycle_recorder.py")
     named = set(re.findall(r'"(sextant_\w+_(?:arrived|left|changed))"', source))
     assert named == set(cycle_recorder.EVENTS)
     # A new place that fires one must be looked at here: the names above are found by how they end.

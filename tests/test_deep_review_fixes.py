@@ -1,9 +1,8 @@
 """Regression tests for the deep-review fixes: input guards, layout checks, limits."""
 import math
-import types
 
 import sextant
-from sextant import layout_check, ws
+from sextant import layout_check
 
 
 def test_placed_needs_finite_x_and_y():
@@ -52,17 +51,6 @@ def test_layout_check_refuses_what_would_break_a_cycle():
     ]
     for layout in bad:
         assert layout_check.layout_problem(layout) is not None, layout
-
-
-def test_person_trackers_are_capped():
-    hass = types.SimpleNamespace(data={})
-    errors = []
-    conn = types.SimpleNamespace(send_error=lambda i, c, m: errors.append(m), send_result=lambda *a: None)
-    msg = {"id": 1, "type": "sextant/person/trackers/set", "person": "person.d",
-           "trackers": [f"device_tracker.t{i}" for i in range(ws.MAX_PERSON_TRACKERS + 1)]}
-    import asyncio
-    asyncio.run(ws.ws_person_trackers_set(hass, conn, msg))
-    assert errors and "At most" in errors[0]
 
 
 def test_layout_check_accepts_the_single_thing_height_setting():

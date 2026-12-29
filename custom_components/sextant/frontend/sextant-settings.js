@@ -153,3 +153,6 @@ export function roomRows(isAdmin, args) {
 export function personRows(isAdmin, args) {
   return forMe("personSections", isAdmin).map((r) => drawn(r, "render", answered(r, "render", () => r.render(args), "")));
 }
+
+/** Whether anything draws the people's row with this id; the card says so when nothing does. */
+export const hasPersonRow = (id) => slot("personSections").some((r) => r.id === id);

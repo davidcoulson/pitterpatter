@@ -13,10 +13,17 @@ import sextant_wifi
 from conftest import make_hass
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.exceptions import ConfigEntryNotReady
-from sextant import api, group_people, runtime, sensor as sensor_mod, tuning_page
+from sextant import api, runtime, sensor as sensor_mod, tuning_page
 from sextant_wifi import engine
 from test_setup import _Entry
 
+# The core's helper that loads Sextant: People, which tells the events and reads GPS here.
+_spec = importlib.util.spec_from_file_location("people_addon", Path(__file__).resolve().parents[3] / "tests/people_addon.py")
+people_addon = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(people_addon)
+people_engine = people_addon.engine
+
+CELLS = {"F|0|0": {}, "F|0|1": {}}
 LAYOUT = {"floor": [{"name": "F", "scale": 50.0, "receivers": [], "zones": [
     {"entity_id": "Office", "cords": [{"x": 0, "y": 0}, {"x": 100, "y": 0}, {"x": 100, "y": 100}]}]}]}
 
@@ -191,14 +198,18 @@ def cycle(house, monkeypatch):
 
     monkeypatch.setattr(engine, "_wifi_cycle", view)
     monkeypatch.setattr(engine, "_unifi_clients", lambda *args: {})
+    monkeypatch.setattr(people_addon.link, "_hass", hass)
+    people_addon.time_zone(monkeypatch)
+    _people_come(house)
     visits = {PERSON: {"arrived": clock[0] - 9000, "departed": None, "via": "wifi"}}
     for name, value in {"_person_visits": visits, "_event_visits": dict(visits), "_settle_visits": {}, "_events_from": 0.0, "_settles": 0.0, "_wifi_since": {},
                         "_wifi_held": {}, "_wifi_lost": {}, "_wifi_settle": {}, "_person_sleep": {}, "_person_places": {}, "_person_last": {},
                         "_event_places": {}, "_place_pending": {}, "_last_seen": {}, "_gps_fixes": {},
                         "update_sextant_sensor_state": lambda *args: None, "_ask_phones_for_location": lambda *args: False}.items():
-        monkeypatch.setattr(group_people if hasattr(group_people, name) else sextant, name, value, raising=False)
+        monkeypatch.setattr(people_engine if hasattr(people_engine, name) else sextant, name, value, raising=False)
     monkeypatch.setattr(sensor_mod, "prune_person_sensors", lambda *args: None)
     monkeypatch.setattr(sensor_mod, "ensure_person_sensors", lambda *args: None)
+
 
     def run(later=10):
         clock[0] += later
@@ -369,10 +380,10 @@ def test_events_hold_nobody_at_home_for_ever_when_the_add_on_is_gone_for_good(ho
     since = cycle()[0]
     _unload(house, entry)   # disabled, and left so
     assert cycle(30) == (since, []) and cycle(60) == (None, [])
-    assert sextant._told_visits(group_people.SOURCE)[PERSON]["arrived"] == since
+    assert sextant._told_visits(people_addon.source())[PERSON]["arrived"] == since
     assert cycle(sextant.WIFI_LOST_S) == (None, [])   # silently: nothing says they moved
-    assert sextant._told_visits(group_people.SOURCE)[PERSON]["arrived"] is None
-    assert cycle() == (None, []) and PERSON in group_people._event_visits
+    assert sextant._told_visits(people_addon.source())[PERSON]["arrived"] is None
+    assert cycle() == (None, []) and PERSON in people_engine._event_visits
 
 
 def test_removing_the_add_on_drops_its_word(house, cycle):
@@ -468,7 +479,7 @@ def test_a_weak_gps_fix_does_not_say_they_left(house, cycle, fix):
     assert cycle(60) == (None, []) and cycle(400) == (None, [])
     cycle.states[APP] = _gps(cycle, **fix)   # the same fix, reported again
     assert cycle() == (None, []) and cycle(400) == (None, [])
-    assert sextant._told_visits(group_people.SOURCE)[PERSON]["arrived"] == since
+    assert sextant._told_visits(people_addon.source())[PERSON]["arrived"] == since
 
 
 def test_a_word_dropped_just_before_ble_fades_holds_that_departure_for_the_settle(house, cycle):
@@ -599,7 +610,7 @@ def test_an_answer_that_cannot_be_looked_up_stops_nobody_else(house, cycle, monk
     layout = house.hass.data["sextant"]["layout"]
     layout["thing_owners"]["other phone"], layout["thing_classes"]["other phone"] = other, "phone"
     layout["person_trackers"][other] = [APP + "_2"]
-    for visits in (sextant._person_visits, group_people._event_visits):
+    for visits in (sextant._person_visits, people_engine._event_visits):
         visits[other] = dict(visits[PERSON])
     _set_up(house)
     cycle()
@@ -608,10 +619,18 @@ def test_an_answer_that_cannot_be_looked_up_stops_nobody_else(house, cycle, monk
     assert cycle()[1] == ["sextant_person_left"]
 
 
-def _people_go(house):
-    """The people source stops serving, as an add-on's does while it is reloaded."""
+def _people_come(house):
+    """Sextant: People serves, as after its setup."""
     house.entries["sextant_people"] = [types.SimpleNamespace(entry_id="people")]
-    sextant._sync_addons(house.hass)
+    interface = house.hass.data["sextant"]["api"]
+    house.people = (interface.register_tuning("sextant_people", people_engine.TUNING),
+                    interface.register_hook("sextant_people", "people", people_addon.sextant_people.SOURCE))
+
+
+def _people_go(house):
+    """The people source stops serving, as while the add-on is reloaded."""
+    for stop in house.people:
+        stop()
     assert not sextant._engine.hooks["people"]
 
 
@@ -631,13 +650,14 @@ def test_people_and_wifi_both_away_and_back_tell_no_arrival(house, cycle, monkey
     _people_go(house)
     for _ in range(2):
         assert cycle() == (None, []) and _saved_visit(house, monkeypatch)["arrived"] == since
-    del house.entries["sextant_people"]
-    monkeypatch.setattr(group_people, "_event_visits", {})   # one that knows nothing yet
-    monkeypatch.setattr(group_people, "_settles", None)
+    people_engine.reset()   # one that knows nothing yet
     if first == "people":
-        sextant._sync_addons(house.hass)
+        _people_come(house)
         assert cycle() == (None, []) and _saved_visit(house, monkeypatch)["arrived"] == since
-    _set_up(house)
+        _set_up(house)
+    else:
+        _set_up(house)
+        _people_come(house)
     arrived, events = cycle()
     assert arrived and events == [] and cycle(400) == (arrived, [])
 
@@ -658,7 +678,7 @@ def test_a_people_source_whose_told_fails_does_not_lose_who_wifi_lost(house, cyc
     since = cycle()[0]
     _unload(house, entry)
     cycle(30), cycle(60)
-    broken = types.SimpleNamespace(**{**vars(group_people.SOURCE), "told": lambda person: 1 / 0})
+    broken = types.SimpleNamespace(**{**vars(people_addon.sextant_people.SOURCE), "told": lambda person: 1 / 0})
     assert sextant._told_visits(api._shown_people("sextant_wifi", broken))[PERSON]["arrived"] == since
 
 
@@ -671,7 +691,7 @@ def test_leaving_while_home_assistant_was_down_is_told_by_a_people_source_that_c
     _unload(house, entry)
     _people_go(house)
     assert cycle()[1] == []
-    del house.entries["sextant_people"]
+    _people_come(house)
     _set_up(house)
     assert cycle()[1] == []   # settling
     assert cycle(400) == (None, LEFT) and cycle(400) == (None, [])
@@ -722,7 +742,7 @@ def test_a_controller_out_of_reach_tells_nobody_left(house, cycle, router, learn
     router[ROUTER] = "unavailable"
     assert _during(cycle, secs) == []
     assert (sextant._person_visits[PERSON]["arrived"] == since) == (secs == 20)   # the tracker says away after a minute
-    assert (sextant._told_visits(group_people.SOURCE)[PERSON]["arrived"] == since) == (secs < sextant.WIFI_LOST_S)   # nobody is held for ever
+    assert (sextant._told_visits(people_addon.source())[PERSON]["arrived"] == since) == (secs < sextant.WIFI_LOST_S)   # nobody is held for ever
     router[ROUTER] = "home"
     assert _during(cycle, 900) == [] and sextant._person_visits[PERSON]["arrived"]
 

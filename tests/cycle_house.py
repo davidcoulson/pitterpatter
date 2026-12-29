@@ -106,8 +106,6 @@ async def open_house(tmp_path, monkeypatch):
     _reset_thing_state()
     for clock in ("_events_from", "_rooms_from", "_settle_visits", "_served_at"):   # the engine sets these at its first pass: put back for the other tests
         monkeypatch.setattr(sextant, clock, getattr(sextant, clock))
-    for name in ("_event_visits", "_settles", "_event_places", "_place_pending"):
-        monkeypatch.setattr(sextant.group_people, name, getattr(sextant.group_people, name))
     for table in ("_last_seen", "_presence_published"):   # what the passes hear of the house's things: not for the other tests
         monkeypatch.setattr(sextant, table, {})
     hass = _wire(make_hass(tmp_path))

@@ -197,7 +197,7 @@ class SextantApi:
         "presence" is instead an object with PRESENCE_CALLS, as PresenceSource of Sextant: Wi-Fi: it keeps its own signal map, is
         handed by restore() what was learned before it came, and is asked by state() for what is to be kept.
 
-        "people" is an object with PEOPLE_CALLS, as group_people.SOURCE. Each cycle, in this order:
+        "people" is an object with PEOPLE_CALLS, as SOURCE in the add-on's __init__.py. Each cycle, in this order:
         begin(hass, layout, by_person, visits, settles): forget who is not in by_person; when ``settles`` (when telling
         events starts) is not the one it has, take it, and ``visits`` as what the events were last told from.
         For each person evidence(hass, layout, person, now) -> {"sources": usable fixes in their order, "ignored":
@@ -834,7 +834,7 @@ def _number_or_none(value) -> bool:
 
 
 def _is_accuracy(value) -> bool:
-    """As people.judge_source has it: whatever reads as a finite number, a text too."""
+    """As the add-on's judge_source has it: whatever reads as a finite number, a text too."""
     try:
         return value is None or math.isfinite(float(value))
     except (TypeError, ValueError, OverflowError):
@@ -842,7 +842,7 @@ def _is_accuracy(value) -> bool:
 
 
 def _is_source(row) -> bool:
-    """Whether this is a fix as people.usable_gps gives it: a tracker, its zone, and a place on the globe or none."""
+    """Whether this is a fix as an add-on may give it: a tracker, its zone, and a place on the globe or none."""
     if not (isinstance(row, dict) and isinstance(row.get("entity"), str) and isinstance(row.get("zone"), str)):
         return False
     lat, lon = row.get("latitude"), row.get("longitude")

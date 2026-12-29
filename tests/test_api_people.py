@@ -7,15 +7,16 @@ import types
 import pytest
 
 import sextant
-from sextant import api, group_apple, group_people, sensor, storage as st, watch_adverts
+from sextant import api, group_apple, sensor, storage as st, watch_adverts
 from homeassistant.config_entries import ConfigEntryChange, ConfigEntryState, SIGNAL_CONFIG_ENTRY_CHANGED
 from sextant.const import ADDON_PEOPLE, ADDON_PEOPLE_APPLE, ADDON_SECTIONS, ADDON_WIFI, SHARED_SECTIONS
+import people_addon
 from conftest import make_hass
+from people_addon import engine
 from test_api_groups import LAYOUT, SECRET, _core_as_it_was, _own, hass  # noqa: F401 - the fixtures
 from test_setup import _Entry, _full_hass
 from test_person_cycle import APP, ARRIVED, LEFT, LOCATION, OTHER, PERSON, _house, _tracker
 
-SLEEP = "sensor.robin_sextant_person_sleep"
 AT = 1_800_000_000.0
 FIX = {"entity": APP, "zone": "not_home", "latitude": 51.54, "longitude": -0.1, "accuracy": 15, "reported": AT, "fix_at": None}
 
@@ -64,20 +65,20 @@ def _down_the_road(states):
 
 # --- nobody serves ------------------------------------------------------------- #
 
-def test_with_nobody_serving_there_is_no_gps_no_event_no_sleep_and_nothing_of_the_watches(house, monkeypatch):
+def test_with_nobody_serving_there_is_no_gps_no_event_and_nothing_of_the_watches(house, monkeypatch):
     states, cycle, written = house
     _down_the_road(states)
     _serve(monkeypatch, people=None, adverts=None)
     state, source, tracker, events = cycle()
     assert (state, tracker, events) == ("Kitchen", None, []) and source != "gps"
-    assert SLEEP not in written and not set(api.ADVERT_FIELDS) & set(written[LOCATION][1])
+    assert not set(api.ADVERT_FIELDS) & set(written[LOCATION][1])
 
 
-def test_the_core_s_own_sources_give_all_of_it(house):
+def test_the_add_on_s_people_and_the_core_s_adverts_give_all_of_it(house):
     states, cycle, written = house
     _down_the_road(states)
     assert cycle() == ("away", "gps", APP, LEFT)
-    assert SLEEP in written and set(api.ADVERT_FIELDS) <= set(written[LOCATION][1])
+    assert set(api.ADVERT_FIELDS) <= set(written[LOCATION][1])
 
 
 # --- a source that comes late --------------------------------------------------- #
@@ -98,7 +99,7 @@ def test_a_source_that_comes_while_settling_tells_who_arrived_since_the_start_an
     _serve(monkeypatch, people=None)
     assert cycle()[3] == []
     sextant._person_visits[PERSON] = {"arrived": time.time(), "departed": None, "via": "ble"}   # home, and nobody there to tell it
-    _serve(monkeypatch, people=group_people.SOURCE)
+    _serve(monkeypatch, people=people_addon.source())
     assert cycle()[3] == ARRIVED
     assert cycle()[3] == []
 
@@ -109,8 +110,8 @@ def test_a_source_that_takes_over_while_settling_does_not_tell_an_arrival_again(
     cycle()
     sextant._person_visits[PERSON] = {"arrived": time.time(), "departed": None, "via": "ble"}
     assert cycle()[3] == ARRIVED
-    monkeypatch.setattr(group_people, "_settles", None)   # as a source that has just come
-    monkeypatch.setattr(group_people, "_event_visits", {})
+    monkeypatch.setattr(engine, "_settles", None)   # as a source that has just come
+    monkeypatch.setattr(engine, "_event_visits", {})
     assert cycle()[3] == []
 
 
@@ -121,7 +122,7 @@ def test_a_source_that_comes_after_settling_tells_nothing_old_but_what_happens_f
     cycle()
     sextant._person_visits[PERSON] = {"arrived": time.time(), "departed": None, "via": "ble"}
     monkeypatch.setattr(sextant, "_events_from", time.time() - 1)
-    _serve(monkeypatch, people=group_people.SOURCE)
+    _serve(monkeypatch, people=people_addon.source())
     assert cycle()[3] == []
     _down_the_road(states)
     assert cycle()[3] == LEFT
@@ -138,25 +139,7 @@ def test_a_first_cycle_that_fails_uses_up_none_of_the_settling(house, monkeypatc
     monkeypatch.setattr(sextant.persons_mod, "exit_doors", doors)
     clock[0] += 200
     cycle()
-    assert sextant._events_from == group_people._settles == clock[0] + sextant.EVENTS_SETTLE_S
-
-
-def test_the_core_s_group_that_comes_back_tells_nothing_of_what_it_missed(house, hass, monkeypatch):
-    _states, cycle, _written = house
-    sextant._sync_addons(hass)
-    cycle()
-    group_people._event_places[PERSON] = ("Kitchen", "F")
-    group_people._place_pending[PERSON] = (("Den", "F"), 1)
-    baseline = group_people._event_visits
-    sextant._sync_addons(hass)   # still the one that serves
-    assert group_people._event_visits is baseline and group_people._event_places and group_people._place_pending
-    _own(hass, ADDON_PEOPLE)
-    hass.config_entries.by_domain.clear()
-    # They left meanwhile, and the add-on told it.
-    sextant._person_visits[PERSON] = sextant._settle_visits[PERSON] = {"arrived": None, "departed": time.time(), "via": "ble"}
-    sextant._sync_addons(hass)
-    assert not group_people._event_places and not group_people._place_pending
-    assert cycle()[3] == ARRIVED, "from the visit it was given, not from the home it last knew itself"
+    assert sextant._events_from == engine._settles == clock[0] + sextant.EVENTS_SETTLE_S
 
 
 def test_restore_is_called_when_the_source_changes_and_not_at_every_sync(hass, monkeypatch):
@@ -171,12 +154,12 @@ def test_restore_is_called_when_the_source_changes_and_not_at_every_sync(hass, m
     assert len(given) == 2
 
 
-def test_a_reload_of_the_core_s_entry_is_no_new_source(house, hass, monkeypatch):
+def test_a_reload_of_sextant_s_entry_is_no_new_source(house, hass, monkeypatch):
     _states, cycle, _written = house
     cycle()
-    group_people._event_places[PERSON] = ("Kitchen", "F")
+    engine._event_places[PERSON] = ("Kitchen", "F")
     asyncio.run(sextant._restore_runtime(hass))
-    assert group_people._event_places == {PERSON: ("Kitchen", "F")} and PERSON in group_people._event_visits
+    assert engine._event_places == {PERSON: ("Kitchen", "F")} and PERSON in engine._event_visits
 
 
 def test_a_told_that_fails_leaves_the_visit_that_was_last_told(house, monkeypatch):
@@ -207,9 +190,9 @@ def gps_only(house, monkeypatch):
 
 
 def _next_source(monkeypatch):
-    """The core's group again, knowing nothing: as an add-on's is when it comes, and the core's when it takes back."""
-    group_people.restore({})
-    _serve(monkeypatch, people=group_people.SOURCE)
+    """The add-on again, knowing nothing: as when it comes."""
+    engine.restore({})
+    _serve(monkeypatch, people=people_addon.source())
 
 
 def test_someone_home_by_gps_alone_is_not_told_to_come_home_when_the_source_changes(gps_only, monkeypatch):
@@ -404,9 +387,8 @@ def test_someone_who_comes_home_in_the_minutes_the_add_on_was_removed_is_told(gp
 
 # --- the core yields to the add-on --------------------------------------------------- #
 
-def test_the_nights_go_to_the_add_on_and_come_back(hass, monkeypatch):
-    monkeypatch.setattr(group_people, "_person_sleep", {PERSON: NIGHT})
-    monkeypatch.setattr(group_people, "_gps_asked", {PERSON: AT})
+def test_the_nights_go_to_the_add_on_and_come_back(hass):
+    hass.data[sextant._PEOPLE_SECTION] = {"sleep": {PERSON: NIGHT}, "asked": {PERSON: AT}}
     _own(hass, ADDON_PEOPLE)
     assert sextant._engine.hooks["people"] == {}
     given, later = [], {"sleep": {PERSON: {**NIGHT, "rooms": {"Kitchen (F)": 90.0}}}, "asked": {PERSON: AT + 60}}
@@ -417,10 +399,10 @@ def test_the_nights_go_to_the_add_on_and_come_back(hass, monkeypatch):
     remove()
     hass.config_entries.by_domain.clear()
     sextant._sync_addons(hass)
-    assert group_people.state() == later
+    assert sextant._people_state(hass, sextant._engine) == later, "kept for the next"
 
 
-def test_the_slept_in_sensor_is_neither_made_nor_deleted_while_the_core_does_not_keep_the_nights(hass, monkeypatch):
+def test_the_slept_in_sensor_is_neither_made_nor_deleted_while_the_add_on_is_late(hass, monkeypatch):
     made, removed = [], []
     hass.data.update(sextant_sensors={}, sextant_add_entities=lambda sensors, **_: made.extend(s.entity_id for s in sensors))
     entries = {i: types.SimpleNamespace(entity_id=i, platform="sextant", unique_id=u, device_id=None) for i, u in {
@@ -433,13 +415,6 @@ def test_the_slept_in_sensor_is_neither_made_nor_deleted_while_the_core_does_not
     sensor.prune_person_sensors(hass, {PERSON})
     assert len(made) == 6 and not [i for i in made if i.endswith("_sleep")]
     assert removed == ["sensor.gone_sextant_person_room"]
-
-    hass.config_entries.by_domain.clear()
-    sextant._sync_addons(hass)
-    sensor.ensure_person_sensors(hass, [PERSON, "person.meg"], {"person.meg"})
-    assert made[6:] == [SLEEP, "sensor.meg_sextant_pet_sleep"]
-    sensor.prune_person_sensors(hass, {PERSON})
-    assert "sensor.gone_sextant_person_sleep" in removed
 
 
 def test_the_add_on_reads_and_writes_the_trackers_and_no_other_add_on_writes_them():
@@ -492,7 +467,7 @@ def test_a_bad_fix_is_left_out_alone(bad):
 
 @pytest.mark.parametrize("over", [{"accuracy": "15.5"}, {"accuracy": 15.5}, {"accuracy": None}, {"stationary": True}, {"out": "unavailable"},
                                   {"latitude": None, "longitude": None}])
-def test_whatever_the_core_s_own_group_answers_is_a_good_fix(over):
+def test_whatever_sextant_people_answers_is_a_good_fix(over):
     assert _people_source(evidence=_evidence(sources=[{**FIX, **over}])).evidence(None, {}, PERSON, AT)["sources"] == [{**FIX, **over}]
 
 
@@ -583,11 +558,9 @@ NIGHT = {"night": "2027-01-15", "rooms": {"Kitchen (F)": 60.0}, "places": {"Kitc
 
 def test_the_nights_and_who_was_asked_are_kept_through_every_save_while_nobody_serves(tmp_path, monkeypatch):
     hass = make_hass(tmp_path)
-    monkeypatch.setattr(group_people, "_person_sleep", {PERSON: NIGHT})
-    monkeypatch.setattr(group_people, "_gps_asked", {PERSON: AT})
-    asyncio.run(sextant._save_runtime(hass))
-    group_people._person_sleep.clear(), group_people._gps_asked.clear()
+    hass.data[sextant._PEOPLE_SECTION] = {"sleep": {PERSON: NIGHT}, "asked": {PERSON: AT}}
     _serve(monkeypatch, people=None)
+    asyncio.run(sextant._save_runtime(hass))
 
     def stored():
         kept = hass._store_backing[st.STORAGE_KEY_RUNTIME]
@@ -601,9 +574,8 @@ def test_the_nights_and_who_was_asked_are_kept_through_every_save_while_nobody_s
         assert stored() == was
 
 
-def test_a_new_source_is_given_what_the_last_one_kept(hass, monkeypatch):
-    monkeypatch.setattr(group_people, "_person_sleep", {PERSON: NIGHT})
-    monkeypatch.setattr(group_people, "_gps_asked", {PERSON: AT})
+def test_a_new_source_is_given_what_the_last_one_kept(hass):
+    hass.data[sextant._PEOPLE_SECTION] = {"sleep": {PERSON: NIGHT}, "asked": {PERSON: AT}}
     given, source = [], _source(api.PEOPLE_CALLS)
     source.restore = given.append
     _own(hass, ADDON_PEOPLE)
@@ -727,7 +699,6 @@ def test_a_source_that_changes_what_it_was_given_changes_nothing_the_core_keeps(
     def restore(saved):
         saved["sleep"][PERSON]["rooms"].clear(), saved["asked"].clear()
     _own(hass, ADDON_WIFI)
-    monkeypatch.setattr(group_people, "attach", lambda hooks: None)
     _serve(monkeypatch, people=None)
     hass.data[sextant._PEOPLE_SECTION] = {"sleep": {PERSON: copy.deepcopy(NIGHT)}, "asked": {PERSON: AT}}
     source = _source(api.PEOPLE_CALLS)
@@ -738,13 +709,3 @@ def test_a_source_that_changes_what_it_was_given_changes_nothing_the_core_keeps(
     monkeypatch.setattr(sextant, "_settle_visits", None)
     asyncio.run(sextant._restore_runtime(hass))   # and at a start
     assert sextant._people_state(hass, sextant._engine) == {"sleep": {PERSON: NIGHT}, "asked": {PERSON: AT}}
-
-
-def test_the_core_s_group_takes_the_saved_nights_in_place_of_its_own(monkeypatch):
-    nights, asked = {PERSON: NIGHT, "person.gone": NIGHT}, {PERSON: AT, "person.gone": AT}
-    monkeypatch.setattr(group_people, "_person_sleep", nights)
-    monkeypatch.setattr(group_people, "_gps_asked", asked)
-    for name in ("_event_visits", "_settles", "_event_places", "_place_pending"):
-        monkeypatch.setattr(group_people, name, getattr(group_people, name))   # restore() rebinds them
-    group_people.restore({"sleep": {PERSON: NIGHT}, "asked": {}})
-    assert (nights, asked) == ({PERSON: NIGHT}, {}) and group_people._person_sleep is nights

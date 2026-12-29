@@ -68,6 +68,7 @@ DROPPED: frozenset[str] = frozenset({
     ADDON_VACUUMS,
     ADDON_RADAR,
     ADDON_WIFI,
+    ADDON_PEOPLE,
 })
 # The websocket commands and the sextant.* services an add-on may answer (api.py): no others.
 ADDON_COMMANDS = frozenset({"sextant/calibration/status", "sextant/calibration/action"})

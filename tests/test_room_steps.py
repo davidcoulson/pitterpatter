@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 import sextant
 from sextant import engine_state
+import people_addon
 from shapely.geometry import Point, Polygon
 
 HALL, OFFICE = 250, 450   # a point's x (px) in the middle of each room
@@ -153,8 +154,9 @@ def test_the_room_left_by_an_anchor_learns_nothing(state):
 
 
 @pytest.mark.parametrize("rule, given", [("zone_clear_secs", {}), ("zone_agree_secs", {"near_point": Point(OFFICE, 50)})])
-def test_the_room_left_by_a_clear_or_agreed_move_learns_nothing(state, rule, given):
+def test_the_room_left_by_a_clear_or_agreed_move_learns_nothing(state, monkeypatch, rule, given):
     """Its smoothed share still says the Hall, for sure, on the cycle that moves it."""
+    people_addon.declare(monkeypatch)
     tuning = {**CLEAR, "zone_prob_smoothing": 0.95, "zone_clear_secs": 0.0, "zone_agree_secs": 0.0, rule: 10.0}
     for t, x in ((0, HALL), (10, HALL), (20, OFFICE)):
         assert _elect(state, t, x, tuning=tuning, **given) == "Hall"

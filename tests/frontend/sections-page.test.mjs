@@ -51,3 +51,12 @@ test("a house with a vacuum and no Sextant: Vacuums is told what places it, wher
   assert.equal(page(rocky), "");
   delete globalThis.sextantAddons;
 });
+
+test("the People card says where choosing GPS trackers comes from while nothing registers it", () => {
+  const page = Object.assign(new Page(), { hass: { user: { is_admin: true }, states: {} }, data: { layout: { thing_owners: { ph: "person.a", wa: "person.b" } } }, requestUpdate() {} });
+  page._people = () => ["person.a", "person.b"];
+  const card = () => said(page._renderPeople());
+  assert.equal(card().match(/comes with the Sextant: People add-on/g)?.length, 1, "once, not under each person");
+  globalThis.sextantAddons = { interface: 1, personSections: [{ id: "gps", order: 5, render: () => "the add-on's row" }] };
+  try { assert.doesNotMatch(card(), /add-on"?$|comes with/); } finally { delete globalThis.sextantAddons; }
+});

@@ -14,7 +14,7 @@ import pytest
 from shapely.geometry import Point, box
 
 import sextant
-from sextant import bermuda_source, engine_state, group_apple, group_people, hooks, replay, ws
+from sextant import bermuda_source, engine_state, group_apple, hooks, replay, ws
 from sextant import storage as st
 import test_replay_resolve
 from test_setup import _Entry, _full_hass
@@ -99,7 +99,6 @@ def _table(name):
     if name in engine_state.EngineState.__slots__:
         return getattr(sextant._engine, name)
     nested = {"thing_gain": lambda: sextant._fingerprint_db.thing_gain, "truth_buffer": lambda: sextant._truth_buffer._by_entity,
-              "gps_asked": lambda: group_people._gps_asked, "person_sleep": lambda: group_people._person_sleep,
               "watch_worn": lambda: group_apple._watch_worn, "phone_use": lambda: group_apple._phone_use}
     return nested[name]() if name in nested else getattr(sextant, f"_{name}")
 
@@ -257,17 +256,14 @@ STORE = {
 
 def test_a_store_on_disk_is_read_into_these_tables_and_written_back_the_same(hass):
     hass._store_backing[st.STORAGE_KEY_RUNTIME] = copy.deepcopy(STORE)
-    for name in ("gps_asked", "person_sleep", "sensor_bad_since", "sensor_on_since"):
+    for name in ("sensor_bad_since", "sensor_on_since"):
         _table(name).clear()
     asyncio.run(sextant._restore_runtime(hass))
     for name, held in (
             ("floor_challenge", {"tag": {"floor": "Up", "led": NOW - 40, "since": NOW - 30}}),
             ("minor_counts", {"tag": Counter({1: 40, 2: 3})}),
             ("cat_activity", {"cat": {"1799996400": 5.5}}),
-            ("gps_asked", {"person.robin": NOW - 500}),
             ("last_charging", {"watch": NOW - 600}),
-            ("person_sleep", {"person.robin": {"night": "2027-01-15", "rooms": {"F|Kitchen": 60.0}, "places": {"F|Kitchen": ["F", "Kitchen"]},
-                                               "place": ["F", "Kitchen"], "at": NOW - 70}}),
             ("sensor_bad_since", {"binary_sensor.gone": NOW - 700}),
             ("sensor_on_since", {"binary_sensor.stuck": [NOW - 800, None]}),
             ("door_seen", {"binary_sensor.door": ("off", NOW - 1000, True)}),
