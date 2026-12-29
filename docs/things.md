@@ -81,15 +81,15 @@ Give things an owner - **Belongs to**, a Home Assistant person - and two
 things follow. On Live, each owner gets a heading of their own (their
 picture, and where they are), which folds their things away with a click. And each owner gets these sensors of their own:
 `sensor.<person>_sextant_person_location` (the spot, or the room),
-`_sextant_person_room`, `_sextant_person_floor` and `_sextant_person_sleep` (and a
+`_sextant_person_room` and `_sextant_person_floor` (and a
 `device_tracker.<person>_sextant`), with `via` naming the
 thing they came from and `via_class` its class (`phone`, `watch`, `cat`...). Automations can then ask where Alex is rather than
 where his phone is.
 A pet's are named `sensor.<pet>_sextant_pet_location`, `_sextant_pet_room` and
 `_sextant_pet_floor` instead (a pet is one whose things are all cat, dog or
 paw tags); an existing pet's sensors are renamed on the next start.
-`_sextant_person_sleep` ("Slept In"), the room they spent most of the night in,
-comes with the add-on [Sextant: People](https://github.com/davidcoulson/sextant/blob/main/addons/sextant_people/README.md#slept-in).
+A `_sextant_person_sleep` sensor ("Slept In"), the room they spent most of the
+night in, comes with the add-on [Sextant: People](https://github.com/davidcoulson/sextant/blob/main/addons/sextant_people/README.md#slept-in).
 
 Which thing speaks for a person: only things that **give their owner's
 location** count - by default a watch, a phone, or a person's or pet's own
@@ -110,7 +110,8 @@ for ten minutes.
 With the add-on [Sextant: Apple Devices](https://github.com/davidcoulson/sextant/blob/main/addons/sextant_people_apple/README.md),
 a watch that says it is worn speaks for its owner ahead of any phone, a locked
 watch takes no part, and an iPhone in use comes next; without it the rules above
-and the charger sensor below decide.
+and the charger sensor below decide. A locked watch that is all that could place
+its owner still keeps them home.
 
 A thing can also name an **On-charger sensor** - its battery state from
 iCloud3, the companion app, or any `binary_sensor` that is on while it

@@ -4,7 +4,7 @@ Uses what a UniFi controller knows of the phones and watches in the house, for
 [Sextant](https://github.com/davidcoulson/sextant), which shows where people,
 pets and things are, in Home Assistant.
 
-- **Presence:** a person whose phone is on the house Wi-Fi counts as home when
+- **Presence:** a person whose phone or watch is on the house Wi-Fi counts as home when
   Bluetooth has lost them.
 - **A floor hint:** the access point a phone is on sways the floor of that
   person's phone and watch. Its weight is *Wi-Fi floor hint* on the Tuning page.
@@ -22,8 +22,9 @@ Without it nobody is placed by Wi-Fi.
 - The UniFi Network integration. It gives a `device_tracker` for each Wi-Fi
   client with the access point it is on. Turn those trackers on for the phones
   and watches only (UniFi: *Configure → Create entities from network clients*).
-  Another router integration whose trackers have an `ap_mac` attribute can also
-  place people, but the signal map needs UniFi's readings.
+  Another router integration whose trackers have `source_type: router` and an
+  `ap_mac` attribute can also place people, but the signal map needs UniFi's
+  readings.
 
 ## Install
 
@@ -52,12 +53,16 @@ comes ahead of GPS. Their location sensor then reads:
 
 Wi-Fi that would start a new visit (an arrival) must read home for
 `wifi_confirm_secs` (5 minutes) first, since a router holds a client for minutes
-after it left. A visit already under way is carried on at once. Their
-`device_tracker.<person>_sextant` reads `home` with source type `router`.
+after it left. A visit already under way is carried on at once. There is no wait
+in the first five minutes after a restart, or just after a spell in which Wi-Fi
+could not be read. Their `device_tracker.<person>_sextant` reads `home` with
+source type `router`.
 
 With [Sextant: People](https://github.com/davidcoulson/sextant-people) as well,
-a GPS fix at least `gps_leave_m` (200 m) from home, made more than 10 s after
-the access point last heard the phone, overrules Wi-Fi that still reads home.
+a GPS fix outside the home zone and at least `gps_leave_m` (200 m) from home
+(after taking off its accuracy), made more than 10 s after the access point last
+heard the phone, overrules Wi-Fi that still reads home. Each phone and watch is
+judged on its own, so a watch heard since can still keep them home.
 "Last heard" is UniFi's `last_seen`, less its `idletime` once the phone has been
 idle for 90 s.
 
@@ -71,8 +76,9 @@ none, and the row is absent while there is no tracker to choose from).
   its access point's place agrees with where that person is. A tracker that
   agrees with one person far more than with anyone else is matched to them. The
   card shows it as *learned*, with a tick to keep it.
-- One whose name carries a person's first name (the controller's "Alex's Phone")
-  is matched at once (*by name*).
+- One whose name has a person's first name as a whole word (the controller's
+  "Alex's Phone") is matched at once (*by name*), if the name is at least three
+  letters and only one person has it.
 - Pick from the list to decide for yourself. Your choice wins over any match.
 - The cross removes a tracker, and Sextant stops matching it to anyone: a laptop
   that is online says nothing about where you are. Pick it from the list to
@@ -87,12 +93,12 @@ where it is mounted. The list then empties again, so pick the next one before th
 next click. An access point that is already placed shows as placed, with its
 floor if that is another one. Drag a placed one to move it.
 
-Selected, its card says whether the controller has it online, how many clients
+Select one and its card says whether the controller has it online, how many clients
 are on it now, which of the people's phones and watches are among them, and where
 people have been while their phone was on it. When that is mostly another floor,
 the card asks whether it is on the right one.
 
-Nothing positions by an access point: a phone's Wi-Fi association says which
+Sextant never takes a position from an access point: a phone's Wi-Fi association says which
 access point it is on, not how far away it is. A placed access point does two
 things:
 
@@ -153,9 +159,10 @@ Each sample keeps its Wi-Fi band (2.4, 5 or 6 GHz, as the controller reports
 it). The bands travel differently, since 2.4 GHz goes through walls far better,
 and they come from different devices: every ESP32 proxy is on 2.4 GHz, while
 phones are mostly on 5 or 6. Each band therefore gets its own model once it has
-a dozen measured squares. Until then, the squares are fitted together. The
-**Band** choice in the legend keeps the map, the estimate and the room table to
-one band. **All** shows the strongest access point and band at each point.
+a dozen usable measured squares (on placed access points). While no band has
+that many, the squares are fitted together. The **Band** choice in the legend
+keeps the map, the estimate and the room table to one band. **All** shows the
+strongest access point and band at each point.
 
 Point at the map, or tap it, for the reading there. In Estimated it gives the
 strongest access point and whether the point was measured nearby or is only the
@@ -188,7 +195,7 @@ which drops every sample. Use it after moving or replacing an access point.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `wifi_floor_weight` (*Wi-Fi floor hint* on the Tuning page) | 0.25 | how much the access point a person's phone is on sways their floor: a floor it never means scores this much less; 0 = off |
+| `wifi_floor_weight` (*Wi-Fi floor hint* on the Tuning page) | 0.25 | How much the access point a person's phone is on sways their floor: a floor it never means scores this much less; 0 = off. Range 0 to 1 |
 
 `wifi_confirm_secs`, above, is one of
 [Sextant's own settings](https://github.com/davidcoulson/sextant/blob/main/docs/tuning.md#tuning-reference).
@@ -200,6 +207,10 @@ Over Home Assistant's websocket, all for admins: `sextant/person/wifi/set`
 `floor`, `band`, `field` to include the estimate) and `sextant/wifi/heat/clear`.
 
 ## While it is not loaded
+
+The arrival and departure events named here and under Known limits come with
+[Sextant: People](https://github.com/davidcoulson/sextant-people); without it
+there are none.
 
 A person who was home on Wi-Fi alone when the add-on stopped (disabled, or its
 set-up failing) reads away on their tracker after a minute. The events still
@@ -248,8 +259,8 @@ who comes home on Bluetooth or GPS in the first five minutes gets no
 Delete the **Sextant: Wi-Fi** entry under Settings > Devices & services, then
 remove the download in the Marketplace. Nobody is then placed by
 Wi-Fi, and the access points and the signal map are no longer shown. What is
-stored stays, for when you add it again. A Sextant from before its own Wi-Fi part
-was taken out does the Wi-Fi work itself again instead.
+stored stays, for when you add it again. An older Sextant, from before Wi-Fi moved into
+this add-on, does the Wi-Fi work itself again instead.
 
 ## Problems and source
 

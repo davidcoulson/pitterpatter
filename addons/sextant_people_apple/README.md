@@ -16,8 +16,8 @@ decide which device speaks for a person ([People](https://github.com/davidcoulso
 ## What it needs
 
 - Sextant @MIN_SEXTANT@ or later, installed and set up.
-- [Sextant: People](https://github.com/davidcoulson/sextant-people), installed and
-  set up. If one of the two is missing or too old, this add-on waits and Repairs
+- [Sextant: People](https://github.com/davidcoulson/sextant-people) @MIN_SEXTANT@
+  or later, installed and set up. If one of the two is missing or too old, this add-on waits and Repairs
   says what to do.
 - Home Assistant 2026.10.0 or later.
 - The devices set up in Home Assistant's Private BLE Device integration.
@@ -41,7 +41,9 @@ watch put on but not yet unlocked counts as locked.
 
 - A watch that says it is worn speaks for its owner, ahead of any phone, even one
   that just moved or is placed better.
-- A watch that says it is locked takes no part, like one on its charger.
+- A watch that says it is locked does not place its owner, like one on its
+  charger. If it is their only device, it can still keep them home: keep this in
+  mind for departure automations.
 - While your phone is within 5 m of the worn watch on the same floor
   (`together_m`), the phone places you: more proxies hear a phone, so its room
   holds steadier than the watch's. Once the two have been further apart for 15
@@ -91,13 +93,17 @@ be the snapshot from when a held place was set.)
 
 ## While it is not loaded
 
-Sextant goes by what it last knew for five minutes. After that it does not know
-whether a watch is worn or a phone is in use, and the rules that need to know stay
-off: a watch left at home can then make its owner read home. Since when each was so is counted anew afterwards.
+The attributes above are no longer published. Sextant goes by what it last knew
+for five minutes. After that it does not know whether a watch is worn or a phone
+is in use, and the rules that need to know stay off: a watch left at home can
+then make its owner read home. Since when each was so is counted anew
+afterwards.
 
 ## The watch log
 
-What the watches, phones, iPads and Macs send is kept for 48 hours in
+What Apple devices send is kept for 48 hours, for trackers whose entity id starts
+`device_tracker.private_ble_` and contains `watch`, `phone`, `ipad` or `macbook`
+(a renamed one may not be), in
 `sextant_watch_log` in Home Assistant's configuration folder, on your own system.
 It has their Bluetooth addresses, so look at it before you share it. Old files are
 deleted only while the log is being written: if nothing writes it any more, delete

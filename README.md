@@ -33,9 +33,9 @@ spot: the sofa, the bed, the dog basket.
   litter box, and hear about it when the count stops going up.
   ([Recipe](docs/recipes.md#a-cat-at-the-litter-boxes))
 - 📱 **"You left your phone at home."** Get a nudge when you've gone out
-  and your phone is still in the house (needs
-  [Sextant: People](#add-ons)), or when your wallet goes quiet, with the
-  room it was last heard in.
+  with your watch and your phone is still in
+  the house, or when your wallet goes quiet, with the room it was last heard
+  in.
   ([Recipes](docs/recipes.md#a-phone-left-behind))
 - 🗣️ **Just ask.** "Where is Alex?", "Who is in the kitchen?", "Who is
   home?" with Home Assistant's voice assistant.
@@ -162,7 +162,8 @@ integration from its own repository.
 
 To install one, add its repository in the Marketplace as a custom repository
 of the type Integration and download it, restart Home Assistant, then add it
-under **Settings → Devices & services**.
+under **Settings → Devices & services**. Add-ons need Home Assistant 2026.10
+or newer.
 
 ## Docs
 

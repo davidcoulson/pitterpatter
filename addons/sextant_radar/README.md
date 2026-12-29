@@ -26,7 +26,7 @@ sensors in the meantime.
 ## What it adds
 
 The **mmWave** tool, the map layers and a room's mmWave settings on Sextant's **Edit** page, the mmWave settings on
-**Settings → Tuning → Robots and mmWave**, and `sensor.sextant_untracked_people`. Sensors you placed while Sextant did
+**Setup → Tuning → Robots and mmWave** (in **Expert mode**), and `sensor.sextant_untracked_people`. Sensors you placed while Sextant did
 this itself stay where they are, the settings keep their values, and the sensor keeps its entity id, its history and
 your changes to it.
 
@@ -128,7 +128,7 @@ With its tracks, a placed sensor does four things:
 - **Takes location pins.** When every sensor that sees someone sees only
   them (one target each), one thing has claimed them, and both have been still for a minute, that is a location
   pin nobody had to tap - at most one per thing per half hour, never within
-  a metre of that thing's last, and the newest 30 per thing kept. They join
+  a metre of one of that thing's last five, and the newest 30 per thing kept (not counting pins marked to keep). They join
   the pins you place yourself, as fingerprint references and in the
   accuracy score, marked as coming from the sensor.
 - **Counts people without a device.** A target no thing claims - a guest, or
@@ -153,16 +153,16 @@ On the **Edit** page a room takes two more settings from this add-on, with or wi
 **Stays occupied for** is the room's own hold: how long it stays occupied, and the last person stays on the map, after
 an mmWave sensor loses everyone in it. Blank follows `mmwave_hold_s`.
 
-A room's **Presence sensor** adds a plain occupancy sensor to what fills
-the room: one that says someone is there without saying where, such as the
-LD2412 half of an Apollo R PRO-1. The room is occupied while it is on and
-through the room's hold after it goes off. It sees a still audience that a
-tracking sensor drops, counts as one person (`radar: 1`) whoever is there,
-and works with or without an mmWave sensor placed on the plan.
+A room's **Presence sensor** adds a plain occupancy sensor to what fills the room: one that says
+someone is there without saying where, such as the LD2412 half of an Apollo R PRO-1. The room is
+occupied while it is on and through the room's hold after it goes off. It sees a still audience that
+a tracking sensor drops, and works with or without an mmWave sensor placed on the plan. On its own
+it counts as one person (`radar: 1`), whoever is there. It adds one to a room that has only pets'
+tracks, and nothing to a room that already has a person's track.
 
 ## Settings
 
-On Sextant's **Settings → Tuning**, under **Robots and mmWave**:
+In Sextant, under **Setup**, tick **Expert mode**, then open **Tuning → Robots and mmWave**:
 
 | Setting | Default | What it does |
 |---|---|---|

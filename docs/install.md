@@ -63,8 +63,12 @@ positioning interval (15 s by default, 1 to 300).
 Earlier versions did by themselves what [add-ons](../README.md#add-ons) do
 now. To keep what you had, install the ones you used: People (and Apple
 Devices), Pets (and Pets Toybox), Vacuums, Radar, Wi-Fi, Calibration or Lab.
-Your settings and history stay. **Settings → Repairs** names the missing
-add-ons it can tell you used.
+Your settings and history stay. Add-ons need Home Assistant 2026.10 or
+newer, so update it first. **Settings → Repairs** cannot see every case, so
+go by this list: it can miss GPS or Slept In used only for pets, paw tags
+that need Pets, or Toybox cards on a YAML dashboard. If you added the old
+`sextant-cat-board.js` resource in YAML, remove it; Pets Toybox loads its
+card itself.
 
 ### Who can see and change what
 

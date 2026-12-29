@@ -12,7 +12,8 @@ A vacuum is placed from its own map, so it needs no tag and no Bluetooth.
   old, Sextant: Vacuums waits and Repairs says what to do.
 - Home Assistant 2026.10.0 or later.
 - A Roborock with the Roborock integration and its
-  `roborock.get_vacuum_map_rooms` action (see [Line a vacuum up](#line-a-vacuum-up)),
+  `roborock.get_vacuum_map_rooms` and `roborock.get_vacuum_current_position`
+  actions (see [Line a vacuum up](#line-a-vacuum-up)),
   or an Ecovacs with the Ecovacs integration and Ecovacs Map Data (see
   [Ecovacs Deebot](#ecovacs-deebot)).
 
@@ -48,7 +49,8 @@ Assistant administrators. To set a vacuum up:
    because the two maps disagree about it; a Foyer that is the front hall on
    one map and the whole open ground floor on the other is typical. The
    fit's numbers, read counts and unmatched rooms are under **Details**.
-2. On Live, select the robot and use **Mark dock**
+2. Once two rooms match (Live can only mark the dock of a robot it already
+   shows), on Live, select the robot and use **Mark dock**
    (<ha-icon icon="mdi:home-import-outline"></ha-icon>), then tap where
    its dock is. The robot reports its dock itself, so it need not be on it.
    The dock counts for three rooms, and it is the only way to settle a map
@@ -62,7 +64,8 @@ dock and is not polled; while out it is asked where it is every
 `robot_poll_secs` (30 s). Roborock reads fetch and parse its map; Ecovacs uses
 Home Assistant's `ecovacs.raw_get_positions` action. A failed read keeps the
 last position; Ecovacs positions are accepted only when the response reports
-`invalid: 0`.
+`invalid: 0`. Once the last position is older than `position_timeout` (five
+minutes by default), the vacuum is no longer shown until a read succeeds.
 
 A Roborock that keeps a map per floor is placed only while the map it was
 lined up on is the one it has selected. Carried to another floor, it reports
@@ -72,7 +75,8 @@ which map it is on, until it is back.
 A Roborock needs the `roborock.get_vacuum_map_rooms` action, which Home Assistant's
 built-in Roborock integration does not have yet; the
 [roborock override](https://github.com/davidcoulson/ha-roborock-override)
-2026.9.3.2 or later adds it.
+2026.9.3.2 or later adds it. It also needs `roborock.get_vacuum_current_position`,
+to follow the robot while it is out.
 
 To stop placing a vacuum, press the bin button (**Stop placing**) on its card.
 
@@ -93,15 +97,14 @@ room geometry and charger to the floor, then uses Home Assistant's
 `ecovacs.raw_get_positions` action to follow the robot while it is away from
 the dock. Polling uses the shared `robot_poll_secs` interval; the selected
 geometry sensor is still needed for room alignment, map rotation and dock
-position. Mark the dock on Live if the room matches alone cannot settle the
-fit. At least two fit points are needed (matching rooms plus the marked dock,
-when needed). The companion sensor must have an active map and usable room
+position. The first time, match at least two rooms, with overrides if needed;
+then mark the dock on Live if the room matches alone cannot settle the fit. The companion sensor must have an active map and usable room
 geometry before alignment. If the action read fails, has an invalid position,
 or reports a different map, Sextant keeps the last good position.
 
 ## Settings
 
-On Sextant's **Settings → Tuning**, under **Robots and mmWave**:
+In Sextant, under **Setup**, tick **Expert mode**, then open **Tuning → Robots and mmWave**:
 
 | Setting | Default | What it does |
 |---|---|---|

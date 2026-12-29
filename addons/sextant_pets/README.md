@@ -55,7 +55,8 @@ A pet (class cat, dog or paw) walking about should not stay shut in a room it ha
 left, so it is let out when all of this is true over `door_pet_out_secs`:
 
 - On 80% of the readings its position was in another room, or another floor led
-  the room's floor by `floor_switch_margin`.
+  the room's floor by `floor_switch_margin` (or the pet's class's own margin in
+  `floor_switch_class_margin`, if set).
 - Its collar said it moved at least once.
 
 It is let out once for that shutting of the door. A still collar never lets a
@@ -66,7 +67,10 @@ pet with no motion collar is not let out either.
 
 A collar earns one point for each minute it is moving and four for each minute
 of running about. Only a Holy-IoT collar whose motion slots send major 10770
-earns points: minor 2 (Shake) is moving and minor 3 (Fall) is running about.
+earns points: minor 2 (Shake) is moving and minor 3 (Fall) is running about. A
+tag that sends its battery level in the same minor, in the layout Sextant reads,
+counts too. A gap between two of the collar's signals counts for 30 seconds at
+most.
 Sextant keeps the points; the cat board that shows them is in
 [Sextant: Pets Toybox](https://github.com/davidcoulson/sextant-pets-toybox).
 The `activity` attribute on a pet's sensors is Sextant's own and is there
@@ -79,10 +83,10 @@ On Sextant's Tuning page, which needs **Expert mode**:
 
 | Setting | Default | What it does |
 |---|---|---|
-| Dog outside: heard by at most (`outside_faint_prox`) | 6 proxies | A dog reads Outside when no more proxies than this hear it, with the nearest as far as the next setting says; 0 turns this rule off |
-| Dog outside: nearest at least (`outside_faint_m`) | 3 m | How far the nearest of those proxies must be |
-| Dog inside: nearest within (`outside_near_m`) | 1.5 m | A proxy this close means the dog is back in the house |
-| Walking pet let out of a shut room (`door_pet_out_secs`) | 600 s | How long a pet that walks about must read elsewhere before a shut door no longer holds it; 0 turns it off |
+| Dog outside: heard by at most (`outside_faint_prox`) | 6 proxies (0 to 50) | A dog reads Outside when no more proxies than this hear it, with the nearest as far as the next setting says; 0 turns this rule off |
+| Dog outside: nearest at least (`outside_faint_m`) | 3 m (0.5 to 30) | How far the nearest of those proxies must be |
+| Dog inside: nearest within (`outside_near_m`) | 1.5 m (0.1 to 10) | A proxy this close means the dog is back in the house |
+| Walking pet let out of a shut room (`door_pet_out_secs`) | 600 s (0 to 7200) | How long a pet that walks about must read elsewhere before a shut door no longer holds it; 0 turns it off |
 
 ## While it is not loaded
 

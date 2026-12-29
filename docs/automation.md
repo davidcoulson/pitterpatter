@@ -59,8 +59,8 @@ of the same shape — `sensor.<person>_sextant_person_location`, `_room` and
 The add-on [Sextant: People](https://github.com/davidcoulson/sextant/blob/main/addons/sextant_people/README.md)
 adds GPS, asking the phone for its location and
 [events of people](https://github.com/davidcoulson/sextant/blob/main/addons/sextant_people/README.md#events).
-Without it Bluetooth and Wi-Fi alone say who is home, and someone both have lost
-is `away` (`source: none`).
+Without it Bluetooth (and Wi-Fi, with the add-on Sextant: Wi-Fi) says who is
+home, and someone lost to these is `away` (`source: none`).
 
 While Sextant hears any of the person's things they are placed by BLE
 (`source: ble`). Not heard for a couple of minutes, the last place they were
@@ -73,8 +73,8 @@ a phone or watch still on the house's Wi-Fi then keeps them home
 (`source: gps`), or the state is `away` with nothing usable (`source: none`).
 
 Every cycle, each person's result and inputs are written to
-`config/sextant_person_log` (hourly files, `person_log_hours`, 48 h) to measure
-how often Wi-Fi misleads.
+`config/sextant_person_log` (hourly files, `person_log_hours`, 48 h) to find
+out why a location or an arrival was wrong.
 
 | Attribute (location sensor) | Value |
 |---|---|
@@ -91,7 +91,8 @@ how often Wi-Fi misleads.
 `device_tracker.<person>_sextant` says the same in Home Assistant's own
 currency: `home` while presence is `here` or `quiet` (source type
 `bluetooth_le`), `home` while a phone or watch is on the house's Wi-Fi
-(source type `router`), the GPS fix after that (source type `gps`, so the
+(source type `router`, with Sextant: Wi-Fi), the GPS fix after that (with
+Sextant: People; source type `gps`, so the
 state is the zone), `not_home` with nothing usable. Add it to the person
 entity, the map card, or a zone automation.
 
@@ -101,7 +102,7 @@ time agree (BLE lost them but GPS still has them in the home zone is still
 home, and no departure). A departure is stamped at the last time any of the
 person's things was heard, not when `away_after_secs` ran out - "left at
 08:12" means 08:12 - and the quiet period is the grace, so someone heard
-again within it never left. A departure GPS calls early (`gps_leave_m`) is
+again within it never left. A departure GPS calls early (`gps_leave_m`, with Sextant: People) is
 stamped the same way, at the last sighting. Both survive a restart, and they change only on an arrival or
 a departure, so the recorder gets one row per event: trigger on the
 attribute leaving `None` and the time is in the event
@@ -122,7 +123,7 @@ needs no state to compare. Those of people come with the add-on
 
 | Event | Fired when | Data |
 |---|---|---|
-| `sextant_room_occupancy_changed` | a room's occupancy `state` changes between `clear`, `occupied` and `extended` | `entity_id`, `room`, `floor`, `area_id`, `state`, `previous`, `people`, `pets`, `sources`, `mode`, `dark`, `asleep` |
+| `sextant_room_occupancy_changed` | a room's occupancy `state` changes between `clear`, `occupied` and `extended` (not in the first five minutes after a restart) | `entity_id`, `room`, `floor`, `area_id`, `state`, `previous`, `people`, `pets`, `sources`, `mode`, `dark`, `asleep` |
 | `sextant_layout_changed` | a save changes how a floor is drawn (the editor, `update_layout`, `import_layout`, a snapshot restore); calibration writing corrections does not count | `floors` (names of the floors added, removed or changed), `version` (the layout version to fetch with `sextant/layout/get`), `source` (`sextant`, or the `source` an import named) |
 
 ## Rooms
@@ -201,6 +202,7 @@ triggers:
     for: "00:00:30"
 conditions:
   - condition: template
+    # the person's full name, as Home Assistant shows it
     value_template: "{{ 'Sam' in trigger.to_state.attributes.people }}"
 actions:
   - action: light.turn_on
@@ -295,7 +297,8 @@ file in `config/sextant_maps/`) overrides the floor's plan.
   `receivers`, `scanner_linking`, `beacon_links`, `adjust_zones`,
   `history/index`,
   `history/get`, `history/clear`, `tuning/set`,
-  `thing/tune`, `selftest`, `truth/mark`, `truth/list`,
+  `thing/tune`, `selftest`, `replay` (`tuning`, optional `hours`: what other room
+  settings would have done), `truth/mark`, `truth/list`,
   `truth/delete`, `truth/evaluate`, `truth/health`, `truth/apply`, `proxy/info`,
   `snapshots/list`, `snapshots/restore`, `thing/forget`,
   `person/trackers/set` (needs the add-on Sextant: People; an error without it), and under `bermuda/`: `candidates`,

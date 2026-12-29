@@ -86,7 +86,9 @@ they are and once with the new value, and shows the room switches and bounces
 most. It changes nothing.
 
 The result is an estimate, because the log does not hold everything Sextant
-knew at the time. The card says how much of what was really published it
+knew at the time: how unsure each position was is only approximated, and floor
+changes that were being held back are not known, so room switches they delayed
+are counted as made. The card says how much of what was really published it
 reproduces with today's settings. Trust the difference between the two rows
 more than the totals.
 
@@ -102,7 +104,8 @@ proxy** lists each one, with the reason where one could not be worked out.
 
 A proxy the others agree is somewhere else is called out above the table: at
 least five proxies hear it, their readings meet at a spot 3 m or more from
-where it is drawn, and they fit that spot at least twice as well. That is
+where it is drawn, and they fit that spot to within 2 m (median) and at least
+twice as well as the drawn one. That is
 usually a proxy placed in the wrong room or on the wrong side of one. **Move it
 there** draws it at that spot. Check first, because a proxy behind a thick wall
 or in a metal box can read far away while it is drawn right. The plan it
@@ -114,8 +117,10 @@ calibration** on to cover the whole house.
 ### Proxies against real fixes
 
 Press **Read the last 6 hours**. From the election log, it lists up to twelve
-proxies whose readings sit farthest from the positions they went into, with how
-often each was heard and how far off it reads. A proxy that is always off the
+proxies that read most consistently long or short against the positions they
+went into (the typical difference, counting long as plus and short as minus),
+with how often each was heard. A proxy that is as often long as short ranks low,
+however far off its single readings are. A proxy that is always off the
 same way is probably drawn in the wrong place or needs calibrating. Proxies
 that are placed but took part in no position are listed too.
 
@@ -167,8 +172,8 @@ Each room gets an issue:
 |---|---|---|
 | no proxy | nothing placed in the room | a wall spot, unless the neighbours' proxies already reach all of it |
 | weak proxy | one proxy lands far off while the rest of the room is fine | check that the proxy is where the plan shows; move it off metal and out of cupboards |
-| coverage | part of the room has its third proxy more than 5 m away | one or two wall spots, chosen one at a time to cover what is still uncovered |
-| one-sided | the three nearest proxies sit to one side for most of the room | the same |
+| coverage | more than 15 % of the room lacks a third proxy within 5 m or has its three nearest to one side, and the measured error is over 2 m or unknown | one or two wall spots, chosen one at a time to cover what is still uncovered |
+| one-sided | the same, where the three nearest sit to one side for more than half the room | the same |
 | noisy | covered, but the proxies in the room typically land more than 2 m off | check the floor's scale and each proxy's position, set mount heights; in a room with three proxies or fewer, one spot on the far wall |
 | ok | nothing wrong found: the proxies land within 2 m, or there is nothing measured and the room is covered | nothing |
 
@@ -179,8 +184,8 @@ once, each ring labelled with its room. The plan fades behind the rings while
 they are shown, and the rings are numbered. Placing a proxy there is the usual
 Place tool.
 
-Proxies that are heard but sit on no floor are listed at the top, each with the
-spot that needs it most. If you leave one off the plan on purpose (a kiosk, a
+Proxies that are heard but sit on no floor are listed at the top, each with one
+of the suggested spots, neediest first, for as long as there are spots left. If you leave one off the plan on purpose (a kiosk, a
 test board, an outdoor proxy), press **Ignore** next to it, and **Un-ignore** to
 list it again. That is Sextant's own list, which its
 [Proxies page](https://github.com/davidcoulson/sextant/blob/main/docs/proxies.md)
@@ -273,7 +278,8 @@ websocket commands, for administrators: `sextant/kpi`,
 ## While it is not loaded
 
 The Advice page only says where Advice comes from, and the Lab page is not
-there. Positions, rooms and Sextant's sensors are not affected, including
+there, and the websocket commands above answer with an error. Positions, rooms
+and Sextant's sensors are not affected, including
 `sensor.sextant_position_accuracy`.
 
 ## Load an update without a restart

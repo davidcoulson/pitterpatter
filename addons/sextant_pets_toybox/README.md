@@ -51,7 +51,8 @@ the requirements.
 ## The cat board
 
 A leaderboard from `sensor.sextant_cat_activity`: points over the last day
-and week, where a minute of running about counts four.
+and week, where a minute of running about counts four. Points are kept by the
+clock hour, so each total can miss almost the oldest hour of its day or week.
 
 The card draws it with each cat's photo (its `person.<slug>` picture):
 `style: podium` puts the top three on steps with a crown on the winner and the
@@ -60,6 +61,9 @@ amber, then red, scaled to the leader. A cat with no points sleeps. A tap opens
 the sensor.
 
 Toybox loads the card by itself, so there is no dashboard resource to add.
+If your dashboard YAML still has Sextant's old `sextant-cat-board.js` resource,
+remove it: that file is gone.
+
 Edit a dashboard, choose Add card and pick **Sextant Cat Board**, or paste:
 
 ```yaml
@@ -68,13 +72,13 @@ entity: sensor.sextant_cat_activity
 style: podium   # or meter
 span: day       # or week
 title: Most active cats   # optional: the heading ("" for none)
-christmas_pictures:   # optional: by the cat's person slug (person.leela is leela)
-  leela: /local/leela-christmas.jpg
-  fry: /local/fry-christmas.jpg
+christmas_pictures:   # optional: by the cat's person slug (person.pepper is pepper)
+  pepper: /local/pepper-christmas.jpg
+  biscuit: /local/biscuit-christmas.jpg
 new_year_pictures:    # optional: the same way
-  leela: /local/leela-newyear.jpg
+  pepper: /local/pepper-newyear.jpg
 away_pictures:        # optional: the same way
-  leela: /local/leela-away.jpg
+  pepper: /local/pepper-away.jpg
 ```
 
 Put the photos in Home Assistant's `www/` folder, which dashboards read as
@@ -82,7 +86,7 @@ Put the photos in Home Assistant's `www/` folder, which dashboards read as
 
 - A `christmas_pictures` photo shows on 24, 25 and 26 December, or whenever
   that cat is in a spot whose name has "christmas" in it, any case, such as a
-  "Morning Room Christmas Tree" spot. A held last-known spot counts; an
+  "Lounge Christmas Tree" spot. A held last-known spot counts; an
   unavailable sensor does not.
 - An `away_pictures` photo shows while that cat is away, which for a cat mostly
   means its collar is not heard (a flat battery). It beats the Christmas one.
@@ -115,11 +119,11 @@ takes the same three pictures, for each person or pet:
 ```yaml
 type: custom:sextant-where-card
 entities:
-  - entity: sensor.socks_sextant_pet_location
-    person: person.socks
-    christmas_picture: /local/socks-christmas.jpg   # 24-26 December, or in a spot whose name has "christmas" in it
-    away_picture: /local/socks-away.jpg             # while away (a collar that is not heard counts); beats the Christmas one
-    new_year_picture: /local/socks-newyear.jpg      # 31 December and 1 January; beats all the others
+  - entity: sensor.olive_sextant_pet_location
+    person: person.olive
+    christmas_picture: /local/olive-christmas.jpg   # 24-26 December, or in a spot whose name has "christmas" in it
+    away_picture: /local/olive-away.jpg             # while away (a collar that is not heard counts); beats the Christmas one
+    new_year_picture: /local/olive-newyear.jpg      # 31 December and 1 January; beats all the others
 ```
 
 All three beat the card's own `moving_picture` and `resting_picture`.
@@ -145,8 +149,9 @@ day. The cat board and where card show their holiday pictures by it.
 
 - **Keep their entity ids.** A sensor you renamed stays renamed when Toybox
   takes it over, but the cards read `sensor.sextant_holiday` and
-  `sensor.sextant_cat_activity`. Rename it back, or the holiday pictures and
-  the cat board stop.
+  `sensor.sextant_cat_activity`. If you renamed the cat activity sensor, set
+  the cat board's `entity` to its new id. The holiday sensor's id cannot be
+  set, so rename it back, or the holiday pictures stop.
 - **Disabling Toybox stops both sensors** until you enable it again. Disabling
   it does not hand them to Sextant.
 

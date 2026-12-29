@@ -785,7 +785,7 @@ class SextantDevices extends LitElement {
 
   render() {
     if (!this._hasApi) {
-      return html`<div class="page"><div class="card">This Bermuda build has no device-management API. Update Bermuda to fork-testing.15 or later to manage things from here.</div></div>`;
+      return html`<div class="page"><div class="card">This Bermuda build has no device-management API. Update to the latest release of the Bermuda fork to manage things from here.</div></div>`;
     }
     return html`<div class="page">${this.section === "bermuda" ? this._renderBermuda() : this._renderThings()}</div>${this._renderWizard()}${this._renderFindMyWizard()}${this._renderAddWizard()}`;
   }

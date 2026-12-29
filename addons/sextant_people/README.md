@@ -41,10 +41,11 @@ already has. The Slept In sensors move over with their names and history.
 
 On the Things page, the **People** card lists each owner and their **GPS
 sources** in order. Add the Companion app, Life360 or any `device_tracker` with
-coordinates. The first one that is neither broken nor stale is used once Sextant
-has lost the person (no Bluetooth and no Wi-Fi). The card also says which sources
-are being passed over right now, and why (**Ignored now**). The list is kept in
-the layout, as `person_trackers`.
+coordinates (Sextant's own `_sextant` trackers are not offered). The first one
+that is neither broken nor stale is used once Sextant has lost the person (no
+Bluetooth and no Wi-Fi). The card also says which sources are being passed over
+right now, and why (**Ignored now**). The list is kept in the layout, as
+`person_trackers`.
 
 Their location sensor then reads `source: gps` and gives the zone, and
 `device_tracker.<person>_sextant` carries the GPS fix (source type `gps`, so its
@@ -103,16 +104,15 @@ house does not broadcast (the Companion app's Wi-Fi network sensor, `_ssid` on
 iOS, `_wifi_connection` on Android) joined since the sighting is a departure,
 however close GPS puts it: the neighbour's guest network counts. The house's
 networks are the ones the router's clients are on; with no router integration this
-says nothing. With the phone on no network
-(cellular), this says nothing.
+says nothing, nor when the phone is on no network (cellular).
 
 ### Asking the phone
 
 So that the phone reports promptly, the moment a person goes quiet
-(`stale_after_secs`, two minutes) Sextant asks their Home Assistant companion app
-(`notify.mobile_app_<device>`) for a fresh location, once per quiet spell. The
-phone asked is the one among their GPS sources. It is skipped when `gps_leave_m`
-is 0, and when GPS already shows them gone.
+(`stale_after_secs`, two minutes) Sextant asks their Home Assistant companion
+app (`notify.mobile_app_<device>`) for a fresh location, once per quiet spell.
+Every Companion app phone among their GPS sources is asked. It is skipped when
+`gps_leave_m` is 0, and when GPS already shows them gone.
 
 ## Events
 
@@ -131,8 +131,9 @@ is home after the change. "Everyone" is whoever was home: someone away for the
 term does not hold `sextant_everyone_left` up. Pets make no events, and neither
 does a person just added. In the first five minutes after a restart or reload,
 while the GPS and Wi-Fi trackers load, only an arrival on BLE or GPS fires (so
-the garage still opens). Departures, Wi-Fi arrivals and room events wait, and a
-change that happened across the restart fires once that time has passed.
+the garage still opens). Departures and Wi-Fi arrivals wait, and one that
+happened across the restart fires once that time has passed. A room change
+across a restart, or within those five minutes, is never told.
 
 ```yaml
 triggers:
@@ -165,16 +166,17 @@ It keeps last night's answer through the day and starts again at 22:00.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `gps_stale_secs` | 7200 | a GPS source that has not reported for this long is passed over |
-| `gps_leave_m` | 200 | a person gone quiet is held in their last room until `away_after_secs` runs out, unless a GPS fix made since the last sighting (see [Leaving sooner](#leaving-sooner)) puts them outside the home zone and at least this far from home (past its own accuracy), when they are away now. With Sextant: Wi-Fi, the same fix, made more than 10 s after the access point last heard their phone, overrules a Wi-Fi tracker that still reads home. 0 turns both off |
-| `zone_agree_secs` | 4 | a phone or watch whose fix is in another room, with the nearest proxy it hears in that same room, for this long, moves at once: no smoothing, dwell or lock to wait out. Lower is quicker and bounces more. 0 turns it off |
-| `floor_companion_secs` | 0 (off) | a phone or watch still this long keeps its floor against a lead under the margin while its owner's other phone or watch is on that floor with no floor leading it. A lead over the margin still wins after the dwell. Needs `zone_hysteresis` on (the stillness clock lives there) |
-| `sleep_start_hour` | 22 | the night Slept In counts starts at this local hour |
-| `sleep_end_hour` | 6 | and ends at this one (it may wrap past midnight) |
+| `gps_stale_secs` | 7200 | A GPS source that has not reported for this long is passed over. Range 60 to 604800 |
+| `gps_leave_m` | 200 | A person gone quiet is held in their last room until `away_after_secs` runs out, unless a GPS fix made since the last sighting (see [Leaving sooner](#leaving-sooner)) puts them outside the home zone and at least this far from home (past its own accuracy), when they are away now. With Sextant: Wi-Fi, the same fix, made more than 10 s after the access point last heard their phone, overrules a Wi-Fi tracker that still reads home. 0 turns both off. Range 0 to 100000 |
+| `zone_agree_secs` | 4 | A phone or watch whose fix is in another room, with the nearest proxy it hears in that same room, for this long, moves at once: no smoothing, dwell or lock to wait out. Lower is quicker and bounces more. 0 turns it off. Range 0 to 600 |
+| `floor_companion_secs` | 0 (off) | A phone or watch still this long keeps its floor against a lead under the margin while its owner's other phone or watch is on that floor with no floor leading it. A lead over the margin still wins after the dwell. Needs `zone_hysteresis` on (the stillness clock lives there). Range 0 to 3600 |
+| `sleep_start_hour` | 22 | The night Slept In counts starts at this local hour. Range 0 to 24 |
+| `sleep_end_hour` | 6 | And ends at this one (it may wrap past midnight). Range 0 to 24 |
 
-The two sleep hours have no row on the Tuning page: set them with the
-`sextant.set_tuning` action. The other settings named above are
-[Sextant's own](https://github.com/davidcoulson/sextant/blob/main/docs/tuning.md#tuning-reference).
+These can be changed on the Tuning page or with the `sextant.set_tuning` action
+(the two sleep hours show there under their setting names). The other settings
+named above are [Sextant's
+own](https://github.com/davidcoulson/sextant/blob/main/docs/tuning.md#tuning-reference).
 
 ## Commands
 
@@ -187,7 +189,8 @@ No events are told and the Slept In sensors are unavailable. Who arrived or left
 in the meantime is told when it is back within five minutes, and never after a
 longer time. Someone placed by GPS alone reads away on their tracker after those
 five minutes, or at once if Home Assistant was restarted. A room change in the
-meantime is never told, nor may one be that falls in the moment of a reload.
+meantime is never told, and one that falls in the moment of a reload may be
+missed too.
 
 ## Removing
 

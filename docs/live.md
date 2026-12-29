@@ -238,8 +238,9 @@ fresh off and on again accepts the pin's readings as they are now.
 
 Pins stay, with their samples, in `.storage/sextant_truth`, and do two
 more jobs. The add-on
-[Sextant: Lab](https://github.com/davidcoulson/sextant-lab) shows how far off
-each pin lands with the settings in force. And each pin becomes a fingerprint reference
+[Sextant: Lab](https://github.com/davidcoulson/sextant-lab) shows, for each
+thing, how far off its pins land on average and how often the room is right,
+with the settings in force. And each pin becomes a fingerprint reference
 at the pinned point, in the pinning thing's own scale, so rooms with no
 probe nearby get a reference too (`fingerprint_marks` turns that off).
 

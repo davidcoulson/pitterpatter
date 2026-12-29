@@ -156,18 +156,18 @@ One entity per thing, whatever resolution you want:
 ```yaml
 triggers:
   - trigger: state
-    entity_id: sensor.meg_sextant_location
-    to: "Meg's Cafe"
+    entity_id: sensor.pepper_sextant_location
+    to: "Window Seat"
 actions:
   - action: light.turn_on
-    target: {entity_id: light.catwalk_lamp}
+    target: {entity_id: light.window_lamp}
 ```
 
 ```yaml
 # Any room, via the attribute: true while the dog is anywhere in the kitchen,
 # including on a spot inside it
 condition: template
-value_template: "{{ state_attr('sensor.primrose_sextant_location', 'room') == 'Kitchen' }}"
+value_template: "{{ state_attr('sensor.biscuit_sextant_location', 'room') == 'Kitchen' }}"
 ```
 
 The other sensors, the map card for dashboards, the services and the API

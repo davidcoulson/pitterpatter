@@ -11,10 +11,11 @@ works out one correction per proxy.
 ![The Calibration page: a run's per-proxy factors with a before and after error and a warning not to apply a worse solve](https://raw.githubusercontent.com/davidcoulson/sextant/main/img/screenshots/sextant-calibration.png)
 
 Sextant applies corrections that are stored, but only Sextant: Calibration
-measures new ones. Its samples are also what the proxy self-test,
-`sensor.sextant_position_accuracy` and the Advice page of
-[Sextant: Lab](https://github.com/davidcoulson/sextant-lab) work from, so those
-have no figures without it. A house that calibrated before it was an add-on
+measures new ones. Its samples are also what the proxy self-test and
+`sensor.sextant_position_accuracy` work from, so those have no figures without
+it, and the Advice page of
+[Sextant: Lab](https://github.com/davidcoulson/sextant-lab) judges rooms without
+the measured errors. A house that calibrated before it was an add-on
 gets a notice in Repairs saying so.
 
 ## What it needs
@@ -27,7 +28,8 @@ gets a notice in Repairs saying so.
 - Proxies that send an iBeacon and hear each other. Shelly proxies already do;
   an ESPHome proxy needs a few lines, shown under
   [What you need](https://github.com/davidcoulson/sextant/blob/main/docs/install.md#what-you-need).
-  A proxy that sends no beacon cannot be measured.
+  A proxy that sends no beacon can still get a correction from what it hears of
+  the others, but the self-test cannot locate it.
 - [davidcoulson/bermuda](https://github.com/davidcoulson/bermuda) is
   recommended, though Bermuda as it comes works too. With the fork, samples
   come from its table of what each proxy hears of the others. Without it,
@@ -57,9 +59,12 @@ and leave it.
 ### Auto calibration
 
 It samples every floor every 30 seconds (every 2 minutes without the Bermuda
-fork), keeps the last six hours, and works the corrections out again every 15
-minutes. The first result comes after 5 minutes. After a Home Assistant restart
-it goes on by itself.
+fork), and works the corrections out again every 15 minutes. It keeps up to 720
+readings for each pair of proxies (six hours' worth at 30 seconds, longer
+without the fork) and forgets a pair not heard for six hours. The first try is
+after 5 minutes at the earliest; a floor gets a result once enough proxies have
+heard each other. After a Home Assistant restart it goes on by itself, with the
+latest 100 readings of each pair.
 
 Before it writes anything it judges each floor's new corrections with the
 self-test: how far each proxy lands from where it is placed, located from what
@@ -81,30 +86,38 @@ calibration goes by the fit alone: it uses the new set unless the fit's own
 error got worse.
 
 Where a floor has location pins, the same three cases are also scored on them.
-That figure is only shown; nothing is decided on it. Proxies sit high and on
+That figure uses distances alone (no fingerprint) and only the pins that kept
+their raw readings. It is only shown; nothing is decided on it. Proxies sit high and on
 walls, phones and watches do not, and the two can rank a calibration
 differently.
 
 ### A timed run
 
 Pick the floor in the page's header, set **Duration (s)** (60 to 3600, 600 to
-start with) and press **Start run**. When the time is up the corrections are
-worked out. **Solve now** works them out from the readings collected so far,
-and **Cancel** stops the run. A timed run replaces the readings collected
+start with) and press **Start run**. It samples every 10 seconds (every 40
+without the Bermuda fork), and works the corrections out when the time is up.
+**Solve now** works them out from the readings collected so far, and **Cancel**
+stops the run. A timed run replaces the readings collected
 before it, and cannot start while auto calibration is on.
 
-Nothing changes until you press **Apply corrections**. A result gets the same
-verdict as above, and one that would not help is marked *do not apply*; the
-button then reads **Apply anyway** and asks you to confirm. A result can be
+Nothing changes until you press **Apply corrections**. **When the run has
+finished, press Solve now before you apply.** The result made when the time runs
+out has not been through the self-test: it is marked *do not apply* only if the
+fit's own error got worse. **Solve now** adds the self-test verdict described
+above, shown as *self-test median* beside the floor's result (there is none when
+the self-test cannot place three proxies, or with corrections written into
+Bermuda). On a result marked *do not apply* the button reads **Apply anyway**
+and asks you to confirm. A result can be
 applied once, and only while the layout is as it was when it was worked out:
 after an apply, a change to the layout or a restart, work it out again.
 
-A run needs at least four pairs of proxies that heard each other five times or
-more. The result lists each proxy's factor, and marks as *low* confidence a
+A run needs at least four usable links: one proxy heard by another five times
+or more, the two at least 0.3 m apart. The result lists each proxy's factor, and marks as *low* confidence a
 factor below 0.5 or above 2, or from fewer than three pairs. Proxies with no
 samples, or that Bermuda's readings could not be matched to, are listed too. Factors stay between 0.2 and 5.
 
-**Reset** removes the floor's corrections.
+**Reset** removes all the floor's corrections, including those you set by hand
+on proxies left out of calibration (below).
 
 ### When to calibrate again
 
@@ -116,7 +129,8 @@ the corrections were learned against distances measured at the old scale.
 
 To keep calibration away from one proxy, turn on *Leave this proxy's correction
 alone* in its panel on Sextant's Edit page. The proxy is kept out of the fit,
-and a correction you set is never overwritten.
+and a run never overwrites a correction you set. **Reset** still removes it, so
+note it down before you reset the floor.
 
 This is for a proxy whose distances are wrong in a way one factor cannot fix.
 A wall tablet acting as a proxy read 3.2 m for something 2.1 m away and 2.5 m
