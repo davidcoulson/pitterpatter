@@ -863,22 +863,23 @@ def test_the_refusal_of_a_malformed_point_does_not_say_where_it_is(placing):
     assert "4321" not in str(refused.value) and "8765" not in str(refused.value)
 
 
-def test_an_add_on_that_has_stopped_places_nothing(placing):
-    """A read that comes back after its unload."""
+@pytest.mark.parametrize("why", ["stopped", "entry gone"])
+def test_an_add_on_that_has_stopped_places_nothing(placing, why):
+    """A read that comes back after its unload, or one whose entry is gone with a hook of it left behind."""
     hass, a, _sensors, _points = placing
-    hass.data[api.REGISTERED]["hooks"].clear()
+    (hass.data[api.REGISTERED]["hooks"] if why == "stopped" else hass.config_entries.by_domain).clear()
     sextant._sync_addons(hass)
     with pytest.raises(ValueError):
         _place(a)
 
 
-@pytest.mark.parametrize("why", ["stopped", "removed", "not lined up"])
+@pytest.mark.parametrize("why", ["stopped", "entry gone", "removed", "not lined up"])
 def test_a_row_that_is_no_longer_the_add_on_s_is_neither_touched_nor_dropped(placing, why):
     """It stays for its time, as any thing nobody hears."""
     hass, a, _sensors, _points = placing
     _place(a)
-    if why == "stopped":
-        hass.data[api.REGISTERED]["hooks"].clear()
+    if why in ("stopped", "entry gone"):
+        (hass.data[api.REGISTERED]["hooks"] if why == "stopped" else hass.config_entries.by_domain).clear()
         sextant._sync_addons(hass)
         assert a.placed(ADDON_VACUUMS) == {}
     else:
