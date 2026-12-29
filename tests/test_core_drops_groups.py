@@ -3,6 +3,7 @@ import json
 import time
 import types
 from pathlib import Path
+from string import Formatter
 
 import pytest
 
@@ -16,6 +17,7 @@ from test_person_cycle import PERSON
 from test_requires import house, issues  # noqa: F401 - house is a fixture
 from test_setup import run
 
+TEXTS = json.loads((Path(sextant.__file__).parent / "translations/en.json").read_text(encoding="utf-8"))["issues"]
 ALL = frozenset({*GROUPS, ADDON_LAB})
 FLOOR = {"name": "F", "scale": 100.0, "receivers": [], "zones": [], "subzones": []}
 OWNED = {"floor": [FLOOR], "thing_owners": {"robin_phone": "person.robin"}, "thing_classes": {"robin_phone": "phone"}}
@@ -57,7 +59,7 @@ def _setup(house, layout, addon=None):  # noqa: F811
 
 
 def _notices(house):  # noqa: F811
-    return {issue[len("moved_"):]: row for (_, issue), row in issues(house.hass).items() if row["translation_key"] == "moved_group"}
+    return {issue[len("moved_"):]: row for (_, issue), row in issues(house.hass).items() if issue[len("moved_"):] in ALL}
 
 
 @pytest.mark.parametrize("addon, layout", [(addon, layout) for addon, layouts in USED.items() for layout in layouts])
@@ -69,8 +71,10 @@ def test_a_house_that_used_a_dropped_group_is_told_where_it_went(house, monkeypa
     notice = _notices(house)[addon]
     assert set(_notices(house)) == {addon} and notice["severity"] == "warning" and notice["is_fixable"] is False
     url = "https://github.com/davidcoulson/" + addon.replace("_", "-")
-    assert notice["learn_more_url"] == url and notice["translation_placeholders"]["url"] == url
-    assert notice["translation_placeholders"]["name"] == const.ADDON_NAMES[addon]
+    assert notice["learn_more_url"] == url and notice["translation_key"] == "moved_" + addon
+    text = TEXTS["moved_" + addon]
+    assert {name for part in text.values() for _, name, _, _ in Formatter().parse(part) if name} == notice["translation_placeholders"].keys()
+    assert notice["translation_placeholders"] == {"url": url}
 
     house.addons.append(added)
     _to(house, "NOT_LOADED", change="ADDED", entry=added)
@@ -148,12 +152,13 @@ def test_a_store_that_cannot_be_read_fails_no_setup_and_changes_no_notice(house,
     assert "Sextant: Lab" in caplog.text
 
 
-def test_the_notice_s_text():
-    text = json.loads((Path(sextant.__file__).parent / "translations/en.json").read_text(encoding="utf-8"))["issues"]["moved_group"]
-    assert "{name}" in text["title"] and all("{%s}" % key in text["description"] for key in ("name", "url", "what"))
-    assert "Marketplace" in text["description"] and "Devices & services" in text["description"]
+def test_every_group_has_a_notice_text_of_its_own():
     assert set(sextant._MOVED) == ALL
-    assert "receiver" not in (str(text) + "".join(what for _sign, what in sextant._MOVED.values())).lower()
+    for addon in sextant._MOVED:
+        text, name = TEXTS["moved_" + addon], const.ADDON_NAMES[addon]
+        assert set(text) == {"title", "description"} and name in text["title"] and f"[{name}]({{url}})" in text["description"]
+        assert "Nothing stored is lost" in text["description"] and "Marketplace" in text["description"] and "Devices & services" in text["description"]
+        assert "receiver" not in str(text).lower()
 
 
 # --- the engine without the group -------------------------------------------------- #

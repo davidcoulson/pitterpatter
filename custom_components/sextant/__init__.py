@@ -11660,22 +11660,22 @@ async def _used_pets(_hass, layout) -> bool:
     return any(cls in ("cat", "dog") for cls in (layout.get("thing_classes") or {}).values())
 
 
-# Of each group that can be dropped: whether what is stored says that this house used it, and what its notice says.
+# Of each group that can be dropped: whether what is stored says that this house used it.
 _MOVED = {
-    ADDON_LAB: (_used_lab, "The Lab and Advice pages, the stability figures with their saved baselines and the proxy report are not available until it is installed. The saved baselines are kept. Positions, rooms and people are not affected."),
-    ADDON_VACUUMS: (_used_vacuums, "Until it is installed, robot vacuums are not shown on the plan and their sensors are not available. The vacuums you lined up stay lined up, and their sensors keep their names and history."),
-    ADDON_RADAR: (_on_a_floor("radars"), "Until it is installed, the mmWave sensors on your plan place nothing: no targets are drawn, no location pins come from them, the rooms do not use them, and the count of untracked people is not available. The sensors you placed stay where they are."),
-    ADDON_WIFI: (_used_wifi, "Until it is installed, the house Wi-Fi no longer says that somebody is home when Bluetooth has lost them, gives no hint of their floor, and the signal map does not grow. The access points you placed, the trackers you picked and the signal map are kept."),
-    ADDON_PEOPLE: (_used_people, "Until it is installed, there are no events when somebody arrives, leaves or changes rooms, so automations that wait for one do not run. GPS places nobody, and the Slept In sensors are not available. Bluetooth still says who is home and in which room. The GPS trackers you picked and the sensors' history are kept."),
-    ADDON_PEOPLE_APPLE: (_used_apple, "Until it is installed, Sextant does not know whether an Apple Watch is on a wrist, or whether an iPhone, iPad or Mac is in use. A watch left on a table can then speak for its owner. The devices and their owners are kept. It needs Sextant: People as well."),
-    ADDON_PETS: (_used_pets, "Until it is installed, cats and dogs are placed like any other thing: a cat near an outside wall can read Outside, a dog in the garden can read a room, and pets earn no activity points. Your pets, their tags and their settings are kept."),
+    ADDON_LAB: _used_lab,
+    ADDON_VACUUMS: _used_vacuums,
+    ADDON_RADAR: _on_a_floor("radars"),
+    ADDON_WIFI: _used_wifi,
+    ADDON_PEOPLE: _used_people,
+    ADDON_PEOPLE_APPLE: _used_apple,
+    ADDON_PETS: _used_pets,
 }
 
 
 async def _check_moved_groups(hass) -> None:
     """Say in Repairs where each dropped group went, to a house that used it and has no such add-on. Its entry, running
     or not, clears the notice. Only stored data decides, so one the user ignored is not taken away and made anew."""
-    for addon, (used, what) in _MOVED.items():
+    for addon, used in _MOVED.items():
         issue_id, url = f"moved_{addon}", f"https://github.com/davidcoulson/{addon.replace('_', '-')}"
         try:
             layout = get_layout(hass)
@@ -11684,8 +11684,8 @@ async def _check_moved_groups(hass) -> None:
             if (addon in api_mod.DROPPED and not api_mod.addon_owns(hass, addon) and await used(hass, layout)
                     and not api_mod.addon_owns(hass, addon)):
                 ir.async_create_issue(hass, DOMAIN, issue_id, is_fixable=False, severity=ir.IssueSeverity.WARNING,
-                                      translation_key="moved_group", learn_more_url=url,
-                                      translation_placeholders={"name": ADDON_NAMES[addon], "url": url, "what": what})
+                                      translation_key=issue_id, learn_more_url=url,
+                                      translation_placeholders={"url": url})
             else:
                 ir.async_delete_issue(hass, DOMAIN, issue_id)
         except Exception:  # only a notice: never fail setup over it
