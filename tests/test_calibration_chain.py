@@ -250,3 +250,15 @@ def test_collect_samples_prefers_ranging_and_falls_back_to_dump(tmp_path, monkey
     monkeypatch.setattr(cal_mod.bermuda_source, "async_get_scanner_directory", lambda _h: None)
     assert run(cal_mod._collect_samples(hass, cal)) == "dump"
     assert dumps == [1, 1]
+
+
+def test_reset_leaves_the_correction_of_a_proxy_taken_out_of_calibration(tmp_path):
+    """Its correction is the user's: no run writes it, so a reset has nothing of its own to take out there."""
+    hass = _hass(tmp_path)
+    layout = st.get_layout_for_edit(hass)
+    layout["floor"][0]["receivers"][1].update(correction=1.2, calibrate=False)
+    run(st.save_layout(hass, layout))
+    _write(hass)
+    assert run(cal_mod.reset_corrections(hass, "F")) == 4
+    receivers = st.get_layout(hass)["floor"][0]["receivers"]
+    assert {r["entity_id"]: r["correction"] for r in receivers if "correction" in r} == {"r1": 1.2}

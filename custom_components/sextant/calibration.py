@@ -522,7 +522,7 @@ async def _write_floor_corrections(hass, coords, floor, result, *, auto: bool) -
 
 
 async def reset_corrections(hass, floor_name: str) -> int:
-    """Remove a floor's corrections, the offsets Sextant wrote into Bermuda too: how many."""
+    """Remove a floor's corrections, the offsets Sextant wrote into Bermuda too: how many. Not the user's own (``calibrate`` false)."""
     async with LAYOUT_LOCK:
         coords = await _read_coords(hass)
         if not coords:
@@ -533,6 +533,8 @@ async def reset_corrections(hass, floor_name: str) -> int:
 
         removed = 0
         for receiver in floor.get("receivers", []):
+            if receiver.get("calibrate") is False:
+                continue           # its correction is the user's, not ours
             if receiver.pop("correction", None) is not None:
                 removed += 1
         # Offsets Sextant wrote into Bermuda for this floor's scanners go back to
