@@ -10973,7 +10973,7 @@ class SextantFrontendView(HomeAssistantView):
             return web.Response(status=404, text="File not found")
 
         if not await request.app["hass"].async_add_executor_job(frontend_path.is_file):
-            _LOGGER.error(f"Requested file not found: {frontend_path}")
+            _LOGGER.debug("Requested file not found: %s", frontend_path)   # no login: anybody could fill the log
             return web.Response(status=404, text="File not found")
 
         response = web.FileResponse(path=str(frontend_path))

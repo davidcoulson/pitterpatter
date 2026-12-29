@@ -44,6 +44,16 @@ def test_card_resources_follow_the_running_version(hass, monkeypatch):
     }
 
 
+def test_a_missing_script_is_not_logged_as_an_error(caplog):
+    """The view needs no login: anybody could fill the log with it."""
+    async def run(function, *args):
+        return function(*args)
+
+    request = types.SimpleNamespace(app={"hass": types.SimpleNamespace(async_add_executor_job=run)})
+    answer = asyncio.run(sextant.SextantFrontendView().get(request, "no-such-file.js", "1.0"))
+    assert answer.status == 404 and not [r for r in caplog.records if r.levelname in ("WARNING", "ERROR")]
+
+
 def test_yaml_resources_and_no_lovelace_are_left_alone(hass):
     asyncio.run(sextant._bump_card_resources(hass))   # no lovelace data: nothing to do, no error
     hass.data["lovelace"] = types.SimpleNamespace(resources=types.SimpleNamespace(async_items=lambda: []))
