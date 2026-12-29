@@ -79,9 +79,10 @@ who comes home on Bluetooth or GPS in the first five minutes gets no
 ## Removing
 
 Delete the **Sextant: Wi-Fi** entry under Settings > Devices & services, then
-remove the download in the Marketplace. Sextant then does the Wi-Fi work itself
-again, as before the add-on. A later Sextant release will take its own Wi-Fi
-part out; from then on, removing this add-on ends it. The stored settings stay.
+remove the download in the Marketplace. Nobody is then placed by
+Wi-Fi, and the access points and the signal map are no longer shown. What is
+stored stays, for when you add it again. A Sextant from before its own Wi-Fi part
+was taken out does the Wi-Fi work itself again instead.
 
 ## Problems and source
 

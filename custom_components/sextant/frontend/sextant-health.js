@@ -11,10 +11,9 @@ import { LitElement, html, css, nothing } from "./lit.js";
 import * as lit from "./lit.js";
 import * as ui from "./sextant-ui.js";
 import { Sections } from "./sextant-settings.js";
-import "./sextant-section-wifi.js";
 import { pointInPolygon } from "./sextant-map.js";
 import { debugInfo, reportUrl, copyText } from "./sextant-debug.js";
-import { tabs } from "./sextant-addons.js";
+import { slot, tabs } from "./sextant-addons.js";
 import { sharedStyles, widgetStyles, fmtAge, fmtNum, toast, callWS, confirmAsync, uiField, uiSelect, uiSwitch, uiButton, sortFloors, thingName, proxyName, fmtLen, isImperial } from "./sextant-ui.js";
 
 const QUIET_SECS = 120;   // online, but nothing heard for this long: "quiet"
@@ -164,9 +163,11 @@ class SextantHealth extends LitElement {
           <h3>Advice</h3>
           <p class="small muted">Where a proxy would help, the stability figures, trying a room setting, checking the pins, and the proxy self-test and report come with the add-on <a href="https://github.com/davidcoulson/sextant-lab" target="_blank" rel="noopener">Sextant: Lab</a>.</p>
         </section></div></div>`;
-      default:
+      default: {
+        const lab = tabs().some((t) => t.id === "lab"), more = slot("proxySections");
         return html`<div class="page"><div class="cols">${this._renderReceivers()}${this._renderProblem()}
-          <details class="fold" ?hidden=${!this.expert}><summary>Diagnostics: Wi-Fi signal by room</summary>${withLab("The proxy self-test and the report on proxies against real fixes")}<div class="cols">${this._sections.render(this._isAdmin())}</div></details></div></div>`;
+          <details class="fold" ?hidden=${!this.expert || (lab && !more.length)}><summary>Diagnostics${more.some((r) => r.id === "wifi_rooms") ? ": Wi-Fi signal by room" : ""}</summary>${withLab("The proxy self-test and the report on proxies against real fixes")}<div class="cols">${this._sections.render(this._isAdmin())}</div></details></div></div>`;
+      }
     }
   }
 

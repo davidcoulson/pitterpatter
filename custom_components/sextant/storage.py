@@ -37,7 +37,7 @@ STORAGE_KEY_KPI = "sextant_kpi_baselines"            # -> config/.storage/sextan
 STORAGE_KEY_TRUTH = "sextant_truth"                  # -> config/.storage/sextant_truth (marks + their samples)
 STORAGE_KEY_FP_GAINS = "sextant_fingerprint_gains"   # -> the learned reference gains, so a restart starts warm
 STORAGE_KEY_FP_REFS = "sextant_fingerprint_refs"     # -> the proxy-to-proxy reference ranges (probes are forwarded only while calibrating)
-STORAGE_KEY_WIFI_HEAT = "sextant_wifi_heat"          # -> the Wi-Fi signal map's samples (heat.py)
+STORAGE_KEY_WIFI_HEAT = "sextant_wifi_heat"          # -> the Wi-Fi signal map's samples (Sextant: Wi-Fi's)
 STORAGE_KEY_HABITS = "sextant_habits"              # -> where each thing usually is by hour (habits.py)
 STORAGE_KEY_RUNTIME = "sextant_runtime"              # -> each thing's elections and filter, to survive a restart
 
@@ -485,7 +485,7 @@ async def save_fp_refs(hass, data: dict) -> None:
     await _fp_ref_store(hass).async_save(data)
 
 
-# --- Wi-Fi signal map (see heat.py) -------------------------------------------
+# --- Wi-Fi signal map (Sextant: Wi-Fi's) ----------------------------------------
 
 def _wifi_heat_store(hass) -> Store:
     bucket = _bucket(hass)
@@ -495,10 +495,9 @@ def _wifi_heat_store(hass) -> Store:
     return store
 
 
-@world.reads("store.wifi_heat")
 async def load_wifi_heat(hass, strict=False):
-    """The stored signal map as written, or None when there is none or it
-    cannot be read, which ``strict`` raises (heat.clean makes it safe to use)."""
+    """The stored signal map as written, or None when there is none or it cannot be read, which ``strict`` raises.
+    Sextant: Wi-Fi reads and writes it; the core only looks whether this house has one."""
     try:
         return await _wifi_heat_store(hass).async_load()
     except Exception as e:
@@ -506,10 +505,6 @@ async def load_wifi_heat(hass, strict=False):
             raise
         _LOGGER.warning("Could not load the Wi-Fi signal map; starting empty: %s", e)
         return None
-
-
-async def save_wifi_heat(hass, data) -> None:
-    await _wifi_heat_store(hass).async_save(data)
 
 
 def _habits_store(hass) -> Store:

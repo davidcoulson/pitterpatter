@@ -92,12 +92,3 @@ def test_the_package_executed_again_over_the_same_table_changes_nothing():
         spec = {"a": (True, bool), "b": (True, bool)}
         add(spec, blocks, page)
         assert list(page["One"]) == ["a", "w", "b", "v", "r", "s"] and set(spec) == set(page["One"])
-
-
-def test_the_groups_settings_keep_their_place_and_range():
-    floors = list(PAGE["Floors"])
-    assert floors[floors.index("wifi_floor_weight") - 1] == "floor_proximity_near_m"
-    ranges = {key: sextant.TUNING_SPEC[key] for key in ["wifi_floor_weight", *PAGE["Robots and mmWave"]]}
-    assert list(ranges.items()) == [
-        ("wifi_floor_weight", (0.25, float, 0.0, 1.0)),
-        ]

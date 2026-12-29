@@ -84,16 +84,20 @@ def test_a_house_that_used_a_dropped_group_is_told_where_it_went(house, monkeypa
     assert set(_notices(house)) == {addon}, "and removing it says so again"
 
 
+def _heat_store(house):  # noqa: F811
+    return st.Store(house.hass, st.STORAGE_VERSION, st.STORAGE_KEY_WIFI_HEAT)
+
+
 def test_a_signal_map_alone_is_a_use_of_wi_fi(house, drop):  # noqa: F811
     drop(ADDON_WIFI)
-    run(st.save_wifi_heat(house.hass, HEAT))
+    run(_heat_store(house).async_save(HEAT))
     _setup(house, {"floor": [FLOOR]})
     assert set(_notices(house)) == {ADDON_WIFI}
 
 
 def test_a_house_that_used_none_of_it_is_told_nothing(house, drop):  # noqa: F811
     drop(*ALL)
-    run(st.save_wifi_heat(house.hass, {"cells": {}}))
+    run(_heat_store(house).async_save({"cells": {}}))
     _setup(house, {"floor": [{**FLOOR, "radars": [], "access_points": []}], "robots": {}, "thing_classes": {"bag": "bag"}})
     assert _notices(house) == {}
 

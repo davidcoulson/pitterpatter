@@ -1,17 +1,19 @@
 // The Wi-Fi pieces of the pages: the signal map over Live's plan, the dashed line to the access point, the access
 // points' names in Live and in the editor, the Proxies page's room table and the People card's row.
-// Run: node --test tests/frontend/*.test.mjs
-import "./fixtures/fake-dom.js";
+// Run: node --test addons/sextant_wifi/tests/frontend/*.test.mjs
+import "../../../../tests/frontend/fixtures/fake-dom.js";
 import { test, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 
-const root = "../../custom_components/sextant/frontend/";
+const root = "../../custom_components/sextant_wifi/frontend/";
+globalThis.window.dispatchEvent ||= () => {};
 globalThis.OffscreenCanvas = class { constructor(w, h) { Object.assign(this, { width: w, height: h }); } getContext() { return null; } };
-const { slot } = await import(root + "sextant-addons.js");
+const { slot } = await import("../../../../custom_components/sextant/frontend/sextant-addons.js");
 const { buildWifiRaster } = await import(root + "sextant-overlay-wifi.js");
 const { wifiPills } = await import(root + "sextant-person-wifi.js");
 await import(root + "sextant-section-wifi.js");
 await import(root + "sextant-layer-wifi.js");
+const registered = globalThis.sextantAddons;
 
 const html = (strings, ...values) => ({ strings, values });
 const nothing = Symbol("nothing");
@@ -26,7 +28,7 @@ const reg = (kind, id) => slot(kind).find((r) => r.id === id);
 const CELLS = [{ x: 100, y: 100, size: 100, dbm: -50, ap: "aa" }, { x: 300, y: 100, size: 100, dbm: -75, ap: "bb" }];
 const ANSWER = { cells: CELLS, aps: { aa: "Hall", bb: "Attic" }, bands: ["2.4", "5"], field: { models: { 5: { rms: 6.2 } }, grid: null } };
 
-beforeEach(() => { delete globalThis.sextantAddons; });
+beforeEach(() => { globalThis.sextantAddons = { ...registered }; });
 
 test("the raster keeps each measured square's level and access point, and nothing far from any", () => {
   const r = buildWifiRaster({ cells: CELLS, mode: "measured", colours: {} });

@@ -21,8 +21,6 @@ import * as map from "./sextant-map.js";   // whole, for the add-ons' tabs
 import { sharedStyles, widgetStyles, fmtAge, fmtNum, toast, confirmAsync, ensureHaComponents, uiSelect, uiButton, callWS, sortFloors, thingName, proxyName, fmtLen, fmtSpeed, classIcon, pronounsFor, uiIconButton, uiSegmented, uiMenu, expertMode, setExpertMode, isImperial, mapOverlayStyles, renderScaleBar, signalLegend, mapUrlFor, retryWait, loadLayout, subscribePositions } from "./sextant-ui.js";
 import { personGroups, petBattery, PET_CLASSES } from "./sextant-groups.js";
 import { batteryLevel, BATTERY_LOW, BATTERY_CRITICAL } from "./sextant-live-battery.js";
-import "./sextant-layer-wifi.js";
-import "./sextant-overlay-wifi.js";
 import { spotInRoom, askStrimmer } from "./sextant-occupancy-data.js";
 import { panelTabs, allowed, shown, tabTag, said, slot, guarded, answered, drawn } from "./sextant-addons.js";
 import "./sextant-addon-box.js";
@@ -1714,8 +1712,6 @@ class SextantLive extends LitElement {
     return pts[lo].t <= t ? pts[lo] : null;
   }
 
-  /** The Wi-Fi signal map for this floor (heat.py), drawn as the switch says. */
-
   /** The scale bar follows the zoom: re-render when the screen size of a
    * metre changes (onView fires every frame; most frames move nothing). */
   _scaleViewChanged() {
@@ -1801,7 +1797,7 @@ class SextantLive extends LitElement {
         .map(({ toggle: t }) => [t.option, t.label, t.tip, t.icon]),
       ...(deep ? [] : [
         ...this._slot("liveOverlays").map(({ toggle: t }) => [t.option, t.label, t.tip, t.icon]),
-        ["links", "Signal lines", "With a thing selected: a line to each proxy that heard it, green when close and red by ten metres, thicker for the ones that count most - and for a phone or watch, a dashed line to its Wi-Fi access point. Also numbers the pins where you said it really was", "mdi:transit-connection-variant"],
+        ["links", "Signal lines", "With a thing selected: a line to each proxy that heard it, green when close and red by ten metres, thicker for the ones that count most, and with the add-on Sextant: Wi-Fi a dashed line from a phone or watch to its access point. Also numbers the pins where you said it really was", "mdi:transit-connection-variant"],
         ["all_links", "All lines", "A line from every thing on the floor to the proxy that heard it best, without selecting one: which proxy is carrying what, at a glance", "mdi:vector-polyline"],
         ["circles", "Range circles", "The distance each proxy measured, as a circle: the fix is where they meet", "mdi:radar"],
         ["fingerprint", "Fingerprint fix", "Where the fingerprint estimator alone would put each thing (dashed), next to the published fix", "mdi:fingerprint"],
@@ -1865,7 +1861,7 @@ class SextantLive extends LitElement {
         ${deep ? nothing : zoom}
         ${pinning || deep ? nothing : this._renderOverlays()}
         ${pinning || deep ? nothing : html`<div class="mapcorner ${this._history ? "lifted" : ""} ${sel ? "besidecard" : ""}">
-          ${(sel && this._options.links !== false && sel.radii?.length && sel.floor === this.floor) || this._options.all_links ? signalLegend(isImperial(this.hass)) : nothing}
+          ${(sel && this._options.links !== false && sel.radii?.length && sel.floor === this.floor) || this._options.all_links ? signalLegend(isImperial(this.hass), this._slot("layers").some((l) => l.id === "wifi_link")) : nothing}
           ${renderScaleBar(this._floorObj()?.scale, this._map?.view?.k, isImperial(this.hass),
             this._isAdmin() ? () => this._goto("edit") : null, "No scale on this floor. Set it in Edit with the Scale tool")}
         </div>`}

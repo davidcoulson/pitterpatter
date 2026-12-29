@@ -8,10 +8,9 @@ import time
 import types
 from datetime import datetime, timezone
 
-import pytest
 
 import sextant
-from sextant import group_people, group_wifi, sensor as sensor_mod, storage as st
+from sextant import group_people, sensor as sensor_mod, storage as st
 from conftest import make_hass
 
 PERSON, LOCATION = "person.robin", "sensor.robin_sextant_person_location"
@@ -27,7 +26,28 @@ def _tracker(value, lat, ago):
                                  last_updated=when, last_reported=when, last_changed=when)
 
 
-def _house(tmp_path, monkeypatch, tuning=None, wifi_view=None, wifi_clients=None, floor=(), cls="phone", watch=False):
+class Presence:
+    """Who serves Wi-Fi, saying the same every cycle: the view it builds, the router's clients, and everybody's word."""
+
+    def __init__(self, view, clients, said):
+        self.view, self.said, self.sampled = view, said, []
+        self.clients = lambda hass: clients
+
+    def begin(self, hass, layout, by_person):
+        self.last = {**self.view, "by_person": {}}
+        return self.last
+
+    def word(self, person, view, skip=()):
+        return self.said if self.said and self.said["entity"] not in skip else None
+
+    def sample(self, hass, layout, view, by_person, *rest):
+        self.sampled.append((view, by_person))
+
+    def learn(self, *args):
+        pass
+
+
+def _house(tmp_path, monkeypatch, tuning=None, wifi_view=None, wifi_clients=None, wifi_word=None, floor=(), cls="phone", watch=False):
     """A house with one person, last heard in the Kitchen five minutes ago
     (quiet, the room held): ``(states, cycle)``, cycle() running the person
     cycle and returning (state, source, tracker, the events fired)."""
@@ -48,12 +68,13 @@ def _house(tmp_path, monkeypatch, tuning=None, wifi_view=None, wifi_clients=None
         "_person_last": {PERSON: (dict(KITCHEN, updated=heard, arrived=heard - 600), [])},
         "_person_visits": visits, "_event_visits": dict(visits), "_settle_visits": {}, "_gps_held": {}, "_adverts_held": {}, "_gps_unknown": set(), "_events_from": 0.0, "_settles": 0.0,
         "_gps_fixes": {}, "_gps_asked": {}, "_exit_door_opened": {}, "_exit_out": {}, "_person_sleep": {}, "_person_places": {}, "_person_log_key": {},
-        "_wifi_since": {}, "_wifi_held": {}, "_wifi_lost": {}, "_wifi_settle": {}, "_event_places": {}, "_place_pending": {}, "_wifi_now": {}, "_wifi_store": {},
-        "_wifi_cycle": lambda *a: dict(wifi_view or {}), "_unifi_clients": lambda h: wifi_clients or {},
+        "_wifi_since": {}, "_wifi_held": {}, "_wifi_lost": {}, "_wifi_settle": {}, "_event_places": {}, "_place_pending": {},
         "update_sextant_sensor_state": lambda h, e, s, a=None: written.__setitem__(e, (s, a)),
         "_ask_phones_for_location": lambda *a: False,
     }.items():
-        monkeypatch.setattr(next(m for m in (group_wifi, group_people, sextant) if hasattr(m, name)), name, value)
+        monkeypatch.setattr(next(m for m in (group_people, sextant) if hasattr(m, name)), name, value)
+    if wifi_view is not None:
+        monkeypatch.setitem(sextant._engine.hooks["presence"], "wifi", Presence(wifi_view, wifi_clients or {}, wifi_word))
     monkeypatch.setattr(sensor_mod, "prune_person_sensors", lambda *a: None)
     monkeypatch.setattr(sensor_mod, "ensure_person_sensors", lambda *a: None)
 
@@ -119,9 +140,10 @@ def test_a_router_still_listing_the_phone_does_not_read_them_home_while_the_gps_
     seen = time.time() - 200          # the access point last saw the phone before the fix down the road
     states, cycle = _house(
         tmp_path, monkeypatch, tuning={"wifi_confirm_secs": 0.0},
-        wifi_view={"assigned": {PERSON: [{"entity": ROUTER}]}, "candidates": {ROUTER: {"home": True, "ap": "ap1", "mac": "aa"}},
-                   "aps": {"ap1": {"name": "Hall", "floor": "Ground Floor", "room": "Kitchen"}}},
-        wifi_clients={"aa": {"last_seen": seen}})
+        wifi_view={"assigned": {PERSON: [{"entity": ROUTER}]}, "candidates": {ROUTER: {"home": True, "ap": "ap1", "mac": "aa"}}},
+        wifi_clients={"aa": {"last_seen": seen}},
+        wifi_word={"entity": ROUTER, "home": True, "ap": "ap1", "ap_name": "Hall", "floor": "Ground Floor", "room": "Kitchen",
+                   "area_id": None, "floor_id": None, "odds": {}})
     states.update({APP: _tracker("home", 51.50, 60), OTHER: _tracker("home", 51.50, 90)})
     cycle()
     states[OTHER] = _tracker("not_home", 51.54, 30)
@@ -235,29 +257,12 @@ def test_a_locked_watch_still_counts_when_it_is_all_they_have(tmp_path, monkeypa
     assert cycle()[0] != "away"
 
 
-def test_the_view_is_empty_when_wifi_fails(tmp_path, monkeypatch):
-    _states, cycle = _house(tmp_path, monkeypatch, wifi_view={"candidates": {ROUTER: {"home": False}}})
-    cycle()
-    last = group_wifi._wifi_now
-    assert last == {"candidates": {ROUTER: {"home": False}}, "by_person": {PERSON: None}}
-    with monkeypatch.context() as broken:   # the person cycle stops half way: this cycle's view, with nobody in it yet
-        broken.setattr(sextant.persons_mod, "exit_doors", lambda layout: 1 / 0)
-        with pytest.raises(ZeroDivisionError):
-            cycle()
-    assert group_wifi._wifi_now == {"candidates": {ROUTER: {"home": False}}, "by_person": {}} and group_wifi._wifi_now is not last
-    monkeypatch.setattr(group_wifi, "_wifi_cycle", lambda *a: 1 / 0)
-    view = group_wifi.begin(None, {}, {PERSON: ["phone"]})
-    assert view == {"by_person": {}, "unread": {PERSON}} and group_wifi._wifi_now is view, "last cycle's view is gone"
-    cycle()
-    assert group_wifi._wifi_now == {"by_person": {PERSON: None}, "unread": {PERSON}}, "and the people are placed without it"
-
-
 def test_the_signal_map_is_sampled_with_this_cycles_view(tmp_path, monkeypatch):
     _states, cycle = _house(tmp_path, monkeypatch, wifi_view={"candidates": {ROUTER: {"home": False}}})
-    sampled = []
-    monkeypatch.setattr(group_wifi, "_wifi_heat_cycle", lambda hass, layout, view, by_person, *a: sampled.append((view, by_person)))
     cycle()
-    assert sampled == [(group_wifi._wifi_now, {PERSON: ["phone"]})] and sampled[0][0] is group_wifi._wifi_now
+    source = sextant._presence(sextant._engine)
+    assert source.sampled == [(source.last, {PERSON: ["phone"]})] and source.sampled[0][0] is source.last
+    assert source.last["by_person"] == {PERSON: None}
 
 
 def test_a_quiet_person_whose_phone_joined_a_neighbours_wifi_is_away(tmp_path, monkeypatch):

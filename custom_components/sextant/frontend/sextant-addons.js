@@ -76,7 +76,7 @@
 // A layer draws on the map at every redraw: { id, order, place, modes, draw(ctx, m) }. All are drawn, in order.
 //   place   "plan" (the default): after the notes; "live": after every plan layer. Both under the advice scrim,
 //           the things and the labels. "lines": with the signal lines of the selected thing, in Live, while those are
-//           shown; m.thing is that thing's { ent, cords [x, y] }. Built-in orders: mmWave 10, access points 20, mmWave targets 30 to 32.
+//           shown; m.thing is that thing's { ent, cords [x, y] }. Built-in orders: mmWave 10, mmWave targets 30 to 32; Sextant: Wi-Fi's access points 20.
 //   modes   ["live", "edit"]; both when absent
 //   draw    is inside a save/restore pair. ctx is in floor pixels; divide screen sizes by m.k. Change nothing in m.
 //   m       k (zoom), mode, floor, scale (floor pixels per metre), dark, options (the map's), thingRadius,
@@ -101,7 +101,7 @@
 // create({ lit, ui, editor }) }. kind is a layer's, not one the map handles itself (as above; such a tool is left
 // out): selecting one of its items shows this tool's card. noun names one
 // in "Delete ...?". basic keeps the button in the toolbar; others are under More. The editor's own ids are refused.
-// Built-in orders: 10 to 80, mmWave 85, Wi-Fi 90, Note 95.
+// Built-in orders: 10 to 80, mmWave 85, Note 95; Sextant: Wi-Fi 90.
 // create is asked once per editor and registration, and answers an object; every method is optional:
 //   start()              the editor's map was (re)built: load what the map shows
 //   place(point)         a click on the plan while the tool is chosen (not one on an item of its kind)

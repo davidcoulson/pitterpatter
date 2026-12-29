@@ -6,19 +6,13 @@ from pathlib import Path
 import pytest
 
 import sextant
-from sextant.const import ADDON_RADAR
+from sextant.const import ADDON_RADAR, ADDON_WIFI
 
 PACKAGE = Path(sextant.__file__).parent
 GROUPS = sorted(PACKAGE.glob("group_*.py"))
 
 # What each group reads of the core. A name more is a decision to take, not a list to keep up: never an election's table.
 CORE_NAMES = {
-    "wifi": {
-        "_iter_registry_devices",   # the devices of the registry, whose names and areas place an access point
-        "_selftest_rooms", "_room_at",   # the room an access point or a signal map square is in
-        "_frame_moved_at",   # a fix from before its floor moved is no sample for the signal map
-        "_tuning",   # how much Wi-Fi weighs in a floor's vote
-    },
     "people": {
         "_tuning", "update_sextant_sensor_state", "_local_tz",   # the night is the house's
         "EVENTS_SETTLE_S",   # an arrival from before the settling is no news
@@ -29,12 +23,6 @@ CORE_NAMES = {
 
 # What the rest of the package reads of each group, by the file that does.
 GROUP_NAMES = {
-    "wifi": {
-        "__init__.py": {
-            "TUNING", "attach", "disown", "reclaim", "_wifi_now",   # the rest it asks of the presence source
-        },
-        "ws.py": {"_unifi_access_points", "_wifi_now", "_wifi_store", "wifi_field", "wifi_field_squares", "wifi_heat_report"},
-    },
     "people": {"__init__.py": {"TUNING", "attach"}},
     "apple": {"__init__.py": {"TUNING", "attach", "disown", "setup"}},
     "pets": {"__init__.py": {"TUNING", "attach"}},
@@ -42,7 +30,6 @@ GROUP_NAMES = {
 
 # The settings of the Tuning page each group brings (TUNING in its file).
 SETTINGS = {
-    "wifi": {"wifi_floor_weight"},
     "people": {"zone_agree_secs", "floor_companion_secs", "gps_stale_secs", "gps_leave_m", "sleep_start_hour", "sleep_end_hour"},
     "apple": set(),
     "pets": {"outside_faint_prox", "outside_faint_m", "outside_near_m", "door_pet_out_secs"},
@@ -51,14 +38,6 @@ SETTINGS = {
 CORE_STEPS = {"zone_agree_secs", "floor_companion_secs", "door_pet_out_secs"}
 
 MOVED = {
-    "wifi": {
-        "UNIFI_CLIENT_FIELDS", "WIFI_AP_CACHE_S", "WIFI_FIELD_EVERY_S", "WIFI_HEAT_EVERY_S", "WIFI_HEAT_FIX_S",
-        "WIFI_HEAT_SEEN_S", "_access_point_devices", "_assigned_macs", "_device_count", "_unifi_access_points",
-        "_unifi_clients", "_unifi_records", "_unifi_trackers", "_wifi_access_points", "_wifi_access_points_uncached",
-        "_wifi_ap_cache", "_wifi_cycle", "_wifi_field_cache", "_wifi_floor_factors", "_wifi_floor_moved", "_wifi_for",
-        "_wifi_heat", "_wifi_heat_cycle", "_wifi_heat_tick", "_wifi_now", "_wifi_reading", "_wifi_store", "begin", "load_heat",
-        "save_heat", "wifi_field", "wifi_field_squares", "wifi_heat_report",
-    },
     "people": {
         "_ask_phones_for_location", "_entity_registry", "_event_places", "_event_visits", "_gps_asked", "_gps_fixes", "_is_ssid_sensor",
         "_person_sleep", "_phone_entities", "_phone_notifier", "_phone_ssids", "_place_pending",
@@ -125,10 +104,10 @@ def test_a_group_reads_the_settings_it_declares(path):
 def test_every_group_is_attached_at_import():
     """No setup has run here: a cycle that finds a group missing would sweep the settings of its things."""
     attached = {kind: list(owners) for kind, owners in sextant._engine.hooks.items()}
-    assert attached == {"things": ["vacuums"], "adjust_fix": [], "forget": [], "floor_moved": ["wifi"], "floor_factors": ["wifi"],
-                        "floor_cells": ["wifi"], "presence": ["wifi"], "payload": [ADDON_RADAR], "people": ["people"], "adverts": ["apple"], "pets": ["pets"]}
-    # "vacuums" is the core's own, of the layout; Radar's is an empty field
-    assert {owner for owners in attached.values() for owner in owners} == {_name(path) for path in GROUPS} | {"vacuums", ADDON_RADAR}
+    assert attached == {"things": ["vacuums"], "adjust_fix": [], "forget": [], "floor_moved": [], "floor_factors": [],
+                        "floor_cells": [], "presence": [], "payload": [ADDON_RADAR, ADDON_WIFI], "people": ["people"], "adverts": ["apple"], "pets": ["pets"]}
+    # "vacuums" is the core's own, of the layout; Radar's and Wi-Fi's are empty fields
+    assert {owner for owners in attached.values() for owner in owners} == {_name(path) for path in GROUPS} | {"vacuums", ADDON_RADAR, ADDON_WIFI}
 
 
 @pytest.mark.parametrize("path", GROUPS, ids=_name)

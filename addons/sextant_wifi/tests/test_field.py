@@ -3,8 +3,7 @@ import math
 
 import numpy as np
 
-import sextant  # noqa: F401
-from sextant import field
+from sextant_wifi import field
 
 S = 100.0   # px per metre
 A, B = "aa:bb:cc:00:01:01", "aa:bb:cc:00:01:02"

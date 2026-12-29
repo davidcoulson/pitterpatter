@@ -105,39 +105,34 @@ def test_the_runner_repeats_what_the_recorded_house_published(recorded, played):
 
 
 def _follows_the_registries(lines):
-    """What the four readers of the registries lead to: the names the phone was shown under, whether the robot and the
-    tag's battery have their sensors, and (in the order of their first ticks) the names of the guest's access point."""
+    """What the three readers of the registries lead to: the names the phone was shown under, and whether the robot and the
+    tag's battery have their sensors."""
     states = {}
     for line in lines:
         if line["k"] == "state":
             states.setdefault(line["e"], []).append(line)
     names = {name for e in ("binary_sensor.kitchen_sextant_occupancy", "binary_sensor.dining_sextant_occupancy")
              for line in states[e] for name, thing in line["extra_state_attributes"].get("ids", {}).items() if thing == "phone"}
-    points = {}
-    for line in states["sensor.sam_sextant_person_location"]:
-        points.setdefault(line["extra_state_attributes"].get("access_point"), line["i"])
-    points.pop(None, None)
-    return names, "sensor.vacuum_robo_sextant_room" in states, "sensor.tag_sextant_battery" in states, points
+    return names, "sensor.vacuum_robo_sextant_room" in states, "sensor.tag_sextant_battery" in states
 
 
 def test_a_changed_answer_of_each_reader_of_the_registries_is_played_back(recorded, played, tmp_path):
     recording, live = recorded
-    names, robot, battery, points = _follows_the_registries(live)
-    assert names == {"phone", "Robin's new phone"} and robot and battery and list(points) == ["Attic AP", "Loft AP"]
-    assert _follows_the_registries(played[1]) == (names, robot, battery, points)
+    names, robot, battery = _follows_the_registries(live)
+    assert names == {"phone", "Robin's new phone"} and robot and battery
+    assert _follows_the_registries(played[1]) == (names, robot, battery)
 
-    answers = {"registry.device_name": "Zed", "registry.has": False, "registry.battery": None, "registry.device_count": 2}
+    answers = {"registry.device_name": "Zed", "registry.has": False, "registry.battery": None}
 
     def another(line):
         return {**line, "v": answers[line["n"]]} if line["k"] == "read" and line["n"] in answers else line
     done, out = run_recording(_rewritten(recording, tmp_path / "rec", another), tmp_path / "out.jsonl")
     assert done.returncode == 0, done.stderr
-    names, robot, battery, later = _follows_the_registries(out)
+    names, robot, battery = _follows_the_registries(out)
     assert names == {"Zed"} and not robot and not battery
-    assert later["Loft AP"] > points["Loft AP"], "no change in their number: the access points are looked up again after a minute"
 
 
-NEW = ("registry.battery", "registry.device_count", "registry.device_name", "registry.has")
+NEW = ("registry.battery", "registry.device_name", "registry.has")
 
 
 def older(recording, to):
@@ -157,8 +152,8 @@ def test_a_reader_newer_than_the_recording_is_named_once_and_is_no_miss(recorded
     unknown = [at for at, line in enumerate(out) if line["k"] == "unknown"]
     assert [(out[at]["i"], out[at]["n"]) for at in unknown] == [(None, name) for name in NEW], "after the ticks, by name"
     assert all(out[at]["asks"] > 0 for at in unknown)
-    assert unknown == list(range(unknown[0], unknown[0] + 4)) and out[unknown[0] - 1]["i"] is not None and out[unknown[-1] + 1]["k"] == "untapped"
-    assert _follows_the_registries(out)[:3] == ({"phone"}, False, False), "the defaults"
+    assert unknown == list(range(unknown[0], unknown[0] + 3)) and out[unknown[0] - 1]["i"] is not None and out[unknown[-1] + 1]["k"] == "untapped"
+    assert _follows_the_registries(out) == ({"phone"}, False, False), "the defaults"
 
 
 def test_a_thing_named_after_an_old_beacon_id_replays_under_its_stand_in(tmp_path):
@@ -840,7 +835,7 @@ def test_a_dump_that_fails_midway_leaves_no_file(tmp_path):
 def test_every_reader_of_a_store_is_known_to_the_runner():
     from sextant import storage
     keys = {value for name, value in vars(storage).items() if name.startswith("STORAGE_KEY_")}
-    assert cycle_run.STORES.keys() == {name for name in world.READERS if name.startswith("store.")} and {*cycle_run.STORES.values()} <= keys
+    assert cycle_run.STORES.keys() - {"store.wifi_heat"} == {name for name in world.READERS if name.startswith("store.")} and {*cycle_run.STORES.values()} <= keys
 
 
 def test_a_store_that_was_seeded_wins_over_the_recording_and_no_other_does():

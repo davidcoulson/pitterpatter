@@ -12,7 +12,7 @@ from conftest import make_hass
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.helpers import entity_registry as er
 from house import APP, PERSON, PET, PET_SLEEP, SLEEP, Entry, Platform, fix, with_platform
-from sextant import api, group_people, group_wifi, people, tuning_page
+from sextant import api, group_people, people, tuning_page
 from sextant_people import engine
 from sextant_people.const import DOMAIN
 
@@ -228,17 +228,27 @@ def wifi(house, monkeypatch):
     monkeypatch.setitem(house.hass.data["sextant"], "layout", {
         "floor": [], "thing_owners": {"phone": PERSON}, "thing_classes": {"phone": "phone"},
         "tuning": {"person_log_hours": 0.0, "wifi_confirm_secs": 0.0}})
-    monkeypatch.setattr(group_wifi, "_unifi_clients", lambda *args: {})
-    monkeypatch.setattr(group_wifi, "_wifi_cycle", lambda *args: {
-        "assigned": {PERSON: [{"entity": "device_tracker.router"}]}, "aps": {},
-        "candidates": {"device_tracker.router": {"home": said.home, "ap": "ap1", "mac": "aa"}}})
+    router = {"entity": "device_tracker.router", "home": True, "ap": "ap1", "ap_name": None, "floor": None, "room": None,
+              "area_id": None, "floor_id": None, "odds": {}}
+
+    async def save(hass):
+        pass
+
+    source = types.SimpleNamespace(
+        begin=lambda *args: {"by_person": {}, "assigned": {PERSON: [{"entity": "device_tracker.router"}]}, "aps": {},
+                             "candidates": {"device_tracker.router": {"home": said.home, "ap": "ap1", "mac": "aa"}}},
+        clients=lambda hass: {}, word=lambda person, view, skip=(): dict(router) if said.home and router["entity"] not in skip else None,
+        learn=lambda *args: None, sample=lambda *args: None, state=lambda: None, restore=lambda saved: None, save=save)
+    house.entries["sextant_wifi"] = [types.SimpleNamespace(entry_id="wifi")]
+    served = []
 
     def serve(on):
-        house.entries.pop("sextant_wifi", None)
-        if not on:
-            house.entries["sextant_wifi"] = [types.SimpleNamespace(entry_id="wifi")]
-        sextant._sync_addons(house.hass)
+        while served:
+            served.pop()()
+        if on:
+            served.append(api.get(house.hass).register_hook("sextant_wifi", "presence", source))
 
+    serve(True)
     said.serve = serve
     house.start({PERSON: {"arrived": house.clock[0] - 9000, "departed": None, "via": "wifi"}})
     house.settled()

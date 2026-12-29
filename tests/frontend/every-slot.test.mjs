@@ -97,7 +97,7 @@ async function visit({ live, card, things, edit, proxies }) {
   live._pushThings();
   let overlays = [];
   live._map = new Proxy({}, { get: (t, k) => (k === "setOverlays" ? (l) => { overlays = l; } : () => {}) });
-  live._options = { ...live._options, ...Object.fromEntries(addons.slot("liveOverlays").map((r) => [r.toggle.option, r.id !== "wifi_heat"])) };
+  live._options = { ...live._options, ...Object.fromEntries(addons.slot("liveOverlays").map((r) => [r.toggle.option, true])) };
   live._syncOverlays();
   out.legends = said(live._renderOverlays());
 
@@ -191,12 +191,12 @@ beforeEach(() => { delete globalThis.sextantAddons; warnings.length = 0; });
 function checkBuiltins(out) {
   assert.ok(out.atRest, "a bad placing() does not hold the page as in use");
   assert.match(out.badges, /batterybadge/);
+  assert.match(out.people, /comes with the add-on Sextant: Wi-Fi/);
   for (const [kind, id] of [["liveOverlays", "wifi_heat"], ["proxySections", "wifi_rooms"], ["personSections", "wifi"], ["layers", "wifi_link"]]) assert.ok(addons.slot(kind).some((r) => r.id === id), id);
   assert.match(out.options, /Battery sensor/);
   assert.ok("battery_entity" in out.saved);
-  assert.deepEqual(out.toolbar.slice(0, 10), ["select", "receiver", "zone", "subzone", "circle", "nogo", "measure", "pin", "ap", "remark"]);
+  assert.deepEqual(out.toolbar.slice(0, 9), ["select", "receiver", "zone", "subzone", "circle", "nogo", "measure", "pin", "remark"]);
   assert.deepEqual(out.tabs.slice(0, 2), ["live", "edit"]);
-  assert.ok(addons.slot("layers").some((l) => l.kind === "ap"));
 }
 
 function checkGood(out) {
