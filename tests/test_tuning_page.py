@@ -40,7 +40,7 @@ def test_only_these_settings_have_no_text_yet():
     # A second row for a key in one group wins unseen: with None it would take the text away.
     assert {key for rows in PAGE.values() for key, text in rows.items() if text is None} == set("""
         wifi_confirm_secs person_log_hours room_hold_secs room_extended_secs room_sleep_hold_secs
-        room_extended_hold_secs room_force_max_secs sleep_start_hour sleep_end_hour door_hold_max_secs
+        room_extended_hold_secs room_force_max_secs door_hold_max_secs
         door_settle_secs door_entry_grace_secs door_arrival_secs door_leave_secs door_floor_margin
         sensor_gone_secs sensor_stuck_secs""".split())
 

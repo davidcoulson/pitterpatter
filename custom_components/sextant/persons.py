@@ -36,7 +36,6 @@ import math
 from datetime import datetime, timezone
 
 from .const import FIT_ATTRIBUTES
-from .people import valid_time, visit_attrs
 from .rooms import PET_CLASSES
 
 # A thing still for longer than this is probably not being carried.
@@ -69,8 +68,33 @@ PERSON_SENSOR_KINDS = [
     ("sextant_person_location", "Location"),
     ("sextant_person_room", "Room"),
     ("sextant_person_floor", "Floor"),
-    ("sextant_person_sleep", "Slept In"),
 ]
+
+
+def valid_time(t):
+    """``t`` as a float epoch second, or None: a number (not a bool), finite,
+    and one datetime can represent, so nothing downstream ever raises on it.
+    Everything happens inside the try: even math.isfinite raises on an int
+    too big for a float."""
+    if isinstance(t, bool) or not isinstance(t, (int, float)):
+        return None
+    try:
+        f = float(t)
+        if not math.isfinite(f) or f <= 0:
+            return None
+        datetime.fromtimestamp(f, timezone.utc)
+    except (OverflowError, OSError, ValueError):
+        return None
+    return f
+
+
+def visit_attrs(v) -> dict:
+    """``arrived_at`` / ``departed_at`` as ISO 8601 UTC, for the tracker."""
+    def iso(t):
+        t = valid_time(t)
+        return datetime.fromtimestamp(t, timezone.utc).isoformat(timespec="seconds") if t else None
+    v = v if isinstance(v, dict) else {}
+    return {"arrived_at": iso(v.get("arrived")), "departed_at": iso(v.get("departed"))}
 
 
 def owners(layout) -> dict[str, list[str]]:
@@ -551,7 +575,7 @@ def without_left_behind(candidates, gps, now, stale, home=None, min_distance_m=2
 
 def choose_gps(usable, presence, last_heard, home=None, min_distance_m=200.0):
     """The GPS source that speaks for the person this cycle, of their usable
-    ones in order (usable_gps).
+    ones in order.
 
     The first source speaks. But a phone app can sit on "home" for minutes
     into a drive while another service already has the car down the road. So
@@ -563,7 +587,7 @@ def choose_gps(usable, presence, last_heard, home=None, min_distance_m=200.0):
     does not say home itself (coming back, the app says home at the gate
     while the other still shows the road; a road fix made after that is the
     next departure). Nothing is remembered here from cycle to cycle: a source
-    that drops out keeps its last fix (usable_gps), so what it saw still counts.
+    that drops out keeps its last fix, so what it saw still counts.
     Only that, though: a source that is out is never the first that speaks, or
     a collar that died while it said home would keep the dog home for hours.
 

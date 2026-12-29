@@ -10,7 +10,7 @@ from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import ACCURACY_ENTITY_ID, FIT_ATTRIBUTES, GLOBAL_ENTITY_IDS, HABIT_PAUSES_ENTITY_ID, HOUSEHOLD_FLOOR_ENTITY_ID, PEOPLE_HOME_ENTITY_ID, TOYBOX_ENTITY_IDS  # single source of truth (shared with __init__)
-from . import api, bermuda_source, robots, world
+from . import bermuda_source, robots, world
 from .storage import get_layout
 
 _LOGGER = logging.getLogger(__name__)
@@ -551,15 +551,6 @@ def ensure_sensors_for_things(hass, things):
         normalize_sextant_registry_entity_ids_from_cache(hass)
 
 
-def _person_kinds():
-    """An owner's sensors that are the core's: "slept in" only while its own group keeps the nights. Read off the
-    engine's hooks, for api.yields would be a question that no recording has an answer to."""
-    from .persons import PERSON_SENSOR_KINDS  # noqa: PLC0415
-
-    ours = "people" in api._core()._engine.hooks["people"]
-    return [kind for kind in PERSON_SENSOR_KINDS if ours or kind[0] != "sextant_person_sleep"]
-
-
 @callback
 def ensure_person_sensors(hass, people, pets=()):
     """Create the location sensors of any owner (a person.* entity) that has none yet.
@@ -571,16 +562,16 @@ def ensure_person_sensors(hass, people, pets=()):
     The device is named for them ("Meg") and ``pets`` - the person
     ids that are pets - get a pet's model rather than a person's.
     """
-    from .persons import device_model, sensor_entity_id  # noqa: PLC0415
+    from .persons import PERSON_SENSOR_KINDS, device_model, sensor_entity_id  # noqa: PLC0415
 
     sensors_cache = hass.data.get("sextant_sensors")
     add_entities = hass.data.get("sextant_add_entities")
     if sensors_cache is None or add_entities is None:
         return
-    new_sensors, kinds = [], _person_kinds()
+    new_sensors = []
     for person in people:
         slug = person.split(".", 1)[1]
-        for suffix, label in kinds:
+        for suffix, label in PERSON_SENSOR_KINDS:
             entity_id = sensor_entity_id(slug, suffix, person in pets)
             if entity_id in sensors_cache:
                 continue
@@ -600,7 +591,7 @@ def ensure_person_sensors(hass, people, pets=()):
             sensors_cache[entity_id] = sensor
             new_sensors.append(sensor)
     if new_sensors:
-        _LOGGER.info("Creating Sextant location sensors for %d person(s)", len(new_sensors) // len(kinds) or 1)
+        _LOGGER.info("Creating Sextant location sensors for %d person(s)", len(new_sensors) // len(PERSON_SENSOR_KINDS) or 1)
         add_entities(new_sensors, update_before_add=True)
         # An existing registry entry keeps its old id (sensor.fry_sextant_person_*): move a pet's.
         normalize_sextant_registry_entity_ids_from_cache(hass)
@@ -614,14 +605,16 @@ def prune_person_sensors(hass, people):
     object, registry entry, state and the person's Sextant device all go,
     the same way a thing's do in remove_sensors_for_things.
     """
+    from .persons import PERSON_SENSOR_KINDS  # noqa: PLC0415
+
     keep = {p.split(".", 1)[1] for p in people}
     sensors_cache = hass.data.get("sextant_sensors") or {}
-    ent_reg, kinds = er.async_get(hass), _person_kinds()
+    ent_reg = er.async_get(hass)
     gone = set()
     for entry in list(ent_reg.entities.values()):
         if entry.platform != "sextant" or not isinstance(entry.unique_id, str):
             continue
-        for suffix, _label in kinds:
+        for suffix, _label in PERSON_SENSOR_KINDS:
             if entry.unique_id.startswith(suffix + "_") and entry.unique_id[len(suffix) + 1:] not in keep:
                 gone.add(entry.unique_id[len(suffix) + 1:])
                 sensors_cache.pop(entry.entity_id, None)
@@ -765,8 +758,9 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
     # prune_person_sensors; swept here, every setup deleted them and the
     # user's name, area and disabled flag with them.
     from .persons import PERSON_SENSOR_KINDS  # noqa: PLC0415
-    # Not a thing's: the people's sensors and trackers, and the rooms' occupancy.
-    person_prefixes = tuple(f"{suffix}_" for suffix, _label in PERSON_SENSOR_KINDS) + ("sextant_person_tracker_",)
+    # Not a thing's: the people's sensors and trackers, and the rooms' occupancy. The nights' sensors are Sextant: People's,
+    # which takes over the entries it finds here.
+    person_prefixes = tuple(f"{suffix}_" for suffix, _label in PERSON_SENSOR_KINDS) + ("sextant_person_sleep_", "sextant_person_tracker_")
     room_prefixes = ("sextant_room_occupancy_", "sextant_room_people_", "sextant_spot_occupancy_", "sextant_spot_people_", "sextant_class_occupancy_","sextant_floor_occupancy_", "sextant_floor_people_occupancy_", "sextant_house_occupancy", "sextant_house_people_occupancy")
     force_prefix = "sextant_room_force_"     # the rooms' force switches (switch.py)
     # The things' Release buttons (button.py), renamed or not; an untracked thing's goes in prune_sensors_for_untracked.

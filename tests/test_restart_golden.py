@@ -50,7 +50,7 @@ def test_the_saved_form_of_a_scripted_evening_is_the_committed_one(tmp_path):
 def test_rooms_after_a_restart_follow_the_committed_store(tmp_path):
     saved, states = _live(tmp_path, FIXTURES / "runtime.json")
     phone = [line["extra_state_attributes"] for line in states if line["e"] == "sensor.phone_sextant_location"]
-    assert phone[-1]["shut_in"] is True and phone[-1]["since"] == 1800000105, "in the room since before the restart"
+    assert phone[-1]["shut_in"] is True and phone[-1]["since"] == 1800000115, "in the room since before the restart"
     assert [line["state"] for line in states if line["e"] == "sensor.cat_sextant_floor"][-2:] == ["F", "Up"], "the challenge went on"
     assert _strict(states) == _strict(_committed("published.json"))
     assert saved["people"] and _strict(saved) == _strict(_committed("saved_again.json")), "and it can be restarted from again"

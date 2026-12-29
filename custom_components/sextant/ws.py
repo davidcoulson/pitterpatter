@@ -1411,7 +1411,7 @@ async def ws_replay(hass, connection, msg):
     layout = get_layout(hass)
     if not isinstance(layout, dict) or not layout.get("floor"):
         return _error(connection, msg, "No floor plan yet")
-    unknown = sorted(k for k in msg["tuning"] if k not in replay.ROOM_KEYS)
+    unknown = sorted(k for k in msg["tuning"] if k not in replay.ROOM_KEYS or k not in core.TUNING_SPEC)
     if unknown:
         return _error(connection, msg, f"Only the room election can be replayed, not {', '.join(unknown)}")
     # An out-of-range value would be replayed as the default while the page showed the value asked for.
@@ -1832,9 +1832,6 @@ async def ws_thing_release(hass, connection, msg):
     connection.send_result(msg["id"], {"entity": str(msg["entity"]).strip()})
 
 
-MAX_PERSON_TRACKERS = 20
-
-
 @websocket_api.websocket_command({
     vol.Required("type"): "sextant/person/trackers/set",
     vol.Required("person"): str,
@@ -1842,31 +1839,11 @@ MAX_PERSON_TRACKERS = 20
 })
 @websocket_api.require_admin
 @websocket_api.async_response
-@_yields
 async def ws_person_trackers_set(hass, connection, msg):
     """A person's GPS trackers, in the order they are tried when Sextant has
     lost them (layout person_trackers; see persons.choose_gps)."""
-    person = str(msg["person"])
-    if not person.startswith("person."):
-        return _error(connection, msg, "person must be a person.* entity")
-    trackers = list(dict.fromkeys(t for t in msg["trackers"] if isinstance(t, str) and t.startswith("device_tracker.")))
-    if len(trackers) > MAX_PERSON_TRACKERS:
-        # Each one is tried in turn and listed on the person's sensor: a few
-        # is a household, hundreds would overrun the sensor's attributes.
-        return _error(connection, msg, f"At most {MAX_PERSON_TRACKERS} trackers per person")
-    async with LAYOUT_LOCK:
-        layout = get_layout_for_edit(hass)
-        if not isinstance(layout, dict):
-            return _error(connection, msg, "No layout yet")
-        table = layout.setdefault("person_trackers", {})
-        if trackers:
-            table[person] = trackers
-        else:
-            table.pop(person, None)
-        if not table:
-            layout.pop("person_trackers", None)
-        await save_layout(hass, layout)
-    connection.send_result(msg["id"], {"person": person, "trackers": trackers})
+    addon = GROUP_COMMANDS[msg["type"]]
+    await _to_addon(hass, connection, msg, f"{ADDON_NAMES[addon]} is not installed, or not running")
 
 
 _NO_WIFI = f"{ADDON_NAMES[ADDON_WIFI]} is not installed, or not running"

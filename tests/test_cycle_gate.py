@@ -92,15 +92,15 @@ def test_code_that_is_not_repeatable_fails_against_itself(versions, recorded, tm
 
 
 def test_a_changed_rule_fails_the_gate(versions, recorded):  # noqa: F811
-    rule = '"zone_agree_secs": ((4.0,'
+    rule = '"zone_clear_secs": (10.0,'
 
     def slower(engine):
         assert engine.count(rule) == 1
-        return engine.replace(rule, '"zone_agree_secs": ((12.0,')   # the phone's room changes later
-    gate = versions(head=slower, module="group_people")
+        return engine.replace(rule, '"zone_clear_secs": (40.0,')   # the phone's room changes later
+    gate = versions(head=slower)
     done = gate(recorded[0])
     assert done.returncode == 1, done.stdout + done.stderr
-    assert "- tick 34: state sensor\n" in done.stdout and " x + state sensor\n" in done.stdout, done.stdout
+    assert "- tick 36: state sensor\n" in done.stdout and " x + state sensor\n" in done.stdout, done.stdout
     # Who and where only when asked.
     assert not [name for name in ("phone", "robin", "Dining", "Kitchen") if name in done.stdout + done.stderr]
     shown = gate(recorded[0], "--show-values")

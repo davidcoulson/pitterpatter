@@ -97,7 +97,6 @@ from . import activity as activity_mod
 from . import api as api_mod
 from . import hooks
 from . import group_apple
-from . import group_people
 from . import group_pets
 from . import layout_check
 from . import election_log
@@ -736,7 +735,6 @@ NO_GO_SNAP_STICK_M = 1.5
 _engine = EngineState()
 # Each group by the add-on it is yielded to: what it attaches, and its settings. In the order they are asked.
 _GROUPS = {
-    ADDON_PEOPLE: (group_people.attach, group_people.TUNING),
     ADDON_PEOPLE_APPLE: (group_apple.attach, group_apple.TUNING),
     ADDON_PETS: (group_pets.attach, group_pets.TUNING),
 }
@@ -1338,7 +1336,6 @@ TUNING_SPEC = {
 REMOVED_TUNING = frozenset({"zone_cross_secs", "zone_cross_floor", "zone_cross_stay_secs", "zone_cross_still_secs",
                             "zone_circle_exit_m", "zone_circle_exit_secs"})
 tuning_page.add(TUNING_SPEC, [   # in the order of the page
-    *group_people.TUNING,
     *group_pets.TUNING,
 ])
 # The two as they are with no add-on: _sync_addons starts from them.

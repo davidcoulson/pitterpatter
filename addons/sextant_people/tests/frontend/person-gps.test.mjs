@@ -1,13 +1,14 @@
 // A person's GPS trackers on the People card: their order, what is ignored now, and picking and removing.
-// Run: node --test tests/frontend/*.test.mjs
-import "./fixtures/fake-dom.js";
+// Run: node --test addons/sextant_people/tests/frontend/person-gps.test.mjs
+import "../../../../tests/frontend/fixtures/fake-dom.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
 
-const root = new URL("../../custom_components/sextant/frontend/", import.meta.url);
-const { slot } = await import(new URL("sextant-addons.js", root));
-await import(new URL("sextant-person-gps.js", root));
+const core = new URL("../../../../custom_components/sextant/frontend/", import.meta.url);
+const { slot } = await import(new URL("sextant-addons.js", core));
+(globalThis.window ??= {}).dispatchEvent ??= () => {};
+await import("../../../sextant_wifi/custom_components/sextant_wifi/frontend/sextant-person-wifi.js");
+await import("../../custom_components/sextant_people/frontend/sextant-people.js");
 
 const html = (strings, ...values) => ({ strings, values });
 const said = (t) => (Array.isArray(t) ? t.map(said).join(" ") : t?.strings ? t.strings.map((s, i) => s + (i < t.values.length ? said(t.values[i]) : "")).join("")
@@ -40,10 +41,6 @@ test("the row lists the trackers in their order, and picks, removes and tells", 
   assert.match(said(row("person.meg")), /\[Add a source\].*Ignored now: Other \(no fix\)/);
 });
 
-test("the People card draws it as a section, above Wi-Fi's, and no longer by itself", async () => {
-  globalThis.window.dispatchEvent ||= () => {};
-  await import("../../addons/sextant_wifi/custom_components/sextant_wifi/frontend/sextant-person-wifi.js");
+test("the People card draws it above Wi-Fi's", () => {
   assert.deepEqual(slot("personSections").map((r) => r.id), ["gps", "wifi"]);
-  const page = fs.readFileSync(new URL("sextant-devices.js", root), "utf8");
-  assert.ok(page.includes('import "./sextant-person-gps.js";') && !page.includes("person/trackers/set"));
 });

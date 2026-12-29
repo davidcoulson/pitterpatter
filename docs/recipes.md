@@ -765,7 +765,8 @@ hours_to_show: 12
   `away`, the room sensors read `unknown` and the location sensor reads the
   GPS zone.
 - **GPS sources are per person and in order** (the People card on the Things
-  page). A source that is unknown, unavailable, or has not reported for
+  page, with the add-on
+  [Sextant: People](https://github.com/davidcoulson/sextant-people)). A source that is unknown, unavailable, or has not reported for
   `gps_stale_secs` (two hours by default, on the Tuning page) is passed over;
   the sensor's `gps_ignored` attribute and the card say which and why. A
   tracker with its own `last_seen` attribute (Life360, Google Maps) is dated

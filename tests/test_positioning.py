@@ -13,6 +13,7 @@ import pytest
 import sextant
 from sextant import api as api_mod
 from sextant import calibration as cal_mod
+import people_addon
 from conftest import make_hass
 
 SCALE = 40.0  # px per metre
@@ -2875,6 +2876,7 @@ def test_an_anchor_moves_the_room_at_once_even_through_a_lock():
 
 def test_a_fix_and_the_nearest_proxy_agreeing_move_the_room_without_waiting_out_the_lock(monkeypatch):
     """David's phone, Office to Kitchen: the fix was there in 3 s and the room 56 s later."""
+    people_addon.declare(monkeypatch)
     rooms = [("Kitchen", Polygon([(0, 0), (400, 0), (400, 400), (0, 400)]), 5.0, False),
              ("Den", Polygon([(400, 0), (800, 0), (800, 400), (400, 400)]), 5.0, False)]
 
@@ -4256,6 +4258,7 @@ def test_shown_activity_comes_from_the_share():
 
 def test_a_still_watch_keeps_the_floor_its_owners_phone_is_on(monkeypatch):
     # Michelle's watch on the couch, 2026-12-02: a 0.02 Basement lead for two minutes took her downstairs.
+    people_addon.declare(monkeypatch)
     layout = {"thing_classes": {"watch": "watch", "phone": "phone"}, "thing_owners": {"watch": "person.m", "phone": "person.m"},
               "tuning": {"floor_companion_secs": 60.0}}
     monkeypatch.setattr(sextant._engine, "zone_state", {"watch": {"floor": "Ground", "still_since": 0.0, "probs_at": 100.0},

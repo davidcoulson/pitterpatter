@@ -8,7 +8,7 @@ from string import Formatter
 import pytest
 
 import sextant
-from sextant import api, const, sensor, storage as st
+from sextant import api, const, storage as st
 from sextant.const import ADDON_LAB, ADDON_PEOPLE, ADDON_PEOPLE_APPLE, ADDON_PETS, ADDON_RADAR, ADDON_VACUUMS, ADDON_WIFI
 
 from test_addon_notice import _to, _with_addon
@@ -237,12 +237,6 @@ def test_the_last_word_of_wi_fi_and_gps_is_held_for_an_add_on_that_is_late_and_n
     hass.config_entries.by_domain.clear()
     sextant._sync_addons(hass)
     assert not sextant._wifi_held and not sextant._gps_held
-
-
-def test_the_slept_in_sensor_is_not_the_core_s_without_the_add_on(hass, drop):  # noqa: F811
-    drop(ADDON_PEOPLE)
-    sextant._sync_addons(hass)
-    assert "sextant_person_sleep" not in [kind[0] for kind in sensor._person_kinds()]
 
 
 def test_the_commands_of_a_dropped_group_say_that_it_is_not_installed(hass, drop):  # noqa: F811
