@@ -62,3 +62,30 @@ def test_a_bad_point_of_the_trail_is_a_break_and_the_trail_goes_on(tmp_path):
     vacuums._record_robot_path(hass, "vacuum.rocky", path, 1010.0)
     assert vacuums._robot_state["vacuum.rocky"]["path_n"] == 4
     assert robots._trail_of(hass) == "M 1.00 1.00 L 1.10 1.00 M 1.30 1.00"
+
+
+def test_a_bad_point_near_the_start_of_the_trail_is_not_a_new_task(tmp_path):
+    hass, _calls, _tasks = robots._hass_with_robot(tmp_path, "cleaning")
+    a, b, c, d, e = [(x, 1000.0) for x in (1000.0, 1100.0, 1200.0, 1300.0, 1400.0)]
+    history = robots.sextant.get_position_history(hass)
+    thing = vacuums.robot_thing("vacuum.rocky")
+    vacuums._record_robot_path(hass, "vacuum.rocky", [a], 990.0)      # the baseline
+    vacuums._record_robot_path(hass, "vacuum.rocky", [a, b, c, d], 1000.0)
+    drawn = len(history.tracks[thing].t)
+    vacuums._record_robot_path(hass, "vacuum.rocky", [a, (math.nan, 1000.0), c, d, e], 1010.0)
+    assert len(history.tracks[thing].t) == drawn + 1, "only the new point"
+    vacuums._record_robot_path(hass, "vacuum.rocky", [b, (math.nan, 1000.0), d, e, a], 1020.0)
+    assert len(history.tracks[thing].t) == drawn + 5, "a new task is still seen: all its points"
+
+
+def test_a_robot_added_again_has_its_first_failure_logged(tmp_path, monkeypatch, caplog):
+    hass, _calls, _tasks = robots._hass_with_robot(tmp_path, "docked")
+    layout = robots.st.get_layout(hass)
+
+    async def fail(*_args):
+        raise RuntimeError("no")
+
+    monkeypatch.setattr(vacuums, "_publish_robot", fail)
+    for seen in (layout, {**layout, "robots": {}}, layout):
+        asyncio.run(vacuums._robot_cycle(hass, seen))
+    assert len([r for r in caplog.records if r.levelno == logging.WARNING and "vacuum.rocky" in r.getMessage()]) == 2

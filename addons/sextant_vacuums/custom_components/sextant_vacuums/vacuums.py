@@ -141,6 +141,7 @@ async def _robot_cycle(hass, layout):
     if not isinstance(layout, dict):
         return
     now = time.time()
+    _robot_failed.intersection_update(_robots(layout))   # one added again is logged again
     for vac, cfg in _robots(layout).items():
         try:
             await _robot_pass(hass, layout, vac, cfg, now)
@@ -519,12 +520,13 @@ def _record_robot_path(hass, vac, path, at):
     # and has already drawn as much as the old one by the next read looks like
     # a continuation by length alone, while the task began somewhere else. What
     # a task keeps is where it starts, so compare the head as well.
-    head = tuple(item for item in path[:3] if item is not None)
+    # With its breaks, and compared only where both have a point: a bad one must not shift the rest.
+    head = tuple(path[:3])
     drawn_head = tuple(rs.get("path_head") or ())
     # Compare what both know: a task that has not drawn three points yet still
     # agrees on the one it did draw.
-    overlap = min(len(head), len(drawn_head))
-    restarted = len(path) < start or bool(start and overlap and head[:overlap] != drawn_head[:overlap])
+    restarted = len(path) < start or bool(start) and any(
+        a is not None and b is not None and a != b for a, b in zip(head, drawn_head))
     if restarted:
         start = 0
     fresh = path[start:]
