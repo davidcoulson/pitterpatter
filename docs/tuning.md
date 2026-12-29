@@ -56,7 +56,7 @@ distances in metres.
 | `position_estimator` | `geometric` | `geometric`, `fingerprint` or `fused` |
 | `fingerprint_weight` | 0.5 | fingerprint share of a fused fix |
 | `fingerprint_floor_weight` | 0.5 | fingerprint share of a floor's confidence |
-| `fingerprint_k` | 3 | references averaged per fix |
+| `fingerprint_k` | 3 | most references averaged per fix; one that scores over 1.3 times the best is left out |
 | `fingerprint_missing_m` | 12 | how far "not heard" counts as |
 | `fingerprint_ref_gain` | 1.0 | probe beacons hotter (<1) or cooler (>1) than things |
 | `fingerprint_auto_gain` | true | learn the rest of that gain from the things |

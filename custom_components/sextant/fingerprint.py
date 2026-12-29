@@ -44,7 +44,11 @@ REF_MAX_AGE_SECS = 60.0
 SCORE_SCALE = math.log(2.0)
 # References scoring worse than this multiple of the best are not averaged
 # in, even inside the k cut - a poor third neighbour would drag the fix.
-NEIGHBOUR_SCORE_RATIO = 3.0
+# Scores lie close together (the third best is 1.2x the best at the median),
+# so a loose cut never bites: at 3.0 a proxy 8 m off, at 1.5x the best, held a
+# still collar on the wrong side of a wall all night. Replayed over two days:
+# 1.4 mostly still lets that one in, 1.2 makes put-down things change rooms more.
+NEIGHBOUR_SCORE_RATIO = 1.3
 
 # Auto-gain: each accepted match moves the learned reference gain by
 # ratio ** (LEARN_ALPHA * conf); at one match per thing per cycle, a

@@ -86,6 +86,20 @@ def test_match_lands_on_the_receiver_the_thing_stands_at():
     assert 200 < m["x"] < 800 and m["y"] < 300
 
 
+def test_a_clearly_worse_third_reference_does_not_drag_the_match():
+    """Two proxies share a room and match well; the third best, far off, scores about 1.5x the best."""
+    def ref(slug, x, off):
+        return {"slug": slug, "address": None, "x": x, "y": 0.0, "vector": {"a": 2.0 * math.exp(off), "b": 3.0 * math.exp(off)}}
+    thing = {"a": 2.0, "b": 3.0}
+    near = [ref("near", 0.0, 0.50), ref("beside", 100.0, 0.55)]
+    m = fp.match(thing, [*near, ref("far", 900.0, 0.74)], k=3)
+    assert [slug for slug, _ in m["refs"]] == ["near", "beside"]
+    assert 0.0 < m["x"] < 100.0
+    # A third that matches nearly as well still counts.
+    m = fp.match(thing, [*near, ref("third", 200.0, 0.60)], k=3)
+    assert [slug for slug, _ in m["refs"]] == ["near", "beside", "third"]
+
+
 def test_match_uses_missing_receivers_as_evidence_and_tolerates_nothing():
     db = fp.ReferenceDB(); db.ingest(_ranging())
     refs = fp.build_references(_layout_with_addresses(), db.vectors())["F"]
