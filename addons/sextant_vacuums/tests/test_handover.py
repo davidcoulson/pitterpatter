@@ -1,4 +1,4 @@
-"""The vacuums change hands between the running core and the add-on, both ways: always one of them at work, never two."""
+"""The add-on comes and goes with the core running, and the core with the add-on running: the vacuums are its own throughout."""
 import asyncio
 import importlib
 import importlib.util
@@ -14,7 +14,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 import sextant
 import sextant_vacuums as addon
 from conftest import REPO
-from sextant import api, group_vacuums, hooks
+from sextant import api, hooks
 from sextant import storage as st
 from sextant_vacuums import vacuums
 from sextant_vacuums.const import DOMAIN, MIN_SEXTANT
@@ -112,16 +112,16 @@ class House:
         self._said("REMOVED", self.entry)
 
     def at_work(self):
-        """Whose loops there are: ("timer" or "source", package) of each."""
+        """Whose loops there are, by the package of each."""
         def owners(targets):
-            return [t.__module__.partition(".")[0] for t in targets if t.__module__ in (vacuums.__name__, group_vacuums.__name__)]
+            return [t.__module__.partition(".")[0] for t in targets if t.__module__.partition(".")[0] in (DOMAIN, "sextant")]
         assert owners(self.timers) == owners(self.sources)
         return owners(self.timers)
 
     def tick(self):
         """The vacuum's row after one pass of whoever is at work, from none at all."""
         sextant.apitricords[:] = []
-        for target in [t for t in self.timers if t.__module__ in (vacuums.__name__, group_vacuums.__name__)]:
+        for target in [t for t in self.timers if t.__module__ == vacuums.__name__]:
             asyncio.run(target(None))
         return [{k: v for k, v in r.items() if k != "updated"} for r in sextant.apitricords if r["ent"] == "vacuum_rocky"]
 
@@ -144,24 +144,23 @@ def house(tmp_path, monkeypatch):
     sextant.TUNING_SPEC.clear()
     sextant.TUNING_SPEC.update(was[1])
     vacuums._robot_state.clear()
-    group_vacuums._robot_state.clear()
 
 
 def test_installed_and_removed_with_the_core_running(house):
     house.start_core()
-    assert house.at_work() == ["sextant"]
-    (by_the_core,) = house.tick()
-    assert by_the_core["zone"] == "Den" and by_the_core["cords"] == [100.0, 100.0]
+    assert house.at_work() == [] and house.tick() == [], "nobody places it"
+    assert house.things() == {"vacuum_rocky": True}, "known, so its sensors are not swept away"
 
     house.add()
     assert house.at_work() == [DOMAIN] and house.things() == {"vacuum_rocky": True}
-    assert house.tick() == [by_the_core], "the same row, whoever makes it"
+    (row,) = house.tick()
+    assert row["zone"] == "Den" and row["cords"] == [100.0, 100.0]
 
     house.remove()
-    assert house.at_work() == [] and house.reloads == ["entry-1"], "the core takes them back in the reload it asks for"
+    assert house.at_work() == [] and house.things() == {"vacuum_rocky": True}
     house.stop_core()
     house.start_core()
-    assert house.at_work() == ["sextant"] and house.tick() == [by_the_core]
+    assert house.at_work() == [] and house.tick() == [] and house.things() == {"vacuum_rocky": True}
     assert DOMAIN not in house.hass.data and api.addon_hooks(house.hass) == []
 
 
@@ -248,13 +247,13 @@ def test_a_timer_that_cannot_be_set_leaves_no_listener(house, monkeypatch):
     assert not [t for t in house.sources if t.__module__ == vacuums.__name__]
 
 
-def test_removed_without_having_run_the_core_takes_the_vacuums_back(house):
+def test_removed_without_having_run_nobody_places_and_the_vacuum_stays_known(house):
     house.entries.append(house.entry)
     house.start_core()
     house.remove(unload=False)
     house.stop_core()
     house.start_core()
-    assert house.reloads == ["entry-1"] and house.at_work() == ["sextant"] and len(house.tick()) == 1
+    assert house.at_work() == [] and house.tick() == [] and house.things() == {"vacuum_rocky": True}
 
 
 @pytest.mark.parametrize("how", [RuntimeError("no"), asyncio.CancelledError()])
@@ -324,7 +323,7 @@ def test_a_read_that_ends_while_the_core_is_away_is_passed_over(house):
 
 @pytest.mark.parametrize("gone", ["add-on", "core"])
 def test_an_alignment_that_outlasts_its_owner_is_refused_and_saves_nothing(house, gone):
-    """The robot takes its time to give its map; by then the vacuums may be the core's, or Sextant away."""
+    """The robot takes its time to give its map; by then the add-on may be stopped, or Sextant away."""
     house.start_core()
     house.add()
     before = st.get_layout(house.hass)

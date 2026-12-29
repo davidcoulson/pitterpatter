@@ -100,7 +100,6 @@ from . import group_apple
 from . import group_people
 from . import group_pets
 from . import group_radar
-from . import group_vacuums
 from . import group_wifi
 from . import layout_check
 from . import election_log
@@ -108,6 +107,7 @@ from . import fingerprint
 from . import floor_field
 from . import registration
 from . import requires
+from . import robots
 from . import truth as truth_mod
 from . import tuning_page
 from . import persons as persons_mod
@@ -740,7 +740,6 @@ _engine = EngineState()
 # Each group by the add-on it is yielded to: what it attaches, and its settings. In the order they are asked.
 _GROUPS = {
     ADDON_RADAR: (group_radar.attach, group_radar.TUNING),
-    ADDON_VACUUMS: (group_vacuums.attach, group_vacuums.TUNING),
     ADDON_WIFI: (group_wifi.attach, group_wifi.TUNING),
     ADDON_PEOPLE: (group_people.attach, group_people.TUNING),
     ADDON_PEOPLE_APPLE: (group_apple.attach, group_apple.TUNING),
@@ -1344,7 +1343,6 @@ TUNING_SPEC = {
 REMOVED_TUNING = frozenset({"zone_cross_secs", "zone_cross_floor", "zone_cross_stay_secs", "zone_cross_still_secs",
                             "zone_circle_exit_m", "zone_circle_exit_secs"})
 tuning_page.add(TUNING_SPEC, [   # in the order of the page
-    *group_vacuums.TUNING,
     *group_radar.TUNING,
     *group_wifi.TUNING,
     *group_people.TUNING,
@@ -1484,8 +1482,8 @@ def _hooks_with(registered, yielded, late=()) -> dict:
             attach(made)
     for addon, kind, function in registered:
         hooks.add(made, kind, addon, function)
-    if ADDON_VACUUMS in yielded and ADDON_VACUUMS not in made["things"]:
-        group_vacuums.attach(made)   # the layout says which there are, whoever places them
+    if ADDON_VACUUMS not in made["things"]:
+        hooks.add(made, "things", "vacuums", robots._vacuum_things)   # the layout says which there are, whoever places them
     if ADDON_PETS in late and not made["pets"]:
         hooks.add(made, "pets", ADDON_PETS, _PETS_LATE)
     if ADDON_PEOPLE in yielded and ADDON_PEOPLE not in late and not made["people"]:
@@ -4628,13 +4626,22 @@ def _position_timeout(layout):
     return configured if isinstance(configured, (int, float)) and configured > 0 else STALE_POSITION_SECS
 
 
-ROBOT_TICK_SECS = 10   # how often the vacuums are placed (group_vacuums.start)
+ROBOT_TICK_SECS = 10   # how often Sextant: Vacuums places them
+
+
+def _robot_poll_secs(layout):
+    """Sextant: Vacuums' setting. While that is not running nobody declares it, and what is stored still counts for its last rows."""
+    if "robot_poll_secs" in TUNING_SPEC:
+        return _tuning(layout, "robot_poll_secs")
+    tuning = layout.get("tuning") if isinstance(layout, dict) else None
+    stored = tuning.get("robot_poll_secs") if isinstance(tuning, dict) else None
+    return stored if type(stored) in (int, float) and 10 <= stored <= 600 else 30.0
 
 
 def _robot_timeout(layout):
     """The position timeout for a robot, never shorter than a few timer passes: it is refreshed
     every ROBOT_TICK_SECS, and its map is read every robot_poll_secs: a row must not lapse between two of either."""
-    return max(_position_timeout(layout), 3 * ROBOT_TICK_SECS, _tuning(layout, "robot_poll_secs") + 2 * ROBOT_TICK_SECS)
+    return max(_position_timeout(layout), 3 * ROBOT_TICK_SECS, _robot_poll_secs(layout) + 2 * ROBOT_TICK_SECS)
 
 
 async def prune_stale_positions(state, hass, left=()):
@@ -9593,7 +9600,7 @@ def _register_calibration_services(hass) -> None:
                             await save_truth(hass, marks[1])   # back as they were: a retry moves them once
                         raise
                     if transforms:
-                        # No await since the layout was published: no loop (radar, robots) sees half a switch.
+                        # No await since the layout was published: no loop (radar, an add-on's) sees half a switch.
                         _switch_frames(layout_import, transforms, marks and marks[0])
                     return lost
 
@@ -10587,11 +10594,6 @@ async def _undo_setup(hass, entry) -> None:
     _stop_serving(hass)
     _stop_loops(hass)
     try:
-        if stop_robots := hass.data.get("sextant_robot_tick_stop"):
-            stop_robots()
-    except Exception:  # the setup's own error is the one to raise, and the rest still has to go
-        _LOGGER.exception("The vacuums' updates did not stop after a failed setup")
-    try:
         if "sextant" in hass.data.get("frontend_panels", {}):
             async_remove_panel(hass, "sextant")
         await cycle_recorder.async_close(hass)
@@ -10607,10 +10609,6 @@ async def async_unload_entry(hass: HomeAssistant, entry):
     """Remove a configuration entry"""
     _LOGGER.info("Attempting to offload platforms for entry: %s", entry.entry_id)
     _stop_serving(hass)
-
-    # The robot timer first: a pass must not publish into platforms torn down below.
-    if stop_robots := hass.data.get("sextant_robot_tick_stop"):
-        stop_robots()
 
     # Stop the loop before anything below can fail and return early (which
     # left it running against half-torn-down state), and write the runtime
@@ -10731,9 +10729,6 @@ async def _check_bermuda(hass) -> None:
 
 def _stop_yielded(hass) -> None:
     """Stop the loops of the groups an add-on has taken over. A setup starts them again when it is removed."""
-    if api_mod.yields(hass, ADDON_VACUUMS) and (stop := hass.data.get("sextant_robot_tick_stop")):
-        stop()
-        group_vacuums._robot_state.clear()   # or, taking them back, it would draw again what the add-on drew meanwhile
     if api_mod.yields(hass, ADDON_RADAR) and (task := hass.data.pop("sextant_radar_task", None)):
         task.cancel()
         group_radar.let_go(hass, time.time())
@@ -10866,8 +10861,6 @@ async def _set_up_entry(hass, entry):
         _serve_addons(hass)   # at a start of Home Assistant, before it loads the layout and starts the loops
         if not api_mod.yields(hass, ADDON_WIFI):
             await _wifi_reclaim(hass)   # removed while this set up, before anyone listened: no reload comes
-        if not api_mod.yields(hass, ADDON_VACUUMS):
-            group_vacuums.start(hass, entry)
         # Marketplace raises its repair after it has written the files, so the check then sees the new Python.
         # Listening before the sweep, so a repair raised in between is not missed; a re-download updates it.
         async def _on_issue(event) -> None:

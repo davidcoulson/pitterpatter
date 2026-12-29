@@ -1,4 +1,4 @@
-"""Robot vacuums on the plan (robots.py, and the runtime in __init__).
+"""Robot vacuums on the plan (robots.py, and the runtime in vacuums.py).
 
 The fit is tested on maps made from a known transform, and on the real maps
 of the house it was built for: Rocky's Roborock map against the Ground Floor.
@@ -10,9 +10,9 @@ import math
 import types
 
 import sextant
-from sextant import group_vacuums, robots
-from sextant import storage as st
-from conftest import make_hass
+from sextant import storage as st, world
+from sextant_vacuums import commands, robots
+from as_the_group import group_vacuums, make_hass, one_house_each  # noqa: F401 - one_house_each is a fixture
 
 
 def run(coro):
@@ -211,7 +211,7 @@ def _placed(tmp_path, monkeypatch, place):
     return list(_row().items()), [(entity_id, state, list(attrs.items())) for entity_id, (state, attrs) in sensors.items()], points, sextant._presence_published
 
 
-def test_place_thing_writes_the_row_a_robot_had(tmp_path, monkeypatch):
+def test_a_placed_robot_has_the_row_it_had_when_the_core_placed_it(tmp_path, monkeypatch):
     """The literal is what the core wrote of a robot when it did all of this in one function."""
     heard, here = 1_799_999_990.0, [("presence", "here"), ("last_heard", "2027-01-15T07:59:50+00:00")]
     expected = (
@@ -228,15 +228,8 @@ def test_place_thing_writes_the_row_a_robot_had(tmp_path, monkeypatch):
            ("vacuum_state", "cleaning"), ("trail_d", "M1,2 L3,4")])],
         [("vacuum_rocky", heard, 3.0, 2.0, "G", 100.0, "Pantry", "Shelf")],
         {"vacuum_rocky": "here"})
-    assert _placed(tmp_path, monkeypatch, lambda hass, layout: sextant.place_thing(
-        hass, layout, "vacuum_rocky", "G", (350.0, 200.0), heard, estimator="robot", rms_m=0.4,
-        extra={"robot": "vacuum.rocky", "robot_state": "cleaning"}, location={"vacuum_state": "cleaning", "trail_d": "M1,2 L3,4"})) == expected
     assert _placed(tmp_path, monkeypatch, lambda hass, layout: group_vacuums._publish_robot(
-        hass, layout, "vacuum.rocky", layout["robots"]["vacuum.rocky"], (3500.0, 2000.0), heard, "cleaning")) == expected
-    row, sensors, _points, _presence = _placed(tmp_path, monkeypatch, lambda hass, layout: sextant.place_thing(
-        hass, layout, "vacuum_rocky", "G", (350.0, 200.0), heard, estimator="beacon", rms_m=1.7, extra={}, location={}))
-    assert row == [{"rms_m": ("rms_m", 1.7), "estimator": ("estimator", "beacon")}.get(key, (key, value)) for key, value in expected[0][:-2]]
-    assert sensors[-1][2] == expected[1][-1][2][:-2]
+        hass, "vacuum.rocky", layout["robots"]["vacuum.rocky"], (3500.0, 2000.0), heard, "cleaning")) == expected
 
 
 # --- the commands ----------------------------------------------------------------
@@ -287,6 +280,34 @@ def test_line_up_then_mark_the_dock(tmp_path):
     assert conn.errors and "no scale" in conn.errors[-1][2]
 
 
+def test_a_failed_read_is_recorded_and_fails_again_in_replay(tmp_path):
+    class Sink:
+        calls = []
+
+        def read(self, *a):
+            self.calls.append(a)
+
+    class Source:
+        def answer(self, _i, name, _args, default):
+            return {Sink.calls[0][1]: Sink.calls[0][3]}.get(name, default)
+
+    hass, calls, _tasks = _hass_with_robot(tmp_path, "cleaning", fail=True)
+    try:
+        world.record(Sink())
+        run(group_vacuums._robot_poll(hass, "vacuum.rocky"))
+        live = dict(group_vacuums._robot_state["vacuum.rocky"])
+        assert live["fails"] == 1 and live["last_error"] == "Something went wrong creating the map"
+        [(_, _, args, answer)] = Sink.calls
+        assert args == ("vacuum.rocky",) and answer == (None, "Something went wrong creating the map") and len(calls) == 1
+
+        group_vacuums._robot_state.clear()
+        world.replay(Source())
+        run(group_vacuums._robot_poll(hass, "vacuum.rocky"))
+        assert group_vacuums._robot_state["vacuum.rocky"] == live and len(calls) == 1
+    finally:
+        world.off()
+
+
 def test_reads_are_counted_ok_and_failed(tmp_path):
     hass, _calls, tasks = _hass_with_robot(tmp_path, "cleaning", position=(1000.0, 1000.0))
     run(group_vacuums._robot_cycle(hass, st.get_layout(hass)))
@@ -302,8 +323,7 @@ def test_reads_are_counted_ok_and_failed(tmp_path):
     run(tasks.pop())
     assert (rs["reads_ok"], rs["reads_failed"]) == (1, 1) and "went wrong" in rs["last_error"]
     assert rs["map"] == (1000.0, 1000.0), "the last good position is kept"
-    from sextant import ws
-    pub = ws._robot_public(hass, "vacuum.rocky", st.get_layout(hass)["robots"]["vacuum.rocky"])
+    pub = commands._robot_public(hass, "vacuum.rocky", st.get_layout(hass)["robots"]["vacuum.rocky"])
     assert pub["reads"]["ok"] == 1 and pub["reads"]["failed"] == 1
 
 
@@ -595,23 +615,21 @@ def _select_map(hass, selected, lined_up="Ground"):
 
 
 def test_a_docked_robot_on_another_map_is_not_put_at_this_floor_s_dock(tmp_path):
-    from sextant import ws
     hass, calls, tasks = _hass_with_robot(tmp_path, "docked")
     _select_map(hass, "Upstairs")
     layout = st.get_layout(hass)
     run(group_vacuums._robot_cycle(hass, layout))
     assert _row() is None and calls == [] and tasks == []
-    assert ws._robot_public(hass, "vacuum.rocky", layout["robots"]["vacuum.rocky"])["other_map"] == "Upstairs"
+    assert commands._robot_public(hass, "vacuum.rocky", layout["robots"]["vacuum.rocky"])["other_map"] == "Upstairs"
 
 
 def test_a_robot_on_the_lined_up_map_is_placed_as_before(tmp_path):
-    from sextant import ws
     hass, _calls, _tasks = _hass_with_robot(tmp_path, "docked")
     _select_map(hass, "Ground")
     layout = st.get_layout(hass)
     run(group_vacuums._robot_cycle(hass, layout))
     assert _row()["cords"] == [100.0, 100.0]
-    assert ws._robot_public(hass, "vacuum.rocky", layout["robots"]["vacuum.rocky"])["other_map"] is None
+    assert commands._robot_public(hass, "vacuum.rocky", layout["robots"]["vacuum.rocky"])["other_map"] is None
 
 
 def test_a_cleaning_robot_on_another_map_is_not_asked_or_placed(tmp_path):

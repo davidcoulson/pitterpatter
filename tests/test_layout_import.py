@@ -1,6 +1,7 @@
 """sextant.import_layout: floors, rooms, pins and proxies from another integration."""
 import asyncio
 import copy
+import math
 import types
 from pathlib import Path
 
@@ -413,7 +414,6 @@ TURN = {"a": 0.0, "b": -2.0, "c": 2.0, "d": 0.0, "tx": 1000.0, "ty": 10.0}   # a
 
 
 def test_move_floor_turns_scales_and_shifts_everything_on_it():
-    from sextant import robots
     floor = {"name": "Ground", "zones": [{"zone_id": "z", "cords": [{"x": 10, "y": 0, "r": 5}, {"x": 0, "y": 0}]}],
              "subzones": [{"sub_zone_id": "s", "cords": [{"x": 1, "y": 2}]}], "pins": [{"pin_id": "p", "cords": {"x": 3, "y": 4}}],
              "receivers": [{"entity_id": "r", "cords": {"x": 5, "y": 6}}, {"entity_id": "unplaced", "cords": None}],
@@ -431,9 +431,13 @@ def test_move_floor_turns_scales_and_shifts_everything_on_it():
     assert moved == {"zones": 1, "subzones": 1, "pins": 1, "receivers": 1, "remarks": 1, "access_points": 1,
                      "radars": 1, "bias_field_dropped": True, "robots": 1}
     new = layout["robots"]["vacuum.r"]["fit"]["transform"]
+    def on_the_plan(t, p):   # as Sextant: Vacuums applies it (its robots.apply)
+        x, y = p[0], -p[1] if t["reflect"] else p[1]
+        c, s = t["scale"] * math.cos(t["theta"]), t["scale"] * math.sin(t["theta"])
+        return c * x - s * y + t["tx"], s * x + c * y + t["ty"]
     for p in ((0, 0), (1234, -567)):
-        want = layout_import.move_point(TURN, *robots.apply(fit, p))
-        assert robots.apply(new, p) == pytest.approx(want, abs=1e-3)
+        want = layout_import.move_point(TURN, *on_the_plan(fit, p))
+        assert on_the_plan(new, p) == pytest.approx(want, abs=1e-3)
     assert layout["robots"]["vacuum.up"]["fit"]["transform"] == fit
     # Without a turn the bias field moves with the floor.
     floor = {"name": "G", "bias_field": {"cell_m": 1.0, "cell_px": 100.0, "x0": 10, "y0": 20, "values": [[1.0]]}}

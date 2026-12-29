@@ -1,6 +1,5 @@
 """A robot whose position or placing is bad costs only itself."""
 import asyncio
-import importlib.util
 import logging
 import math
 import types
@@ -8,12 +7,8 @@ import types
 import pytest
 
 from sextant_vacuums import vacuums
-from test_as_the_core import REPO, _AsTheGroup, _make_hass
-
-_spec = importlib.util.spec_from_file_location("test_robots_for_bad_positions", REPO / "tests/test_robots.py")
-robots = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(robots)
-robots.group_vacuums, robots.make_hass = _AsTheGroup(), _make_hass
+import test_robots as robots
+from as_the_group import one_house_each  # noqa: F401 - a fixture
 
 
 @pytest.mark.parametrize("bad", [math.nan, math.inf])

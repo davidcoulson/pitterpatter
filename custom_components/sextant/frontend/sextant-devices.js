@@ -12,10 +12,10 @@ import { LitElement, html, css, nothing } from "./lit.js";
 import * as lit from "./lit.js";
 import * as ui from "./sextant-ui.js";
 import { Sections, thingDraft, optionRows, saveSettings, personRows } from "./sextant-settings.js";
-import "./sextant-section-robots.js";
 import "./sextant-person-gps.js";
 import "./sextant-person-wifi.js";
 import "./sextant-option-battery.js";
+import { slot } from "./sextant-addons.js";
 import { pointInPolygon, thingColor } from "./sextant-map.js";
 import { PET_CLASSES } from "./sextant-groups.js";
 
@@ -928,7 +928,14 @@ class SextantDevices extends LitElement {
         <p class="small muted">${finding || this._showAll ? "" : html`Lists devices at least two placed proxies heard in the last ${RECENT_SECS} s${lonely.size ? `; ${lonely.size} heard by one proxy are left out` : ""}. Show all lifts that. `}AirTags are added on the Bermuda page.</p>
       </details></section>
       ${this._renderPeople()}
-      ${this._sections.render(this._isAdmin())}`;
+      ${this._sections.render(this._isAdmin())}
+      ${this._vacuumsHint()}`;
+  }
+
+  /** Where the Robot vacuums section would be, in a house that has one: what brings it. */
+  _vacuumsHint() {
+    if (!this._isAdmin() || slot("thingsSections").some((r) => r.id === "robots") || !Object.keys(this.hass?.states || {}).some((id) => id.startsWith("vacuum."))) return nothing;
+    return html`<p class="small muted">Robot vacuums are placed by the add-on <a href="https://github.com/davidcoulson/sextant-vacuums" target="_blank" rel="noopener">Sextant: Vacuums</a>.</p>`;
   }
 
   _renderBermuda() {

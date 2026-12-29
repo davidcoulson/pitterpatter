@@ -305,7 +305,7 @@ class SextantApi:
         """The things the add-on has placed that are still shown, none while it is not running: {thing: its row's cords
         and raw (the point as it was given), zone, sub_zone, floor, updated, and what the add-on added}."""
         own = PLACED_FIELDS[_handed_over(addon)]["row"]
-        if self._its_things(addon) is None:   # the core's own rows look the same
+        if self._its_things(addon) is None:   # its last rows are still shown
             return {}
         return {row["ent"]: {name: copy.copy(row.get(name)) for name in (*_ROW_FIELDS, *own)}
                 for row in _core().apitricords if any(name in row for name in own)}
@@ -343,7 +343,7 @@ class SextantApi:
         hook, layout = _core()._engine.hooks["things"].get(_handed_over(addon)), get_layout(self._hass)
         if hook is None or (things := hook(layout)) is None:
             return None
-        vacuums = _core().group_vacuums._vacuum_things(layout)   # not on its word alone: a faulty one could name a phone
+        vacuums = _core().robots._vacuum_things(layout)   # not on its word alone: a faulty one could name a phone
         return {thing: places for thing, places in things.items() if thing in vacuums}
 
     def robot_timeout(self) -> float:

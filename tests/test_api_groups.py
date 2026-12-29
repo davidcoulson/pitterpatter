@@ -10,7 +10,7 @@ from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntr
 from homeassistant.exceptions import HomeAssistantError
 
 import sextant
-from sextant import api, const, group_vacuums, group_wifi, hooks, layout_check, storage, tuning_page, world, ws
+from sextant import api, const, group_wifi, hooks, layout_check, robots, storage, tuning_page, world, ws
 from sextant.const import (
     ADDON_LAB, ADDON_NAMES, ADDON_PEOPLE, ADDON_PEOPLE_APPLE, ADDON_PETS, ADDON_RADAR, ADDON_SECTIONS, ADDON_VACUUMS, ADDON_WIFI, FAMILY, GROUP_COMMANDS, GROUP_TAPS, SHARED_SECTIONS,
 )
@@ -69,7 +69,7 @@ def test_the_vacuums_are_handed_over():
 def test_without_an_add_on_every_group_is_the_core_s(hass):
     before = _owners()
     sextant._sync_addons(hass)
-    assert _owners() == before and sextant._engine.hooks["things"]["vacuums"] is group_vacuums._vacuum_things
+    assert _owners() == before and sextant._engine.hooks["things"]["vacuums"] is robots._vacuum_things
 
 
 def test_the_core_yields_a_group_with_an_add_on_and_takes_it_back(hass):
@@ -91,7 +91,7 @@ def test_the_core_yields_a_group_with_an_add_on_and_takes_it_back(hass):
 
 
 def test_the_loops_of_a_group_this_core_cannot_hand_over_go_on(tmp_path, monkeypatch):
-    """The add-on refuses to run on this core: without the core's loops there are no vacuums and no radars at all."""
+    """The add-on refuses to run on this core: without the core's loop there are no radars at all."""
     async def register_panel(_hass, **_kw):
         pass
 
@@ -100,14 +100,14 @@ def test_the_loops_of_a_group_this_core_cannot_hand_over_go_on(tmp_path, monkeyp
     hass = _full_hass(tmp_path, entry := _Entry())
     before = hass.config_entries.async_entries
     add_on = {domain: types.SimpleNamespace(entry_id=domain, domain=domain, state=ConfigEntryState.SETUP_RETRY, disabled_by=None)
-              for domain in (ADDON_VACUUMS, ADDON_RADAR)}
+              for domain in (ADDON_RADAR,)}
     hass.config_entries.async_entries = lambda domain=None: [add_on[domain]] if domain in add_on else before(domain)
     asyncio.run(sextant.async_setup_entry(hass, entry))
-    assert "sextant_robot_tick_stop" in hass.data and "sextant_radar_task" in hass.data
+    assert "sextant_radar_task" in hass.data
     radar = hass.data["sextant_radar_task"]
     for changed in add_on.values():
         sextant.async_dispatcher_send(hass, SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange.ADDED, changed)
-    assert "sextant_robot_tick_stop" in hass.data and hass.data.get("sextant_radar_task") is radar and not radar.cancelled
+    assert hass.data.get("sextant_radar_task") is radar and not radar.cancelled
     asyncio.run(sextant.async_unload_entry(hass, entry))
 
 
@@ -134,9 +134,9 @@ def test_a_group_this_core_cannot_hand_over_stays_the_core_s(hass, monkeypatch):
 
 def test_registrations_of_a_group_an_older_core_cannot_hand_over_are_ignored(hass, monkeypatch):
     before = _owners()
-    _own(hass, ADDON_VACUUMS)
-    api.get(hass).register_hook(ADDON_VACUUMS, "things", lambda layout: {"rocky": True})
-    api.get(hass).register_tuning(ADDON_VACUUMS, BLOCKS)
+    _own(hass, ADDON_RADAR)
+    api.get(hass).register_hook(ADDON_RADAR, "forget", print)
+    api.get(hass).register_tuning(ADDON_RADAR, [("Robots and mmWave", None, {"mmwave_x": ((True, bool), "a", "b")})])
     monkeypatch.setattr(api, "HANDED_OVER", frozenset())   # reload_code to an older version
     sextant._sync_addons(hass)
     assert _owners() == before and sextant.TUNING_SPEC == sextant._CORE_TUNING[0]
@@ -284,16 +284,20 @@ def _apply(hass, *args, **kwargs):
 
 def test_an_add_on_s_settings_take_the_place_of_its_group_s_and_go_again(hass):
     spec, page = dict(sextant.TUNING_SPEC), {group: dict(rows) for group, rows in tuning_page.PAGE.items()}
-    _own(hass, ADDON_VACUUMS)
+    _own(hass, ADDON_WIFI, ADDON_VACUUMS)
     assert sextant.TUNING_SPEC == spec, "still declared while its add-on is not running: the core reads some"
-    remove = api.get(hass).register_tuning(ADDON_VACUUMS, BLOCKS)
+    [(floors, before, _rows)] = sextant._GROUPS[ADDON_WIFI][1]
+    remove_wifi = api.get(hass).register_tuning(ADDON_WIFI, [(floors, before, {"wifi_floor_weight": ((0.5, float, 0.0, 1.0), "Weigh the Wi-Fi", "Its help")})])
+    remove = api.get(hass).register_tuning(ADDON_VACUUMS, BLOCKS)   # the core has none of these, and has a group for one
+    assert sextant.TUNING_SPEC["wifi_floor_weight"][0] == api.get(hass).tuning("wifi_floor_weight") == 0.5
+    assert list(tuning_page.PAGE[floors]) == list(page[floors]), "in its old place"
+    assert tuning_page.PAGE[floors]["wifi_floor_weight"] == ("Weigh the Wi-Fi", "Its help")
     assert sextant.TUNING_SPEC["robot_poll_secs"][0] == api.get(hass).tuning("robot_poll_secs") == 45.0
-    assert list(tuning_page.PAGE["Robots and mmWave"]) == list(page["Robots and mmWave"]), "in its old place"
     assert tuning_page.PAGE["Robots and mmWave"]["robot_poll_secs"] == ("Ask the vacuum", "Its help")
     assert list(tuning_page.PAGE)[-1] == "Vacuums" and ws._tuning_spec_json(sextant.TUNING_SPEC)["robot_trail"]["default"] is True
     assert _apply(hass, {"robot_trail": False}) == {"zone_switch_secs": 12, "robot_trail": False}
     assert api.get(hass).tuning("robot_trail") is False
-    assert remove() is None
+    assert remove() is None and remove_wifi() is None
     assert (sextant.TUNING_SPEC, tuning_page.PAGE) == (spec, page) and list(tuning_page.PAGE) == list(page)
 
 
@@ -317,8 +321,8 @@ def test_a_setting_the_panel_or_a_save_could_not_take_is_refused(hass, entry):
 
 
 def test_the_groups_own_settings_would_be_taken_from_an_add_on(hass):
-    for addon in GROUPS:
-        api.get(hass).register_tuning(addon, sextant._GROUPS[addon][1])
+    for addon, (_attach, tuning) in sextant._GROUPS.items():
+        api.get(hass).register_tuning(addon, tuning)
     _own(hass, *GROUPS)
     assert sextant.TUNING_SPEC == sextant._CORE_TUNING[0]
 
@@ -329,7 +333,7 @@ def test_settings_a_newer_core_has_taken_do_not_stop_its_setup(hass, monkeypatch
     _own(hass, ADDON_VACUUMS, ADDON_WIFI)
     monkeypatch.setitem(sextant._CORE_TUNING[0], "robot_trail", (True, bool))
     sextant._sync_addons(hass)
-    assert sextant.TUNING_SPEC["robot_poll_secs"][0] == 30.0 and "wifi_x" in sextant.TUNING_SPEC
+    assert "robot_poll_secs" not in sextant.TUNING_SPEC and "wifi_x" in sextant.TUNING_SPEC
     assert ADDON_NAMES[ADDON_VACUUMS] in caplog.text
 
 
@@ -551,7 +555,7 @@ def test_a_group_s_commands_go_to_its_add_on_while_it_has_an_entry(hass):
         return {"asked": msg["type"]}
 
     removers = [api.get(hass).register_command(name, answer) for name in GROUP_COMMANDS]
-    assert _call(hass, "sextant/robot/list").results != [(1, {"asked": "sextant/robot/list"})], "no entry: the core's own"
+    assert _call(hass, "sextant/wifi/heat/clear").results != [(1, {"asked": "sextant/wifi/heat/clear"})], "no entry: the core's own"
     _own(hass, *GROUPS, ADDON_LAB)
     for name in GROUP_COMMANDS:
         assert _call(hass, name).results == [(1, {"asked": name})]
@@ -633,9 +637,8 @@ def test_an_install_stops_the_group_s_loops_and_a_removal_starts_them(tmp_path, 
 
     asyncio.run(sextant.async_setup_entry(hass, entry))
     radar = hass.data["sextant_radar_task"]
-    assert "sextant_robot_tick_stop" in hass.data
     changed("ADDED", ADDON_VACUUMS)
-    assert "sextant_robot_tick_stop" not in hass.data and hass.data["sextant_radar_task"] is radar
+    assert hass.data["sextant_radar_task"] is radar and not radar.cancelled
     hass.data["sextant_radar_rooms"] = {("F", "Den"): {"count": 1, "held": 0}}
     changed("ADDED", ADDON_RADAR)
     assert "sextant_radar_task" not in hass.data and radar.cancelled
@@ -644,14 +647,14 @@ def test_an_install_stops_the_group_s_loops_and_a_removal_starts_them(tmp_path, 
 
     unload()
     asyncio.run(sextant.async_setup_entry(hass, entry))   # a restart with both installed
-    assert not {"sextant_robot_tick_stop", "sextant_radar_task"} & set(hass.data)
+    assert "sextant_radar_task" not in hass.data
 
     changed("REMOVED", ADDON_VACUUMS)
     changed("REMOVED", ADDON_RADAR)
     assert _owners()["adjust_fix"] == ["radar"] and reloads == ["entry-1", "entry-1"]
     unload()
     asyncio.run(sextant.async_setup_entry(hass, entry))   # the reload it asked for
-    assert {"sextant_robot_tick_stop", "sextant_radar_task"} <= set(hass.data)
+    assert "sextant_radar_task" in hass.data
     unload()
 
 
@@ -700,7 +703,7 @@ def test_a_disabled_or_failed_add_on_keeps_its_group_and_nothing_is_deleted(tmp_
     add_on.state = ConfigEntryState.NOT_LOADED if state == "disabled" else ConfigEntryState.SETUP_ERROR
     add_on.disabled_by = "user" if state == "disabled" else None
     sextant.async_dispatcher_send(hass, SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange.UPDATED, add_on)
-    assert hooks.things(sextant._engine.hooks, LAYOUT) == {"vacuum_rocky": False} and "sextant_robot_tick_stop" not in hass.data
+    assert hooks.things(sextant._engine.hooks, LAYOUT) == {"vacuum_rocky": False}
     again = api.get(hass).register_hook(ADDON_VACUUMS, "things", lambda layout: {"rocky": True})   # enabled, or its next try
     assert hooks.things(sextant._engine.hooks, LAYOUT) == {"rocky": True}
     again()
@@ -718,11 +721,13 @@ def test_every_tap_of_a_group_may_be_an_add_on_s():
     package = Path(sextant.__file__).parent
     found = {name for path in package.glob("group_*.py") for name in re.findall(r'^@world\.\w+\("([^"]+)"', path.read_text(), re.M)}
     others = {"store.wifi_heat", "adverts.worn_now", "adverts.in_use_now"}   # tapped in files of their own
+    vacuums = package.parents[1] / "addons/sextant_vacuums/custom_components/sextant_vacuums/vacuums.py"   # the core has none of theirs
+    found |= set(re.findall(r'\.tap\(\s*"\w+", "([^"]+)"', vacuums.read_text()))
     assert found | others == GROUP_TAPS and others <= set(world.READERS)
 
 
 def test_the_groups_add_ons_are_of_the_family():
-    assert set(GROUPS) <= set(FAMILY) and set(sextant._GROUPS) == set(GROUPS) and set(ADDON_SECTIONS) <= set(GROUPS)
+    assert set(GROUPS) <= set(FAMILY) and set(sextant._GROUPS) == set(GROUPS) - const.DROPPED and set(ADDON_SECTIONS) <= set(GROUPS)
     assert "thing_ids" not in SHARED_SECTIONS and _reloaded_api().INTERFACE == 1
 
 
@@ -859,9 +864,9 @@ def test_the_refusal_of_a_malformed_point_does_not_say_where_it_is(placing):
 
 
 def test_an_add_on_that_has_stopped_places_nothing(placing):
-    """A read that comes back after its unload, or while a Sextant that runs the vacuums itself has taken over."""
+    """A read that comes back after its unload."""
     hass, a, _sensors, _points = placing
-    hass.config_entries.by_domain.clear()
+    hass.data[api.REGISTERED]["hooks"].clear()
     sextant._sync_addons(hass)
     with pytest.raises(ValueError):
         _place(a)
@@ -869,11 +874,11 @@ def test_an_add_on_that_has_stopped_places_nothing(placing):
 
 @pytest.mark.parametrize("why", ["stopped", "removed", "not lined up"])
 def test_a_row_that_is_no_longer_the_add_on_s_is_neither_touched_nor_dropped(placing, why):
-    """The core's own, once it has the vacuums back, look just like it."""
+    """It stays for its time, as any thing nobody hears."""
     hass, a, _sensors, _points = placing
     _place(a)
     if why == "stopped":
-        hass.config_entries.by_domain.clear()
+        hass.data[api.REGISTERED]["hooks"].clear()
         sextant._sync_addons(hass)
         assert a.placed(ADDON_VACUUMS) == {}
     else:
@@ -930,14 +935,3 @@ def test_an_add_on_that_is_not_running_stops_no_clean_up(placing):
     layout = storage.get_layout(hass)
     layout["robots"]["vacuum.rocky"]["fit"] = {"transform": {"scale": 1}}
     assert hooks.things(sextant._engine.hooks, layout) == {"vacuum_rocky": True, "vacuum_dusty": False}
-
-
-def test_the_core_forgets_a_trail_it_was_drawing_when_it_hands_the_vacuums_over(hass, monkeypatch):
-    """Taking them back, it would draw all the add-on drew meanwhile a second time."""
-    monkeypatch.setattr(group_vacuums, "_robot_state", {"vacuum.rocky": {"path_n": 40, "path_at": 1.0}})
-    hass.data["sextant_robot_tick_stop"] = lambda: None
-    sextant._stop_yielded(hass)
-    assert group_vacuums._robot_state
-    _own(hass, ADDON_VACUUMS)
-    sextant._stop_yielded(hass)
-    assert group_vacuums._robot_state == {}

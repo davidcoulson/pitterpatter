@@ -14,7 +14,7 @@ import pytest
 
 import sextant
 from homeassistant.core import CoreState
-from sextant import group_radar, group_vacuums, ws
+from sextant import group_radar, ws
 from sextant import storage as st
 from sextant.const import ADDON_SERVICES
 
@@ -119,7 +119,7 @@ def test_setup_and_unload_round_trip(tmp_path, monkeypatch):
     assert hass.data["sextant_radar_task"] is hass.tasks[-1] and not hass.tasks[-1].cancelled
     assert hass.tasks[-1].coro.cr_code is group_radar._radar_loop.__code__
     assert "homeassistant_stop" in hass.bus.listeners
-    assert "state_changed" in hass.bus.listeners
+    assert "state_changed" not in hass.bus.listeners   # sextant_vacuums' alone
     assert (tmp_path / "sextant_maps").is_dir() and (tmp_path / "www" / "sextant_icons").is_dir()
 
     # A second setup on a running instance is a no-op, not a double registration.
@@ -128,7 +128,7 @@ def test_setup_and_unload_round_trip(tmp_path, monkeypatch):
 
     hass.data["sextant_trackers"], hass.data["sextant_tracker_add"] = {"jack": object()}, object()   # as the tracker platform leaves them
     assert run(sextant.async_unload_entry(hass, entry)) is True
-    assert entry.unloaded == [["sensor", "binary_sensor", "switch", "device_tracker", "button"]] and len(entry.on_unload) == 6   # options, config entry changes, Bermuda reload, Home Assistant started, robot (source listener + timer), and Marketplace repair listeners
+    assert entry.unloaded == [["sensor", "binary_sensor", "switch", "device_tracker", "button"]] and len(entry.on_unload) == 5   # options, config entry changes, Bermuda reload, Home Assistant started and Marketplace repair listeners
     assert hass.tasks[-1].cancelled and hass.tasks[-2].cancelled
     for key in ("sextant_initialized", "sextant_sensors", "sextant_add_entities", "sextant_update_task", "sextant_radar_task",
                 "sextant_trackers", "sextant_tracker_add"):
@@ -138,33 +138,6 @@ def test_setup_and_unload_round_trip(tmp_path, monkeypatch):
     assert run(sextant.async_setup(hass, {})) is True
     assert hass.data["sextant_initialized"] and not hass.tasks[-1].cancelled and not hass.tasks[-2].cancelled
     hass.tasks[-1].cancel(); hass.tasks[-2].cancel()
-
-
-def test_unloading_stops_the_source_listener_then_cancels_robot_reads(tmp_path, monkeypatch):
-    entry = _Entry()
-    hass = _full_hass(tmp_path, entry)
-    order = []
-    hass.bus.async_listen = lambda event, cb: (lambda: order.append("listener stopped") if event == "state_changed" else None)
-
-    async def register_panel(_hass, **kw):
-        pass
-
-    monkeypatch.setattr(sextant.panel_custom, "async_register_panel", register_panel)
-    hass.data["sextant"] = {}
-    run(st.save_layout(hass, {"floor": [], "tuning": {}}))
-    assert run(sextant.async_setup_entry(hass, entry)) is True
-
-    class _Read:
-        def cancel(self):
-            order.append("read cancelled")
-
-    group_vacuums._robot_state["vacuum.x"] = {"task": _Read()}
-    try:
-        run(sextant.async_unload_entry(hass, entry))
-        assert order == ["listener stopped", "read cancelled"]
-        assert "sextant_robot_tick_stop" not in hass.data
-    finally:
-        group_vacuums._robot_state.pop("vacuum.x", None)
 
 
 def test_a_rollback_stops_what_the_failed_setup_started(tmp_path, monkeypatch):
@@ -282,7 +255,7 @@ def test_a_failed_setup_leaves_nothing_behind_and_the_next_try_starts(tmp_path, 
         run(sextant.async_setup_entry(hass, entry))
     assert all(task.cancelled for task in hass.tasks)
     assert unloaded == list(sextant._PLATFORMS) and panels == {} and "api" not in hass.data["sextant"]
-    assert not {"sextant_initialized", "sextant_sensors", "sextant_update_task", "sextant_radar_task", "sextant_robot_tick_stop"} & set(hass.data)
+    assert not {"sextant_initialized", "sextant_sensors", "sextant_update_task", "sextant_radar_task"} & set(hass.data)
     assert saves == []   # it may not have read the saved state yet: writing then would replace it with nothing
 
     started = len(hass.tasks)
@@ -302,7 +275,7 @@ def test_one_failing_step_does_not_stop_the_rest_of_the_clean_up(tmp_path, caplo
         def cancel(self):
             cancelled.append(True)
 
-    def stop_robots():
+    def stop_listening():
         raise RuntimeError("stuck")
 
     async def unload_platform(e, platform):
@@ -311,7 +284,7 @@ def test_one_failing_step_does_not_stop_the_rest_of_the_clean_up(tmp_path, caplo
 
     hass.config_entries.async_forward_entry_unload = unload_platform
     hass.data.update({"sextant_initialized": True, "sextant_update_task": Loop(), "sextant_radar_task": Loop(),
-                      "sextant_robot_tick_stop": stop_robots})
+                      "sextant_state_listener_unsub": stop_listening})
     run(sextant._undo_setup(hass, entry))
     assert len(cancelled) == 2 and tried == list(sextant._PLATFORMS) and "sextant_initialized" not in hass.data
     assert "did not unload" in caplog.text   # entities may be left: the log says to restart
