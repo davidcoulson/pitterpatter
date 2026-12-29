@@ -43,7 +43,8 @@ On the Things page, the **People** card lists each owner and their **GPS
 sources** in order. Add the Companion app, Life360 or any `device_tracker` with
 coordinates. The first one that is neither broken nor stale is used once Sextant
 has lost the person (no Bluetooth and no Wi-Fi). The card also says which sources
-are being passed over right now, and why (**Ignored now**).
+are being passed over right now, and why (**Ignored now**). The list is kept in
+the layout, as `person_trackers`.
 
 Their location sensor then reads `source: gps` and gives the zone, and
 `device_tracker.<person>_sextant` carries the GPS fix (source type `gps`, so its
@@ -101,7 +102,8 @@ is stamped at the last sighting.
 house does not broadcast (the Companion app's Wi-Fi network sensor, `_ssid` on
 iOS, `_wifi_connection` on Android) joined since the sighting is a departure,
 however close GPS puts it: the neighbour's guest network counts. The house's
-networks are the ones the router's clients are on. With the phone on no network
+networks are the ones the router's clients are on; with no router integration this
+says nothing. With the phone on no network
 (cellular), this says nothing.
 
 ### Asking the phone

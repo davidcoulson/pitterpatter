@@ -88,12 +88,8 @@ where his phone is.
 A pet's are named `sensor.<pet>_sextant_pet_location`, `_sextant_pet_room` and
 `_sextant_pet_floor` instead (a pet is one whose things are all cat, dog or
 paw tags); an existing pet's sensors are renamed on the next start.
-`_sextant_person_sleep` ("Slept In"), which comes with the add-on
-[Sextant: People](https://github.com/davidcoulson/sextant-people),
-is the room they spent most of the night in,
-22:00 to 06:00 by default (`sleep_start_hour`, `sleep_end_hour`); `minutes` has the
-time in each room ("Bedroom (Second Floor)"), `floor` the winner's floor, `night` the date the night began, and `tonight` is true while it is
-still counting (equal hours switch it off). It keeps last night's answer through the day and starts again at 22:00.
+`_sextant_person_sleep` ("Slept In"), the room they spent most of the night in,
+comes with the add-on [Sextant: People](https://github.com/davidcoulson/sextant/blob/main/addons/sextant_people/README.md#slept-in).
 
 Which thing speaks for a person: only things that **give their owner's
 location** count - by default a watch, a phone, or a person's or pet's own
@@ -111,45 +107,10 @@ when the watch had already been still for four hours (`watch_still_secs`):
 that watch was left behind. If the phone is on another floor the watch only needs to have been still
 for ten minutes.
 
-What Apple devices say of themselves is read by the add-on
-[Sextant: Apple Devices](https://github.com/davidcoulson/sextant-people-apple)
-(it needs [Sextant: People](https://github.com/davidcoulson/sextant-people) as
-well). Without it the lock state of every watch is unknown, and so is whether an
-iPhone is in use: the rules above and the charger sensor below decide. Its log,
-`config/sextant_watch_log`, holds Bluetooth addresses, and nothing deletes old
-files there once the add-on is gone: delete the folder yourself.
-
-An Apple Watch says whether it is on a wrist and unlocked: a bit in what it
-broadcasts, which clears when the watch locks, the moment it comes off a wrist,
-and stays clear on a table or its charger. The add-on reads it for a watch added
-through Private BLE Device (its tracker shows the address the watch uses now).
-A watch that says it is worn speaks for its owner, ahead of any phone, even
-one that just moved or is placed better; a watch that says it is locked takes no
-part, like one on its charger. One exception: while your phone is within 5 m of
-the worn watch on the same floor (`together_m`), the phone places you. More
-proxies hear a phone, so its room holds steadier than the watch's. Once the two
-have been further apart for 15 seconds (`together_wait_secs`) the phone was left
-behind and the watch places you. A phone left within 5 m of where you sit in
-the next room still places you in its own room; set `together_m` to 0 if that
-happens to you often. When the phone and the watch name rooms next to each
-other and the watch's is the room you were already in, the watch keeps you
-there until the two agree (`together_hold`): a phone fix just over the wall
-would otherwise move you to and fro. While the two place you together, both have a
-combined-shapes badge on the [Live](live.md) page and your `with` attribute
-names the watch. The rules above, and the charger sensor below,
-decide only while the lock state is unknown: no add-on, no Private BLE tracker for the
-watch, or nothing heard from it within `stale_after_secs`. A watch put on but
-not yet unlocked counts as locked, so the phone places you until you unlock it.
-The `considered` list shows `worn` true or false when it is known, and on the
-[Live](live.md) page a locked watch has a lock badge on its disc.
-
-An iPhone says the same kind of thing: a bit that is set while it is unlocked
-and in use. A phone in use is in someone's hand, so it speaks for its owner
-next, after a watch that says it is worn and ahead of everything else, even
-when its charger sensor says it is charging (you are using it on its cable).
-The bit shows an unlock at once but a lock up to a minute late, which is why a
-worn watch still comes first. `considered` shows `in_use` true or false when
-it is known.
+With the add-on [Sextant: Apple Devices](https://github.com/davidcoulson/sextant/blob/main/addons/sextant_people_apple/README.md),
+a watch that says it is worn speaks for its owner ahead of any phone, a locked
+watch takes no part, and an iPhone in use comes next; without it the rules above
+and the charger sensor below decide.
 
 A thing can also name an **On-charger sensor** - its battery state from
 iCloud3, the companion app, or any `binary_sensor` that is on while it
@@ -168,117 +129,20 @@ to say never takes a thing out of the running. The location sensor's
 ## The People card
 
 Below the things, a **People** card lists each owner: where they read as
-being and how (by their things, the last place held while unheard, or a
-GPS tracker), and, with the add-on
-[Sextant: People](https://github.com/davidcoulson/sextant-people), their **GPS sources** in order. Add the Companion app,
-Life360 or any `device_tracker` with coordinates; the first one that is
-neither broken nor stale is used once Sextant has lost the person. Another
-one still counts when its fix is the newer: down the road while the first
-source still says home from before it, or back home while the first still
-shows the road. The card also says which sources are being passed over right now,
-and why. See
-[People](automation.md#people) for what the sensors then carry.
+being and how (by their things, or the last place held while unheard).
+With the add-on
+[Sextant: People](https://github.com/davidcoulson/sextant/blob/main/addons/sextant_people/README.md#gps)
+a GPS tracker can place them too, and the card lists their GPS sources.
 
 ### Wi-Fi
 
-This comes with the add-on **Sextant: Wi-Fi**; without it nobody is
-placed by Wi-Fi. A phone or watch that is still joined to one of the house's Wi-Fi access
-points is in the house, however quiet its Bluetooth has gone. Home
-Assistant's **UniFi Network** integration (and any router integration that
-sets an `ap_mac` attribute) gives a `device_tracker` per Wi-Fi client with
-the access point it is on; turn those on for the phones and watches only
-(UniFi: *Configure → Create entities from network clients*). The add-on then
-does the rest by itself:
-
-- **Whose is it.** Every cycle a person is placed by BLE, each candidate
-  tracker is scored by whether its access point's place agrees with where
-  that person is. A tracker that agrees with one person far more than with
-  anyone else is matched to them (the card shows it as *learned*, with a
-  tick to keep it); one whose name carries a person's first name - the
-  controller's "Alex's Phone" - is matched at once (*by name*). Pick from
-  the list to decide for yourself; the choice wins over any match. The
-  cross removes a tracker, and Sextant stops matching it to anyone - a
-  laptop that is online says nothing about where you are. Pick it from the
-  list to bring it back.
-- **What each access point means.** Sextant learns each access point's
-  footprint - the floors and rooms people are in, by BLE, while on it - so a
-  wall unit under a bedroom learns to mean both floors. Until it has forty
-  cycles, the place it was put on the plan stands in (the Edit page's
-  [Wi-Fi tool](edit.md#wi-fi-access-points)), else the HA area the access
-  point's device is in.
-- **What it does.** When Sextant has lost someone, a tracker of theirs that
-  is home keeps them home, in the room the access point most means
-  (`source: wifi`), ahead of GPS. And the access point a person's phone or
-  watch is on sways the floor election of that phone and watch a little
-  (`wifi_floor_weight`, 0.25: a floor the access point never means scores a
-  quarter less), with the footprint deciding how much a given access point
-  can say.
+With the add-on [Sextant: Wi-Fi](https://github.com/davidcoulson/sextant/blob/main/addons/sextant_wifi/README.md),
+a phone or watch still on the house's Wi-Fi keeps its owner home, and the access
+point a phone is on sways the floor of that person's phone and watch.
 
 ## Robot vacuums
 
-Roborock vacuums do not advertise over Bluetooth, but each knows exactly
-where it is on its own map. The add-on
-[Sextant: Vacuums](https://github.com/davidcoulson/sextant-vacuums),
-installed separately, places them: without it no vacuum is shown, and what
-you lined up is kept for when it is there. It brings the **Robot vacuums**
-card at the bottom of the Things page, which lines that map up with one of
-your floors. To set a vacuum up:
-
-1. Pick the floor the vacuum cleans and press **Line up**. Sextant reads
-   the robot's map once, pairs the rooms both maps name - by room name, or
-   by the Home Assistant area a room is linked to, so the robot's "Jamie
-   Bedroom" finds the room linked to `jamie_bedroom` - and fits the robot's
-   map onto the plan: turned, moved and (usually) mirrored, never stretched,
-   because the robot's millimetres are real ones. The card shows how well
-   the rooms agree (a few tenths of a metre is good) and any room left out
-   because the two maps disagree about it; a Foyer that is the front hall on
-   one map and the whole open ground floor on the other is typical. The
-   fit's numbers, read counts and unmatched rooms are under **Details**.
-2. On Live, select the robot and use **Mark dock**
-   (<ha-icon icon="mdi:home-import-outline"></ha-icon>), then tap where
-   its dock is. The robot reports its dock itself, so it need not be on it.
-   The dock counts for three rooms, and it is the only way to settle a map
-   with just two matching rooms, which cannot tell a mirrored map from a
-   turned one.
-
-After that the robot is a thing like any other - `sensor.vacuum_<name>_sextant_room`,
-`_floor`, `_spot`, `_location` (with the vacuum's own state in
-`vacuum_state`), a trail on Live and a history. While docked it is at its
-dock and is not polled; while out it is asked where it is every
-`robot_poll_secs` (30 s). Roborock reads fetch and parse its map; Ecovacs uses
-Home Assistant's `ecovacs.raw_get_positions` action. A failed read keeps the
-last position; Ecovacs positions are accepted only when the response reports
-`invalid: 0`.
-
-A Roborock that keeps a map per floor is placed only while the map it was
-lined up on is the one it has selected. Carried to another floor, it reports
-positions on that floor's map, so Sextant stops placing it and the card says
-which map it is on, until it is back.
-
-This needs the `roborock.get_vacuum_map_rooms` action, which Home Assistant's
-built-in Roborock integration does not have yet; the
-[roborock override](https://github.com/davidcoulson/ha-roborock-override)
-2026.9.3.2 or later adds it.
-
-### Ecovacs Deebot
-
-Install the official Ecovacs Home Assistant integration and the
-[Ecovacs Map Data companion integration](https://github.com/ju1ced/ecovacs-map-data).
-The companion exposes room polygons, the active map's rotation, and separate
-`deebot` and `charger` positions through a `sensor.*_map_geometry` entity; it
-uses the existing Home Assistant connection and makes no additional cloud
-requests.
-
-In the **Robot vacuums** card, choose the Deebot's map geometry sensor (Sextant
-will suggest one on the same device), select the floor, and press **Line up**.
-Rooms match by name or linked area; use **Room-name overrides** when an
-Ecovacs room name needs an explicit plan-room match. Sextant fits the sensor's
-room geometry and charger to the floor, then uses Home Assistant's
-`ecovacs.raw_get_positions` action to follow the robot while it is away from
-the dock. Polling uses the shared `robot_poll_secs` interval; the selected
-geometry sensor is still needed for room alignment, map rotation and dock
-position. Mark the dock on Live if the room matches alone cannot settle the
-fit. At least two fit points are needed (matching rooms plus the marked dock,
-when needed). The companion sensor must have an active map and usable room
-geometry before alignment. If the action read fails, has an invalid position,
-or reports a different map, Sextant keeps the last good position.
+With the add-on [Sextant: Vacuums](https://github.com/davidcoulson/sextant-vacuums),
+Roborock and Ecovacs vacuums are placed from their own maps, with the usual
+room, floor, spot and location sensors (`sensor.vacuum_<name>_sextant_room`,
+and `vacuum_state` on `_location`).

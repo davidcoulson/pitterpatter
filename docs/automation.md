@@ -44,14 +44,10 @@ distance (about 30 s, Bermuda's timeout): the clean "who is home" signal.
 period (`position_timeout`, five minutes by default) so a brief gap does
 not blink someone out of a room; after it the thing leaves the map and
 all three read `unknown`. `sensor.sextant_position_accuracy` is the global
-self-test result. `sensor.sextant_untracked_people`, made by the add-on
-[Sextant: Radar](https://github.com/davidcoulson/sextant-radar), counts the people the
-placed mmWave sensors see that no tracked thing accounts for, with the rooms
-they are in as `rooms` ([mmWave sensors](edit.md#mmwave-sensors)). Its
-`targets` list each one's room, floor and the sensors that see it, and a 3D
-sensor's `posture` (lying, sitting or standing), and `held` while a sensor
-has lost them but the hold has not run out. Someone two sensors both see
-counts once.
+self-test result. With the add-on
+[Sextant: Radar](https://github.com/davidcoulson/sextant-radar#sensor),
+`sensor.sextant_untracked_people` counts the people the mmWave sensors see that
+no tracked thing accounts for.
 
 ## People
 
@@ -60,70 +56,25 @@ of the same shape — `sensor.<person>_sextant_person_location`, `_room` and
 `_floor` — placed by whichever of their things speaks for them (`via`), and a
 `device_tracker.<person>_sextant`.
 
-What is said here of GPS and the phone asked for its location, and the events
-of people [below](#events), come with the add-on [Sextant: People](https://github.com/davidcoulson/sextant-people),
-installed separately. Without it Bluetooth and Wi-Fi alone say who is home, and
-someone both have lost is `away` (`source: none`).
+The add-on [Sextant: People](https://github.com/davidcoulson/sextant/blob/main/addons/sextant_people/README.md)
+adds GPS, asking the phone for its location and
+[events of people](https://github.com/davidcoulson/sextant/blob/main/addons/sextant_people/README.md#events).
+Without it Bluetooth and Wi-Fi alone say who is home, and someone both have lost
+is `away` (`source: none`).
 
 While Sextant hears any of the person's things they are placed by BLE
 (`source: ble`). Not heard for a couple of minutes, the last place they were
-put stands (`source: held`): they have not left the house. Unless GPS has
-already seen them go: a fix made since the last sighting, outside the home
-zone and at least `gps_leave_m` (200 m) from home, ends the hold at once
-and the person is `away` now rather than when `away_after_secs` runs out.
-So does one of their phones joining a Wi-Fi network the house does not
-broadcast (the Companion app's Wi-Fi network sensor, `_ssid` on iOS,
-`_wifi_connection` on Android) since that sighting: the neighbour's guest
-network is a departure however close GPS puts it. The house's networks are the
-ones the router's clients are on; with no router integration, or the phone on
-no network (cellular), this says nothing.
-Any of their GPS sources can be the one to see it: the first in their order is
-read, unless another has a fix from since that sighting that shows the
-departure while the first still has them at or by the house. Between gone and
-home the newer fix wins: a fix in the home zone as new or newer, from either
-source, ends the departure. A source that goes
-unavailable keeps its last fix for `gps_stale_secs` (two hours) after its last
-report: dropping out is no news, so a departure it saw still stands, and the
-person does not return to their last room meanwhile. That kept fix counts only
-if it was made since they were last heard, whichever way it points: a tracker
-that drops out on a "home" from before then keeps nobody home. `gps_ignored`
-still names it (`unavailable; last fix kept`), and once the kept fix runs out
-the sources that are left speak again. Sextant times each fix
-itself, from when a source's zone or coordinates change: a restart, a battery
-level or a tracker coming back from unavailable with the fix it had is no
-news, and a source counts this way only once it has moved since Home Assistant
-started. The time is that of the first update Sextant's cycle sees the new fix
-in, so another update in between (a battery level) dates it a few seconds
-late. Another source is only
-read this way once Sextant has lost the person: with one of their things
-still heard in the house (a watch left at home), or for someone with GPS
-sources and no things, the first source alone speaks.
-So the phone reports promptly, the moment a person goes quiet (`stale_after_secs`,
-two minutes) Sextant asks their Home Assistant companion app (`notify.mobile_app_<device>`) for a fresh
-location, once per quiet spell. It is skipped when `gps_leave_m` is 0, and when GPS already shows them gone.
-With the add-on **Sextant: Wi-Fi**, once Sextant has lost them (`presence: away`), a phone or watch of theirs still joined to one
-of the house's Wi-Fi access points keeps them home (`source: wifi`): the
-location is `home` (an access point's room is a guess, so no room), the floor is
-what that access point has been learned to mean, the
-attribute `access_point` names it, and `via` is the Wi-Fi tracker. Wi-Fi that
-would start a new visit (an arrival) must read home for `wifi_confirm_secs`
-(5 minutes) first; a visit already under way is carried on at once.
+put stands (`source: held`): they have not left the house. With Sextant: People,
+[GPS or another Wi-Fi network can end that hold sooner](https://github.com/davidcoulson/sextant/blob/main/addons/sextant_people/README.md#leaving-sooner).
+With the add-on [Sextant: Wi-Fi](https://github.com/davidcoulson/sextant/blob/main/addons/sextant_wifi/README.md#keeping-people-home),
+a phone or watch still on the house's Wi-Fi then keeps them home
+(`source: wifi`). Otherwise, with Sextant: People, a
+[GPS source](https://github.com/davidcoulson/sextant/blob/main/addons/sextant_people/README.md#gps) gives the zone
+(`source: gps`), or the state is `away` with nothing usable (`source: none`).
+
 Every cycle, each person's result and inputs are written to
-`config/sextant_person_log` (hourly files, `person_log_hours`, 48 h) to measure how often Wi-Fi misleads. A router
-holds a client home for minutes after it last heard it, so a GPS fix that far
-from home, made over 10 s after the access point last heard the phone
-(UniFi's `last_seen` less its `idletime`, once it has been idle 90 s; `last_seen` before that), overrules it. After
-that the first GPS tracker in their list that is neither broken nor stale
-gives the zone (`source: gps`; another while its newer fix shows a departure the first has not seen), or the state is `away` with nothing usable
-(`source: none`). [Wi-Fi](things.md#wi-fi) says where the trackers come from. The list is set per person on
-the Things page (People card) and lives in the layout as `person_trackers`;
-a tracker that is unknown, unavailable, or has not reported within
-`gps_stale_secs` (two hours by default) is passed over, and `gps_ignored`
-names the ones that were and why. An iCloud3 Stationary Zone (`StatZon1`:
-the circle iCloud3 draws round a phone that has stopped somewhere, so it
-can poll it less often) is a polling device, not a place, so a tracker
-sitting in one reads `away` here and `not_home` on the person's tracker,
-with the coordinates kept.
+`config/sextant_person_log` (hourly files, `person_log_hours`, 48 h) to measure
+how often Wi-Fi misleads.
 
 | Attribute (location sensor) | Value |
 |---|---|
@@ -132,7 +83,7 @@ with the coordinates kept.
 | `presence` | as for things: the most present of the person's things |
 | `via`, `considered` | the thing that placed them, and every thing that was in the running: `thing`, `where`, `here_since` (when it arrived there, UTC), `on_charger`, and for a watch `worn` (true when on a wrist and unlocked, false when locked, missing when unknown, as it always is without the add-on [Sextant: Apple Devices](https://github.com/davidcoulson/sextant-people-apple)) |
 | `with` | only while a phone beside their worn watch places them: that watch. `via` is the phone |
-| `watches` | with the add-on Sextant: Apple Devices: each of their watches whose lock state is known this cycle: `true` on a wrist and unlocked, `false` locked (`considered` can be the snapshot from when a held place was set) |
+| `watches` | with the add-on [Sextant: Apple Devices](https://github.com/davidcoulson/sextant/blob/main/addons/sextant_people_apple/README.md#where-you-see-it): which watches are worn (it also adds `phones`, `screens` and the times) |
 | `zone`, `latitude`, `longitude`, `gps_accuracy`, `tracker` | the GPS side, carried whichever source is speaking |
 | `distance_m` | from Home Assistant's home location, when there are coordinates |
 | `gps_ignored` | `[{entity, reason}, …]` |
@@ -166,35 +117,13 @@ minutes" is a state trigger on it, `to: Second Floor`, `for: "00:20:00"`.
 ### Events
 
 The same arrivals and departures are on the event bus, for a trigger that
-needs no state to compare. Those of people (arrived, left, room changed, first
-arrived, everyone left) come with the add-on [Sextant: People](https://github.com/davidcoulson/sextant-people):
+needs no state to compare. Those of people come with the add-on
+[Sextant: People](https://github.com/davidcoulson/sextant/blob/main/addons/sextant_people/README.md#events). Sextant's own:
 
 | Event | Fired when | Data |
 |---|---|---|
-| `sextant_person_arrived` | a person's tracker goes from away to home | `person`, `source` (`ble`, `wifi` or `gps`), `time`, `people_home` |
-| `sextant_person_left` | a person's tracker goes from home to away | `person`, `source` (what last had them home), `time`, `people_home` |
-| `sextant_person_room_changed` | a person moves from one room to another while home (not on arriving or leaving) | `person`, `from_room`, `from_floor`, `room`, `floor` |
 | `sextant_room_occupancy_changed` | a room's occupancy `state` changes between `clear`, `occupied` and `extended` | `entity_id`, `room`, `floor`, `area_id`, `state`, `previous`, `people`, `pets`, `sources`, `mode`, `dark`, `asleep` |
-| `sextant_first_arrived` | an arrival into a house with nobody home | `person`, `source`, `time` |
-| `sextant_everyone_left` | a departure leaves nobody home | `person` (the last to leave), `source`, `time` |
 | `sextant_layout_changed` | a save changes how a floor is drawn (the editor, `update_layout`, `import_layout`, a snapshot restore); calibration writing corrections does not count | `floors` (names of the floors added, removed or changed), `version` (the layout version to fetch with `sextant/layout/get`), `source` (`sextant`, or the `source` an import named) |
-
-`time` is the tracker's `arrived_at` or `departed_at`, and `people_home` is
-who is home after the change. "Everyone" is whoever was home: someone away
-for the term does not hold `sextant_everyone_left` up. Pets make no events,
-and neither does a person just added. In the first five minutes after a
-restart or reload, while the GPS and Wi-Fi trackers load, only an arrival
-on BLE or GPS fires (so the garage still opens). Departures, Wi-Fi
-arrivals and room events wait, and a change that happened across the
-restart fires once that time has passed.
-
-```yaml
-triggers:
-  - trigger: event
-    event_type: sextant_person_arrived
-    event_data:
-      person: person.alex
-```
 
 ## Rooms
 
@@ -222,7 +151,7 @@ phone is in the kitchen is a watch, not a person, and a wallet on the
 counter or luggage in a bedroom is listed but does not make the room
 occupied. A thing nobody owns (a guest's phone) counts by its class. A
 robot vacuum is not counted at all. With the add-on Sextant: Radar a placed [mmWave
-sensor](edit.md#mmwave-sensors) counts too: the room is `on` while the
+sensor](https://github.com/davidcoulson/sextant-radar) counts too: the room is `on` while the
 radar has a track in it, device or no device, and stays `on` for the hold
 after the radar loses everyone (`mmwave_hold_s`, 10 s, or the room's own
 **Stays occupied for** on the Edit page). It answers the question a room automation asks - is
@@ -272,7 +201,7 @@ triggers:
     for: "00:00:30"
 conditions:
   - condition: template
-    value_template: "{{ 'Michelle Bauer' in trigger.to_state.attributes.people }}"
+    value_template: "{{ 'Sam' in trigger.to_state.attributes.people }}"
 actions:
   - action: light.turn_on
     target: { entity_id: light.peninsula_hanging_lights }
@@ -364,10 +293,7 @@ file in `config/sextant_maps/`) overrides the floor's plan.
   a few kilobytes a cycle instead of tens.
 - Websocket commands, all request/response: `layout/get`, `layout/save`,
   `receivers`, `scanner_linking`, `beacon_links`, `adjust_zones`,
-  `calibration/status` and `calibration/action` (answered by the add-on
-  Sextant: Calibration; an error without it), `kpi`, `kpi/baselines`,
-  `kpi/baseline/save`, `kpi/baseline/delete`, `receiver_report` and `advice`
-  (answered by the add-on Sextant: Lab; an error without it), `history/index`,
+  `history/index`,
   `history/get`, `history/clear`, `tuning/set`,
   `thing/tune`, `selftest`, `truth/mark`, `truth/list`,
   `truth/delete`, `truth/evaluate`, `truth/health`, `truth/apply`, `proxy/info`,
@@ -376,23 +302,19 @@ file in `config/sextant_maps/`) overrides the floor's plan.
   `tracked`, `track`, `scanners`, `scanner_ranging`, `options`,
   `options/set`, `findmy`, `findmy/add`, `findmy/remove`, `tiles`,
   `tile_identities`, `tile/bind`, `tile/adopt`. All are prefixed
-  `sextant/`.
+  `sextant/`. The add-ons
+  [Sextant: Calibration](https://github.com/davidcoulson/sextant-calibration) and
+  [Sextant: Lab](https://github.com/davidcoulson/sextant-lab) answer more
+  commands, listed in their READMEs.
 - `GET /api/sextant/selftest` runs the leave-one-out self-test on demand.
 
 ## Services
 
-The first five exist only while the add-on
-[Sextant: Calibration](https://github.com/davidcoulson/sextant-calibration) is installed and
-running: it answers them, under these names. Without it Home Assistant says
-the service is not found.
+The add-on [Sextant: Calibration](https://github.com/davidcoulson/sextant-calibration)
+adds the calibration services, `sextant.start_calibration` and the rest.
 
 | Service | Fields | Does |
 |---|---|---|
-| `sextant.start_calibration` | `floor`, `duration` (600) | sample one floor and solve (add-on) |
-| `sextant.cancel_calibration` | | stop a run or turn auto calibration off (add-on) |
-| `sextant.apply_corrections` | `floor` | apply the last solve (add-on) |
-| `sextant.reset_corrections` | `floor` | remove a floor's corrections (add-on) |
-| `sextant.set_auto_calibration` | `enabled` | continuous calibration on or off (add-on) |
 | `sextant.set_receiver_heights` | `heights` (slug → m), `default` | proxy mount heights |
 | `sextant.update_layout` | `floor`, `kind` (`floor` or a list: `receivers`, `zones`, `subzones`, `pins`, `remarks`, `radars`, `access_points`), `item`, `changes` (key → value, null removes) | change a floor or one item on it without the editor, for scripts and MCP clients; same checks and room clipping as an editor save. Ids and keys Sextant writes itself are refused. Returns what changed |
 | `sextant.import_layout` | `source` (a slug), `floors` (each: `id`, `name`, `floor_id`, `level`, `elevation`, `scale`, `image` (a `/local/` path), `adopt`, `transform`, and lists `rooms` (`id`, `name`, `area_id`, `cords`), `pins` (`id`, `name`, `x`, `y`), `proxies` (`address`, `x`, `y`, `height`)), `dry_run` | create or update floors from another integration that has the house drawn already. Every item it creates is marked with `source`; a later import updates or removes only its own, and a floor or item drawn in Sextant is only taken over with `adopt: true`. A list left out is untouched; a list sent replaces the source's own items in it. Proxies moved less than 2 cm keep their place, so calibration is not reset by rounding. A floor drawn on another picture can be adopted with `transform` `{a, b, c, d, tx, ty}` (old plan pixels to new: x' = a·x + b·y + tx, y' = c·x + d·y + ty; a turn, a scale and a shift only, no mirror or squash): everything already on the floor moves with it first (rooms, spots, no-go areas, pins, proxies, radars and their heading, access points, notes, robot alignments and dock marks, truth marks with their samples), then the sent lists apply. Without `scale`, a resizing transform scales the floor's scale with it. The floor's bias field moves too when the turn is under half a degree and is dropped otherwise; its Wi-Fi map cells are dropped and measured again; history from before stays in the old frame, and the last few minutes of cycles kept for new truth marks on it are dropped. Restoring a snapshot from before the import does not move the marks back (nor the plan, #387). Reload any Sextant page that was open on that floor: a page still showing the old plan places pins in the old frame. `moved` in the report counts each. Returns per floor what was created, updated, removed and skipped (with why), spots clipped (`confined`) or left without their room (`orphaned_spots`), and the new `version` |

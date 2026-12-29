@@ -129,7 +129,7 @@ still calibrates and self-tests, it just no longer steers the position.
 ### Where the corrections go
 
 The corrections are stored with Sextant's layout and applied by Sextant, which
-[fades a stretch out close to a proxy](https://github.com/davidcoulson/sextant/blob/main/docs/positioning.md).
+[fades a stretch out close to a proxy](https://github.com/davidcoulson/sextant/blob/main/docs/positioning.md#close-range).
 
 With Sextant's `calibration_target` set to `bermuda` (**Calibration writes to**
 on the Tuning page), they are written into Bermuda as per-scanner RSSI offsets

@@ -21,10 +21,10 @@ You need these four. The first two are the ones people skip.
    [What you need](install.md#what-you-need). Shellys already advertise.
 3. **[Bermuda](https://github.com/agittins/bermuda)**, set up and hearing
    your proxies. For everything Sextant can do, use the
-   [Bermuda fork](https://github.com/davidcoulson/bermuda) (`fork-testing`
-   releases). Upstream Bermuda gives positions; the fork adds managing
+   [Bermuda fork](https://github.com/davidcoulson/bermuda) (its latest
+   release). Upstream Bermuda gives positions; the fork adds managing
    devices from the panel, Find My accessories, Tiles, calibration written
-   back into Bermuda and fingerprinting.
+   back into Bermuda (with [Sextant: Calibration](https://github.com/davidcoulson/sextant-calibration)) and fingerprinting.
 4. **A floor plan image for each floor**: a PNG or JPEG, ideally drawn to
    scale. A builder's plan full of hatching and dimensions works but is
    noisy; `tools/clean_floorplan.py` strips it back to walls
@@ -91,7 +91,7 @@ what Sextant tracks.
   its Identity Resolving Key: **Add a thing… → A phone or watch**.
 - **AirTags, AirPods and other Find My accessories** need their pairing
   keys exported from Apple, which is the awkward part:
-  [the walkthrough](https://github.com/davidcoulson/bermuda/blob/fork-testing/docs/findmy.md).
+  [the walkthrough](https://github.com/davidcoulson/bermuda/blob/main/docs/findmy.md).
 - **A Tile**: bind it on the [Bermuda page](bermuda.md).
 
 Within a cycle (15 seconds) it appears on **Live**.
@@ -104,7 +104,7 @@ in the wrong room:
 
 - **Is it heard by at least three proxies?** The side panel lists them.
   Fewer, and it can only be placed near the loudest one. The
-  [Advice](advice.md) page of the add-on
+  **Advice** page of the add-on
   [Sextant: Lab](https://github.com/davidcoulson/sextant-lab) says which rooms are short of proxies and
   where one more would help most.
 - **Are the proxies where the plan says they are?** A proxy placed a room
@@ -178,7 +178,7 @@ are in [Sensors, card, services and API](automation.md).
 | Symptom | Look at |
 |---|---|
 | A thing reads the floor above or below | Its floor odds under **Confidence** on Live (switch on **Expert mode** in Setup to see it). An open landing or double-height room is the usual cause. **Show floor bias** under **Floor setup** on Edit (also Expert mode) shows where each floor's prior leans; raising `floor_proximity_weight` (Tuning) trusts the nearest proxies more, and [bias fields](positioning.md) shape it place by place. |
-| A thing sits a metre off the table it is on | A proxy near it may carry a calibration stretch; see [close range](calibration.md#close-range). If the proxy is on the furniture, link it to the spot. |
+| A thing sits a metre off the table it is on | A proxy near it may carry a calibration stretch; see [close range](positioning.md#close-range). If the proxy is on the furniture, link it to the spot. |
 | A thing flips between two rooms | It is on the boundary. The room holds against small challenges by design; if it still flips, see [Tuning](tuning.md). A spot drawn over the boundary (a sofa against a wall) often fixes it. |
 | Nothing is placed at all | Fewer than three proxies hear it, or Bermuda is not tracking it. Check the proxy list on Live and the Things page. |
 | A proxy shows orange on Edit | Bermuda does not report it any more: renamed, offline, or its address changed. |

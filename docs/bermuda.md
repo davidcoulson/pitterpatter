@@ -39,7 +39,7 @@ and tracks it like an IRK device. Getting those keys is the awkward part and
 depends on your macOS version: on 14 and earlier `tools/findmy_export.py` in
 the Bermuda fork reads them off the Mac; on 15 and later they come from
 iCloud; and when the iCloud sign-in will not complete, a throwaway macOS 15
-virtual machine does it. [The walkthrough](https://github.com/davidcoulson/bermuda/blob/fork-testing/docs/findmy.md)
+virtual machine does it. [The walkthrough](https://github.com/davidcoulson/bermuda/blob/main/docs/findmy.md)
 has all three. The keys live in Bermuda's config entry; treat backups and
 diagnostics accordingly, and delete the exported files once they are pasted.
 

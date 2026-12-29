@@ -106,7 +106,7 @@ readings the solver will use at all, so raising it makes Sextant patient in
 both senses. The dashboard card draws ghosts the same way.
 
 **How long it has been there, and where it has been.** The focused thing's
-card says how long it has been where it is - *Meg's Cafe for 1h 12m, since
+card says how long it has been where it is - *Pepper's Cafe for 1h 12m, since
 2:41 pm*, and when that is a spot, how long it has been in the room around
 it too. Below is the **timeline**: the last day as a band, one colour per
 room (a spot is the darker shade of its room, a stretch nobody heard it is
@@ -237,11 +237,9 @@ it*. The mark clears itself when the readings match again; turning keep
 fresh off and on again accepts the pin's readings as they are now.
 
 Pins stay, with their samples, in `.storage/sextant_truth`, and do two
-more jobs. The **Accuracy** card of the add-on
-[Sextant: Lab](https://github.com/davidcoulson/sextant-lab) re-solves every pin under
-the settings in force and reports, per thing, the mean error in metres
-and the share of cycles in the right room: the accuracy figure the
-stability KPI cannot give. And each pin becomes a fingerprint reference
+more jobs. The add-on
+[Sextant: Lab](https://github.com/davidcoulson/sextant-lab) shows how far off
+each pin lands with the settings in force. And each pin becomes a fingerprint reference
 at the pinned point, in the pinning thing's own scale, so rooms with no
 probe nearby get a reference too (`fingerprint_marks` turns that off).
 
@@ -264,9 +262,8 @@ week. Asking for more than is kept says how far back it goes.
 With a thing selected, **Signal lines** (off by default, an Expert layer) draws a line from it
 to every proxy the solver used for it this cycle. Each line is green when the
 proxy is close and red by ten metres, labelled with the distance, and thicker
-for the proxies the solver weighted most. A phone or watch also gets a dashed
-line to the Wi-Fi access point it is joined to (with the add-on **Sextant: Wi-Fi**), when its owner's Wi-Fi tracker
-of the same kind is on an access point placed on this floor. The thing's
+for the proxies the solver weighted most. With the add-on [Sextant: Wi-Fi](https://github.com/davidcoulson/sextant/blob/main/addons/sextant_wifi/README.md#access-points),
+a phone or watch also gets a dashed line to its access point. The thing's
 [location pins](live.md#location-pins) carry their numbers while the lines are on.
 
 A key in the bottom-left corner says what the colours mean while the lines
@@ -289,71 +286,9 @@ the Edit page, where the Scale tool sets one.
 
 ## Wi-Fi signal
 
-This map comes with the add-on **Sextant: Wi-Fi**. With it and UniFi Network
-set up, the **Signal** switch over the map (admins only)
-colours the plan in one-metre squares by what the Wi-Fi is actually like
-there. The readings are what the UniFi controller reports for each wireless
-client: the signal its access point hears from it, in dBm. They are placed
-where Sextant knows the client is:
-
-- **The proxies on the Wi-Fi**, where they are placed. An ESP32's Bluetooth
-  address is its Wi-Fi address plus two, which is how each proxy is matched
-  to its Wi-Fi client. A proxy on Ethernet adds nothing.
-- **Each person's phone and watch** (the Wi-Fi trackers on the People card),
-  where their Bluetooth fix is at the time. A reading is used only when the
-  fix is under 15 seconds old, and only when the person has exactly one
-  phone (or one watch) with a fix.
-
-Each client gives at most one sample every 30 seconds, pooled in one-metre
-squares. The map has three views, all drawn as a continuous picture at
-10 cm and kept inside the rooms:
-
-- **Estimated** fills the whole floor. Each placed access point (the Edit
-  page's Wi-Fi tool) gets a model fitted to the squares measured on it. Its
-  signal falls with distance, loses a fixed amount at each wall the
-  straight line crosses (the room outlines stand in for walls) and more for
-  each floor. Near measured squares the model is pulled to what was
-  measured. The map shows the strongest access point at each point, solid
-  where it was measured and faded where only the model says. The legend
-  says how far the model typically is from the measurements.
-- **Measured** shows only what was measured: a soft spot around each square.
-- **Access point** colours those spots by the access point clients were
-  on. That shows where clients hand over, and where one clings to an access
-  point a floor away. Estimated says which access point is strongest at a
-  point; this view says which one clients actually used there.
-
-Each sample keeps its Wi-Fi band (2.4, 5 or 6 GHz, as the controller
-reports it). The bands travel differently, since 2.4 GHz goes through walls
-far better, and they come from different devices: every ESP32 proxy is on
-2.4 GHz, while phones are mostly on 5 or 6. Each band therefore gets its own
-model once it has a dozen measured squares. Until then, the squares are
-fitted together. The **Band** choice in the legend keeps the map, the
-estimate and the room table to one band. **All** shows the strongest access
-point and band at each point.
-
-Point at the map, or tap it, for the reading there. In Estimated it gives
-the strongest access point and whether the point was measured nearby or is
-only the model's estimate.
-
-The model is computed on a half-metre grid and refitted at most every five
-minutes. A phone's position is good to a metre or two, so a finer grid
-would only add noise. The 10 cm picture is interpolated from it. Expect the
-estimate to be rough at first. Most squares are fixed proxies, and a
-proxy's own transmit strength differs from the next model's by as much as
-10 dB. A device that never moves can't be told apart from where it is, so
-the walls and floors are held near ordinary values (4 dB a wall, 15 dB a
-floor) until phones and watches walking about pin them down.
-
-The proxies fill their own squares within minutes, and phones and watches
-fill the rooms people use over a few days. Everything is the signal to the
-access point a client is on, not to every access point in reach.
-
-Devices differ: a watch transmits less than a phone, and a phone in a
-pocket less than one in a hand. Each phone's and watch's typical offset
-from the proxies in the same square is learned (up to 15 dB) and taken off
-its samples. The **Wi-Fi signal by room** card on the
-[Proxies](proxies.md) page lists every room weakest first, with the learned
-offsets and a **Start over** button for after an access point moves.
+With the add-on [Sextant: Wi-Fi](https://github.com/davidcoulson/sextant/blob/main/addons/sextant_wifi/README.md#wi-fi-signal-map), the
+**Signal** switch over the map (admins only) shows how strong the Wi-Fi is
+across the floor.
 
 ## Property view
 
@@ -370,14 +305,14 @@ Drag to pan, scroll, pinch or use **+**/**−** to zoom (past the map's last til
 
 ## Occupancy tab
 
-A read-only page beside Live: floors stacked top to bottom, and on each floor a row per room with something going on (alphabetical), then one line naming the empty ones ("Empty: Gillian's Room"; "Nobody:" when the whole floor is empty). A row shows the room's name, its mode if it has one ("Sleep"), the people and pets in it as chips, and icons for why the room is on (Bluetooth, media playing, radar, door held; hover for the name; see [How occupancy works](occupancy.md)). The row's left edge says what kind of on it is: solid for people, faint for pets only, orange (with a tinted row) for a room in a mode. On a wider screen each room fits one line, with the time it last turned on or off; on a phone the chips sit under the name. It reads the room sensors, so it follows them live.
+A read-only page beside Live: floors stacked top to bottom, and on each floor a row per room with something going on (alphabetical), then one line naming the empty ones ("Empty: Pepper's Room"; "Nobody:" when the whole floor is empty). A row shows the room's name, its mode if it has one ("Sleep"), the people and pets in it as chips, and icons for why the room is on (Bluetooth, media playing, radar, door held; hover for the name; see [How occupancy works](occupancy.md)). The row's left edge says what kind of on it is: solid for people, faint for pets only, orange (with a tinted row) for a room in a mode. On a wider screen each room fits one line, with the time it last turned on or off; on a phone the chips sit under the name. It reads the room sensors, so it follows them live.
 
-A person's chip shows their first name (the full name is in the details), and a chip names the spot when the person or pet is in one ("Meg · Cafe"). A chip's icon is grey while a locked iPhone is what tracks the person: a locked phone is heard less and is less sure than one in use (needs the add-on [Sextant: Apple Devices](https://github.com/davidcoulson/sextant-people-apple)). With a mouse, hover a chip for a short summary: the room and spot, the floor, and icons for how long they have been in the room (a spot's own time is in brackets after it, "Eilee's Room · Bedside Table (8m)"), when they were last heard (and by Bluetooth, Wi-Fi or GPS), how sure Sextant is of the room (crosshairs: Confident in green from 70%, Likely in amber from 40%, else Unsure in red; hover it for the percentages) and what tracks them. On a phone, tap the chip: the same summary heads its history, with the percentages written out.
+A person's chip shows their first name (the full name is in the details), and a chip names the spot when the person or pet is in one ("Pepper · Cafe"). A chip's icon is grey while a locked iPhone is what tracks the person: a locked phone is heard less and is less sure than one in use (needs the add-on [Sextant: Apple Devices](https://github.com/davidcoulson/sextant-people-apple)). With a mouse, hover a chip for a short summary: the room and spot, the floor, and icons for how long they have been in the room (a spot's own time is in brackets after it, "Robin's Room · Bedside Table (8m)"), when they were last heard (and by Bluetooth, Wi-Fi or GPS), how sure Sextant is of the room (crosshairs: Confident in green from 70%, Likely in amber from 40%, else Unsure in red; hover it for the percentages) and what tracks them. On a phone, tap the chip: the same summary heads its history, with the percentages written out.
 
-**History.** Tap or click a person's or pet's chip, a room's name (empty ones too) or a floor's name to see the last 24 hours of it as a timeline, newest first. Each move reads like "Michelle Great Room → Master Bedroom": the room they came from, then the room they went to, with how long they stayed on the right.
+**History.** Tap or click a person's or pet's chip, a room's name (empty ones too) or a floor's name to see the last 24 hours of it as a timeline, newest first. Each move reads like "Sam Great Room → Master Bedroom": the room they came from, then the room they went to, with how long they stayed on the right.
 
 - a person or pet: their details as above; the floor plan about 4 m each way round their photo, which stays in the middle (tap it for a line to each proxy that heard them, greener and thicker the nearer and surer, and how many heard them and how near the nearest is, the plan widening to take in those proxies; tap again to close); a lane for each of their 6 longest rooms over the 24 hours, ending in their time there in all, the rest (and any under 20 minutes) sharing an **Other** lane - tap it for every room, and **Fewer** under them to fold them again - with a line of totals under it (rooms, moves and the longest stay); then each room they were in, when they arrived and how long they stayed ("Not placed" while Sextant had no room for them; a gap under two minutes, such as Sextant reloading, is left out and the stays either side are joined). The plan shows only while they are placed in a room on a floor that has one; placed by Wi-Fi or GPS, it shows the room with no position. Away, the place reads their GPS zone (or **Away** outside any zone) with how far from home they are under it, and Home Assistant's own map card shows them at their GPS position instead of the plan;
-- a room: who was in it, when and for how long, and when its mode began and how long it lasted ("Eilee's Room → Sleep", from the mode its occupancy sensor recorded);
+- a room: who was in it, when and for how long, and when its mode began and how long it lasted ("Robin's Room → Sleep", from the mode its occupancy sensor recorded);
 - a floor: who was on it, in which room, when and for how long, and its rooms' modes.
 
-Each dot is in the colour the map gives that person's or pet's name, and a mode's dot is amber. The same move made several times in a row, such as a cat going from Jack's Room to the Catwalk again and again, is one row: "12 times since 12:08 AM", with the time there in all on the right. The current stay reads "now" and has a filled dot. On a phone the history comes up from the bottom of the screen; on a wider screen it opens on the right. Close it with the cross, by tapping outside it or with Escape. A pet known only by its tag (no person entity) has no room sensors, so it has no history. It comes from Home Assistant's own history of each person's and pet's room and floor sensors (`sensor.<person>_sextant_person_room` and `_floor`, `sensor.<pet>_sextant_pet_room` and `_floor`) and of each room's Sextant occupancy sensor (its `mode` attribute; the mode entity itself where the room has no sensor), so anyone who can open the panel can read it, and it is only there for sensors the recorder keeps. A stay that began before the 24 hours shows from the start of the window.
+Each dot is in the colour the map gives that person's or pet's name, and a mode's dot is amber. The same move made several times in a row, such as a cat going from Alex's Room to the Catwalk again and again, is one row: "12 times since 12:08 AM", with the time there in all on the right. The current stay reads "now" and has a filled dot. On a phone the history comes up from the bottom of the screen; on a wider screen it opens on the right. Close it with the cross, by tapping outside it or with Escape. A pet known only by its tag (no person entity) has no room sensors, so it has no history. It comes from Home Assistant's own history of each person's and pet's room and floor sensors (`sensor.<person>_sextant_person_room` and `_floor`, `sensor.<pet>_sextant_pet_room` and `_floor`) and of each room's Sextant occupancy sensor (its `mode` attribute; the mode entity itself where the room has no sensor), so anyone who can open the panel can read it, and it is only there for sensors the recorder keeps. A stay that began before the 24 hours shows from the start of the window.

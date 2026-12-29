@@ -8,9 +8,9 @@
 - **Bermuda** tracking at least one device. For positioning alone upstream
   Bermuda is enough. For everything Sextant does, install
   [davidcoulson/bermuda](https://github.com/davidcoulson/bermuda) (the
-  `fork-testing` releases): it adds the device-management API behind the
+  fork's latest release): it adds the device-management API behind the
   Things and Bermuda pages, proxy-to-proxy ranging for fingerprint fusion
-  and calibration, RSSI history for the median estimator, per-scanner RSSI
+  and calibration (the add-on below), RSSI history for the median estimator, per-scanner RSSI
   offsets so calibration can be written into Bermuda, and Tile tracking
   across address rotations. Sextant detects what the installed Bermuda
   offers and hides what it cannot do.
@@ -58,6 +58,14 @@ wrong room.
 The integration's options (⋮ on its card) hold the sidebar toggle and the
 positioning interval (15 s by default, 1 to 300).
 
+### Upgrading from a Sextant without add-ons
+
+Earlier versions did by themselves what [add-ons](../README.md#add-ons) do
+now. To keep what you had, install the ones you used: People (and Apple
+Devices), Pets (and Pets Toybox), Vacuums, Radar, Wi-Fi, Calibration or Lab.
+Your settings and history stay. **Settings → Repairs** names the missing
+add-ons it can tell you used.
+
 ### Who can see and change what
 
 Every Home Assistant user gets Sextant in the sidebar with two pages,
@@ -66,7 +74,7 @@ is, and which rooms are occupied. The map card shows the plan and the
 positions on it to anyone who can open the dashboard it is on.
 
 Changing anything needs an administrator. The Edit, Things, Bermuda,
-Proxies, Tuning and Advice pages, the add-ons' Calibration and Lab pages, the pin buttons on Live and
+Proxies and Tuning pages, the add-ons' pages, the pin buttons on Live and
 every `sextant.*` service are for administrators only, and Home Assistant
 refuses them for anyone else. The one exception is a room's
 [force occupied switch](occupancy.md), an ordinary Home Assistant switch
