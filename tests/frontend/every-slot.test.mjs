@@ -289,3 +289,20 @@ test("an add-on that knows only pictures and tabs still works", async () => {
   assert.deepEqual(warnings, []);
   assert.equal(globalThis.sextantAddons.interface, 1);
 });
+
+test("Edit says that mmWave comes with Sextant: Radar, until its tool is there", () => {
+  delete globalThis.sextantAddons;
+  const floor = { name: "F", scale: 100, zones: [], subzones: [], receivers: [] };
+  const el = element("sextant-edit", { floor: "F" });
+  Object.assign(el, { _draft: { floor: [floor] }, _setup() {}, toggleAttribute() {} });
+  el.connectedCallback();
+  const line = 'The mmWave tool and a room\'s mmWave settings come with the add-on <a href="https://github.com/davidcoulson/sextant-radar" target="_blank" rel="noopener">Sextant: Radar</a>.';
+  assert.ok(said(el.render()).includes(line));
+  let drawn = 0;
+  el.requestUpdate = () => drawn++;
+  globalThis.sextantAddons = { interface: 1, pictures: [], tools: [{ id: "radar", order: 85, label: "mmWave", icon: "mdi:radar", tip: "", create: () => ({}) }] };
+  window.dispatchEvent(new Event("sextant-addons"));
+  assert.ok(drawn > 0, "drawn again when it arrives");
+  assert.doesNotMatch(said(el.render()), /Sextant: Radar/);
+  el.disconnectedCallback();
+});

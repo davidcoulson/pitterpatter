@@ -1386,6 +1386,8 @@ class SextantEdit extends LitElement {
                 { label: "Delete floor", icon: "mdi:delete-outline", danger: true, disabled: this._busy, onClick: () => this._removeFloor() },
               ] })}</h4>
             <div class="row small muted">${(f.receivers || []).length} proxies · ${(f.zones || []).filter((z) => !z.no_go).length} rooms · ${(f.zones || []).filter((z) => z.no_go).length} no-go · ${(f.subzones || []).length} spots${(f.access_points || []).length ? ` · ${f.access_points.length} access point${f.access_points.length === 1 ? "" : "s"}` : ""}</div>
+            ${slot("tools").some((t) => t.id === "radar") ? nothing
+              : html`<p class="small muted">The mmWave tool and a room's mmWave settings come with the add-on <a href="https://github.com/davidcoulson/sextant-radar" target="_blank" rel="noopener">Sextant: Radar</a>.</p>`}
             <details class="more"><summary>More options</summary>
             <div class="row small muted">Level: storey number, 0 = ground, -1 = basement; orders the floor picker top-down. Elevation: this floor's finished floor above the ground floor's, so ceiling height plus the floor structure; blank assumes 3 m a storey. Bias: election prior, 1.2 = a 20 % head start every cycle.</div>
             <div class="row">
