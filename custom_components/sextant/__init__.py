@@ -73,9 +73,11 @@ from .storage import (
     load_fp_gains,
     load_fp_refs,
     load_habits,
+    load_kpi_baselines,
     load_layout,
     load_runtime,
     load_truth,
+    load_wifi_heat,
     save_truth,
     save_fp_gains,
     save_fp_refs,
@@ -86,7 +88,7 @@ from .storage import (
     save_layout,
 )
 from .const import BERMUDA_FEATURES, BERMUDA_URL, MIN_BERMUDA_FORK
-from .const import ACCURACY_ENTITY_ID, ADDON_CALIBRATION, ADDON_PEOPLE, ADDON_PEOPLE_APPLE, ADDON_PETS, ADDON_RADAR, ADDON_TOYBOX, ADDON_VACUUMS, ADDON_WIFI, CAT_ACTIVITY_ENTITY_ID, HABIT_PAUSES_ENTITY_ID, HOLIDAY_ENTITY_ID, HOUSEHOLD_FLOOR_ENTITY_ID, PEOPLE_HOME_ENTITY_ID
+from .const import ACCURACY_ENTITY_ID, ADDON_CALIBRATION, ADDON_LAB, ADDON_PEOPLE, ADDON_PEOPLE_APPLE, ADDON_PETS, ADDON_RADAR, ADDON_TOYBOX, ADDON_VACUUMS, ADDON_WIFI, CAT_ACTIVITY_ENTITY_ID, HABIT_PAUSES_ENTITY_ID, HANDED_OVER, HOLIDAY_ENTITY_ID, HOUSEHOLD_FLOOR_ENTITY_ID, PEOPLE_HOME_ENTITY_ID
 from . import history as history_mod
 from . import habits as habits_mod
 from . import bermuda_source
@@ -110,6 +112,7 @@ from . import truth as truth_mod
 from . import tuning_page
 from . import persons as persons_mod
 from . import kpi
+from . import heat as heat_mod
 from . import wifi as wifi_mod
 from . import person_log as person_log_mod
 from . import rooms as rooms_mod
@@ -735,16 +738,15 @@ NO_GO_SNAP_STICK_M = 1.5
 
 # The per-thing tables that have moved to engine_state.py. Never rebound.
 _engine = EngineState()
-group_radar.attach(_engine.hooks)
-group_vacuums.attach(_engine.hooks)
-group_wifi.attach(_engine.hooks)
-group_people.attach(_engine.hooks)
-group_apple.attach(_engine.hooks)
-group_pets.attach(_engine.hooks)
 # Each group by the add-on it is yielded to: what it attaches, and its settings. In the order they are asked.
-_GROUPS = {ADDON_RADAR: (group_radar.attach, group_radar.TUNING), ADDON_VACUUMS: (group_vacuums.attach, group_vacuums.TUNING),
-           ADDON_WIFI: (group_wifi.attach, group_wifi.TUNING), ADDON_PEOPLE: (group_people.attach, group_people.TUNING),
-           ADDON_PEOPLE_APPLE: (group_apple.attach, group_apple.TUNING), ADDON_PETS: (group_pets.attach, group_pets.TUNING)}
+_GROUPS = {
+    ADDON_RADAR: (group_radar.attach, group_radar.TUNING),
+    ADDON_VACUUMS: (group_vacuums.attach, group_vacuums.TUNING),
+    ADDON_WIFI: (group_wifi.attach, group_wifi.TUNING),
+    ADDON_PEOPLE: (group_people.attach, group_people.TUNING),
+    ADDON_PEOPLE_APPLE: (group_apple.attach, group_apple.TUNING),
+    ADDON_PETS: (group_pets.attach, group_pets.TUNING),
+}
 
 _local_tz = None                    # the house's time zone, for the hour of the day
 HABIT_CONFIDENT_SHARE = 0.8         # an election counts toward the habits only when this sure
@@ -1342,7 +1344,13 @@ TUNING_SPEC = {
 # never an error: an automation may still send it, and the Tuning page sends every stored key back.
 REMOVED_TUNING = frozenset({"zone_cross_secs", "zone_cross_floor", "zone_cross_stay_secs", "zone_cross_still_secs",
                             "zone_circle_exit_m", "zone_circle_exit_secs"})
-tuning_page.add(TUNING_SPEC, group_vacuums.TUNING + group_radar.TUNING + group_wifi.TUNING + group_people.TUNING + group_pets.TUNING)   # in the order of the page
+tuning_page.add(TUNING_SPEC, [   # in the order of the page
+    *group_vacuums.TUNING,
+    *group_radar.TUNING,
+    *group_wifi.TUNING,
+    *group_people.TUNING,
+    *group_pets.TUNING,
+])
 # The two as they are with no add-on: _sync_addons starts from them.
 _CORE_TUNING = dict(TUNING_SPEC), {group: dict(rows) for group, rows in tuning_page.PAGE.items()}
 
@@ -1373,6 +1381,8 @@ _NO_PEOPLE = types.SimpleNamespace(
     begin=lambda *args: None, evidence=lambda *args: {"sources": [], "ignored": [], "leave_m": 0.0, "networks": []},
     ask=lambda *args: False, told=lambda person: None, unknown=lambda person: None, rest=lambda *args: None,
     events=lambda *args: None, state=lambda: None, restore=lambda saved: None)
+# With no Sextant: People at all nobody is coming to say more: Bluetooth and Wi-Fi alone say who has left.
+_PEOPLE_ABSENT = types.SimpleNamespace(**{**vars(_NO_PEOPLE), "evidence": lambda *args: None})
 _NO_ADVERTS = types.SimpleNamespace(worn=lambda *args: api_mod.UNREAD, in_use=lambda *args: api_mod.UNREAD, attributes=lambda *args: {})
 _PEOPLE_SECTION = "sextant_runtime_people"
 
@@ -1466,30 +1476,47 @@ async def _wifi_reclaim(hass) -> None:
     await group_wifi.reclaim(hass, hass.data.get(_WIFI_SECTION, {}).pop("moved", ()), hass.data.pop(_WIFI_HEAT, None))
 
 
+def _hooks_with(registered, yielded, late=()) -> dict:
+    """The engine's hooks: each group's own, or for a yielded one what its add-on registered. ``late``: the yielded ones
+    whose add-on has an entry, so that one serving nothing yet is still to come."""
+    made = hooks.new()
+    for addon, (attach, _) in _GROUPS.items():
+        if addon not in yielded:
+            attach(made)
+    for addon, kind, function in registered:
+        hooks.add(made, kind, addon, function)
+    if ADDON_VACUUMS in yielded and ADDON_VACUUMS not in made["things"]:
+        group_vacuums.attach(made)   # the layout says which there are, whoever places them
+    if ADDON_PETS in late and not made["pets"]:
+        hooks.add(made, "pets", ADDON_PETS, _PETS_LATE)
+    if ADDON_PEOPLE in yielded and ADDON_PEOPLE not in late and not made["people"]:
+        hooks.add(made, "people", ADDON_PEOPLE, _PEOPLE_ABSENT)
+    for addon in ADDON_PAYLOAD:   # the core's own fields are of a group it no longer runs
+        if addon in yielded and addon not in made["payload"]:
+            hooks.add(made, "payload", addon, hooks.no_fields)
+    return made
+
+
+_engine.hooks = _hooks_with((), api_mod.DROPPED)   # a replay goes on with these: it has no add-ons
+
+
 @callback
 def _sync_addons(hass) -> None:
     """Give the engine its hooks and the Tuning page its settings: each group's own, or its add-on's while that has an entry.
 
     Called at setup, when an entry comes or goes, and when an add-on registers something or takes it out. Never in a
     recorded tick: a replay has no add-ons, and the groups of the core."""
-    made, registered = hooks.new(), api_mod.addon_hooks(hass)
-    for addon, (attach, _) in _GROUPS.items():
-        if not api_mod.yields(hass, addon):
-            attach(made)
-    for addon, kind, function in registered:
-        hooks.add(made, kind, addon, function)
-    if api_mod.yields(hass, ADDON_VACUUMS) and ADDON_VACUUMS not in made["things"]:
-        group_vacuums.attach(made)   # the layout says which there are, whoever places them
-    if api_mod.yields(hass, ADDON_WIFI) and (heat := group_wifi.disown()):
+    yielded = {addon for addon in FAMILY[1:] if api_mod.yields(hass, addon)}
+    late = {addon for addon in yielded if api_mod.addon_owns(hass, addon)}
+    made = _hooks_with(api_mod.addon_hooks(hass), yielded, late)
+    if ADDON_WIFI in yielded and (heat := group_wifi.disown()):
         hass.data[_WIFI_HEAT] = heat
-    if api_mod.yields(hass, ADDON_PETS) and not made["pets"]:
-        hooks.add(made, "pets", ADDON_PETS, _PETS_LATE)
-    for addon in ADDON_PAYLOAD:   # the core's own fields are of a group it no longer runs
-        if api_mod.yields(hass, addon) and addon not in made["payload"]:
-            hooks.add(made, "payload", addon, hooks.no_fields)
     _wifi_state(hass, _engine)   # from the source that is going, for the one that comes
-    if api_mod.yields(hass, ADDON_PEOPLE_APPLE):
+    if ADDON_PEOPLE_APPLE in yielded:
         group_apple.disown()
+    for addon, held in ((ADDON_PEOPLE, _gps_held), (ADDON_WIFI, _wifi_held), (ADDON_PEOPLE_APPLE, _adverts_held)):
+        if addon in yielded - late:
+            held.clear()   # a last word is held for an add-on that is coming, and none is
     kept, had, heard = _people_state(hass, _engine), _people(_engine), _presence(_engine)
     _engine.hooks = made
     hears = _presence(_engine)   # an add-on's is wrapped anew at every sync, as People's is
@@ -6282,7 +6309,8 @@ def _update_person_sensors(state, hass):
                 candidates, persons_mod.choose_gps(known["sources"], presence, last_heard, home, known["leave_m"]),
                 now, stale, home, known["leave_m"])[1]
             here = any(p == "here" and not any(c["ent"] == e for c in left) for e, p in presence_by_ent.items())
-        if not (here or wifi_home) and not gps_read and prev_visit and now >= max(_events_from, read_at + EVENTS_SETTLE_S):
+        waited = people is not _PEOPLE_ABSENT or prev_visit.get("via") == "gps"   # else Bluetooth's or Wi-Fi's silence is the word
+        if not (here or wifi_home) and not gps_read and waited and prev_visit and now >= max(_events_from, read_at + EVENTS_SETTLE_S):
             _gps_unknown.add(person)
             _settle_visits.pop(person, None)
             if person in _wifi_lost:   # nor does Wi-Fi's return tell anything: as after its hour
@@ -10508,6 +10536,7 @@ async def async_setup(hass, config):
             _keep_radar_rooms(hass)
 
         await _check_moved_calibration(hass)   # here, where the layout has been read
+        await _check_moved_groups(hass)
 
         _LOGGER.info("The Sextant integration is fully initialized")
 
@@ -10760,9 +10789,10 @@ async def _set_up_entry(hass, entry):
     @callback
     def _on_entry_change(change, changed) -> None:
         """Any integration's config entry was added, removed or changed state."""
-        if change is not ConfigEntryChange.UPDATED and changed.domain in _GROUPS:
+        if change is not ConfigEntryChange.UPDATED and changed.domain in HANDED_OVER:
             _sync_addons(hass)   # Home Assistant says ADDED before it sets the add-on up
             _stop_yielded(hass)
+            entry.async_create_background_task(hass, _check_moved_groups(hass), "sextant check moved groups")
         if change is ConfigEntryChange.ADDED and changed.domain == ADDON_TOYBOX:
             ir.async_delete_issue(hass, DOMAIN, _MOVED_TOYBOX)   # what moved to it is back
         if changed.domain == ADDON_CALIBRATION:
@@ -11593,6 +11623,73 @@ async def _check_moved_calibration(hass) -> None:
             ir.async_delete_issue(hass, DOMAIN, "moved_calibration")
     except Exception:  # only a notice: never fail setup over it
         _LOGGER.exception("Could not check whether calibration has moved to Sextant: Calibration")
+
+
+def _on_a_floor(what):
+    """Whether something of this kind is placed on a floor."""
+    async def placed(_hass, layout) -> bool:
+        return any(isinstance(f, dict) and f.get(what) for f in layout.get("floor") or [])
+    return placed
+
+
+async def _used_lab(hass, _layout) -> bool:
+    return bool(await load_kpi_baselines(hass, strict=True))
+
+
+async def _used_vacuums(_hass, layout) -> bool:
+    return bool(layout.get("robots"))
+
+
+async def _used_wifi(hass, layout) -> bool:
+    return (bool(layout.get("person_wifi") or layout.get("wifi_ignored")) or await _on_a_floor("access_points")(hass, layout)
+            or bool(heat_mod.clean(await load_wifi_heat(hass))["cells"]))
+
+
+async def _used_people(_hass, layout) -> bool:
+    owners = persons_mod.owners(layout)
+    return bool(owners.keys() - persons_mod.pet_persons(owners, layout.get("thing_classes") or {}))
+
+
+async def _used_apple(hass, layout) -> bool:
+    classes, owned = layout.get("thing_classes") or {}, [t for things in persons_mod.owners(layout).values() for t in things]
+    return (any(classes.get(t) in ("phone", "watch", "tablet", "laptop") for t in owned)
+            and bool(hass.config_entries.async_entries("private_ble_device")))
+
+
+async def _used_pets(_hass, layout) -> bool:
+    return any(cls in ("cat", "dog") for cls in (layout.get("thing_classes") or {}).values())
+
+
+# Of each group that can be dropped: whether what is stored says that this house used it, and what its notice says.
+_MOVED = {
+    ADDON_LAB: (_used_lab, "The Lab and Advice pages, the stability figures with their saved baselines and the proxy report are not available until it is installed. The saved baselines are kept. Positions, rooms and people are not affected."),
+    ADDON_VACUUMS: (_used_vacuums, "Until it is installed, robot vacuums are not shown on the plan and their sensors are not available. The vacuums you lined up stay lined up, and their sensors keep their names and history."),
+    ADDON_RADAR: (_on_a_floor("radars"), "Until it is installed, the mmWave sensors on your plan place nothing: no targets are drawn, no location pins come from them, the rooms do not use them, and the count of untracked people is not available. The sensors you placed stay where they are."),
+    ADDON_WIFI: (_used_wifi, "Until it is installed, the house Wi-Fi no longer says that somebody is home when Bluetooth has lost them, gives no hint of their floor, and the signal map does not grow. The access points you placed, the trackers you picked and the signal map are kept."),
+    ADDON_PEOPLE: (_used_people, "Until it is installed, there are no events when somebody arrives, leaves or changes rooms, so automations that wait for one do not run. GPS places nobody, and the Slept In sensors are not available. Bluetooth still says who is home and in which room. The GPS trackers you picked and the sensors' history are kept."),
+    ADDON_PEOPLE_APPLE: (_used_apple, "Until it is installed, Sextant does not know whether an Apple Watch is on a wrist, or whether an iPhone, iPad or Mac is in use. A watch left on a table can then speak for its owner. The devices and their owners are kept. It needs Sextant: People as well."),
+    ADDON_PETS: (_used_pets, "Until it is installed, cats and dogs are placed like any other thing: a cat near an outside wall can read Outside, a dog in the garden can read a room, and pets earn no activity points. Your pets, their tags and their settings are kept."),
+}
+
+
+async def _check_moved_groups(hass) -> None:
+    """Say in Repairs where each dropped group went, to a house that used it and has no such add-on. Its entry, running
+    or not, clears the notice. Only stored data decides, so one the user ignored is not taken away and made anew."""
+    for addon, (used, what) in _MOVED.items():
+        issue_id, url = f"moved_{addon}", f"https://github.com/davidcoulson/{addon.replace('_', '-')}"
+        try:
+            layout = get_layout(hass)
+            layout = layout if isinstance(layout, dict) else {}   # a fresh install's is an empty list
+            # Asked again after the wait for a store: the add-on may have come meanwhile.
+            if (addon in api_mod.DROPPED and not api_mod.addon_owns(hass, addon) and await used(hass, layout)
+                    and not api_mod.addon_owns(hass, addon)):
+                ir.async_create_issue(hass, DOMAIN, issue_id, is_fixable=False, severity=ir.IssueSeverity.WARNING,
+                                      translation_key="moved_group", learn_more_url=url,
+                                      translation_placeholders={"name": ADDON_NAMES[addon], "url": url, "what": what})
+            else:
+                ir.async_delete_issue(hass, DOMAIN, issue_id)
+        except Exception:  # only a notice: never fail setup over it
+            _LOGGER.exception("Could not check whether this house needs %s", ADDON_NAMES[addon])
 
 
 def _range_samples(hass) -> dict[str, list[float]]:

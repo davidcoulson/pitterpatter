@@ -268,6 +268,38 @@ def test_a_source_that_changes_while_settling_starts_from_what_was_told(house, m
     assert cycle()[3] == LEFT
 
 
+# --- the group is dropped, and its add-on late or not there at all ------------------- #
+
+def _dropped(monkeypatch, *, entry):
+    late = {ADDON_PEOPLE} if entry else ()
+    monkeypatch.setattr(sextant._engine, "hooks", sextant._hooks_with((), frozenset({ADDON_PEOPLE}), late))
+    if not entry:
+        monkeypatch.setattr(sextant, "_gps_held", {})   # as _sync_addons does
+
+
+@pytest.mark.parametrize("entry", [False, True])
+def test_someone_bluetooth_loses_has_left_unless_an_add_on_is_still_to_speak(house, monkeypatch, entry):
+    _states, cycle, _written = house
+    _start(monkeypatch, {"arrived": 5.0, "departed": None, "via": "ble"})
+    _dropped(monkeypatch, entry=entry)
+    cycle()
+    assert sextant._person_visits[PERSON]["arrived"] == 5.0, "quiet, and still here"
+    monkeypatch.setattr(sextant, "_events_from", time.time() - 1)   # settled
+    monkeypatch.setattr(sextant, "_presence_of", lambda *_a: "away")
+    cycle()
+    assert (sextant._person_visits[PERSON]["arrived"] is None) is not entry
+    assert (PERSON in sextant._gps_unknown) is entry
+
+
+def test_someone_gps_alone_had_at_home_is_not_told_to_come_home_when_the_add_on_comes(gps_only, monkeypatch):
+    _states, cycle = gps_only
+    _dropped(monkeypatch, entry=False)
+    assert cycle()[1] != "gps", "nobody reads it, and nobody is waited for"
+    assert PERSON in sextant._gps_unknown and sextant._person_visits[PERSON]["arrived"] == 5.0
+    _next_source(monkeypatch)
+    assert cycle()[1:] == ("gps", APP, [])
+
+
 # --- the core yields to the add-on --------------------------------------------------- #
 
 def test_the_nights_go_to_the_add_on_and_come_back(hass, monkeypatch):

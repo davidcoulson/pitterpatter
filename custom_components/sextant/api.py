@@ -22,7 +22,7 @@ from homeassistant.helpers.service import async_register_admin_service
 
 from . import activity, calibration, election_log, history, person_log, runtime, watch_adverts, wifi, world
 from .const import (
-    ADDON_COMMANDS, ADDON_NAMES, ADDON_RADAR, ADDON_SECTIONS, ADDON_SERVICES, DOMAIN, FAMILY, GROUP_COMMANDS, GROUP_TAPS, HANDED_OVER,
+    ADDON_COMMANDS, ADDON_NAMES, ADDON_RADAR, ADDON_SECTIONS, ADDON_SERVICES, DOMAIN, DROPPED, FAMILY, GROUP_COMMANDS, GROUP_TAPS, HANDED_OVER,
     PLACED_FIELDS, SHARED_SECTIONS)
 from .storage import LAYOUT_LOCK, get_layout, get_layout_for_edit, get_layout_version, load_truth, save_layout
 
@@ -78,8 +78,8 @@ def addon_owns(hass, domain: str) -> bool:
 
 
 def yields(hass, addon: str) -> bool:
-    """Whether the core leaves this add-on's group of rules to it, running or not."""
-    return addon in HANDED_OVER and addon_owns(hass, addon)
+    """Whether the core leaves this add-on's group of rules to it, running or not, and for a dropped group installed or not."""
+    return addon in DROPPED or (addon in HANDED_OVER and addon_owns(hass, addon))
 
 
 class SextantApi:

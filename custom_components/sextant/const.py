@@ -62,6 +62,8 @@ FAMILY = ("sextant", ADDON_TOYBOX, ADDON_CALIBRATION, ADDON_VACUUMS, ADDON_RADAR
 # The groups whose every part this core can leave to the add-on: only these are yielded to one that has an entry. An
 # add-on made for a newer core has an entry here too, and refuses to run. Each add-on's own branch puts its group in.
 HANDED_OVER = frozenset({ADDON_VACUUMS, ADDON_LAB, ADDON_RADAR, ADDON_WIFI, ADDON_PEOPLE, ADDON_PEOPLE_APPLE, ADDON_PETS})
+# Those that are no longer the core's at all, whether their add-on is installed or not.
+DROPPED: frozenset[str] = frozenset()
 # The websocket commands and the sextant.* services an add-on may answer (api.py): no others.
 ADDON_COMMANDS = frozenset({"sextant/calibration/status", "sextant/calibration/action"})
 # The commands of the groups, and whose each is: the add-on answers while the group is yielded to it, else the core.
