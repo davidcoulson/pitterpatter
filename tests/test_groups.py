@@ -13,26 +13,22 @@ GROUPS = sorted(PACKAGE.glob("group_*.py"))
 
 # What each group reads of the core. A name more is a decision to take, not a list to keep up: never an election's table.
 CORE_NAMES = {
-    "apple": set(),
     "pets": {"_tuning"},
 }
 
 # What the rest of the package reads of each group, by the file that does.
 GROUP_NAMES = {
-    "apple": {"__init__.py": {"TUNING", "attach", "disown", "setup"}},
     "pets": {"__init__.py": {"TUNING", "attach"}},
 }
 
 # The settings of the Tuning page each group brings (TUNING in its file).
 SETTINGS = {
-    "apple": set(),
     "pets": {"outside_faint_prox", "outside_faint_m", "outside_near_m", "door_pet_out_secs"},
 }
 # Declared by a group, for a step that is the core's (and off without the setting).
 CORE_STEPS = {"door_pet_out_secs"}
 
 MOVED = {
-    "apple": {"_phone_use", "_watch_worn"},
     "pets": {"_faint_signal"},
 }
 
@@ -95,7 +91,7 @@ def test_every_group_is_attached_at_import():
     """No setup has run here: a cycle that finds a group missing would sweep the settings of its things."""
     attached = {kind: list(owners) for kind, owners in sextant._engine.hooks.items()}
     assert attached == {"things": ["vacuums"], "adjust_fix": [], "forget": [], "floor_moved": [], "floor_factors": [],
-                        "floor_cells": [], "presence": [], "payload": [ADDON_RADAR, ADDON_WIFI], "people": [ADDON_PEOPLE], "adverts": ["apple"], "pets": ["pets"]}
+                        "floor_cells": [], "presence": [], "payload": [ADDON_RADAR, ADDON_WIFI], "people": [ADDON_PEOPLE], "adverts": [], "pets": ["pets"]}
     # "vacuums" is the core's own, of the layout; Radar's and Wi-Fi's are empty fields, and People speaks for itself
     assert {owner for owners in attached.values() for owner in owners} == {_name(path) for path in GROUPS} | {"vacuums", ADDON_RADAR, ADDON_WIFI, ADDON_PEOPLE}
 

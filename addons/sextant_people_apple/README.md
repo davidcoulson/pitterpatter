@@ -46,9 +46,9 @@ the folder yourself.
 ## Removing
 
 Delete the **Sextant: Apple Devices** entry under Settings > Devices & services,
-then remove the download in the Marketplace. Sextant then does this work itself
-again. A later Sextant release will take its own part out; from then on, removing
-this add-on ends it.
+then remove the download in the Marketplace. The reading ends with it: Sextant
+then no longer knows whether a watch is worn or a phone, iPad or Mac is in use,
+and goes by movement and the charger sensors alone.
 
 ## Problems and source
 

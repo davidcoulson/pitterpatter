@@ -111,9 +111,15 @@ when the watch had already been still for four hours (`watch_still_secs`):
 that watch was left behind. If the phone is on another floor the watch only needs to have been still
 for ten minutes.
 
+What Apple devices say of themselves is read by the add-on
+[Sextant: Apple Devices](https://github.com/davidcoulson/sextant-people-apple)
+(it needs [Sextant: People](https://github.com/davidcoulson/sextant-people) as
+well). Without it the lock state of every watch is unknown, and so is whether an
+iPhone is in use: the rules above and the charger sensor below decide.
+
 An Apple Watch says whether it is on a wrist and unlocked: a bit in what it
 broadcasts, which clears when the watch locks, the moment it comes off a wrist,
-and stays clear on a table or its charger. Sextant reads it for a watch added
+and stays clear on a table or its charger. The add-on reads it for a watch added
 through Private BLE Device (its tracker shows the address the watch uses now).
 A watch that says it is worn speaks for its owner, ahead of any phone, even
 one that just moved or is placed better; a watch that says it is locked takes no
@@ -129,7 +135,7 @@ there until the two agree (`together_hold`): a phone fix just over the wall
 would otherwise move you to and fro. While the two place you together, both have a
 combined-shapes badge on the [Live](live.md) page and your `with` attribute
 names the watch. The rules above, and the charger sensor below,
-decide only while the lock state is unknown: no Private BLE tracker for the
+decide only while the lock state is unknown: no add-on, no Private BLE tracker for the
 watch, or nothing heard from it within `stale_after_secs`. A watch put on but
 not yet unlocked counts as locked, so the phone places you until you unlock it.
 The `considered` list shows `worn` true or false when it is known, and on the

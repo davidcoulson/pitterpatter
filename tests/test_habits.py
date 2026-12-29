@@ -102,7 +102,7 @@ def test_a_pause_covers_its_things_and_classes_until_it_ends():
 
 def test_the_floor_prior_skips_charging_things_unworn_watches_and_pauses(monkeypatch):
     import types
-    from sextant import watch_adverts
+    import apple_addon
     core = sextant
     s = habits.new_store()
     now = __import__("time").time()
@@ -117,9 +117,9 @@ def test_the_floor_prior_skips_charging_things_unworn_watches_and_pauses(monkeyp
     assert core._habit_floor_factors(core._engine, hass, layout, "ph", ["Second", "Ground"]) == {}   # on its charger
     charging["sensor.ph_battery_state"] = "Not Charging"
     assert core._habit_floor_factors(core._engine, hass, layout, "ph", ["Second", "Ground"])["Second"] > 0.9
-    monkeypatch.setattr(watch_adverts, "worn_now", lambda *a: False)
+    apple_addon.says(monkeypatch, worn=lambda *a: False)
     assert core._habit_floor_factors(core._engine, hass, layout, "w", ["Second"]) == {}               # off a wrist
-    monkeypatch.setattr(watch_adverts, "worn_now", lambda *a: None)
+    apple_addon.says(monkeypatch, worn=lambda *a: None)
     assert core._habit_floor_factors(core._engine, hass, layout, "w", ["Second"]) != {}               # unknown: the habit stands
     layout["habit_pauses"] = [{"until": now + 60, "classes": ["watch"]}]
     assert core._habit_floor_factors(core._engine, hass, layout, "w", ["Second"]) == {}               # paused

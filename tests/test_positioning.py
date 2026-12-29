@@ -3116,9 +3116,9 @@ def test_a_phone_may_follow_its_owners_watch_into_a_closed_room(monkeypatch):
     """23:08: Michelle's watch made it into the Master Bedroom 134 s after the door shut; her
     phone, placed 185 s after, was held on the Catwalk until the door next opened."""
     from types import SimpleNamespace as NS
-    from sextant import watch_adverts
+    import apple_addon
     worn = {"watch": None}
-    monkeypatch.setattr(watch_adverts, "worn_now", lambda hass, ent, stale: worn["watch"])
+    apple_addon.says(monkeypatch, worn=lambda hass, ent, stale: worn["watch"])
     states = {}
     hass = NS(states=NS(get=states.get))
     layout = {"thing_owners": {"phone": "person.m", "watch": "person.m", "bag": "person.m", "cat_tag": "person.c",

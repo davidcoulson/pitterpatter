@@ -96,7 +96,6 @@ from . import tag_battery
 from . import activity as activity_mod
 from . import api as api_mod
 from . import hooks
-from . import group_apple
 from . import group_pets
 from . import layout_check
 from . import election_log
@@ -735,7 +734,6 @@ NO_GO_SNAP_STICK_M = 1.5
 _engine = EngineState()
 # Each group by the add-on it is yielded to: what it attaches, and its settings. In the order they are asked.
 _GROUPS = {
-    ADDON_PEOPLE_APPLE: (group_apple.attach, group_apple.TUNING),
     ADDON_PETS: (group_pets.attach, group_pets.TUNING),
 }
 
@@ -1486,8 +1484,6 @@ def _sync_addons(hass) -> None:
     late = {addon for addon in yielded if api_mod.addon_owns(hass, addon)}
     made = _hooks_with(api_mod.addon_hooks(hass), yielded, late)
     _wifi_state(hass, _engine)   # from the source that is going, for the one that comes
-    if ADDON_PEOPLE_APPLE in yielded:
-        group_apple.disown()
     for addon, held in ((ADDON_PEOPLE, _gps_held), (ADDON_WIFI, _wifi_held), (ADDON_PEOPLE_APPLE, _adverts_held)):
         if addon in yielded - late:
             held.clear()   # a last word is held for an add-on that is coming, and none is
@@ -5383,6 +5379,9 @@ _gps_unknown = set()
 # person -> (room, floor) while in a real room.
 _person_places = {}
 EVENTS_SETTLE_S = 300.0
+# How long an in-use bit is shown with no newer advert. Not stale_after_secs (45 s live): a still
+# iPhone goes up to a minute between adverts (David's, 2026-12-02). Decisions keep stale_after_secs.
+BIT_AGE = 120.0
 # The Wi-Fi signal map (by who serves Wi-Fi) and the room habits are saved this often, on their own.
 _wifi_heat_saved_at = 0.0
 WIFI_HEAT_SAVE_EVERY_S = 600.0
@@ -6095,7 +6094,6 @@ def _update_person_sensors(state, hass):
     sensor_mod.ensure_person_sensors(hass, list(by_person), pets)
     rows = {r.get("ent"): r for r in (hass.data.get(DOMAIN, {}).get("apitricords") or []) if isinstance(r, dict)}
     chargers = layout.get("thing_charging_entity") or {}
-    from . import watch_adverts  # noqa: PLC0415
     now, stale = time.time(), _tuning(layout, "stale_after_secs")
     home = (getattr(hass.config, "latitude", None), getattr(hass.config, "longitude", None))
     trackers = hass.data.get("sextant_trackers") or {}
@@ -6169,10 +6167,10 @@ def _update_person_sensors(state, hass):
         watches_now = {c["ent"]: c["worn"] for c in candidates if c.get("worn") is not None}
         # iPhones: in use or locked, shown. Read again over BIT_AGE: decisions above keep stale_after_secs.
         phones_now = {c["ent"]: v for c in candidates if c.get("cls") == "phone"
-                      and (v := _advert(state, "in_use", hass, c["ent"], max(stale, watch_adverts.BIT_AGE))) is not None}
+                      and (v := _advert(state, "in_use", hass, c["ent"], max(stale, BIT_AGE))) is not None}
         # Macs and iPads say the same of themselves. Shown only, and read for every one they own: most are not candidates.
         screens_now = {e: v for e in things if classes.get(e) in ("laptop", "tablet")
-                       and (v := _advert(state, "in_use", hass, e, max(stale, watch_adverts.BIT_AGE), (layout.get("thing_ids") or {}).get(e))) is not None}
+                       and (v := _advert(state, "in_use", hass, e, max(stale, BIT_AGE), (layout.get("thing_ids") or {}).get(e))) is not None}
         # A locked watch is on nobody's wrist (as in persons.pick): it says nothing of whether they are
         # home, unless it is all they have. The person log still shows it.
         logged_presence = presence_by_ent
@@ -10738,18 +10736,6 @@ async def _check_bermuda(hass) -> None:
         _LOGGER.exception("Could not check the installed Bermuda")
 
 
-def _stop_yielded(hass) -> None:
-    """Stop the loops of the groups an add-on has taken over. A setup starts them again when it is removed."""
-    if api_mod.yields(hass, ADDON_PEOPLE_APPLE):
-        _stop_watch_log(hass)
-
-
-def _stop_watch_log(hass) -> None:
-    """Once: an add-on that takes over does it before the entry's unload."""
-    if stop := hass.data.pop("sextant_watch_log_stop", None):
-        stop()
-
-
 async def _check_addon(hass, addon: str, started: bool = False) -> None:
     """Say in Repairs when an add-on has an entry but is not running: nobody makes its sensors then."""
     issue_id = f"addon_not_running_{addon}"
@@ -10797,7 +10783,6 @@ async def _set_up_entry(hass, entry):
         """Any integration's config entry was added, removed or changed state."""
         if change is not ConfigEntryChange.UPDATED and changed.domain in HANDED_OVER:
             _sync_addons(hass)   # Home Assistant says ADDED before it sets the add-on up
-            _stop_yielded(hass)
             entry.async_create_background_task(hass, _check_moved_groups(hass), "sextant check moved groups")
         if change is ConfigEntryChange.ADDED and changed.domain == ADDON_TOYBOX:
             ir.async_delete_issue(hass, DOMAIN, _MOVED_TOYBOX)   # what moved to it is back
@@ -10832,9 +10817,6 @@ async def _set_up_entry(hass, entry):
     # (the sensor platform removes legacy duplicated-name entities as it sets up)
     await hass.config_entries.async_forward_entry_setups(entry, _PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(async_update_options))
-    if not api_mod.yields(hass, ADDON_PEOPLE_APPLE) and (stop := group_apple.setup(hass)) is not None:
-        hass.data["sextant_watch_log_stop"] = stop
-        entry.async_on_unload(lambda: _stop_watch_log(hass))
     if (stop := tag_battery.setup_frame_log(hass)) is not None:
         entry.async_on_unload(stop)
 

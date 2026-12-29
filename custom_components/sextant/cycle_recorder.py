@@ -101,7 +101,7 @@ def _guarded(method):
 def _readers() -> list:
     """The name of every reader there is, for the header: a replay by later code then knows which of its questions this
     recording could not have been asked."""
-    from . import sensor, watch_adverts, ws  # noqa: F401, PLC0415 - a reader is known once its module is imported, and these are imported later
+    from . import sensor, ws  # noqa: F401, PLC0415 - a reader is known once its module is imported, and these are imported later
     return sorted(world.READERS)
 
 

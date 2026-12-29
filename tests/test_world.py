@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 import sextant
-from sextant import api, binary_sensor, sensor, switch, watch_adverts, world, ws  # noqa: F401 - a platform names its tick on import
+from sextant import api, binary_sensor, sensor, switch, world, ws  # noqa: F401 - a platform names its tick on import
 from people_addon import engine, link
 
 
@@ -27,7 +27,7 @@ EXPECTED_READERS = {
     "bermuda.async_get_tracked_device_prefixes", "bermuda.async_get_scanner_ages", "bermuda.async_get_readings",
     "bermuda.async_get_scanner_ranging", "bermuda.async_get_tracked_devices", "bermuda.async_get_findmy_accessories",
     "bermuda.async_get_scanner_directory", "bermuda.async_get_readings_by_address", "bermuda.dump",
-    "adverts.worn_now", "adverts.in_use_now", "tags.levels_now", "tags.beacons_now",
+    "tags.levels_now", "tags.beacons_now",
     "registry.device_name", "registry.has", "registry.battery",
     "entries.options", "entries.addon", "config.has_recorder",
     "history.last_charge",
@@ -711,16 +711,6 @@ def test_the_dump_is_recorded_without_its_device_ids():
     assert [round(age) for age in dom["rl_ages"].values()] == [10]
     assert len(sink.calls) == 1 and "made-up-id" not in repr(sink.calls)
     assert run(sextant._dump_devices(_service(RuntimeError("no such action")))) is None
-
-
-def test_a_things_id_is_no_part_of_the_in_use_key(monkeypatch):
-    asked = []
-    monkeypatch.setattr(watch_adverts, "_latest", lambda hass, ent, max_age, irk=None: asked.append(irk))
-    sink = Sink()
-    world.record(sink)
-    assert watch_adverts.in_use_now(None, "laptop", 60, "made-up-id") is None
-    assert asked == ["made-up-id"]
-    assert sink.calls == [("read", None, "adverts.in_use_now", ("laptop", 60), None)]
 
 
 def test_the_last_charge_is_asked_of_the_recorder_once_and_again_after_a_failure(monkeypatch):

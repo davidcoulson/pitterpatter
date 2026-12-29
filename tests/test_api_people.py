@@ -7,14 +7,12 @@ import types
 import pytest
 
 import sextant
-from sextant import api, group_apple, sensor, storage as st, watch_adverts
-from homeassistant.config_entries import ConfigEntryChange, ConfigEntryState, SIGNAL_CONFIG_ENTRY_CHANGED
+from sextant import api, sensor, storage as st
 from sextant.const import ADDON_PEOPLE, ADDON_PEOPLE_APPLE, ADDON_SECTIONS, ADDON_WIFI, SHARED_SECTIONS
 import people_addon
 from conftest import make_hass
 from people_addon import engine
 from test_api_groups import LAYOUT, SECRET, _core_as_it_was, _own, hass  # noqa: F401 - the fixtures
-from test_setup import _Entry, _full_hass
 from test_person_cycle import APP, ARRIVED, LEFT, LOCATION, OTHER, PERSON, _house, _tracker
 
 AT = 1_800_000_000.0
@@ -74,8 +72,9 @@ def test_with_nobody_serving_there_is_no_gps_no_event_and_nothing_of_the_watches
     assert not set(api.ADVERT_FIELDS) & set(written[LOCATION][1])
 
 
-def test_the_add_on_s_people_and_the_core_s_adverts_give_all_of_it(house):
+def test_with_both_sources_serving_all_of_it_is_there(house, monkeypatch):
     states, cycle, written = house
+    _serve(monkeypatch, adverts=_adverts_source(attributes={name: {} for name in api.ADVERT_FIELDS}))
     _down_the_road(states)
     assert cycle() == ("away", "gps", APP, LEFT)
     assert set(api.ADVERT_FIELDS) <= set(written[LOCATION][1])
@@ -522,10 +521,13 @@ def test_an_add_on_s_reader_gets_the_tracker_and_never_the_id(monkeypatch):
     asked = []
     source = _source(api.ADVERT_CALLS)
     source.in_use = lambda *args: asked.append(args)
-    monkeypatch.setattr(watch_adverts, "tracker_of", lambda hass, irk: "device_tracker.ipad" if irk == SECRET else None)
+    entry = types.SimpleNamespace(entry_id="p", data={"irk": SECRET})
+    hass = types.SimpleNamespace(data={}, config_entries=types.SimpleNamespace(async_entries=lambda domain: [entry] if domain == "private_ble_device" else []))
+    named = [types.SimpleNamespace(entity_id=entity) for entity in ("sensor.ipad_distance", "device_tracker.ipad")]
+    monkeypatch.setattr(api.er, "async_entries_for_config_entry", lambda _registry, entry_id: named if entry_id == "p" else [], raising=False)
     adverts = api._shown_adverts(ADDON_WIFI, source)
-    adverts.in_use(None, "ipad", 60, SECRET), adverts.in_use(None, "phone", 60)
-    assert asked == [(None, "ipad", 60, "device_tracker.ipad"), (None, "phone", 60, None)]
+    adverts.in_use(hass, "ipad", 60, SECRET), adverts.in_use(hass, "ipad", 60, "another id"), adverts.in_use(None, "ipad", 60, SECRET), adverts.in_use(hass, "phone", 60)
+    assert asked == [(hass, "ipad", 60, "device_tracker.ipad"), (hass, "ipad", 60, None), (None, "ipad", 60, None), (hass, "phone", 60, None)]
 
 
 def test_an_add_on_s_people_source_is_shown_the_shared_sections_only():
@@ -583,7 +585,7 @@ def test_a_new_source_is_given_what_the_last_one_kept(hass):
     assert given == [{"sleep": {PERSON: NIGHT}, "asked": {PERSON: AT}}]
 
 
-# --- the core yields Apple --------------------------------------------------------------- #
+# --- without Apple's add-on --------------------------------------------------------------- #
 
 def test_with_apple_s_add_on_not_running_every_bit_is_unknown_and_then_the_add_on_s(hass):
     _own(hass, ADDON_PEOPLE_APPLE)
@@ -595,7 +597,7 @@ def test_with_apple_s_add_on_not_running_every_bit_is_unknown_and_then_the_add_o
     assert sextant._adverts(sextant._engine).worn(hass, "watch", 60) == api.UNREAD
     hass.config_entries.by_domain.clear()
     sextant._sync_addons(hass)
-    assert sextant._adverts(sextant._engine) is group_apple.SOURCE
+    assert sextant._adverts(sextant._engine) is sextant._NO_ADVERTS
 
 
 def test_an_unread_bit_is_known_by_its_text(hass, monkeypatch):
@@ -631,56 +633,6 @@ def test_a_watch_left_at_home_brings_nobody_back_while_its_reader_is_away_for_a_
 def test_a_reader_that_does_not_know_is_believed_at_once(watch_at_home, monkeypatch):
     _serve(monkeypatch, adverts=_adverts_source(worn=None))
     assert watch_at_home()[3] == ARRIVED
-
-
-def test_taken_back_since_when_a_watch_is_worn_is_the_sensor_s_word_not_the_core_s_old_one(hass):
-    watches = {"watch": True}
-    group_apple.attributes(watches, {"phone": True}, {}, AT, None)
-    _own(hass, ADDON_PEOPLE_APPLE)
-    hass.config_entries.by_domain.clear()
-    sextant._sync_addons(hass)
-    told = {"watches": watches, "watches_since": {"watch": [AT + 500, False]}}   # taken off and put on again meanwhile
-    found = group_apple.attributes(watches, {}, {}, AT + 900, told)
-    group_apple.disown()
-    assert found["watches_since"] == {"watch": [AT + 500, False]}
-
-
-def test_the_watch_log_is_the_core_s_only_while_it_has_the_group(tmp_path, monkeypatch):
-    async def register_panel(_hass, **_kw):
-        pass
-
-    log, entry = [], _Entry()
-    monkeypatch.setattr(sextant.panel_custom, "async_register_panel", register_panel)
-    monkeypatch.setattr(group_apple, "setup", lambda hass: log.append("on") or (lambda: log.append("off")))
-    hass = _full_hass(tmp_path, entry)
-    before, apple, reloads = hass.config_entries.async_entries, [], []
-    hass.config_entries.async_entries = lambda domain=None: apple if domain == ADDON_PEOPLE_APPLE else before(domain)
-    hass.config_entries.async_schedule_reload = reloads.append
-    changed = types.SimpleNamespace(entry_id="apple", domain=ADDON_PEOPLE_APPLE, state=ConfigEntryState.NOT_LOADED, disabled_by=None)
-
-    def tell(change):
-        sextant.async_dispatcher_send(hass, SIGNAL_CONFIG_ENTRY_CHANGED, change, changed)
-
-    def unload():
-        asyncio.run(sextant.async_unload_entry(hass, entry))
-        while entry.on_unload:
-            entry.on_unload.pop()()
-
-    asyncio.run(sextant.async_setup_entry(hass, entry))
-    assert log == ["on"]
-    apple.append(changed)
-    tell(ConfigEntryChange.ADDED)
-    assert log == ["on", "off"], "before the add-on is set up"
-    unload()
-    asyncio.run(sextant.async_setup_entry(hass, entry))
-    assert log == ["on", "off"], "closed once, and not opened beside the add-on's"
-    apple.clear()
-    tell(ConfigEntryChange.REMOVED)
-    assert reloads == [entry.entry_id] and sextant._adverts(sextant._engine) is group_apple.SOURCE
-    unload()
-    asyncio.run(sextant.async_setup_entry(hass, entry))
-    unload()
-    assert log == ["on", "off", "on", "off"]
 
 
 @pytest.mark.parametrize("state, sleep, asked", [

@@ -1,4 +1,4 @@
-"""The real add-on on the real core: the bits, the watch log and the attributes go over and come back."""
+"""The real add-on on the real core, which does none of it itself: added, away for a while, and removed."""
 import asyncio
 import json
 import time
@@ -10,32 +10,22 @@ import sextant
 import sextant_people_apple
 from house import IN_USE, IPAD, IPAD_AT, LOCKED, WATCH, WATCH_AT, WORN, Entry, House
 from homeassistant.helpers import entity_registry as er
-from sextant import api, group_apple, watch_adverts as core_adverts, world
+from sextant import api, world
 from sextant_people_apple import engine, watch_adverts
 from sextant_people_apple.const import DOMAIN, PARENT
 
 SECRET = "0123456789abcdef-made-up-irk"
-LOG_KEY = "sextant_watch_log_stop"
-
 
 class Both(House):
-    """With the core's own part of the log, as its setup and its listener (test_api_people.py) run it."""
-
-    def core_up(self):
-        if not api.yields(self.hass, DOMAIN) and (stop := group_apple.setup(self.hass)):
-            self.hass.data[LOG_KEY] = stop
-
     def install(self):
         self.entries[DOMAIN] = [Entry(DOMAIN)]
         sextant._sync_addons(self.hass)
-        sextant._stop_yielded(self.hass)
 
     def remove(self):
         self.down()
         self.entries[DOMAIN] = []
         asyncio.run(sextant_people_apple.async_remove_entry(self.hass, self.entry))
         sextant._sync_addons(self.hass)
-        self.core_up()   # the core reloads itself
 
     def adverts(self):
         return sextant._adverts(sextant._engine)
@@ -50,18 +40,15 @@ def house(tmp_path, monkeypatch):
     house.hass.data["sextant"] = {"layout": {"floor": [], "thing_ids": {"robins_ipad": SECRET}, "tuning": {}}}
     house.hass.data["sextant"]["api"] = api.SextantApi(house.hass)
     sextant._sync_addons(house.hass)
-    house.core_up()
     yield house
     sextant._engine.hooks = was
-    for table in (core_adverts._heard, watch_adverts._heard):
-        table.clear()
+    watch_adverts._heard.clear()
     engine.reset()
-    group_apple.disown()
 
 
-def test_the_bits_are_the_add_on_s_and_then_the_core_s_again(house):
+def test_the_bits_are_the_add_on_s_and_nobody_s_without_it(house):
     house.bluetooth.hear(WATCH_AT, WORN)
-    assert house.adverts() is group_apple.SOURCE and house.adverts().worn(house.hass, WATCH, 60) is True
+    assert house.adverts() is sextant._NO_ADVERTS and house.adverts().worn(house.hass, WATCH, 60) == api.UNREAD
     house.install()
     assert house.adverts().worn(house.hass, WATCH, 60) == api.UNREAD, "nobody serves yet"
     house.up()
@@ -70,16 +57,16 @@ def test_the_bits_are_the_add_on_s_and_then_the_core_s_again(house):
     assert house.adverts().worn(house.hass, WATCH, 60) is False and house.adverts().in_use(house.hass, IPAD, 60) is True
     assert house.adverts().worn(house.hass, "watch_unheard", 60) is None
     house.remove()
-    assert house.adverts() is group_apple.SOURCE and house.adverts().worn(house.hass, WATCH, 60) is False
+    assert house.adverts() is sextant._NO_ADVERTS and house.adverts().worn(house.hass, WATCH, 60) == api.UNREAD
     assert api._failing == set()
 
 
-def test_every_advert_is_logged_once_whoever_has_the_log(house):
-    said = [WORN[:-1] + bytes([n]) for n in range(6)]
+def test_every_advert_is_logged_once_while_it_runs(house):
+    said = [WORN[:-1] + bytes([n]) for n in range(5)]
     house.bluetooth.hear(WATCH_AT, said[0])
     house.install()
-    assert len(house.logged()) == 1, "the core's part is written before the add-on starts"
-    house.bluetooth.hear(WATCH_AT, said[1])   # nobody has it
+    house.bluetooth.hear(WATCH_AT, said[1])   # nobody has it yet
+    assert house.logged() == []
     house.up()
     house.bluetooth.hear(WATCH_AT, said[2])
     house.down()   # a reload
@@ -87,17 +74,15 @@ def test_every_advert_is_logged_once_whoever_has_the_log(house):
     house.bluetooth.hear(WATCH_AT, said[3])
     house.remove()
     house.bluetooth.hear(WATCH_AT, said[4])
-    house.hass.data.pop(LOG_KEY)()
-    house.bluetooth.hear(WATCH_AT, said[5])
     rows = [json.loads(line) for line in house.logged()]
-    assert [row["apple"] for row in rows] == [said[n].hex() for n in (0, 2, 3, 4)]
+    assert [row["apple"] for row in rows] == [said[n].hex() for n in (2, 3)]
     assert {tuple(row) for row in rows} == {("t", "e", "addr", "src", "rssi", "apple", "types", "ni", "chg")}
     assert house.bluetooth.listeners == house.bluetooth.followers == house.timers == []
 
 
-def test_since_when_goes_on_over_a_change_of_hands(house):
+def test_since_when_goes_on_from_what_the_sensor_says(house):
     now, worn = time.time(), {WATCH: True}
-    shown = house.adverts().attributes(worn, {}, {}, now - 500, {"watches": worn, "watches_since": {WATCH: [now - 900, False]}})
+    shown = {"watches": worn, "watches_since": {WATCH: [now - 900, False]}}
     house.install()
     house.up()
     shown = house.adverts().attributes(worn, {IPAD: True}, {IPAD: True}, now - 400, shown)
@@ -106,7 +91,7 @@ def test_since_when_goes_on_over_a_change_of_hands(house):
     shown = house.adverts().attributes({WATCH: False}, {IPAD: True}, {}, now - 300, shown)
     assert shown["watches_since"] == {WATCH: [now - 300, False]}
     house.remove()
-    assert house.adverts().attributes({WATCH: False}, {}, {}, now, shown)["watches_since"] == {WATCH: [now - 300, False]}
+    assert house.adverts().attributes({WATCH: False}, {}, {}, now, shown) == {}
 
 
 def test_after_a_time_without_it_the_add_on_does_not_say_an_old_since(house):
@@ -161,13 +146,12 @@ def test_sextant_s_own_reload_leaves_the_add_on_serving(house):
     house.bluetooth.hear(WATCH_AT, WORN)
     house.hass.data["sextant"]["api"] = api.SextantApi(house.hass)   # a new one, and what was registered outlives it
     sextant._sync_addons(house.hass)
-    house.core_up()
     house.tell(PARENT, "LOADED")
     assert house.adverts().worn(house.hass, WATCH, 60) is True and len(house.bluetooth.listeners) == 1 and house.reloads == []
 
 
 @pytest.mark.parametrize("removed", [True, False])
-def test_a_sextant_that_was_disabled_meanwhile_leaves_one_reader_and_one_log(house, removed):
+def test_a_sextant_that_was_disabled_meanwhile_leaves_one_reader_and_one_log_or_none(house, removed):
     house.install()
     house.up()
     house.bluetooth.hear(WATCH_AT, WORN)
@@ -183,12 +167,13 @@ def test_a_sextant_that_was_disabled_meanwhile_leaves_one_reader_and_one_log(hou
     house.entries[PARENT][0].disabled_by = None
     house.entries[PARENT][0].state = type(house.entries[PARENT][0].state).LOADED
     sextant._serve_addons(house.hass)
-    house.core_up()
-    if not removed:
-        assert house.bluetooth.listeners == []
-        house.up()
+    assert house.bluetooth.listeners == []
+    if removed:
+        assert house.adverts() is sextant._NO_ADVERTS
+        return
+    house.up()
     house.bluetooth.hear(WATCH_AT, LOCKED)
-    assert (house.adverts() is group_apple.SOURCE) == removed and house.adverts().worn(house.hass, WATCH, 60) is False
+    assert house.adverts().worn(house.hass, WATCH, 60) is False
     assert len(house.bluetooth.listeners) == 1
     told = house.adverts().attributes({WATCH: False}, {}, {}, 900.0, None)
     assert told["watches_since"] == {WATCH: [900.0, True]}, "nothing from before"

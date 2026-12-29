@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 
 import sextant
 from sextant import sensor as sensor_mod, storage as st
+import apple_addon
 import people_addon
 from conftest import make_hass
 from people_addon import engine
@@ -244,9 +245,8 @@ def test_a_watch_left_at_home_does_not_hold_the_departure_the_phone_showed(tmp_p
 def test_a_locked_watch_heard_at_home_does_not_keep_them_home(tmp_path, monkeypatch):
     """28 Nov 13:36: Eilee went out and left her watch, locked, in her room. Heard every cycle,
     it kept her home. A locked watch is on nobody's wrist: it says nothing of whether they are in."""
-    from sextant import watch_adverts
     worn = {"v": None}
-    monkeypatch.setattr(watch_adverts, "worn_now", lambda *a: worn["v"])
+    apple_addon.says(monkeypatch, worn=lambda *a: worn["v"])
     states, cycle = _house(tmp_path, monkeypatch, watch=True, tuning={"away_after_secs": 120.0})
     assert cycle()[0] != "away"            # lock state unknown: the watch heard now keeps them in, as before
     worn["v"] = False
@@ -255,8 +255,7 @@ def test_a_locked_watch_heard_at_home_does_not_keep_them_home(tmp_path, monkeypa
 
 def test_a_locked_watch_still_counts_when_it_is_all_they_have(tmp_path, monkeypatch):
     """Someone whose watch is their only thing would be away each time it locked."""
-    from sextant import watch_adverts
-    monkeypatch.setattr(watch_adverts, "worn_now", lambda *a: False)
+    apple_addon.says(monkeypatch, worn=lambda *a: False)
     states, cycle = _house(tmp_path, monkeypatch, watch=True, cls="tag", tuning={"away_after_secs": 120.0})
     assert cycle()[0] != "away"
 
