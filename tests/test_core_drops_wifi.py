@@ -14,6 +14,7 @@ from sextant.const import ADDON_COMMANDS, ADDON_NAMES, ADDON_PAYLOAD, ADDON_WIFI
 from test_addon_notice import _with_addon
 from test_requires import house, issues  # noqa: F401 - house is a fixture
 from test_setup import _Entry, run
+from test_ws import tuning_page as drawn_page, tuning_page_sends
 
 sys.path.append(str(Path(__file__).resolve().parents[1] / "addons/sextant_wifi/custom_components"))
 import sextant_wifi  # noqa: E402
@@ -154,9 +155,8 @@ def test_what_is_stored_outlives_saves_restarts_and_a_moved_floor_and_works_agai
         _restart(used)
         _at_home(used)
     assert _stored(used) == before
-    # The Tuning page resets and sends back what it shows, and the stored rest.
-    run(sextant.async_apply_tuning(used.hass, {"wifi_confirm_secs": 0.0, "person_log_hours": 0.0, "wifi_floor_weight": 0.1}, True))
-    run(sextant.async_apply_tuning(used.hass, {"wifi_confirm_secs": 0.0, "person_log_hours": 0.0}, True))
+    drawn = drawn_page(used.hass)
+    assert "wifi_floor_weight" not in drawn[0] and run(tuning_page_sends(used.hass, drawn, {})) == LAYOUT["tuning"]
     assert _stored(used) == before
 
     sextant._frame_moved(used.hass, sextant._engine, "F")
@@ -168,6 +168,7 @@ def test_what_is_stored_outlives_saves_restarts_and_a_moved_floor_and_works_agai
     for task in tasks:
         run(task)
     assert list(engine._wifi_heat["cells"]) == ["G|0|0"] == list(_stored(used)[2]["cells"])
+    assert run(tuning_page_sends(used.hass, drawn, {})) == LAYOUT["tuning"], "the page was open all the time"
     assert engine._wifi_store["aps"] == LEARNED["aps"] and "moved" not in used.hass.data[sextant._WIFI_SECTION]
 
 
@@ -188,6 +189,38 @@ def test_the_add_on_is_served_all_of_it(used):
     for name, (handler, msg) in COMMANDS.items():
         conn = _ask(used.hass, handler, type=name, **msg)
         assert conn.errors == [] and len(conn.results) == 1, name
+
+
+def test_the_access_point_a_phone_is_on_weighs_its_floor_in_the_election(used):
+    def scored(entity):
+        solved = {floor: {"fix": (10.0, 10.0), "conf": 0.5} for floor in ("F", "Up")}
+        candidates = [{"name": floor, "nearest_m": 3.0} for floor in solved]
+        case = sextant._FloorCase(sextant._engine, used.hass, entity, st.get_layout(used.hass), candidates, solved, None, None)
+        sextant._floor_scores(case)
+        return case.scores["Up"] / case.scores["F"]
+
+    _start(used)
+    assert _at_home(used) is False and scored("phone") == 1.0, "without it the floors tie"
+    _set_up(used)
+    assert _at_home(used) is True
+    assert scored("phone") == pytest.approx(0.9), "it was learned on F, and wifi_floor_weight is stored as 0.1"
+    assert scored("keys") == 1.0, "a thing that is no phone or watch of theirs"
+
+
+def test_its_access_points_are_drawn_while_it_has_an_entry_and_keep_their_places_without_one(used):
+    used.hass.config.components = set()
+
+    def drawn():
+        return _ask(used.hass, ws.ws_property, type="sextant/property").results[0][1]["floors"][0]["access_points"]
+
+    _start(used)
+    placed = st.get_layout(used.hass)["floor"][0]["access_points"]
+    assert drawn() == [] and placed == FLOOR["access_points"]
+    entry = _set_up(used)
+    there = drawn()
+    assert [a["mac"] for a in there] == [AP]
+    _unload(used, entry)   # a reload, or disabled: its entry stays
+    assert drawn() == there
 
 
 def test_an_add_on_that_is_not_running_is_waited_for(used):

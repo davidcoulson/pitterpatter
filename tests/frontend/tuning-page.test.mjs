@@ -67,7 +67,7 @@ test("an older server's spec draws every setting under Other, and Apply sends th
     return sent;
   };
   const sent = await sends(SPEC);
-  assert.deepEqual(sent, [{ type: "sextant/tuning/set", settings: { z_wait_s: 7, a_on: false, a_kind: "small" }, reset: true, keep_maps: true }]);
+  assert.deepEqual(sent, [{ type: "sextant/tuning/set", settings: { z_wait_s: 7, a_on: false, a_kind: "small" }, reset: true, keep_maps: true, shown: Object.keys(SPEC) }]);
   assert.deepEqual(await sends(OLD), sent);
 });
 
@@ -76,6 +76,35 @@ test("Apply leaves out a stored setting the server does not declare, which keeps
   const { el, sent } = page(SPEC, { _tuning: { z_wait_s: 7, gone_kind: "auto", gone_map: { a: 1 }, gone_on: true } });
   await el._saveTuning();
   assert.deepEqual(sent[0].settings, { z_wait_s: 7 });
+});
+
+test("Restore defaults names the settings the page was drawn with, so that one that came since stays", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { el, sent } = page(SPEC, { _tuning: { z_wait_s: 7 } });
+  const clicks = [];
+  t.mock.method(document, "createElement", () => ({ style: {}, setAttribute() {}, append() {}, appendChild() {}, focus() {}, remove() {},
+    addEventListener: (type, fn) => { if (type === "click") clicks.push(fn); } }));
+  const asked = el._resetTuning();
+  clicks[0]();   // "Restore defaults" in the dialog
+  await asked;
+  assert.deepEqual(sent, [{ type: "sextant/tuning/set", reset: true, shown: Object.keys(SPEC) }]);
+});
+
+test("Tuning says what comes with Sextant: Wi-Fi, People and Apple Devices, until each has an entry", () => {
+  const link = (repo, name) => `<a href="https://github.com/davidcoulson/sextant-${repo}" target="_blank" rel="noopener">Sextant: ${name}</a>.`;
+  const lines = {
+    sextant_wifi: `How much Wi-Fi counts in choosing a phone's floor comes with the add-on ${link("wifi", "Wi-Fi")}`,
+    sextant_people: `The GPS settings for people, and two more for their phones and watches, come with the add-on ${link("people", "People")}`,
+    sextant_people_apple: `The settings under People for a phone together with a watch do nothing without the add-on ${link("people-apple", "Apple Devices")}`,
+  };
+  const says = (addons) => { const { el } = page(SPEC); el.data.addons = addons; return text(el._renderTuning()); };
+  for (const addon of Object.keys(lines)) {
+    for (const [other, line] of Object.entries(lines)) {
+      assert.equal(says([addon]).includes(line), other !== addon, `${other} with ${addon}`);
+    }
+  }
+  assert.doesNotMatch(says(Object.keys(lines)), /Wi-Fi<|People<|Apple Devices</);
+  assert.doesNotMatch(says(undefined), /Wi-Fi<|People<|Apple Devices</, "an older server does not say who is there");
 });
 
 test("Tuning says which settings come with Sextant: Pets, until its own are there", () => {

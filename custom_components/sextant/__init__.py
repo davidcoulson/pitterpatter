@@ -9273,14 +9273,15 @@ def _register_websocket(hass) -> None:
     hass.data["sextant_ws_registered"] = True
 
 
-async def async_apply_tuning(hass, settings, reset=False, keep_maps=False):
+async def async_apply_tuning(hass, settings, reset=False, keep_maps=False, shown=None):
     """Validate and store tuning overrides (TUNING_SPEC); returns the stored map.
 
     Validation is strict here where a human is typing, and lenient in
     _tuning where the store is read: an unknown key or an out-of-range
     value is refused with the allowed range, rather than silently ignored
     later. A key in REMOVED_TUNING is skipped, sent or stored. ``reset`` drops every override first; ``keep_maps`` spares the
-    map-valued ones, which the panel cannot edit and so cannot send back.
+    map-valued ones, which the panel cannot edit and so cannot send back; ``shown``, the keys a page was drawn with,
+    confines it to those: an add-on that came since has settings the page knows nothing of.
     A stored key nobody declares, which is an add-on's that is not running, stays in every case.
     Shared by the
     sextant.set_tuning service and the panel's websocket command.
@@ -9316,7 +9317,8 @@ async def async_apply_tuning(hass, settings, reset=False, keep_maps=False):
         # a hand-edited non-map is dropped, and so is a setting that no longer exists
         tuning = {k: v for k, v in stored.items() if k not in REMOVED_TUNING} if isinstance(stored, dict) else {}
         if reset:
-            tuning = {k: v for k, v in tuning.items() if k not in TUNING_SPEC or (keep_maps and TUNING_SPEC[k][1] is dict)}
+            tuning = {k: v for k, v in tuning.items() if k not in TUNING_SPEC or (keep_maps and TUNING_SPEC[k][1] is dict)
+                      or (shown is not None and k not in shown)}
         tuning.update(updates)
         if tuning:
             data["tuning"] = tuning
@@ -9676,6 +9678,8 @@ def _register_calibration_services(hass) -> None:
         staged = await hass.async_add_executor_job(reframe)
         for name, _t in transforms:
             counts[name]["wifi_map_cells_dropped"] = sum(cells(name) for cells in _engine.hooks["floor_cells"].values())
+            if not _engine.hooks["floor_cells"]:
+                counts[name]["wifi_map_cells_note"] = "Not counted: Sextant: Wi-Fi is not running. Once it runs, it drops the cells it kept for this floor."
         return (None if dry or not any(v["truth_marks"] for v in counts.values()) else (staged, store)), counts
 
     def _switch_frames(layout_import, transforms, marks):

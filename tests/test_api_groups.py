@@ -18,7 +18,7 @@ from conftest import make_hass
 import test_floor_steps
 from test_api import _Entries, _reloaded_api
 from test_setup import _Entry, _full_hass
-from test_ws import _Conn
+from test_ws import _Conn, tuning_page as drawn_page, tuning_page_sends
 
 SECRET = "0123456789abcdef-an-irk"
 LAYOUT = {"floor": [{"name": "F", "scale": 50.0, "receivers": []}], "robots": {"vacuum.rocky": {"floor": "F"}},
@@ -314,6 +314,23 @@ def test_a_stored_setting_nobody_declares_blocks_no_save_and_is_kept(hass):
     assert storage.get_layout(hass)["tuning"] == {"robot_trail": False} and "section_of_an_absent_add_on" in storage.get_layout(hass)
 
 
+def test_a_tuning_page_drawn_before_an_add_on_came_leaves_its_settings_alone(hass):
+    stored = hass.data["sextant"]["layout"]["tuning"]
+    stored.update(robot_trail=False, zone_switch_secs=12)
+    page = drawn_page(hass)
+    assert "robot_trail" not in page[0]
+    _own(hass, ADDON_VACUUMS)
+    api.get(hass).register_tuning(ADDON_VACUUMS, BLOCKS)   # the page is still open
+    assert asyncio.run(tuning_page_sends(hass, page, {"zone_switch_secs": 25})) == {"zone_switch_secs": 25, "robot_trail": False}
+    assert asyncio.run(tuning_page_sends(hass, page)) == {"robot_trail": False}, "Restore defaults is of what it shows"
+    assert asyncio.run(tuning_page_sends(hass, drawn_page(hass))) is None, "drawn again, it shows them"
+
+    stored = {"zone_switch_secs": 12, "robot_trail": False}
+    asyncio.run(storage.save_layout(hass, {**storage.get_layout(hass), "tuning": stored}))
+    assert _apply(hass, {}, True, shown=["zone_switch_secs", "robot_nope"]) == {"robot_trail": False}, "a name that is no setting does nothing"
+    assert _apply(hass, {}, True) == {}, "a service, or an older page, sends no list: all of them"
+
+
 # --- the layout's sections ------------------------------------------------------
 
 
@@ -478,6 +495,17 @@ def test_a_layout_payload_that_goes_on_failing_is_warned_of_once(hass, caplog):
     assert len(caplog.records) == 1
 
 
+def test_the_layout_answer_says_which_add_ons_have_an_entry(hass):
+    def told():
+        conn = _Conn()
+        asyncio.run(ws.ws_layout_get(hass, conn, {"id": 1, "type": "sextant/layout/get"}))
+        return conn.results[0][1]["addons"]
+
+    assert told() == []
+    _own(hass, ADDON_WIFI, ADDON_CALIBRATION)   # neither has registered anything
+    assert told() == [ADDON_CALIBRATION, ADDON_WIFI]
+
+
 def test_the_layout_answer_has_the_add_on_s_fields(hass):
     _own(hass, ADDON_WIFI)
     api.get(hass).register_hook(ADDON_WIFI, "payload", lambda what: {"access_points": [{"mac": "a"}]})
@@ -514,7 +542,7 @@ def test_a_command_goes_to_its_add_on_or_says_that_there_is_none(hass):
         return {"asked": msg["type"]}
 
     removers = [api.get(hass).register_command(name, answer) for name in ADDON_COMMANDS]
-    _own(hass, *GROUPS, ADDON_LAB)
+    _own(hass, *GROUPS, ADDON_LAB, ADDON_CALIBRATION)
     for name in ADDON_COMMANDS:
         assert _call(hass, name).results == [(1, {"asked": name})]
     for remove in removers:

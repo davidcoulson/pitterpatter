@@ -11,7 +11,7 @@ import cycle_house as house
 from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange, ConfigEntryState
 from homeassistant.exceptions import Unauthorized
 from sextant import api, cycle_recorder, ws
-from sextant.const import (ADDON_CALIBRATION, ADDON_COMMANDS, ADDON_SERVICES, ADDON_TOYBOX, HABIT_PAUSES_ENTITY_ID,
+from sextant.const import (ADDON_CALIBRATION, ADDON_COMMANDS, ADDON_NAMES, ADDON_SERVICES, ADDON_TOYBOX, HABIT_PAUSES_ENTITY_ID,
                            PEOPLE_HOME_ENTITY_ID, TOYBOX_ENTITY_IDS)
 from conftest import make_hass
 from test_cycle_recorder import _always_off  # noqa: F401 - the fixture is used by being here
@@ -540,41 +540,61 @@ def test_commands_and_services_go_to_the_add_on_or_refuse(tmp_path):
     assert got == list(calls.items())
 
 
-def test_a_non_admin_call_never_reaches_an_add_on_s_handler(tmp_path):
+def _house_with_every_add_on(tmp_path):
+    """A core where every add-on has its entry and answers each of its commands; what reached one of them."""
     hass, services = _with_calibration(tmp_path, types.SimpleNamespace(entry_id="cal"))
+    hass.config_entries.by_domain.update({addon: [types.SimpleNamespace(entry_id=addon)] for addon in ADDON_COMMANDS.values()})
     reached = []
-
-    async def handler(*args):
-        reached.append(args)
-        return {}
-
-    for name in (STATUS, ACTION):
+    for name in ADDON_COMMANDS:
+        async def handler(_hass, msg):
+            reached.append(msg["type"])
+            return {}
         api.get(hass).register_command(name, handler)
+    return hass, services, reached
+
+
+def _ask(hass, name, is_admin):
+    conn = _Conn()
+    conn.user = types.SimpleNamespace(is_admin=is_admin)
+    asyncio.run(getattr(ws, "ws_" + name.removeprefix("sextant/").replace("/", "_"))(hass, conn, {"id": 1, "type": name, "action": "start"}))
+    return conn
+
+
+@pytest.mark.parametrize("name", ADDON_COMMANDS)   # each was for administrators when the core answered it itself
+def test_a_command_reaches_its_add_on_only_from_an_administrator_and_while_it_has_an_entry(tmp_path, name):
+    hass, _, reached = _house_with_every_add_on(tmp_path)
+    with pytest.raises(Unauthorized):
+        _ask(hass, name, False)
+    assert reached == []
+    assert _ask(hass, name, True).results == [(1, {})] and reached == [name]
+
+    hass.config_entries.by_domain[ADDON_COMMANDS[name]] = []   # removed, and a handler of it left behind
+    gone = _ask(hass, name, True)
+    assert gone.results == [] and reached == [name]
+    assert gone.errors == [(1, "sextant_error", f"{ADDON_NAMES[ADDON_COMMANDS[name]]} is not installed, or not running")]
+
+
+def test_a_non_admin_s_service_call_never_reaches_the_add_on(tmp_path):
+    hass, services, reached = _house_with_every_add_on(tmp_path)
+
+    async def handler(call):
+        reached.append(call)
+
     for name in ADDON_SERVICES:
         api.get(hass).register_service(name, handler)
-    commands = {STATUS: ws.ws_calibration_status, ACTION: ws.ws_calibration_action}
 
-    async def ask(user):
-        """How many of the seven calls were refused."""
-        refused = 0
-        conn = _Conn()
-        conn.user = user
-        for name, command in commands.items():
-            try:
-                await command(hass, conn, {"id": 1, "type": name, "action": "start"})
-            except Unauthorized:
-                refused += 1
-        for name, data in CALLS.items():
-            call = _Call(**data)
-            call.user = user
-            try:
-                await services[name](call)
-            except Unauthorized:
-                refused += 1
-        return refused
+    def call(name, is_admin):
+        made = _Call(**CALLS[name])
+        made.user = types.SimpleNamespace(is_admin=is_admin)
+        asyncio.run(services[name](made))
 
-    assert asyncio.run(ask(types.SimpleNamespace(is_admin=False))) == 7 and reached == []
-    assert asyncio.run(ask(types.SimpleNamespace(is_admin=True))) == 0 and len(reached) == 7
+    for name in CALLS:
+        with pytest.raises(Unauthorized):
+            call(name, False)
+    assert reached == []
+    for name in CALLS:
+        call(name, True)
+    assert len(reached) == len(CALLS) == 5
 
 
 @pytest.mark.parametrize("answer", [None, "r0|r1", [("r0|r1", [8.0])], {1: [8.0]}, {"r0|r1": 8.0}, {"r0|r1": "8.0"},

@@ -40,6 +40,25 @@ def _hass_with_layout(tmp_path, layout=None):
     return hass
 
 
+def tuning_page(hass):
+    """The Tuning page as it is drawn now: the settings as sextant/layout/get gives them, and what is stored."""
+    return ws._tuning_spec_json(sextant.TUNING_SPEC), dict(st.get_layout(hass).get("tuning") or {})
+
+
+async def tuning_page_sends(hass, page, changed=None):
+    """Apply on that page with these values changed, or Restore defaults: as sextant-health.js sends it
+    (tests/frontend/tuning-page.test.mjs holds it to that). The settings stored after it."""
+    spec, stored = page
+    msg = {"id": 2, "type": "sextant/tuning/set", "reset": True, "shown": list(spec)}
+    if changed is not None:
+        values = {**stored, **changed}
+        msg |= {"keep_maps": True, "settings": {k: v for k, v in values.items() if k in spec and spec[k]["type"] != "map" and v != spec[k]["default"]}}
+    conn = _Conn()
+    await ws.ws_tuning_set(hass, conn, msg)
+    assert conn.errors == [], conn.errors
+    return st.get_layout(hass).get("tuning")
+
+
 def _layout():
     return {"floor": [{"name": "F", "scale": 100.0, "receivers": [{"entity_id": "r0", "cords": {"x": 0, "y": 0}}],
                        "zones": [], "subzones": []}], "tuning": {"zone_switch_secs": 30}}

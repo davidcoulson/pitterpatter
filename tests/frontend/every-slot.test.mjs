@@ -289,6 +289,17 @@ test("an add-on that knows only pictures and tabs still works", async () => {
   assert.equal(globalThis.sextantAddons.interface, 1);
 });
 
+test("Edit says that access points come with Sextant: Wi-Fi, until it has an entry", () => {
+  const floor = { name: "F", scale: 100, zones: [], subzones: [], receivers: [], access_points: [{ mac: "aa", cords: { x: 1, y: 1 } }] };
+  const el = element("sextant-edit", { floor: "F" });
+  Object.assign(el, { _draft: { floor: [floor] }, _setup() {}, toggleAttribute() {} });
+  const says = (addons) => { el.data = { ...el.data, addons }; return said(el.render()); };
+  const line = 'Placing Wi-Fi access points, and seeing them on the plan, comes with the add-on <a href="https://github.com/davidcoulson/sextant-wifi" target="_blank" rel="noopener">Sextant: Wi-Fi</a>.';
+  assert.ok(says(["sextant_radar"]).includes(line));
+  assert.doesNotMatch(says(["sextant_wifi"]), /Sextant: Wi-Fi/);
+  assert.doesNotMatch(says(undefined), /Sextant: Wi-Fi/, "an older server does not say who is there");
+});
+
 test("Edit says that mmWave comes with Sextant: Radar, until its tool is there", () => {
   delete globalThis.sextantAddons;
   const floor = { name: "F", scale: 100, zones: [], subzones: [], receivers: [] };

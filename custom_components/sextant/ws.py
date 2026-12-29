@@ -28,7 +28,7 @@ from homeassistant.components import websocket_api
 
 from . import api, bermuda_source, layout_check, world
 from . import history as history_mod
-from .const import ADDON_COMMANDS, ADDON_NAMES, PROBE_BEACON_UUID
+from .const import ADDON_COMMANDS, ADDON_NAMES, ADDON_WIFI, PROBE_BEACON_UUID
 from . import fingerprint as fingerprint_mod
 from . import truth as truth_mod
 from . import robots as robots_mod
@@ -53,8 +53,9 @@ def _error(connection, msg, message, code="sextant_error"):
 
 
 async def _to_addon(hass, connection, msg) -> None:
-    """Answer a command with an add-on's handler (api.register_command), or say there is none."""
-    if (handler := api.command(hass, msg["type"])) is None:
+    """Answer a command with an add-on's handler (api.register_command), or say there is none. A handler left behind by
+    an add-on whose entry is gone answers nobody."""
+    if (handler := api.command(hass, msg["type"])) is None or not api.addon_owns(hass, ADDON_COMMANDS[msg["type"]]):
         return _error(connection, msg, f"{ADDON_NAMES[ADDON_COMMANDS[msg['type']]]} is not installed, or not running")
     try:
         payload = await handler(hass, msg)
@@ -272,6 +273,7 @@ async def ws_layout_get(hass, connection, msg):
         "scanner_diagnostics": _safe(lambda: core._scanner_diagnostics(hass, layout or ""), {"unmatched_receivers": [], "unplaced_scanners": []}),
         "tuning_spec": _tuning_spec_json(core.TUNING_SPEC),
         "features": sorted(bermuda_source.async_features(hass)),
+        "addons": sorted(addon for addon in ADDON_NAMES if api.addon_owns(hass, addon)),   # those with an entry, running or not
         **core.addon_payload("layout"),
     })
 
@@ -380,6 +382,7 @@ async def ws_layout_save(hass, connection, msg):
     vol.Optional("keep_maps"): bool,
     vol.Optional("settings", default=dict): dict,
     vol.Optional("reset", default=False): bool,
+    vol.Optional("shown"): [str],   # the settings the page was drawn with; without it a reset is of all there are
 })
 @websocket_api.require_admin
 @websocket_api.async_response
@@ -390,7 +393,7 @@ async def ws_tuning_set(hass, connection, msg):
             hass, msg.get("settings") or {}, bool(msg.get("reset")),
             # A save from the panel resets and resends what it shows, which
             # leaves out the maps; Restore defaults does not ask to keep them.
-            keep_maps=bool(msg.get("keep_maps")))
+            keep_maps=bool(msg.get("keep_maps")), shown=msg.get("shown"))
     except Exception as e:  # noqa: BLE001 - HomeAssistantError or ValueError: message for the user
         return _error(connection, msg, e)
     connection.send_result(msg["id"], {"tuning": tuning})
@@ -1870,6 +1873,9 @@ async def ws_property(hass, connection, msg):
     layout = get_layout(hass)
     # registration.solve searches the anchors for agreeing sets: off the loop.
     out = await hass.async_add_executor_job(property_view.view, layout if isinstance(layout, dict) else {})
+    if not api.addon_owns(hass, ADDON_WIFI):   # nobody can place or hide one then; the layout keeps them
+        for floor in out["floors"]:
+            floor["access_points"] = []
     out["home"] = {"lat": getattr(hass.config, "latitude", None), "lon": getattr(hass.config, "longitude", None)}
     out["map_tiles"] = "map_tiles" in hass.config.components
     connection.send_result(msg["id"], out)

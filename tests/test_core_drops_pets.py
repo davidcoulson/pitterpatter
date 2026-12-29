@@ -11,11 +11,12 @@ import sextant
 from sextant import api, storage as st
 from sextant.const import ADDON_PETS
 
-from pets_addon import SETTINGS, engine, sextant_pets
+from pets_addon import SETTINGS, sextant_pets
 from test_addon_notice import _to, _with_addon
 from test_api_groups import _core_as_it_was  # noqa: F401 - the fixture
 from test_requires import house, issues  # noqa: F401 - house is a fixture
 from test_setup import run
+from test_ws import tuning_page, tuning_page_sends
 
 MOVED = ("sextant", "moved_" + ADDON_PETS)
 STORED = {"thing_classes": {"meg": "cat", "rex": "dog"}, "thing_owners": {"meg": "person.meg"},
@@ -90,7 +91,11 @@ def test_a_house_without_the_add_on_goes_on_and_loses_nothing_stored(home):
 
 def test_the_panel_saves_its_settings_page_without_losing_the_add_on_s(home):
     _start(home)
-    run(sextant.async_apply_tuning(home.hass, {"person_log_hours": 0.0}, reset=True, keep_maps=True))
+    drawn = tuning_page(home.hass)
+    run(tuning_page_sends(home.hass, drawn, {}))
+    _nothing_is_lost(home)
+    _install(home)   # the page is still open
+    run(tuning_page_sends(home.hass, drawn, {}))
     _nothing_is_lost(home)
 
 
@@ -132,10 +137,9 @@ def test_the_add_on_is_given_all_of_it(home):
 def test_its_settings_are_on_the_tuning_page_where_they_were(home):
     _start(home)
     _install(home)
-    for group, after, settings in engine.TUNING:
-        keys = list(sextant.tuning_page.PAGE[group])
-        at = keys.index(after) + 1
-        assert keys[at:at + len(settings)] == list(settings), group
+    rooms, occupancy = (list(sextant.tuning_page.PAGE[group]) for group in ("Rooms", "Occupancy"))
+    assert rooms[rooms.index("outside_secs") + 1:][:3] == ["outside_faint_prox", "outside_faint_m", "outside_near_m"]
+    assert occupancy[occupancy.index("door_leave_secs") + 1] == "door_pet_out_secs"
 
 
 # --- it is there and does not run --------------------------------------------------------- #

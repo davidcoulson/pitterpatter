@@ -412,6 +412,9 @@ export function tabTag(tab, ctx, defined = (tag) => customElements.get(tag)) {
   return tags.get(tab);
 }
 
+/** Whether an add-on has no entry in Home Assistant, by the answer of sextant/layout/get; false while that is not known. */
+export const absent = (data, addon) => !!data?.addons && !data.addons.includes(addon);
+
 // Tools that put no corners on the map: the map stays on "select" for every one but these.
 const DRAWING = ["zone", "subzone", "circle", "nogo"];
 export const mapTool = (tool) => (DRAWING.includes(tool) ? tool : "select");
