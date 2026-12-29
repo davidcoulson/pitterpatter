@@ -146,6 +146,7 @@ RADAR_TUNING = [("Robots and mmWave", None, {
     "mmwave_hold_s": ((10.0, float, 0.0, 3600.0), "Keep a lost target for (s)", "where a radar loses someone they stay, counted and their room occupied, this long; a room's own 'Stays occupied for' on the Edit page overrides it"),
 })]
 
+
 def _row(label, text):
     return None if label is None else (label, text)
 
