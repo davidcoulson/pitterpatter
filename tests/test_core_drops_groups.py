@@ -190,16 +190,18 @@ def test_without_the_add_on_the_hooks_are_those_of_one_that_serves_nothing(hass,
 
 
 def test_an_add_on_whose_entry_is_gone_serves_nothing_any_more(hass, drop):  # noqa: F811
-    """Its unload failed, so what it registered is still there."""
+    """Its unload failed, so what it registered is still there. No setting of the vacuums stays declared, and Radar's
+    are the core's to declare only while Radar has an entry."""
     drop(ADDON_VACUUMS, ADDON_RADAR)
     _own(hass, ADDON_VACUUMS, ADDON_RADAR)
     api.get(hass).register_hook(ADDON_VACUUMS, "things", lambda layout: {"rocky": True})
     api.get(hass).register_tuning(ADDON_VACUUMS, BLOCKS)
     api.get(hass).room_presence(ADDON_RADAR, {("F", "Den"): {"count": 1, "held": 0}})
     assert _owners()["things"] == [ADDON_VACUUMS] and sextant.TUNING_SPEC["robot_poll_secs"][0] == 45.0
+    assert "mmwave_fusion" in sextant.TUNING_SPEC
     hass.config_entries.by_domain.clear()
     sextant._sync_addons(hass)
-    assert _owners()["things"] == ["vacuums"] and "robot_poll_secs" not in sextant.TUNING_SPEC
+    assert _owners()["things"] == ["vacuums"] and not {"robot_poll_secs", "mmwave_fusion"} & set(sextant.TUNING_SPEC)
     with pytest.raises(ValueError, match="does not have the radar group"):
         api.get(hass).room_presence(ADDON_RADAR, {("F", "Den"): {"count": 1, "held": 0}})
 
