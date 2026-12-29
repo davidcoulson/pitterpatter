@@ -574,7 +574,7 @@ class SextantApi:
         return await calibration.revert_floor_corrections(self._hass, floor, reason, selftest, if_version)
 
     async def reset_corrections(self, floor: str) -> int:
-        """Remove every correction on this floor, the offsets Sextant wrote into Bermuda too: how many."""
+        """Remove this floor's corrections, the offsets Sextant wrote into Bermuda too: how many. A proxy with ``calibrate`` false keeps its own."""
         return await calibration.reset_corrections(self._hass, floor)
 
     async def set_auto_flag(self, enabled: bool) -> None:
