@@ -134,7 +134,8 @@ where people are. What it adds, and what Sextant has in its place:
   device accounts for counts as an untracked person and keeps the room's
   occupancy sensor on.
 - Roborock vacuums placed from their own maps, lined up with the plan by
-  the rooms both maps name.
+  the rooms both maps name, with the add-on
+  [Sextant: Vacuums](https://github.com/davidcoulson/sextant-vacuums).
 - Bermuda management from the panel: track, untrack, Find My accessories,
   Tiles followed across address rotation (with the fork).
 - Rooms as sensors: an occupancy binary per room that names the people,

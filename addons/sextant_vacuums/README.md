@@ -26,9 +26,9 @@ A vacuum is placed from its own map, so it needs no tag and no Bluetooth.
    nothing to fill in.
 4. Refresh the browser.
 
-It takes the vacuums over from Sextant as they are: those you lined up stay
-lined up, and their sensors keep their names and history. The sensors stay
-Sextant's own.
+Vacuums you lined up before, here or in a Sextant that still placed them
+itself, stay lined up, and their sensors keep their names and history. The
+sensors stay Sextant's own.
 
 ## Line a vacuum up
 
@@ -58,16 +58,15 @@ A restart works too, and is needed when an update changes the config flow.
 
 ## Disabling and removing
 
-**Disabling it stops placing the vacuums** until you enable it again or remove
-it. Sextant does not place them in its stead while it is only disabled. The
-vacuums stay lined up, and their sensors stay.
+**Disabling or removing it stops placing the vacuums** until it is back:
+Sextant does not place them itself. The vacuums stay lined up, and their
+sensors stay.
 
 To remove it:
 
 1. Under Settings > Devices & services, delete the **Sextant: Vacuums** entry.
-   Sextant then places the vacuums by itself again, as before the add-on. A
-   later Sextant release will take its own part out; from then on, removing
-   this add-on ends the placing of vacuums.
+   An older Sextant, which still has its own part for vacuums, then places
+   them by itself again.
 2. Only then remove the download in the Marketplace, and restart Home Assistant.
 
 If it fails to start, or its files were deleted while its entry is still there,
