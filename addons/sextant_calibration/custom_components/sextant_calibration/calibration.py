@@ -205,7 +205,8 @@ async def save(hass, held: dict | None = None) -> None:
     # Copies, taken together here on the event loop: the state goes on changing while this waits. Only the tails are
     # copied here (milliseconds); rounding every reading took 0.4 s for 118 proxies, so that is done off the loop.
     frozen = {
-        "saved_at": time.time(),
+        # The window's age, so of its last sample: a save at every stop must not make it any younger.
+        "saved_at": cal.get("sampled_at", time.time()),
         "results": {floor: dict(result) for floor, result in cal["results"].items()},
         "applied": {floor: dict(factors) for floor, factors in cal["applied"].items()},
         "samples": {key: values[-STATE_SAMPLES_PER_PAIR:] for key, values in cal["samples"].items()},
@@ -248,6 +249,7 @@ async def restore(hass) -> None:
     saved_at = payload.get("saved_at")
     fresh = isinstance(saved_at, (int, float)) and time.time() - saved_at <= STATE_MAX_AGE
     if fresh and isinstance(payload.get("samples"), dict):
+        cal["sampled_at"] = saved_at   # the published version wrote the time of the save: the best there is
         for key, values in payload["samples"].items():
             if isinstance(values, list):
                 cal["samples"][key] = SampleWindow(
@@ -294,6 +296,8 @@ async def round_once(hass, cal: dict) -> str | None:
             samples = cal["samples"].setdefault(pair, SampleWindow())
             for distance in distances:
                 samples.append(distance)
+            if distances:
+                cal["sampled_at"] = time.time()
     now = time.time()
     cal.setdefault("matched_placed", {}).update({slug: now for slug in ranges["matched"] if slug in receivers})
     cal["sample_attempt"] = cal["sample_source"] = ranges["source"]
@@ -943,6 +947,8 @@ async def _set_auto(hass, cal: dict, enabled: bool) -> None:
         _next_run(cal)
         # Deliberately keeps cal["samples"]: a restored or still-warm window
         # means the first solve after enabling has history to work with.
+        if time.time() - cal.get("sampled_at", time.time()) > STATE_MAX_AGE:
+            cal["samples"] = {}
         cal.update(
             {
                 "state": "sampling",

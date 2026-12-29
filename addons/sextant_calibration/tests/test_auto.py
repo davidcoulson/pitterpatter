@@ -903,3 +903,37 @@ def test_the_window_has_one_store(tmp_path, monkeypatch):
     run(calibration.save(hass))
     run(calibration.save(hass))
     assert made == [(1, "sextant_calibration_state")]
+
+
+def test_the_saved_window_ages_from_its_last_sample_not_from_the_save(tmp_path, monkeypatch):
+    hass = house(tmp_path)
+    cal = calibration.get_state(hass)
+    _clock(monkeypatch)
+    now = calibration.time.time
+    cal["receivers"] = calibration.receiver_map(sextant.api.get(hass).proxies())
+    tx, rx = list(cal["receivers"])[:2]
+
+    async def ranges():
+        return {"pairs": {f"{tx}|{rx}": [2.0]}, "matched": [], "source": "dump"}
+    monkeypatch.setattr(sextant.api.get(hass), "proxy_ranges", ranges)
+    run(calibration.round_once(hass, cal))
+    sampled_at = now()
+
+    def restored():
+        hass.data.pop("sextant_calibration")
+        state = calibration.get_state(hass)
+        run(calibration.restore(hass))
+        return state
+
+    monkeypatch.setattr(calibration, "time", types.SimpleNamespace(time=lambda: sampled_at + 3600))
+    run(calibration.save(hass))
+    assert hass._store_backing["sextant_calibration_state"]["saved_at"] == sampled_at
+    again = restored()
+    run(calibration.save(hass))   # as every stop does: it must not make the window any younger
+    assert restored()["samples"] and again["samples"]
+
+    monkeypatch.setattr(calibration, "time", types.SimpleNamespace(time=lambda: sampled_at + calibration.STATE_MAX_AGE + 1))
+    _no_tasks(hass)
+    state = calibration.get_state(hass)
+    run(calibration.set_auto(hass, True))
+    assert state["samples"] == {}
