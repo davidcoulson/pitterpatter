@@ -5816,6 +5816,8 @@ async def _save_runtime(hass, final=False):
         rows = _rows_with_last_seen(rows, _last_seen)
         kept = _people_state(hass, _engine)
         visits, marks = _told_visits(_people(_engine)), dict(_wifi_lost)
+        if _people(_engine) is _PEOPLE_ABSENT:   # since when they are away; the next start is in the same doubt
+            visits.update({p: _person_visits[p] for p in _gps_unknown if _person_visits[p].get("arrived") is None})
         if api_mod.yields(hass, ADDON_WIFI):   # the add-on may not come up after the restart: mark who is home on Wi-Fi
             for person, v in visits.items():
                 if v.get("via") == "wifi":
@@ -6301,7 +6303,7 @@ def _update_person_sensors(state, hass):
             _wifi_lost.setdefault(person, given)
         via = persons_mod.home_via(presence, gps, wifi_home)
         # Nobody reads GPS: no word that who was home by it has left, and the next source would tell an arrival.
-        read_at, here = _gps_held[person][1] if person in _gps_held else 0.0, presence == "here"
+        read_at, here = max(_served_at, _gps_held[person][1] if person in _gps_held else 0.0), presence == "here"
         if here and not gps_read and person in _gps_held:
             # Nor is a watch that GPS last ruled out, as left behind, a word that they are back.
             known = _gps_held[person][0]
@@ -6309,16 +6311,19 @@ def _update_person_sensors(state, hass):
                 candidates, persons_mod.choose_gps(known["sources"], presence, last_heard, home, known["leave_m"]),
                 now, stale, home, known["leave_m"])[1]
             here = any(p == "here" and not any(c["ent"] == e for c in left) for e, p in presence_by_ent.items())
-        waited = people is not _PEOPLE_ABSENT or prev_visit.get("via") == "gps"   # else Bluetooth's or Wi-Fi's silence is the word
-        if not (here or wifi_home) and not gps_read and waited and prev_visit and now >= max(_events_from, read_at + EVENTS_SETTLE_S):
+        # With no add-on Bluetooth's or Wi-Fi's silence ends the visit, but it is no word that they are away: whom the
+        # next to read GPS finds at home has not arrived.
+        ends = people is _PEOPLE_ABSENT and prev_visit.get("via") != "gps"
+        if (not via and now >= read_at + EVENTS_SETTLE_S if ends else
+                not (here or wifi_home) and not gps_read and prev_visit and now >= max(_events_from, read_at + EVENTS_SETTLE_S)):
             _gps_unknown.add(person)
             _settle_visits.pop(person, None)
             if person in _wifi_lost:   # nor does Wi-Fi's return tell anything: as after its hour
                 _wifi_lost[person] = now - WIFI_LOST_S - 1
         else:
             _gps_unknown.discard(person)
-            if via or gps_read or prev_visit.get("via") != "gps":
-                _person_visits[person] = persons_mod.visit(_person_visits.get(person), via, last_heard, now)
+        if ends or (person not in _gps_unknown and (via or gps_read or prev_visit.get("via") != "gps")):
+            _person_visits[person] = persons_mod.visit(_person_visits.get(person), via, last_heard, now)
         people.rest(hass, layout, person, _person_places.get(person), person in pets, now)
         try:
             if _tuning(layout, "person_log_hours") > 0:
@@ -11642,7 +11647,7 @@ async def _used_vacuums(_hass, layout) -> bool:
 
 async def _used_wifi(hass, layout) -> bool:
     return (bool(layout.get("person_wifi") or layout.get("wifi_ignored")) or await _on_a_floor("access_points")(hass, layout)
-            or bool(heat_mod.clean(await load_wifi_heat(hass))["cells"]))
+            or bool(heat_mod.clean(await load_wifi_heat(hass, strict=True))["cells"]))
 
 
 async def _used_people(_hass, layout) -> bool:

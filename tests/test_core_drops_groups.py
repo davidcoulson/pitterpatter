@@ -12,7 +12,7 @@ from sextant import api, const, sensor, storage as st
 from sextant.const import ADDON_LAB, ADDON_PEOPLE, ADDON_PEOPLE_APPLE, ADDON_PETS, ADDON_RADAR, ADDON_VACUUMS, ADDON_WIFI
 
 from test_addon_notice import _to, _with_addon
-from test_api_groups import GROUPS, _call, _core_as_it_was, _own, _owners, hass  # noqa: F401 - the fixtures
+from test_api_groups import BLOCKS, GROUPS, _call, _core_as_it_was, _own, _owners, hass  # noqa: F401 - the fixtures
 from test_person_cycle import PERSON
 from test_requires import house, issues  # noqa: F401 - house is a fixture
 from test_setup import run
@@ -152,6 +152,18 @@ def test_a_store_that_cannot_be_read_fails_no_setup_and_changes_no_notice(house,
     assert "Sextant: Lab" in caplog.text
 
 
+def test_a_signal_map_that_cannot_be_read_changes_no_notice(house, monkeypatch, drop):  # noqa: F811
+    drop(ADDON_WIFI)
+    run(st.save_wifi_heat(house.hass, HEAT))
+    _setup(house, {"floor": [FLOOR]})
+
+    async def broken():
+        raise OSError("unreadable")
+    monkeypatch.setattr(st._wifi_heat_store(house.hass), "async_load", broken)
+    run(sextant._check_moved_groups(house.hass))
+    assert set(_notices(house)) == {ADDON_WIFI}
+
+
 def test_every_group_has_a_notice_text_of_its_own():
     assert set(sextant._MOVED) == ALL
     for addon in sextant._MOVED:
@@ -175,6 +187,21 @@ def test_without_the_add_on_the_hooks_are_those_of_one_that_serves_nothing(hass,
     assert _owners() == {**late, "pets": [] if ADDON_PETS in addons else late["pets"], "people": [ADDON_PEOPLE] if ADDON_PEOPLE in addons else late["people"]}
     assert sextant._engine.hooks == sextant._hooks_with((), frozenset(addons)), "what a replay runs with"
     assert sextant.TUNING_SPEC == spec, "still declared, so what is stored stays valid"
+
+
+def test_an_add_on_whose_entry_is_gone_serves_nothing_any_more(hass, drop):  # noqa: F811
+    """Its unload failed, so what it registered is still there."""
+    drop(ADDON_VACUUMS, ADDON_RADAR)
+    _own(hass, ADDON_VACUUMS, ADDON_RADAR)
+    api.get(hass).register_hook(ADDON_VACUUMS, "things", lambda layout: {"rocky": True})
+    api.get(hass).register_tuning(ADDON_VACUUMS, BLOCKS)
+    api.get(hass).room_presence(ADDON_RADAR, {("F", "Den"): {"count": 1, "held": 0}})
+    assert _owners()["things"] == [ADDON_VACUUMS] and sextant.TUNING_SPEC["robot_poll_secs"][0] == 45.0
+    hass.config_entries.by_domain.clear()
+    sextant._sync_addons(hass)
+    assert _owners()["things"] == ["vacuums"] and sextant.TUNING_SPEC["robot_poll_secs"][0] != 45.0
+    with pytest.raises(ValueError, match="does not have the radar group"):
+        api.get(hass).room_presence(ADDON_RADAR, {("F", "Den"): {"count": 1, "held": 0}})
 
 
 def test_the_pets_of_an_add_on_that_is_late_wait_and_of_none_do_not(hass, drop):  # noqa: F811

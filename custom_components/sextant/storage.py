@@ -512,12 +512,14 @@ def _wifi_heat_store(hass) -> Store:
 
 
 @world.reads("store.wifi_heat")
-async def load_wifi_heat(hass):
+async def load_wifi_heat(hass, strict=False):
     """The stored signal map as written, or None when there is none or it
-    cannot be read (heat.clean makes it safe to use)."""
+    cannot be read, which ``strict`` raises (heat.clean makes it safe to use)."""
     try:
         return await _wifi_heat_store(hass).async_load()
     except Exception as e:
+        if strict:
+            raise
         _LOGGER.warning("Could not load the Wi-Fi signal map; starting empty: %s", e)
         return None
 
