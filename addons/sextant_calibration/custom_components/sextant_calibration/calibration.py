@@ -186,11 +186,11 @@ def _solved(cal: dict, result: dict, version: int | None) -> None:
 
 
 def _drop_old(cal: dict) -> None:
-    """Forget the pairs not heard within STATE_MAX_AGE; a time in the future is as old."""
+    """Forget the pairs not heard within STATE_MAX_AGE; a time in the future is as old, but for a clock put right a little."""
     if cal.get("mode") == "manual" and cal.get("state") == "sampling":
         return   # all its own readings, and a clock set back must not cost them
     now, samples = time.time(), cal.get("samples") or {}
-    for pair in [pair for pair, window in samples.items() if not 0 <= now - window.at <= STATE_MAX_AGE]:
+    for pair in [pair for pair, window in samples.items() if not -60 <= now - window.at <= STATE_MAX_AGE]:
         del samples[pair]
 
 

@@ -1011,7 +1011,7 @@ def test_a_proxy_that_returns_starts_a_new_window(tmp_path, monkeypatch):
     assert list(cal["samples"][silent]) == [4.0]
 
 
-@pytest.mark.parametrize("shift", [-1, calibration.STATE_MAX_AGE + 1])
+@pytest.mark.parametrize("shift", [-3600, calibration.STATE_MAX_AGE + 1])
 def test_readings_too_old_or_from_the_future_are_not_used(tmp_path, monkeypatch, shift):
     hass, cal, _heard, _live, _silent = _two_pairs(tmp_path, monkeypatch)
     run(calibration.round_once(hass, cal))
@@ -1021,11 +1021,18 @@ def test_readings_too_old_or_from_the_future_are_not_used(tmp_path, monkeypatch,
         run(calibration.action(hass, SOLVE))
 
 
+def test_a_clock_put_back_a_little_costs_nothing(tmp_path, monkeypatch):
+    hass, cal, _heard, live, silent = _two_pairs(tmp_path, monkeypatch)
+    run(calibration.round_once(hass, cal))
+    _later(monkeypatch, -5)
+    assert list(calibration.window(hass)) == [live, silent]
+
+
 def test_a_manual_runs_readings_stay_while_it_runs(tmp_path, monkeypatch):
     hass, cal, _heard, live, silent = _two_pairs(tmp_path, monkeypatch)
     run(calibration.round_once(hass, cal))
     cal.update(mode="manual", state="sampling")
-    _later(monkeypatch, -5)   # the clock was set back
+    _later(monkeypatch, -3600)   # the clock was set back
     assert list(calibration.window(hass)) == [live, silent]
 
 
