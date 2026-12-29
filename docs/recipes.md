@@ -221,7 +221,8 @@ stays at home, under *Wi-Fi keeps them home* on the People card. With
 By Bluetooth alone the message comes about 20 minutes after the watch or tag was
 last heard: 15 until you are away, and the 5 in the automation. Another GPS
 source that goes with you can make it sooner, and Wi-Fi that still hears your
-watch makes it later. If the watch or tag stayed at home too, no message comes.
+watch can make it later. A watch or tag that stayed at home too prevents the
+message, unless GPS (with Sextant: People) shows it was left behind.
 
 ```yaml
 alias: Alex left his phone
