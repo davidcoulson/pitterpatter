@@ -51,7 +51,7 @@ def test_a_dropped_group_is_yielded_with_no_entry_too(hass, drop):  # noqa: F811
 def _setup(house, layout, addon=None):  # noqa: F811
     run(st.save_layout(house.hass, layout))
     if addon == ADDON_LAB:
-        run(st.save_kpi_baselines(house.hass, {"before": {"t": 1.0}}))
+        house.hass._store_backing[st.STORAGE_KEY_KPI] = {"before": {"t": 1.0}}
     house.private_ble = [types.SimpleNamespace(entry_id="p", domain="private_ble_device", state=None, data={})] if addon == ADDON_PEOPLE_APPLE else []
     entries = house.hass.config_entries.async_entries
     house.hass.config_entries.async_entries = lambda domain: house.private_ble if domain == "private_ble_device" else entries(domain)
@@ -144,7 +144,7 @@ def test_a_notice_that_stands_is_not_deleted_first(house, monkeypatch, drop):  #
 def test_a_store_that_cannot_be_read_fails_no_setup_and_changes_no_notice(house, monkeypatch, drop, caplog):  # noqa: F811
     drop(ADDON_LAB, ADDON_PETS)
 
-    async def broken(_hass, strict=False):
+    async def broken(_hass):
         raise ValueError("unreadable")
     monkeypatch.setattr(sextant, "load_kpi_baselines", broken)
     _setup(house, PET)

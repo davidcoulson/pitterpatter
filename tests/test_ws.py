@@ -308,112 +308,6 @@ def test_bermuda_commands_explain_a_missing_api(tmp_path, monkeypatch):
     assert "update Bermuda" in conn.errors[-1][2]
 
 
-def test_kpi_metrics_match_the_command_line_tool():
-    from sextant import kpi
-    sys.path.insert(0, "tools")
-    import flap_kpi
-    rows = [{"state": s, "last_changed": f"2026-09-17T05:{m:02d}:00+00:00"}
-            for m, s in enumerate(["Kitchen", "Kitchen", "Office", "Kitchen", "unknown", "Office"])]
-    assert kpi.compute_metrics(rows, 1.0) == flap_kpi.compute_metrics(rows, 1.0)
-    per = {"sensor.a_sextant_zone": kpi.compute_metrics(rows, 1.0)}
-    assert kpi.summarise(per) == flap_kpi.summarise(per)
-    # Recorder rows come as objects or minimal dicts; both feed the metrics.
-    from datetime import datetime, timezone
-    objs = [types.SimpleNamespace(state="A", last_changed=datetime(2026, 9, 17, tzinfo=timezone.utc)), {"state": "B", "last_changed": "2026-09-17T00:10:00+00:00"}]
-    assert kpi.compute_metrics(kpi.rows_from_recorder(objs), 1.0)["changes"] == 1
-
-
-def test_kpi_deltas_compare_entities_and_summaries_present_on_both_sides():
-    from sextant import kpi
-    current = {"entities": {"sensor.a_sextant_zone": {"changes_per_hour": 4.0, "flip_ratio": 0.2, "median_dwell_s": 300.0, "dead": 0},
-                            "sensor.new_sextant_zone": {"changes_per_hour": 1.0}},
-               "summary": {"sextant_zone": {"changes_per_thing_hour": 5.0, "flip_ratio": 0.3, "median_of_median_dwell_s": 200.0}}}
-    baseline = {"entities": {"sensor.a_sextant_zone": {"changes_per_hour": 10.0, "flip_ratio": 0.5, "median_dwell_s": 100.0, "dead": 1}},
-                "summary": {"sextant_zone": {"changes_per_thing_hour": 8.0, "flip_ratio": 0.4, "median_of_median_dwell_s": 150.0}}}
-    d = kpi.deltas(current, baseline)
-    # keys come back under the current names, whatever the recording called them
-    assert d["entities"] == {"sensor.a_sextant_room": {"changes_per_hour": -6.0, "flip_ratio": -0.3, "median_dwell_s": 200.0, "dead": -1}}
-    assert d["summary"] == {"sextant_room": {"changes_per_thing_hour": -3.0, "flip_ratio": -0.1, "median_of_median_dwell_s": 50.0}}
-    assert kpi.deltas({}, None) == {"entities": {}, "summary": {}}
-
-
-def test_kpi_baselines_are_saved_listed_compared_and_deleted(tmp_path, monkeypatch):
-    hass = _hass_with_layout(tmp_path, _layout())
-    windows = iter([
-        {"hours": 12.0, "generated_at": "2026-09-17T05:00:00+00:00",
-         "entities": {"sensor.a_sextant_zone": {"states": 2, "changes_per_hour": 10.0, "flip_ratio": 0.5, "median_dwell_s": 100.0, "dead": 0}},
-         "summary": {"sextant_zone": {"changes_per_thing_hour": 10.0, "flip_ratio": 0.5, "median_of_median_dwell_s": 100.0}}},
-        {"hours": 12.0, "generated_at": "2026-09-17T17:00:00+00:00",
-         "entities": {"sensor.a_sextant_zone": {"states": 2, "changes_per_hour": 4.0, "flip_ratio": 0.2, "median_dwell_s": 300.0, "dead": 0}},
-         "summary": {"sextant_zone": {"changes_per_thing_hour": 4.0, "flip_ratio": 0.2, "median_of_median_dwell_s": 300.0}}},
-    ])
-
-    windows = list(windows)
-
-    async def fake_compute(hass, hours):
-        return windows.pop(0) if len(windows) > 1 else windows[0]   # the last window repeats
-    monkeypatch.setattr(ws, "_compute_kpi", fake_compute)
-    conn = _Conn()
-    run(ws.ws_kpi_baseline_save(hass, conn, {"id": 1, "type": "sextant/kpi/baseline/save", "name": "  ", "hours": 12}))
-    assert conn.errors and "name" in conn.errors[-1][2]
-    run(ws.ws_kpi_baseline_save(hass, conn, {"id": 2, "type": "sextant/kpi/baseline/save", "name": "geometric", "hours": 12}))
-    assert conn.results[-1][1] == {"name": "geometric", "saved_at": "2026-09-17T05:00:00+00:00", "things": 1}
-    assert (tmp_path / ".storage" / "sextant_kpi_baselines").exists() or run(st.load_kpi_baselines(hass))["geometric"]["hours"] == 12
-    run(ws.ws_kpi_baselines(hass, conn, {"id": 3, "type": "sextant/kpi/baselines"}))
-    rows = conn.results[-1][1]["baselines"]
-    assert [r["name"] for r in rows] == ["geometric"] and rows[0]["things"] == 1 and rows[0]["hours"] == 12
-    run(ws.ws_kpi(hass, conn, {"id": 4, "type": "sextant/kpi", "hours": 12, "baseline": "nope"}))
-    assert conn.errors[-1][2].startswith("no KPI baseline")
-    run(ws.ws_kpi(hass, conn, {"id": 5, "type": "sextant/kpi", "hours": 12, "baseline": "geometric"}))
-    result = conn.results[-1][1]
-    assert result["baseline"]["name"] == "geometric"
-    assert result["deltas"]["entities"]["sensor.a_sextant_room"]["changes_per_hour"] == -6.0
-    assert result["deltas"]["summary"]["sextant_room"]["median_of_median_dwell_s"] == 200.0
-    run(ws.ws_kpi_baseline_delete(hass, conn, {"id": 6, "type": "sextant/kpi/baseline/delete", "name": "geometric"}))
-    assert conn.results[-1][1] == {"deleted": "geometric"}
-    run(ws.ws_kpi_baseline_delete(hass, conn, {"id": 7, "type": "sextant/kpi/baseline/delete", "name": "geometric"}))
-    assert conn.errors[-1][2].startswith("no KPI baseline")
-    assert run(st.load_kpi_baselines(hass)) == {}
-
-
-def test_a_window_with_no_usable_state_replaces_no_baseline(tmp_path, monkeypatch):
-    hass = _hass_with_layout(tmp_path, _layout())
-    saved = {"good": {"saved_at": "2026-09-01T00:00:00+00:00", "hours": 12, "entities": {}, "summary": {}}}
-    run(st.save_kpi_baselines(hass, saved))
-
-    async def fake_compute(_hass, hours):   # the sensors are there, and were unavailable throughout
-        return {"hours": hours, "generated_at": "2026-09-17T05:00:00+00:00", "entities": {"sensor.a_sextant_room": {"states": 0}}, "summary": {}}
-    monkeypatch.setattr(ws, "_compute_kpi", fake_compute)
-    conn = _Conn()
-    run(ws.ws_kpi_baseline_save(hass, conn, {"id": 1, "type": "sextant/kpi/baseline/save", "name": "good", "hours": 12}))
-    assert run(st.load_kpi_baselines(hass)) == saved
-    assert conn.results == [] and "nothing to save" in conn.errors[-1][2]
-
-
-@pytest.mark.parametrize("broken", [OSError("disk"), ["not", "baselines"]])
-def test_baselines_that_cannot_be_read_are_never_written_over(tmp_path, monkeypatch, broken):
-    hass = _hass_with_layout(tmp_path, _layout())
-    saved = {"old": {"saved_at": "2026-09-01T00:00:00+00:00", "hours": 12, "entities": {}, "summary": {}}}
-    run(st.save_kpi_baselines(hass, saved))
-
-    async def fake_compute(_hass, hours):
-        return {"hours": hours, "generated_at": "2026-09-17T05:00:00+00:00", "entities": {"sensor.a_sextant_room": {"states": 1}}, "summary": {}}
-    monkeypatch.setattr(ws, "_compute_kpi", fake_compute)
-
-    async def fails():
-        if isinstance(broken, Exception):
-            raise broken
-        return broken
-    conn = _Conn()
-    with monkeypatch.context() as patch:
-        patch.setattr(st._kpi_store(hass), "async_load", fails)
-        run(ws.ws_kpi_baseline_save(hass, conn, {"id": 1, "type": "sextant/kpi/baseline/save", "name": "new", "hours": 12}))
-        run(ws.ws_kpi_baseline_delete(hass, conn, {"id": 2, "type": "sextant/kpi/baseline/delete", "name": "old"}))
-    assert run(st.load_kpi_baselines(hass)) == saved
-    assert conn.results == [] and [e[0] for e in conn.errors] == [1, 2]
-    assert all("could not be read" in e[2] for e in conn.errors)
-
-
 def test_scanner_ranging_passes_through_and_explains_a_missing_api(tmp_path, monkeypatch):
     hass = _hass_with_layout(tmp_path, _layout())
     conn = _Conn()
@@ -683,56 +577,6 @@ def test_layout_save_on_a_fresh_install_takes_the_editor_layout_whole(tmp_path):
     assert st.get_layout(hass)["floor"][0]["receivers"][0]["entity_id"] == "r0"
 
 
-def test_advice_reports_rooms_and_unplaced_scanners(tmp_path, monkeypatch):
-    from sextant import bermuda_source
-    layout = {"floor": [{"name": "F", "scale": 100.0, "subzones": [],
-                         "zones": [{"zone_id": "z1", "entity_id": "Hall", "poly": True, "cords": [{"x": 0, "y": 0}, {"x": 400, "y": 0}, {"x": 400, "y": 400}, {"x": 0, "y": 400}]},
-                                   {"zone_id": "z2", "entity_id": "Far", "poly": True, "cords": [{"x": 1200, "y": 0}, {"x": 1600, "y": 0}, {"x": 1600, "y": 400}, {"x": 1200, "y": 400}]}],
-                         "receivers": [{"entity_id": "a", "address": "aa:aa:aa:aa:aa:01", "cords": {"x": 20, "y": 20}},
-                                       {"entity_id": "b", "cords": {"x": 380, "y": 20}}, {"entity_id": "c", "cords": {"x": 200, "y": 380}}]}]}
-    hass = _hass_with_layout(tmp_path, layout)
-    monkeypatch.setattr(bermuda_source, "async_get_scanner_directory", lambda _h: {
-        "aa:aa:aa:aa:aa:01": {"slug": "a", "name": "A", "last_seen_age": 3.0},          # placed by address
-        "bb:bb:bb:bb:bb:02": {"slug": "b", "name": "B", "last_seen_age": 3.0},          # placed by slug
-        "cc:cc:cc:cc:cc:03": {"slug": "spare", "name": "Spare S3", "last_seen_age": 40.0},
-        "dd:dd:dd:dd:dd:04": {"slug": "gone", "name": "Gone", "last_seen_age": 90000.0},  # not heard for a day
-    })
-    conn = _Conn()
-    run(ws.ws_advice(hass, conn, {"id": 30, "type": "sextant/advice"}))
-    assert not conn.errors, conn.errors
-    out = conn.results[-1][1]
-    assert [u["name"] for u in out["unplaced"]] == ["Spare S3"] and out["unplaced"][0]["suggest"]["room"] == "Far"
-    rooms = {r["room"]: r for r in out["rooms"]}
-    assert rooms["Far"]["issue"] == "no proxy" and rooms["Far"]["add"] >= 1 and out["rooms"][0]["room"] == "Far"
-    assert rooms["Hall"]["proxies"] == 3 and out["summary"]["rooms"] == 2
-    # The error map rides along: no calibration pairs here, so the default noise line.
-    assert out["model"]["calibrated"] is False and out["maps"]["F"]["stars"][0]["room"] == "Far"
-    # No plan at all is a clear error, not a traceback.
-    empty = _hass_with_layout(tmp_path / "empty")
-    run(ws.ws_advice(empty, conn, {"id": 31, "type": "sextant/advice"}))
-    assert conn.errors and "floor plan" in conn.errors[-1][2]
-
-
-def test_advice_fits_the_noise_from_samples_without_a_calibration_run(tmp_path, monkeypatch):
-    """The samples are Sextant: Calibration's window, pairs by slug: the true distances come from
-    the plan, so the noise is fitted."""
-    import math
-    from sextant import bermuda_source
-    from sextant import api
-    pts = {"a": (20, 20), "b": (380, 20), "c": (200, 380), "d": (380, 380)}
-    layout = {"floor": [{"name": "F", "scale": 100.0, "subzones": [],
-                         "zones": [{"zone_id": "z1", "entity_id": "Hall", "poly": True, "cords": [{"x": 0, "y": 0}, {"x": 400, "y": 0}, {"x": 400, "y": 400}, {"x": 0, "y": 400}]}],
-                         "receivers": [{"entity_id": s, "cords": {"x": x, "y": y}} for s, (x, y) in pts.items()]}]}
-    hass = _hass_with_layout(tmp_path, layout)
-    monkeypatch.setattr(bermuda_source, "async_get_scanner_directory", lambda _h: {})
-    samples = {f"{t}|{r}": [math.dist(pts[t], pts[r]) / 100 * 1.2] * 10 for t in pts for r in pts if t != r}
-    api._registered(hass, "window")[object()] = lambda: samples
-    conn = _Conn()
-    run(ws.ws_advice(hass, conn, {"id": 32, "type": "sextant/advice"}))
-    assert not conn.errors, conn.errors
-    assert conn.results[-1][1]["model"]["calibrated"] is True and conn.results[-1][1]["model"]["pairs"] == 12
-
-
 def test_every_write_and_bermuda_command_requires_admin():
     """Any signed-in user can open a websocket; only administrators may change
     the layout, tuning, things, history or Bermuda, list every address Bermuda
@@ -751,6 +595,15 @@ def test_every_write_and_bermuda_command_requires_admin():
             "ws_receivers", "ws_robot_list", "ws_radar_devices", "ws_radar_targets"} <= admin
     # Room-transition history from the recorder: admins only, like history.
     assert {"ws_kpi", "ws_kpi_baselines"} <= admin
+
+
+def test_a_scanner_is_unplaced_unless_its_address_or_slug_is_on_a_floor_or_it_is_long_gone(tmp_path, monkeypatch):
+    from sextant import bermuda_source
+    hass = _hass_with_layout(tmp_path, {"floor": [{"name": "F", "receivers": [{"entity_id": "x", "address": "AA:01"}, {"entity_id": "b"}]}]})
+    monkeypatch.setattr(bermuda_source, "async_get_scanner_directory", lambda _h: {
+        "aa:01": {"slug": "a", "last_seen_age": 3.0}, "aa:02": {"slug": "b", "last_seen_age": 3.0},
+        "aa:03": {"slug": "gone", "last_seen_age": 86400.0}, "aa:04": {"slug": "new", "last_seen_age": 3.0}})
+    assert ws._unplaced_scanners(hass, st.get_layout(hass)) == [{"slug": "new", "name": "new", "address": "aa:04"}]
 
 
 def test_ignored_scanners_leave_the_unplaced_lists_and_survive_an_editor_save(tmp_path, monkeypatch):

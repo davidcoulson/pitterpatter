@@ -87,7 +87,7 @@ from .storage import (
     migrate_legacy,
     save_layout,
 )
-from .const import BERMUDA_FEATURES, BERMUDA_URL, MIN_BERMUDA_FORK
+from .const import BERMUDA_FEATURES, BERMUDA_URL, MIN_BERMUDA_FORK, NEIGHBOUR_REACH_M
 from .const import ACCURACY_ENTITY_ID, ADDON_CALIBRATION, ADDON_LAB, ADDON_PEOPLE, ADDON_PEOPLE_APPLE, ADDON_PETS, ADDON_RADAR, ADDON_TOYBOX, ADDON_VACUUMS, ADDON_WIFI, CAT_ACTIVITY_ENTITY_ID, HABIT_PAUSES_ENTITY_ID, HANDED_OVER, HOLIDAY_ENTITY_ID, HOUSEHOLD_FLOOR_ENTITY_ID, PEOPLE_HOME_ENTITY_ID
 from . import history as history_mod
 from . import habits as habits_mod
@@ -111,7 +111,6 @@ from . import requires
 from . import truth as truth_mod
 from . import tuning_page
 from . import persons as persons_mod
-from . import kpi
 from . import heat as heat_mod
 from . import wifi as wifi_mod
 from . import person_log as person_log_mod
@@ -1064,7 +1063,7 @@ TUNING_SPEC = {
     "zone_switch_margin": (0.15, float, 0.0, 1.0),      # lead a challenger needs
     "zone_switch_secs": (20.0, float, 0.0, 600.0),      # ...held this long, wall clock
     # A far move - to a room on the same floor that is not a neighbour of the
-    # current one (outlines more than kpi.NEIGHBOUR_REACH_M apart) - needs
+    # current one (outlines more than NEIGHBOUR_REACH_M apart) - needs
     # more: this lead, held this long, whichever of the pair is the larger.
     # Walking there passes through rooms between, which a real move shows;
     # a fix that jumps straight across does not. 0 = no more than any move.
@@ -8283,7 +8282,7 @@ def _inset_m(zone_polys, zone, point, scale):
 
 def _room_pairs(hass, layout, floor_name):
     """Neighbouring rooms on a floor ({frozenset((a, b))}: outlines within
-    kpi.NEIGHBOUR_REACH_M, drawn as positioning draws them), kept until the layout changes."""
+    NEIGHBOUR_REACH_M, drawn as positioning draws them), kept until the layout changes."""
     cache, version = _zone_poly_cache(hass), _version_of(hass, layout)
     hit = cache.get(("pairs", floor_name))
     if hit is not None and hit[0] == version:
@@ -8296,7 +8295,7 @@ def _room_pairs(hass, layout, floor_name):
         polys = [(z["entity_id"], poly) for z in floor.get("zones") or []
                  if z.get("entity_id") and not z.get("no_go") and (poly := _zone_polygon(z)) is not None]
         pairs |= {frozenset((a, b)) for (a, pa), (b, pb) in itertools.combinations(polys, 2)
-                  if pa.distance(pb) <= kpi.NEIGHBOUR_REACH_M * scale}
+                  if pa.distance(pb) <= NEIGHBOUR_REACH_M * scale}
     if version is not None:
         cache[("pairs", floor_name)] = (version, pairs)
     return pairs
@@ -8304,14 +8303,14 @@ def _room_pairs(hass, layout, floor_name):
 
 def _far_move(zone_polys, a, b, scale):
     """Whether rooms a and b are NOT neighbours: outlines further apart than
-    kpi.NEIGHBOUR_REACH_M, the same rule the far-move KPI counts by. Without a
+    NEIGHBOUR_REACH_M, the same rule Sextant: Lab counts far moves by. Without a
     scale the question cannot be asked, and no move is far."""
     if not isinstance(scale, (int, float)) or scale <= 0 or a == b:
         return False
     polys = {zid: p for zid, p, _b, _n in zone_polys if zid in (a, b)}
     if len(polys) < 2:
         return False
-    return polys[a].distance(polys[b]) > kpi.NEIGHBOUR_REACH_M * scale
+    return polys[a].distance(polys[b]) > NEIGHBOUR_REACH_M * scale
 
 
 # A proxy is only "clearly nearest" above this ratio to the runner-up.
@@ -11638,7 +11637,7 @@ def _on_a_floor(what):
 
 
 async def _used_lab(hass, _layout) -> bool:
-    return bool(await load_kpi_baselines(hass, strict=True))
+    return bool(await load_kpi_baselines(hass))
 
 
 async def _used_vacuums(_hass, layout) -> bool:

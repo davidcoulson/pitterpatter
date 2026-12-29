@@ -381,28 +381,12 @@ def _kpi_store(hass) -> Store:
     return store
 
 
-def kpi_lock(hass) -> asyncio.Lock:
-    """Held across each load-edit-save of the KPI baselines: one lock with Sextant: Lab, which takes it by its key."""
-    return hass.data.setdefault(KPI_LOCK, asyncio.Lock())
-
-
-async def load_kpi_baselines(hass, strict=False) -> dict:
-    """``{name: {"saved_at", "hours", "entities", "summary"}}``; empty when none. ``strict`` raises a ValueError when
-    they cannot be read instead of answering empty: for a caller that saves what it gets."""
-    try:
-        data = await _kpi_store(hass).async_load()
-        if strict and data is not None and not isinstance(data, dict):
-            raise ValueError("the file holds something else")
-    except Exception as e:
-        if strict:
-            raise ValueError(f"the saved baselines could not be read: {e}") from e
-        _LOGGER.warning("Could not load KPI baselines: %s", e)
-        return {}
-    return rename_thing_keys(data)[0] if isinstance(data, dict) else {}
-
-
-async def save_kpi_baselines(hass, baselines: dict) -> None:
-    await _kpi_store(hass).async_save(baselines)
+async def load_kpi_baselines(hass) -> dict:
+    """The saved stability baselines, which are Sextant: Lab's to read and write; a ValueError when the file holds something else."""
+    data = await _kpi_store(hass).async_load()
+    if data is not None and not isinstance(data, dict):
+        raise ValueError("the saved baselines could not be read")
+    return data or {}
 
 
 # --- Truth marks ------------------------------------------------------------

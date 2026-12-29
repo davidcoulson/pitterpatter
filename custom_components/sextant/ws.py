@@ -22,13 +22,12 @@ import logging
 import math
 import re
 import time
-from datetime import datetime, timedelta, timezone
 from importlib import import_module
 
 import voluptuous as vol
 from homeassistant.components import websocket_api
 
-from . import api, bermuda_source, kpi, layout_check, world
+from . import api, bermuda_source, layout_check, world
 from . import history as history_mod
 from .const import ADDON_NAMES, GROUP_COMMANDS, PROBE_BEACON_UUID
 from . import fingerprint as fingerprint_mod
@@ -42,7 +41,7 @@ from . import heat as heat_mod
 from . import radars as radars_mod
 from .storage import (
     maps_dir,
-    LAYOUT_LOCK, TRUTH_LOCK, kpi_lock, get_layout, get_layout_for_edit, get_layout_version, load_kpi_baselines, save_kpi_baselines,
+    LAYOUT_LOCK, TRUTH_LOCK, get_layout, get_layout_for_edit, get_layout_version,
     load_truth, save_truth,
     save_layout,
 )
@@ -857,9 +856,7 @@ async def ws_truth_health(hass, connection, msg):
 
 
 async def _pin_gaps(hass, core, layout):
-    """Where things rest with no pin near (advice.pin_gaps), and the hours of history that is from."""
-    from .advice import pin_gaps  # noqa: PLC0415 - shapely and numpy, only when asked
-
+    """Where things rest with no pin near (truth.pin_gaps), and the hours of history that is from."""
     if not isinstance(layout, dict):
         return {"gaps": [], "history_hours": 0.0}
     hist, now = core.get_position_history(hass), time.time()
@@ -874,7 +871,7 @@ async def _pin_gaps(hass, core, layout):
         for ent in wins
     }
     gaps = await hass.async_add_executor_job(
-        lambda: pin_gaps(layout, {ent: history_mod._PointView(w, 0, len(w.t)) for ent, w in wins.items()}, pins))
+        lambda: truth_mod.pin_gaps(layout, {ent: history_mod._PointView(w, 0, len(w.t)) for ent, w in wins.items()}, pins))
     oldest = min((w.t[0] for w in wins.values()), default=now)
     return {"gaps": gaps, "history_hours": round((now - oldest) / 3600, 1)}
 
@@ -1409,53 +1406,7 @@ async def ws_registration(hass, connection, msg):
     connection.send_result(msg["id"], await hass.async_add_executor_job(registration.report, layout))
 
 
-# --- KPI --------------------------------------------------------------------------
-
-
-class _KpiUnavailable(Exception):
-    """The recorder cannot answer (not loaded, or the query failed)."""
-
-
-def _kpi_hours(msg):
-    return max(0.25, min(float(msg.get("hours") or 12.0), 24 * 14))
-
-
-async def _compute_kpi(hass, hours):
-    """Zone/floor stability over the last ``hours`` from the recorder."""
-    entity_ids = sorted(
-        s.entity_id for s in hass.states.async_all("sensor") if s.entity_id.endswith(kpi.SUFFIXES)
-    )
-    if not entity_ids:
-        return {"hours": hours, "generated_at": datetime.now(timezone.utc).isoformat(), "entities": {}, "summary": {}}
-    try:
-        from homeassistant.components.recorder import get_instance  # noqa: PLC0415
-        from homeassistant.components.recorder import history as rec_history  # noqa: PLC0415
-    except Exception as e:  # noqa: BLE001
-        raise _KpiUnavailable("the recorder is not available") from e
-    end = datetime.now(timezone.utc)
-    start = end - timedelta(hours=hours)
-    try:
-        states = await get_instance(hass).async_add_executor_job(
-            rec_history.get_significant_states, hass, start, end, entity_ids, None, True, True, True, True,
-        )
-    except Exception as e:  # noqa: BLE001
-        raise _KpiUnavailable(f"recorder query failed: {e}") from e
-    # Room sensors also get their far moves counted against the plan's rooms.
-    # Building the outlines and comparing every pair is geometry, so it runs
-    # off the event loop like the recorder query above.
-    neighbours = await hass.async_add_executor_job(kpi.room_neighbours, get_layout(hass))
-    per_entity = {}
-    for eid in entity_ids:
-        rows = kpi.rows_from_recorder(states.get(eid))
-        is_room = kpi.canonical(eid).endswith("_sextant_room")
-        per_entity[eid] = kpi.compute_metrics(rows, hours, neighbours if is_room else None)
-    return {
-        "hours": hours,
-        "generated_at": end.isoformat(),
-        "entities": per_entity,
-        "summary": kpi.summarise(per_entity),
-    }
-
+# --- replay -----------------------------------------------------------------------
 
 # An hour of log is some 10,000 rows held in memory, so one replay runs at a time.
 REPLAY_MAX_HOURS = 48
@@ -1503,6 +1454,9 @@ async def ws_replay(hass, connection, msg):
     connection.send_result(msg["id"], out)
 
 
+# --- Sextant: Lab answers these, and sextant/advice and sextant/receiver_report: the core keeps who may ask, and the fields ---
+
+
 @websocket_api.websocket_command({
     vol.Required("type"): "sextant/kpi",
     vol.Optional("hours", default=12.0): vol.Coerce(float),
@@ -1512,24 +1466,7 @@ async def ws_replay(hass, connection, msg):
 @websocket_api.async_response
 @_yields
 async def ws_kpi(hass, connection, msg):
-    """Stability KPI for the window; with ``baseline`` also the deltas against
-    a saved baseline (sextant/kpi/baseline/save)."""
-    hours = _kpi_hours(msg)
-    try:
-        result = await _compute_kpi(hass, hours)
-    except _KpiUnavailable as e:
-        return _error(connection, msg, str(e))
-    name = (msg.get("baseline") or "").strip()
-    if name:
-        baselines = await load_kpi_baselines(hass)
-        base = baselines.get(name)
-        if not isinstance(base, dict):
-            return _error(connection, msg, f"no KPI baseline named {name!r}")
-        result["baseline"] = {
-            "name": name, "saved_at": base.get("saved_at"), "hours": base.get("hours"), "summary": base.get("summary"),
-        }
-        result["deltas"] = kpi.deltas(result, base)
-    connection.send_result(msg["id"], result)
+    """How steady the rooms and floors were over the window, and with ``baseline`` what changed since that one."""
 
 
 @websocket_api.websocket_command({vol.Required("type"): "sextant/kpi/baselines"})
@@ -1537,16 +1474,7 @@ async def ws_kpi(hass, connection, msg):
 @websocket_api.async_response
 @_yields
 async def ws_kpi_baselines(hass, connection, msg):
-    baselines = await load_kpi_baselines(hass)
-    rows = [
-        {
-            "name": name, "saved_at": b.get("saved_at"), "hours": b.get("hours"), "summary": b.get("summary"),
-            "things": len(b.get("entities") or {}),
-        }
-        for name, b in baselines.items() if isinstance(b, dict)
-    ]
-    rows.sort(key=lambda r: r.get("saved_at") or "")
-    connection.send_result(msg["id"], {"baselines": rows})
+    """The saved windows."""
 
 
 @websocket_api.websocket_command({
@@ -1558,28 +1486,7 @@ async def ws_kpi_baselines(hass, connection, msg):
 @websocket_api.async_response
 @_yields
 async def ws_kpi_baseline_save(hass, connection, msg):
-    """Compute the window now and keep it under ``name`` for later comparison."""
-    name = msg["name"].strip()
-    if not name or len(name) > 60:
-        return _error(connection, msg, "baseline name must be 1-60 characters")
-    hours = _kpi_hours(msg)
-    try:
-        result = await _compute_kpi(hass, hours)
-    except _KpiUnavailable as e:
-        return _error(connection, msg, str(e))
-    if not any(m["states"] for m in result["entities"].values()):   # an empty window must not replace a real one
-        return _error(connection, msg, "no zone sensors in the recorder window; nothing to save")
-    async with kpi_lock(hass):
-        try:
-            baselines = await load_kpi_baselines(hass, strict=True)
-        except ValueError as e:
-            return _error(connection, msg, str(e))
-        baselines[name] = {
-            "saved_at": result["generated_at"], "hours": hours,
-            "entities": result["entities"], "summary": result["summary"],
-        }
-        await save_kpi_baselines(hass, baselines)
-    connection.send_result(msg["id"], {"name": name, "saved_at": result["generated_at"], "things": len(result["entities"])})
+    """Keep the window as it is now under ``name``."""
 
 
 @websocket_api.websocket_command({vol.Required("type"): "sextant/kpi/baseline/delete", vol.Required("name"): str})
@@ -1587,16 +1494,7 @@ async def ws_kpi_baseline_save(hass, connection, msg):
 @websocket_api.async_response
 @_yields
 async def ws_kpi_baseline_delete(hass, connection, msg):
-    async with kpi_lock(hass):
-        try:
-            baselines = await load_kpi_baselines(hass, strict=True)
-        except ValueError as e:
-            return _error(connection, msg, str(e))
-        if msg["name"] not in baselines:
-            return _error(connection, msg, f"no KPI baseline named {msg['name']!r}")
-        del baselines[msg["name"]]
-        await save_kpi_baselines(hass, baselines)
-    connection.send_result(msg["id"], {"deleted": msg["name"]})
+    """Forget a saved window."""
 
 
 # --- Bermuda management ------------------------------------------------------------
@@ -1896,31 +1794,7 @@ async def ws_scanner_ignore(hass, connection, msg):
 @websocket_api.async_response
 @_yields
 async def ws_advice(hass, connection, msg):
-    """Which rooms the proxies serve worst and where a proxy would help (sextant.advice),
-    and per floor the predicted-error map with its measured bad squares (sextant.error_map)."""
-    from . import error_map  # noqa: PLC0415
-    from .advice import advise, room_usage  # noqa: PLC0415
-
-    layout = get_layout(hass)
-    try:
-        found = await api.SextantApi(hass).placement_evidence()
-    except ValueError as e:
-        return _error(connection, msg, e)
-
-    def build():
-        selftest = found["selftest"]
-        out = advise(layout, selftest, found["unplaced"], room_usage(found["room_log"]))
-        placed = {str(r.get("entity_id")): (f.get("name"), r) for f in layout["floor"] for r in f.get("receivers") or []
-                  if isinstance(r.get("cords"), dict) and r["cords"].get("x") is not None and r["cords"].get("y") is not None}
-        errs = {r.get("entity"): r.get("error_m") for r in selftest.get("receivers", [])}
-        weak = [{"entity": s, "floor": placed[s][0], "x": float(placed[s][1]["cords"]["x"]), "y": float(placed[s][1]["cords"]["y"]), "error_m": errs.get(s)}
-                for row in out["rooms"] for s in row.get("weak") or [] if s in placed]
-        out.update(error_map.floor_maps(layout, found["pairs"], found["tracks"], found["pins"], weak))
-        return out
-
-    out = await hass.async_add_executor_job(build)
-    out["ignored"] = found["ignored"]
-    connection.send_result(msg["id"], out)
+    """Which rooms the proxies serve worst, where one would help, and the predicted error of each floor."""
 
 
 @websocket_api.websocket_command({
@@ -2547,24 +2421,7 @@ async def ws_election_log_usage(hass, connection, msg):
 @websocket_api.async_response
 @_yields
 async def ws_receiver_report(hass, connection, msg):
-    """Each placed receiver's ranges against the fixes they went into, from the
-    election log (receiver_report.py). Read-only."""
-    from . import election_log, receiver_report  # noqa: PLC0415
-
-    layout = get_layout(hass)
-    if not isinstance(layout, dict):
-        return _error(connection, msg, "No floor plan yet")
-    dirpath, since = election_log.get(hass).dirpath, time.time() - msg["hours"] * 3600.0
-
-    def _run():
-        lines = receiver_report.report(election_log.iter_rows(dirpath, since), layout)
-        return lines, receiver_report.silent(lines, layout)
-    lines, quiet = await hass.async_add_executor_job(_run)
-    connection.send_result(msg["id"], {
-        "hours": msg["hours"],
-        "rows": [{"floor": f, "receiver": slug, "heard": n, "bias_m": bias, "off_m": off} for f, slug, n, bias, off in lines],
-        "silent": [{"floor": f, "receiver": slug} for f, slug in quiet] if lines else [],
-    })
+    """Each placed proxy's ranges against the fixes they went into."""
 
 
 @websocket_api.websocket_command({

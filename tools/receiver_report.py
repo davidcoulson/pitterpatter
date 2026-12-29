@@ -33,9 +33,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from replay_cross_floor import load_layout, load_rows  # noqa: E402
 
-# The report itself is the integration's (the Health page shows it too); loaded
+# The report itself is Sextant: Lab's (its page shows it too); loaded
 # by path so this tool needs no Home Assistant.
-_spec = importlib.util.spec_from_file_location("sextant_receiver_report", os.path.join(HERE, "..", "custom_components", "sextant", "receiver_report.py"))
+_spec = importlib.util.spec_from_file_location("sextant_receiver_report", os.path.join(HERE, "..", "addons", "sextant_lab", "custom_components", "sextant_lab", "receiver_report.py"))
 _mod = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_mod)
 report, silent, thing_height = _mod.report, _mod.silent, _mod.thing_height

@@ -3,8 +3,7 @@ import math
 
 import numpy as np
 
-import sextant  # noqa: F401
-from sextant import advice, error_map
+from sextant_lab import advice, error_map
 
 
 def _pair(tx, rx, d, ln_bias, n=8):

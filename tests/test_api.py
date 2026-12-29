@@ -605,7 +605,7 @@ def test_the_self_test_reads_the_add_on_s_window(tmp_path, monkeypatch):
     api.get(hass).range_window_source(lambda: {"r0|r1": [8.0] * 5})
     assert sextant._range_samples(hass) == {"r0|r1": [8.0] * 5}
 
-    # The readers: the self-test with and without samples given, and Advice.
+    # The readers: the self-test with and without samples given, and what Advice asks for.
     solved = []
     run_selftest = sextant.run_selftest
 
@@ -616,9 +616,8 @@ def test_the_self_test_reads_the_add_on_s_window(tmp_path, monkeypatch):
     monkeypatch.setattr(sextant, "run_selftest", spy)
     asyncio.run(sextant.async_run_selftest(hass))
     monkeypatch.setattr(sextant.bermuda_source, "async_get_scanner_directory", lambda _h: {})
-    conn = _Conn()
-    asyncio.run(ws.ws_advice(hass, conn, {"id": 1, "type": "sextant/advice"}))
-    assert not conn.errors and solved == [{"r0|r1": [8.0] * 5}] * 2
+    asyncio.run(api.SextantApi(hass).placement_evidence())
+    assert solved == [{"r0|r1": [8.0] * 5}] * 2
     asked = []
     monkeypatch.setattr(sextant, "_range_samples", lambda h: asked.append(h) or {})
     run_selftest(hass)

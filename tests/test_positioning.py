@@ -1165,7 +1165,7 @@ def test_a_zone_election_survives_a_trip_through_the_restart_store():
 
 def _three_rooms():
     # Kitchen [0,100), Hall [100,400), Office [400,500]: Kitchen and Office are
-    # 3 m apart (scale 100 px/m), beyond kpi.NEIGHBOUR_REACH_M, so a Kitchen
+    # 3 m apart (scale 100 px/m), beyond NEIGHBOUR_REACH_M, so a Kitchen
     # -> Office switch is a far move; Kitchen -> Hall is not.
     kitchen = Polygon([(0, 0), (100, 0), (100, 100), (0, 100)])
     hall = Polygon([(100, 0), (400, 0), (400, 100), (100, 100)])

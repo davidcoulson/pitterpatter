@@ -3,7 +3,6 @@
 from shapely.geometry import Polygon
 
 import sextant
-from sextant import advice
 from sextant import history as H
 from sextant import registration
 from sextant import truth
@@ -64,14 +63,6 @@ def test_zone_membership_vectorised_matches_the_plain_walk():
     fast = sextant._zone_membership(sextant._FloorZones(tuples), samples)
     plain = sextant._zone_membership(list(tuples), samples)
     assert fast == plain
-
-
-def test_advice_survives_a_room_with_a_narrow_neck():
-    # Two rooms joined by a 10 cm neck: the wall inset splits it in two.
-    ring = [(0, 0), (10, 0), (10, 4.95), (12, 4.95), (12, 0), (22, 0),
-            (22, 10), (12, 10), (12, 5.05), (10, 5.05), (10, 10), (0, 10)]
-    rooms = advice._rooms_of({"zones": [{"entity_id": "r", "cords": [{"x": x, "y": y} for x, y in ring]}]})
-    assert advice._wall_candidates(rooms[0][1], 1.0)
 
 
 def test_a_rejected_floor_does_not_place_pins_for_the_rest():

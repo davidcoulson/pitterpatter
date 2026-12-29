@@ -19,7 +19,7 @@ import numpy as np
 from shapely.geometry import Point, Polygon
 
 from . import persons as persons_mod
-from .kpi import NEIGHBOUR_REACH_M
+from .const import NEIGHBOUR_REACH_M
 
 # Plan coordinates are rounded to this many decimals of a metre: a centimetre
 # is finer than a hand-drawn plan, and keeps the response readable.
