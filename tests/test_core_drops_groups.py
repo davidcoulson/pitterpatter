@@ -186,7 +186,7 @@ def test_without_the_add_on_the_hooks_are_those_of_one_that_serves_nothing(hass,
     # Without an entry nobody is coming: the pets are nobody's, and People says so.
     assert _owners() == {**late, "pets": [] if ADDON_PETS in addons else late["pets"], "people": [ADDON_PEOPLE] if ADDON_PEOPLE in addons else late["people"]}
     assert sextant._engine.hooks == sextant._hooks_with((), frozenset(addons)), "what a replay runs with"
-    assert sextant.TUNING_SPEC == spec, "still declared, so what is stored stays valid"
+    assert sextant.TUNING_SPEC == spec, "nothing declared or undeclared by an entry going"
 
 
 def test_an_add_on_whose_entry_is_gone_serves_nothing_any_more(hass, drop):  # noqa: F811
@@ -199,7 +199,7 @@ def test_an_add_on_whose_entry_is_gone_serves_nothing_any_more(hass, drop):  # n
     assert _owners()["things"] == [ADDON_VACUUMS] and sextant.TUNING_SPEC["robot_poll_secs"][0] == 45.0
     hass.config_entries.by_domain.clear()
     sextant._sync_addons(hass)
-    assert _owners()["things"] == ["vacuums"] and sextant.TUNING_SPEC["robot_poll_secs"][0] != 45.0
+    assert _owners()["things"] == ["vacuums"] and "robot_poll_secs" not in sextant.TUNING_SPEC
     with pytest.raises(ValueError, match="does not have the radar group"):
         api.get(hass).room_presence(ADDON_RADAR, {("F", "Den"): {"count": 1, "held": 0}})
 
@@ -245,10 +245,10 @@ def test_the_commands_of_a_dropped_group_say_that_it_is_not_installed(hass, drop
         assert f"{const.ADDON_NAMES[addon]} is not installed, or not running" in str(_call(hass, command).errors), command
 
 
-@pytest.mark.parametrize("addons", [(ADDON_VACUUMS,), (ADDON_RADAR,), (ADDON_PEOPLE_APPLE,), tuple(ALL)], ids=lambda a: a[0] if len(a) == 1 else "all")
+@pytest.mark.parametrize("addons", [(ADDON_RADAR,), (ADDON_PEOPLE_APPLE,), tuple(ALL)], ids=lambda a: a[0] if len(a) == 1 else "all")
 def test_the_loops_of_a_dropped_group_do_not_start(house, drop, monkeypatch, addons):  # noqa: F811
     monkeypatch.setattr(sextant.group_apple, "setup", lambda _hass: lambda: None)
     drop(*addons)
     _setup(house, OWNED)
-    running = {ADDON_VACUUMS: "sextant_robot_tick_stop", ADDON_RADAR: "sextant_radar_task", ADDON_PEOPLE_APPLE: "sextant_watch_log_stop"}
+    running = {ADDON_RADAR: "sextant_radar_task", ADDON_PEOPLE_APPLE: "sextant_watch_log_stop"}
     assert {addon for addon, key in running.items() if key not in house.hass.data} == set(running) & set(addons)

@@ -51,8 +51,7 @@ const said = (t) => text(t).replace(/\s+/g, " ");
 const hass = () => ({
   states: { "sensor.phone_sextant_battery": { entity_id: "sensor.phone_sextant_battery", attributes: {}, state: "8" } }, areas: {}, user: { is_admin: true },
   config: { unit_system: { length: "m" } },
-  callWS: async (m) => (m.type === "sextant/robot/list"
-    ? { action_available: true, geometry_sensors: [], robots: [{ vacuum: "v.r", name: "Rocky", provider: "roborock", map_id: 1, rooms: [] }] } : {}),
+  callWS: async () => ({}),
 });
 const element = (name, over) => {
   const el = new (elements.get(name))();
@@ -64,7 +63,7 @@ const element = (name, over) => {
 /** The pages, built once: each test draws them again after its add-on has registered. */
 function pages() {
   const live = element("sextant-live", { data: { layout: {}, floor: [] }, floor: "F" });
-  live.positions = { positions: [{ ent: "phone", zone: "Office", floor: "F", updated: Date.now() / 1000, robot: { provider: "roborock", vacuum: "v.r" } },
+  live.positions = { positions: [{ ent: "phone", zone: "Office", floor: "F", updated: Date.now() / 1000 },
     { ent: "tablet", zone: "Office", floor: "F", updated: Date.now() / 1000 }] };
   Object.defineProperty(live, "renderRoot", { value: { querySelector: () => ({ appendChild() {}, children: [] }) } });   // the toasts
   const card = element("sextant-where-card", { _config: { entities: [] } });
@@ -192,8 +191,6 @@ beforeEach(() => { delete globalThis.sextantAddons; warnings.length = 0; });
 function checkBuiltins(out) {
   assert.ok(out.atRest, "a bad placing() does not hold the page as in use");
   assert.match(out.badges, /batterybadge/);
-  assert.match(out.details, /Placed from<\/dt>/);
-  assert.match(out.sections, /Robot vacuums/);
   for (const [kind, id] of [["liveOverlays", "wifi_heat"], ["proxySections", "wifi_rooms"], ["personSections", "wifi"], ["layers", "wifi_link"]]) assert.ok(addons.slot(kind).some((r) => r.id === id), id);
   assert.match(out.options, /Battery sensor/);
   assert.ok("battery_entity" in out.saved);
@@ -288,7 +285,6 @@ test("an add-on that knows only pictures and tabs still works", async () => {
   };
   const out = await visit(pages());
   checkBuiltins(out);
-  assert.match(out.quick, /<span>Dock<\/span>/);
   assert.equal(out.pictures, "/local/old.png");
   assert.deepEqual(out.tabs, ["live", "edit", "old"]);
   assert.deepEqual(out.tabLoads, ["every-tab"]);

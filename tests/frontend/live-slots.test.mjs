@@ -3,6 +3,8 @@
 // Run: node --test tests/frontend/*.test.mjs
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { runInThisContext } from "node:vm";
 
 const stub = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => "" : stub), apply: () => stub });
 globalThis.HTMLElement = class {
@@ -34,6 +36,8 @@ await import(`${FRONTEND}sextant-where-card.js`);
 const warnings = [];
 console.warn = (...a) => warnings.push(a.join(" "));
 afterEach(() => { delete globalThis.sextantAddons; warnings.length = 0; });
+/** Sextant: Vacuums' own page parts, registered again for this test. */
+const vacuums = () => runInThisContext(`{${readFileSync(new URL("../../addons/sextant_vacuums/custom_components/sextant_vacuums/frontend/sextant-vacuums.js", import.meta.url), "utf8")}\n}`);
 const register = (kind, ...r) => { (globalThis.sextantAddons ||= { interface: 1, pictures: [] })[kind] = r; };
 
 /** A template as the text it would put on the page. */
@@ -107,6 +111,7 @@ test("an admin-only badge or detail is not drawn for others", () => {
 const PLACED = /<dt>Floor<\/dt><dd>Ground<\/dd><dt>Placed from<\/dt><dd>its own map <span class="muted small">\(docked; the map fits this floor to 0\.\d+ m\)<\/span><\/dd>/;
 
 test("Placed from sits in the same place for a robot and is absent for others", () => {
+  vacuums();
   const robot = flat(live({ selected: "phone", row: { robot: "vacuum.r", rms_m: 0.2 }, states: { "vacuum.r": { state: "docked" } } }).render());
   assert.match(robot, PLACED);
   assert.doesNotMatch(robot, /<dt>Proxies<\/dt>/);
@@ -282,6 +287,7 @@ function marking(over, answer) {
 }
 
 test("a robot's dock is marked from the plan and from the phone's ring", async () => {
+  vacuums();
   const fit = { fit: { pairs: [1, 2, 3], rms_m: 0.123 } };
   const { el, seen } = marking({ row: { robot: "vacuum.r" } }, fit);
   assert.match(flat(el._renderQuick(el.positions.positions[0])), /title=Tap where Phone's dock is .*icon=mdi:home-import-outline><\/ha-icon><span>Dock<\/span>/);
@@ -301,6 +307,7 @@ test("a robot's dock is marked from the plan and from the phone's ring", async (
 });
 
 test("a dock that could not be marked leaves the wizard where it was", async () => {
+  vacuums();
   const { el, seen } = marking({ row: { robot: "vacuum.r" } }, new Error("no"));
   el._pinUnderRing = () => ({ m: { x: 3, y: 4 }, room: "Office" });
   const pin = el._pin = { step: "where", ent: "phone" };

@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 import sextant
-from sextant import binary_sensor, group_vacuums, group_people, group_wifi, sensor, switch, watch_adverts, world, ws  # noqa: F401 - a platform names its tick on import
+from sextant import binary_sensor, group_people, group_wifi, sensor, switch, watch_adverts, world, ws  # noqa: F401 - a platform names its tick on import
 
 
 def run(coro):
@@ -27,10 +27,9 @@ EXPECTED_READERS = {
     "bermuda.async_get_scanner_ranging", "bermuda.async_get_tracked_devices", "bermuda.async_get_findmy_accessories",
     "bermuda.async_get_scanner_directory", "bermuda.async_get_readings_by_address", "bermuda.dump",
     "adverts.worn_now", "adverts.in_use_now", "tags.levels_now", "tags.beacons_now",
-    "registry.radars", "registry.robot_map", "registry.wifi", "registry.access_points", "registry.entities", "registry.phones",
+    "registry.radars", "registry.wifi", "registry.access_points", "registry.entities", "registry.phones",
     "registry.device_name", "registry.has", "registry.battery", "registry.device_count",
-    "entries.unifi", "entries.mobile_app", "entries.roborock", "entries.options", "entries.addon", "config.has_recorder",
-    "service.roborock.get_vacuum_current_position", "service.ecovacs.raw_get_positions",
+    "entries.unifi", "entries.mobile_app", "entries.options", "entries.addon", "config.has_recorder",
     "history.last_charge",
     "store.layout", "store.truth", "store.fp_gains", "store.fp_refs", "store.wifi_heat", "store.habits", "store.runtime",
 }
@@ -427,13 +426,13 @@ def test_the_engine_names_its_ticks(monkeypatch):
     monkeypatch.delitem(sys.modules, "sextant.device_tracker", raising=False)
     importlib.import_module("sextant.device_tracker")
     sys.modules.pop("sextant.device_tracker")
-    assert {"start", "start.layout", "cycle", "radar", "robot", "platform.sensor", "platform.binary_sensor",
+    assert {"start", "start.layout", "cycle", "radar", "platform.sensor", "platform.binary_sensor",
             "platform.device_tracker", "platform.switch"} <= set(world.TICKS)
     # On the right function too: one inserted under a decorator takes the tick for itself.
     on = {name: (f.__module__, f.__qualname__) for name, f in world.TICKS.items()}
     assert on == {
         "start": ("sextant", "_start_engine"), "start.layout": ("sextant", "_start_layout"),
-        "cycle": ("sextant", "_cycle_once"), "radar": ("sextant.group_radar", "_radar_once"), "robot": ("sextant.group_vacuums", "_robot_once"),
+        "cycle": ("sextant", "_cycle_once"), "radar": ("sextant.group_radar", "_radar_once"),
         **{f"platform.{p}": (f"sextant.{p}", "async_setup_entry") for p in ("sensor", "binary_sensor", "device_tracker", "switch")}}
 
 
@@ -456,13 +455,13 @@ def test_the_loop_waits_only_after_a_pass_that_did_not(monkeypatch, already_wait
     assert len(waited) == waits
 
 
-ENGINE = ["__init__.py", "api.py", "group_radar.py", "group_vacuums.py", "group_wifi.py", "sensor.py", "binary_sensor.py", "device_tracker.py", "switch.py",
+ENGINE = ["__init__.py", "api.py", "group_radar.py", "group_wifi.py", "sensor.py", "binary_sensor.py", "device_tracker.py", "switch.py",
           "persons.py", "radars.py", "robots.py", "rooms.py", "wifi.py"]
 
 
 def test_every_outside_read_and_listener_is_registered():
     assert EXPECTED_READERS - set(ENGINE_READERS) == set()
-    assert {"exit_door", "ecovacs", "bermuda_updated"} - set(ENGINE_PUSHES) == set()
+    assert {"exit_door", "bermuda_updated"} - set(ENGINE_PUSHES) == set()
 
 
 def test_no_engine_module_reads_states_behind_the_door_s_back():
@@ -722,22 +721,6 @@ def test_a_things_id_is_no_part_of_the_in_use_key(monkeypatch):
     assert watch_adverts.in_use_now(None, "laptop", 60, "made-up-id") is None
     assert asked == ["made-up-id"]
     assert sink.calls == [("read", None, "adverts.in_use_now", ("laptop", 60), None)]
-
-
-def test_a_failed_robot_read_is_recorded_and_fails_again_in_replay(monkeypatch):
-    monkeypatch.setattr(group_vacuums, "_robot_state", {})
-    sink = Sink()
-    world.record(sink)
-    run(group_vacuums._robot_poll(_service(RuntimeError("map fetch failed")), "vacuum.robo"))
-    live = dict(group_vacuums._robot_state["vacuum.robo"])
-    assert live["fails"] == 1 and live["last_error"] == "map fetch failed"
-    [(_, _, name, args, answer)] = sink.calls
-    assert args == ("vacuum.robo",) and answer == (None, "map fetch failed")
-
-    group_vacuums._robot_state.clear()
-    world.replay(Source({name: answer}))
-    run(group_vacuums._robot_poll(_no_hass(), "vacuum.robo"))
-    assert group_vacuums._robot_state["vacuum.robo"] == live
 
 
 def test_the_last_charge_is_asked_of_the_recorder_once_and_again_after_a_failure(monkeypatch):

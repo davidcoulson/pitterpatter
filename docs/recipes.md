@@ -15,7 +15,7 @@ one real house; swap in your own.
 | whether a person is **home** | `device_tracker.<person>_sextant` | `home` on Sextant's word, the GPS zone once Sextant has lost them; `arrived_at` / `departed_at` say since when |
 | where a **thing** is | `sensor.<thing>_sextant_location` (or `_room`, `_floor`, `_spot`) | same shape as the person sensors, one per thing |
 | whether a thing is still **heard** | attribute `presence` on any of its sensors | `here` / `quiet` (2–15 min) / `away` |
-| where a **robot vacuum** is | `sensor.vacuum_<name>_sextant_room` | placed from the robot's own map, not Bluetooth; `vacuum_state` rides along on `_location` |
+| where a **robot vacuum** is | `sensor.vacuum_<name>_sextant_room` | placed by the add-on Sextant: Vacuums from the robot's own map, not Bluetooth; `vacuum_state` rides along on `_location` |
 | how long since it was heard | attribute `last_heard` on `_location` | an ISO timestamp; see [seconds since](#seconds-since-a-thing-was-heard) |
 
 Trigger on `_room` rather than `_location` when you act on a room: the
@@ -256,7 +256,8 @@ often before it goes `away` is a battery on its way out.
 
 ### A robot vacuum that has stopped moving
 
-A robot placed on the plan (see [Robot vacuums](things.md#robot-vacuums)) has
+A robot placed on the plan (with the add-on Sextant: Vacuums, see
+[Robot vacuums](things.md#robot-vacuums)) has
 the same room sensor as anything else, and its location sensor carries the
 vacuum's own state. Stuck under the dining table for twenty minutes:
 

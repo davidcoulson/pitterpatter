@@ -1,10 +1,9 @@
-// The add-on's part of the panel: how it takes the place of the core's own, and its section on the core's real Things page.
+// The add-on's part of the panel: how it registers, and its section on the core's real Things page.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import * as settings from "../../../../custom_components/sextant/frontend/sextant-settings.js";
-import "../../../../custom_components/sextant/frontend/sextant-section-robots.js";
 import { slot } from "../../../../custom_components/sextant/frontend/sextant-addons.js";
 
 const MODULE = "../../custom_components/sextant_vacuums/frontend/sextant-vacuums.js";
@@ -23,7 +22,7 @@ test("each part is registered once, in place of the older one, and the pages are
   assert.equal(told, 3);
 });
 
-test("the panel has the add-on's section and not the core's beside it", () => {
+test("the panel has the add-on's section once, beside another add-on's", () => {
   assert.deepEqual(slot("thingsSections").map((r) => r.id).sort(), ["robots", "theirs"]);
 });
 

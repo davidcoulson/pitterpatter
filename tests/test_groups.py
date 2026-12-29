@@ -18,12 +18,6 @@ CORE_NAMES = {
         # The automatic pins, and whether the floor has moved since the targets were seen.
         "_frame_epoch", "_frame_moved_at", "_truth_buffer", "_truth_marks", "_replace_truth_marks", "TRUTH_LOCK",
     },
-    "vacuums": {
-        "apitricords", "place_thing", "touch_thing", "drop_thing", "_robot_timeout", "ROBOT_TICK_SECS", "_tuning", "_push_payload",
-        "SIGNAL_BPS_UPDATE", "get_position_history",
-        # The trail names the room and the spot of each point it draws, as a placement does.
-        "_floor_zone_polygons", "snap_point_into_zones", "NO_GO_SNAP_STICK_M", "find_zone_for_point", "find_sub_zone_for_point",
-    },
     "wifi": {
         "_iter_registry_devices",   # the devices of the registry, whose names and areas place an access point
         "_selftest_rooms", "_room_at",   # the room an access point or a signal map square is in
@@ -44,11 +38,6 @@ GROUP_NAMES = {
         "__init__.py": {"TUNING", "attach", "_radar_loop", "fresh_targets", "let_go", "forget_timers", "pins_changed"},
         "ws.py": {"_radar_specs", "_radar_targets", "_radar_room"},
     },
-    "vacuums": {
-        "__init__.py": {"TUNING", "_robot_state", "attach", "start"},
-        "sensor.py": {"_robots", "robot_thing", "robot_things", "robot_vacuums"},
-        "ws.py": {"_robot_state", "robot_thing"},
-    },
     "wifi": {
         "__init__.py": {
             "TUNING", "attach", "disown", "reclaim", "_wifi_now",   # the rest it asks of the presence source
@@ -64,7 +53,6 @@ GROUP_NAMES = {
 SETTINGS = {
     "radar": {"mmwave_fusion", "mmwave_auto_pins", "mmwave_rooms", "mmwave_pair_m", "mmwave_merge_m", "mmwave_tick_s",
               "mmwave_verify_s", "mmwave_hold_s"},
-    "vacuums": {"robot_poll_secs"},
     "wifi": {"wifi_floor_weight"},
     "people": {"zone_agree_secs", "floor_companion_secs", "gps_stale_secs", "gps_leave_m", "sleep_start_hour", "sleep_end_hour"},
     "apple": set(),
@@ -82,14 +70,6 @@ MOVED = {
         "_radar_frame", "_radar_last_pin", "_radar_loop", "_radar_names", "_radar_once", "_radar_pet_claims", "_radar_push",
         "_radar_pushed", "_radar_room", "_radar_specs", "_radar_specs_cache", "_radar_still", "_radar_targets",
         "_radar_tracker", "_room_holds", "_room_presence_on",
-    },
-    "vacuums": {
-        "OutsideReadError", "ROBOT_OUT_STATES", "_ecovacs_entity_changed", "_ecovacs_position", "_ecovacs_robot_cycle",
-        "_ecovacs_robot_poll", "_ecovacs_robots_of", "_ecovacs_source_changed", "_new_robot_state", "_publish_robot",
-        "_record_robot_path", "_roborock_path", "_roborock_position", "_robot_cycle", "_robot_map_path", "_robot_map_select",
-        "_robot_once", "_robot_other_map", "_robot_poll", "_robot_position_signature", "_robot_rows_pushed", "_robot_state",
-        "_robot_tick_busy", "_robot_trail_duid", "_robots", "_trail_frame", "_vacuum_things", "robot_thing", "robot_things",
-        "robot_vacuums",
     },
     "wifi": {
         "UNIFI_CLIENT_FIELDS", "WIFI_AP_CACHE_S", "WIFI_FIELD_EVERY_S", "WIFI_HEAT_EVERY_S", "WIFI_HEAT_FIX_S",
@@ -167,7 +147,7 @@ def test_every_group_is_attached_at_import():
     attached = {kind: list(owners) for kind, owners in sextant._engine.hooks.items()}
     assert attached == {"things": ["vacuums"], "adjust_fix": ["radar"], "forget": ["radar"], "floor_moved": ["radar", "wifi"], "floor_factors": ["wifi"],
                         "floor_cells": ["wifi"], "presence": ["wifi"], "payload": [], "people": ["people"], "adverts": ["apple"], "pets": ["pets"]}
-    assert {owner for owners in attached.values() for owner in owners} == {_name(path) for path in GROUPS}
+    assert {owner for owners in attached.values() for owner in owners} == {_name(path) for path in GROUPS} | {"vacuums"}   # which there are, of the layout
 
 
 @pytest.mark.parametrize("path", GROUPS, ids=_name)

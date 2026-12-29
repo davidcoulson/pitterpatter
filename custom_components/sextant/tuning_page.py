@@ -103,7 +103,7 @@ PAGE = {
         "sensor_gone_secs": None,
         "sensor_stuck_secs": None,
     },
-    "Robots and mmWave": {},   # its place: the settings are in group_vacuums.py and group_radar.py
+    "Robots and mmWave": {},   # its place: the settings are in Sextant: Vacuums and group_radar.py
     "Calibration": {
         "calibration_target": ("Calibration writes to", "sextant = a per-proxy factor in the layout; bermuda = per-scanner RSSI offsets in Bermuda"),
         "correction_close_fade": ("Fade stretch up close", "a proxy calibration stretches (factor above 1) pushes a thing lying right beside it away; fade that stretch out at short range"),

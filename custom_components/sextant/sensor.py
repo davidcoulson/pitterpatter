@@ -10,7 +10,7 @@ from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import ACCURACY_ENTITY_ID, ADDON_RADAR, FIT_ATTRIBUTES, GLOBAL_ENTITY_IDS, HABIT_PAUSES_ENTITY_ID, HOUSEHOLD_FLOOR_ENTITY_ID, PEOPLE_HOME_ENTITY_ID, TOYBOX_ENTITY_IDS, UNTRACKED_ENTITY_ID  # single source of truth (shared with __init__)
-from . import api, bermuda_source, group_vacuums, world
+from . import api, bermuda_source, robots, world
 from .storage import get_layout
 
 _LOGGER = logging.getLogger(__name__)
@@ -114,7 +114,7 @@ def ensure_sensors_for_entity(hass, entity, sensors_cache, new_sensors):
                if f"sensor.{entity}_{suffix}" not in sensors_cache]
     if not missing:
         return
-    vacuum = next((vac for vac in group_vacuums._robots(get_layout(hass)) if group_vacuums.robot_thing(vac) == entity), None)
+    vacuum = next((vac for vac in robots._robots(get_layout(hass)) if robots.robot_thing(vac) == entity), None)
     entry = er.async_get(hass).async_get(vacuum) if vacuum else None
     via_device = entry.device_id if entry and entry.device_id and dr.async_get(hass).async_get(entry.device_id) else None
     if not via_device and not vacuum:
@@ -786,7 +786,7 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
     migrate_renamed_sensor_kinds(hass)
 
     known = bermuda_source.async_get_tracked_device_prefixes(hass)   # once: what is made and what is cleaned up go by one answer
-    entities = sorted(set(get_filtered_entities(hass) if known is None else known) | {t for t, vac in group_vacuums.robot_vacuums(get_layout(hass)) if world.in_registry(er.async_get(hass), vac)})
+    entities = sorted(set(get_filtered_entities(hass) if known is None else known) | {t for t, vac in robots.robot_vacuums(get_layout(hass)) if world.in_registry(er.async_get(hass), vac)})
     _LOGGER.info(f"Creating sensors for entities: {entities}")
     normalize_sextant_registry_entity_ids(hass, entities)
 
@@ -809,7 +809,7 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
     entity_registry = er.async_get(hass)
     # A vacuum lined up with a floor that Home Assistant does not have now gets no sensors, but keeps their
     # registry entries, renamed or not, with what the user set on them. Not one whose lining up has no fit now.
-    away = set(group_vacuums.robot_things(get_layout(hass))) - set(entities)
+    away = set(robots.robot_things(get_layout(hass))) - set(entities)
     # Bermuda's own answer: it reports nothing for a moment while it reloads, and None when it could not load.
     if known:
         stale_sextant_ids = [
