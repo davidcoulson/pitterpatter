@@ -337,6 +337,7 @@ class SextantHealth extends LitElement {
     return html`<section class="card wide">
       <h3>Tuning <span class="muted small">applies live, no restart · distances here are metres, the solver's own unit</span></h3>
       <div class="row"><input class="tfilter" type="search" placeholder="Filter by key, label or help" aria-label="Filter tuning keys" .value=${this._tfilter} @input=${(e) => { this._tfilter = e.target.value; }}></div>
+      ${!this.data || spec.outside_faint_prox ? nothing : html`<p class="small muted">The settings for cats and dogs come with the add-on <a href="https://github.com/davidcoulson/sextant-pets" target="_blank" rel="noopener">Sextant: Pets</a>.</p>`}
       ${[...groups].map(([name, keys]) => {
         const vis = shown(keys);
         if (!vis.length) return nothing;

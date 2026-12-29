@@ -5,6 +5,7 @@ import json
 import pathlib
 import threading
 
+import pets_addon
 import sextant
 from sextant import replay
 from test_engine_state import _Poisoned
@@ -155,6 +156,7 @@ def _door_house():
 
 def test_a_replay_never_touches_the_live_engine(monkeypatch):
     """Codex review of PR 427: the walking-pet rule read and wrote the live collar activity, floor odds and window from inside a replay."""
+    pets_addon.declare(monkeypatch)
     layout, rows = _door_house()
     asked, beside, walked = [], sextant._phone_with_watch_out, sextant._pet_door_out
     monkeypatch.setattr(sextant, "_phone_with_watch_out", lambda state, layout, entity, *a: asked.append(entity) or beside(state, layout, entity, *a))

@@ -3,29 +3,14 @@ import json
 
 import pytest
 
-from sextant import activity, pets, runtime
-
-
-def _add(store, thing, before, now, shake, fall):
-    activity.add(store, thing, now, pets.earned(before, now, shake, fall))
-
-
-def test_points_are_moving_minutes_with_fast_counting_four():
-    store = {}
-    _add(store, "willow", None, 0.0, True, False)        # first framed cycle: nothing to credit yet
-    _add(store, "willow", 0.0, 30.0, True, False)        # 30 s moving
-    _add(store, "willow", 30.0, 60.0, False, True)       # 30 s fast: 4x
-    _add(store, "willow", 60.0, 90.0, False, False)      # still earns nothing
-    _add(store, "willow", 90.0, 990.0, True, False)      # out of earshot 15 min: 30 s at most
-    assert store == {"willow": {"0": 0.5 + 2.0 + 0.5}}   # the board over these is Sextant: Pets Toybox's (its test_board.py)
-    assert not {"points", "board", "DAY_S", "WEEK_S"} & set(vars(activity))
+from sextant import activity, runtime
 
 
 def test_old_buckets_are_dropped_after_a_week():
     store = {}
-    _add(store, "leela", 0.0, 30.0, True, False)
+    activity.add(store, "leela", 30.0, 0.5)
     later = activity.KEEP_S + 2 * activity.BUCKET_S
-    _add(store, "leela", later, later + 30.0, True, False)
+    activity.add(store, "leela", later + 30.0, 0.5)
     assert list(store["leela"]) == [str(int((later + 30.0) // 3600 * 3600))]
 
 
@@ -40,12 +25,13 @@ def test_the_points_come_back_whatever_the_gap():
 
 def test_a_stretch_over_the_hour_is_all_in_the_hour_it_ends_in():
     store = {}
-    _add(store, "leela", 3590.0, 3610.0, True, False)
-    assert store == {"leela": {"3600": 20 / 60}}
+    activity.add(store, "leela", 3590.0, 1.0)
+    activity.add(store, "leela", 3610.0, 20 / 60)
+    activity.add(store, "leela", 3620.0, 0.5)
+    assert store == {"leela": {"0": 1.0, "3600": 20 / 60 + 0.5}}
 
 
 def test_nothing_earned_makes_no_entry():
-    assert pets.earned(3590.0, 3610.0, False, False) is None and pets.earned(5.0, 5.0, True, False) is None
     store = {}
     for nothing in (None, 0, 0.0):
         activity.add(store, "leela", 10.0, nothing)
@@ -64,11 +50,3 @@ class _Float(float):
 ])
 def test_what_a_stretch_can_have_earned(before, points, good):
     assert activity.can_be_earned(points, before, 3610.0) is good
-
-
-def test_fast_motion_all_the_way_is_never_too_much():
-    for n in range(1, 40000):
-        now = 1.8e9 + n * 0.7013
-        step = n % 997 / 31   # up to past MAX_STEP_S
-        assert activity.can_be_earned(pets.earned(now - step, now, True, True), now - step, now)
-        assert activity.can_be_earned(sum([min(now - (now - step), 30.0) * 4 / 60 / 3] * 3), now - step, now), "rounded another way"

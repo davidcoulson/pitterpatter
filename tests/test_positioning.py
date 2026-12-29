@@ -14,6 +14,7 @@ import sextant
 from sextant import api as api_mod
 from sextant import calibration as cal_mod
 import people_addon
+import pets_addon
 from conftest import make_hass
 
 SCALE = 40.0  # px per metre
@@ -2762,18 +2763,6 @@ def test_only_the_ground_floor_has_a_way_outside():
     assert s._engine.outside_state["a"]["back_at"] == 60.0 and s._engine.outside_state["a"]["outside_at"] is None
 
 
-def test_a_dog_heard_faintly_by_few_is_in_the_garden():
-    """Primrose, 2026-10-21: inside 8-19 proxies hear her, the nearest within
-    1.5 m; in the garden 1-6 do, the nearest 2.3-10 m away, while her fix
-    still lands in the Garage polygon."""
-    from sextant import pets
-    assert pets.faint_signal(11, 0.8, 6, 3.0, 1.5) == "in"
-    assert pets.faint_signal(4, 4.2, 6, 3.0, 1.5) == "out"
-    assert pets.faint_signal(8, 4.2, 6, 3.0, 1.5) == "between"     # far, but too many hear her
-    assert pets.faint_signal(3, 2.0, 6, 3.0, 1.5) == "between"     # few, but not far enough
-    assert pets.faint_signal(0, None, 6, 3.0, 1.5) == "between"
-
-
 def test_a_faint_dog_reads_outside_with_its_fix_in_a_room_and_comes_back_near_a_proxy():
     import sextant as s
     s._engine.outside_state.clear()
@@ -3293,6 +3282,7 @@ def test_a_cat_shut_in_that_walks_about_outside_its_room_is_let_out(monkeypatch)
     the fix read the Catwalk, Master Bedroom, Gillian's and Jack's Rooms by turns and now and then
     Eilee's Room again, and the Ground Floor outvoted the shut room's floor; each return restarted
     door_leave_secs. A cat walking about is not shut in a room the evidence keeps leaving."""
+    pets_addon.declare(monkeypatch)
     got = _cat_shut_in_walking(monkeypatch, "shake")
     assert all(z == "Hall" for t, z in got if t < 600.0)              # not before door_pet_out_secs
     assert "socks" not in sextant._engine.shut_in

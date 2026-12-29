@@ -156,16 +156,17 @@ def house(make):
     return make()
 
 
-AT_IMPORT = sextant._engine.hooks   # the core's own groups
+AT_IMPORT = sextant._engine.hooks   # the groups that are the core's own
 STEPS = {"install": ("install", "up"), "reload": ("down", "up"), "remove": ("remove",)}
 
 
 # --- outside --------------------------------------------------------------------- #
 
-def test_set_up_late_a_cat_stays_in_and_a_dog_stays_in_the_garden(house, caplog):
+def test_stopped_for_a_while_a_cat_stays_in_and_a_dog_stays_in_the_garden(house, caplog):
+    house.install(), house.up()
     house.beyond.add("meg")
     assert house.cycle(rex=OUT)["rex"] == "Outside"
-    house.install()
+    house.down()
     for place in (OUT, IN, OUT):   # a dog that nobody can judge stays where it was
         rooms = house.cycle(rex=place)
         assert rooms["rex"] == "Outside" and rooms["meg"] != "Outside"
@@ -203,15 +204,17 @@ def test_after_a_restart_with_the_add_on_late_both_start_inside_until_it_is_ther
     assert rooms["rex"] == "Outside" and rooms["meg"] != "Outside"
 
 
-def test_the_rules_go_over_at_once_and_come_back_at_once(house):
+def test_the_rules_come_with_the_add_on_at_once_and_go_with_it_at_once(house):
     house.beyond.add("meg")
-    for change, serves in (("install", DOMAIN), ("reload", DOMAIN), ("remove", "pets")):
-        for step in STEPS[change]:
+    for change in (None, "install", "reload", "remove"):
+        for step in STEPS.get(change, ()):
             getattr(house, step)()
-        assert list(sextant._engine.hooks["pets"]) == [serves]
-        for place, outside in ((OUT, True), (IN, False)):
+        served = change in ("install", "reload")
+        assert list(sextant._engine.hooks["pets"]) == [DOMAIN] * served
+        for place in (OUT, IN):
             rooms = house.cycle(rex=place)
-            assert (rooms["rex"] == "Outside") is outside and rooms["meg"] != "Outside"
+            assert (rooms["rex"] == "Outside") is (served and place == OUT), change
+            assert (rooms["meg"] == "Outside") is not served, "without it a cat is placed like any other thing"
 
 
 def test_the_add_on_goes_by_the_stored_settings(house):
@@ -226,14 +229,24 @@ def test_the_add_on_goes_by_the_stored_settings(house):
 
 # --- settings ---------------------------------------------------------------------- #
 
-def test_the_settings_and_their_places_are_the_same_throughout(house):
+def test_the_settings_are_there_while_the_add_on_runs_each_in_its_place_and_what_is_stored_stays(house):
     def now():
-        return dict(sextant.TUNING_SPEC), {group: list(rows.items()) for group, rows in tuning_page.PAGE.items()}
+        return dict(sextant.TUNING_SPEC), {group: list(rows) for group, rows in tuning_page.PAGE.items()}
 
-    before = now()
+    stored = storage.get_layout(house.hass)["tuning"]
+    stored.update(outside_faint_prox=4.0, door_pet_out_secs=900.0)
+    was, before = dict(stored), now()
     for step in ("install", "up", "down", "up", "remove"):
         getattr(house, step)()
-        assert now() == before, step
+        spec, page = now()
+        assert storage.get_layout(house.hass)["tuning"] == was, step
+        if step != "up":
+            assert (spec, page) == before, step
+            continue
+        for group, after, settings in engine.TUNING:
+            at = page[group].index(after) + 1
+            assert page[group][at:at + len(settings)] == list(settings) and settings.keys() <= spec.keys()
+        assert spec.keys() - before[0].keys() == {name for _, _, settings in engine.TUNING for name in settings}
 
 
 # --- the points ----------------------------------------------------------------------- #
@@ -241,23 +254,24 @@ def test_the_settings_and_their_places_are_the_same_throughout(house):
 REGULAR, FAST = 10 / 60, 4 * 10 / 60   # what ten seconds earn
 
 
-def test_the_points_are_the_same_number_before_during_and_after_every_change(house):
+def test_the_points_are_kept_through_every_change_and_earned_while_the_add_on_is_there(house):
     house.moving.update(meg=(True, False), rex=(False, True))
     house.cycle()
-    meg, rex = REGULAR, FAST
+    meg = rex = 0
     for change in ("install", "reload", "remove"):
         for step in STEPS[change]:
             getattr(house, step)()
             assert (house.points("meg"), house.points("rex")) == pytest.approx((meg, rex)), (change, step)
-        house.cycle()   # whoever serves now, once each
-        meg, rex = meg + REGULAR, rex + FAST
+        house.cycle()
+        if change != "remove":   # once each
+            meg, rex = meg + REGULAR, rex + FAST
         assert (house.points("meg"), house.points("rex")) == pytest.approx((meg, rex)), change
 
 
 def test_nothing_is_earned_while_the_add_on_is_not_there(house):
     house.moving["meg"] = True, False
-    house.cycle()
-    house.install()
+    house.install(), house.up(), house.cycle()
+    house.down()
     house.cycle()
     assert house.points() == pytest.approx(REGULAR)
     house.up(), house.cycle()
@@ -279,12 +293,14 @@ def test_the_toybox_s_board_is_the_same_with_and_without_the_add_on(house):
         (row,) = attrs["day"]
         return row
 
-    house.cycle()
-    assert shown() == {"entity": "meg", "name": "meg", "points": 0.7, "person": "person.meg"}
-    for step in ("install", "up", "down", "up", "remove"):
-        before = shown()
+    house.install(), house.up(), house.cycle()
+    was = {"entity": "meg", "name": "meg", "points": 0.7, "person": "person.meg"}
+    assert shown() == was
+    for step in ("down", "up", "remove"):
         getattr(house, step)()
-        assert shown() == before, step
+        assert shown() == was, step
+    house.cycle()
+    assert shown() == was, "nothing more is earned without it, and nothing is lost"
     house.install(), house.up(), house.cycle()
     assert shown() == {"entity": "meg", "name": "meg", "points": 1.3, "person": "person.meg"}
     board._stop()
@@ -311,12 +327,16 @@ def _shut_in(house, monkeypatch, changes=None):
     return rooms
 
 
-def test_a_pet_shut_in_is_let_out_at_the_same_moment_whoever_comes_or_goes(house, monkeypatch):
-    undisturbed = _shut_in(house, monkeypatch)
+def test_a_pet_shut_in_is_let_out_while_the_add_on_runs(house, monkeypatch):
+    """The step is the core's and its setting the add-on's: off without it, and its ten minutes start with it."""
+    held = ["Hall"] * 100
+    assert _shut_in(house, monkeypatch) == held
+    undisturbed = _shut_in(house, monkeypatch, {0: STEPS["install"]})
     assert undisturbed[:60] == ["Hall"] * 60 and undisturbed[-1] == "Office"
-    assert _shut_in(house, monkeypatch, {20: ["install"], 40: ["up"]}) == undisturbed, "into the add-on"
-    assert _shut_in(house, monkeypatch, {20: ["down"], 40: ["up"]}) == undisturbed, "a reload of it"
-    assert _shut_in(house, monkeypatch, {30: ["remove"]}) == undisturbed, "back to the core"
+    assert _shut_in(house, monkeypatch, {30: STEPS["reload"]}) == undisturbed, "a reload between two cycles"
+    slower = _shut_in(house, monkeypatch, {20: ["down"], 30: ["up"]})
+    assert slower[:90] == held[:90] and slower[-1] == "Office", "a longer one starts the ten minutes again"
+    assert _shut_in(house, monkeypatch, {30: ["remove"]}) == held
 
 
 # --- the core itself starting and reloading -------------------------------------------- #

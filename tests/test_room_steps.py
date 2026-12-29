@@ -6,6 +6,7 @@ import pytest
 import sextant
 from sextant import engine_state
 import people_addon
+import pets_addon
 from shapely.geometry import Point, Polygon
 
 HALL, OFFICE = 250, 450   # a point's x (px) in the middle of each room
@@ -37,8 +38,9 @@ def test_the_room_steps_and_their_order():
         "_room_unlock", "_room_challenge"]
 
 
-def test_a_pet_let_out_is_not_shut_in_again_the_same_cycle(state):
+def test_a_pet_let_out_is_not_shut_in_again_the_same_cycle(state, monkeypatch):
     """Its door is still shut on the cycle that lets it out, and it was still published inside until then."""
+    pets_addon.declare(monkeypatch)
     shut = {"closed": {"Hall"}, "doors_shut": {"Hall": 5.0}}
     state.tag_activity["x"] = "shake"
     _elect(state, 0, HALL, kind="cat")

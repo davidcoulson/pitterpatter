@@ -212,7 +212,7 @@ class SextantApi:
         "adverts" is an object with ADVERT_CALLS, as SOURCE in its engine.py: worn(hass, thing, max_age) -> bool or None;
         in_use(hass, thing, max_age, tracker) -> bool or None, ``tracker`` the device_tracker of a thing not named after
         its own, else None; attributes(watches, phones, screens, now, before) -> the location sensor's ADVERT_FIELDS.
-        "pets" is an object with PET_CALLS, as group_pets.SOURCE: outside(hass, layout, thing, class, proxies that hear it,
+        "pets" is an object with PET_CALLS, as SOURCE in its engine.py: outside(hass, layout, thing, class, proxies that hear it,
         metres to the nearest or None), for a cat, dog or paw on the ground floor each cycle -> "exempt" (never outside),
         "out", "in" or "between" (counts as outside, as inside, stays as it is), "unread" (cannot say: it stays
         as it is for five minutes, then as None, a cat as "exempt") or None (only the distance rule); moved(thing, when its

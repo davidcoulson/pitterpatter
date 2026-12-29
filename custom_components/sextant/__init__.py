@@ -96,7 +96,6 @@ from . import tag_battery
 from . import activity as activity_mod
 from . import api as api_mod
 from . import hooks
-from . import group_pets
 from . import layout_check
 from . import election_log
 from . import fingerprint
@@ -625,7 +624,7 @@ CROSS_FLOOR_MAX_M = 6.0
 CROSS_FLOOR_WEIGHT = 0.5
 # A floor with fewer than three receivers is placed by its fingerprint alone
 # only when the nearest reads within this (m). The same 3 m as
-# outside_faint_m: inside, a thing's nearest proxy read 0.25-1.5 m.
+# outside_faint_m of Sextant: Pets: inside, a thing's nearest proxy read 0.25-1.5 m.
 FP_ONLY_MAX_NEAREST_M = 3.0
 FLOOR_PROB_SMOOTHING = 0.7   # EMA weight on the previous probability
 FLOOR_SWITCH_MARGIN = 0.05   # probability lead that starts/keeps a challenge
@@ -734,7 +733,6 @@ NO_GO_SNAP_STICK_M = 1.5
 _engine = EngineState()
 # Each group by the add-on it is yielded to: what it attaches, and its settings. In the order they are asked.
 _GROUPS = {
-    ADDON_PETS: (group_pets.attach, group_pets.TUNING),
 }
 
 _local_tz = None                    # the house's time zone, for the hour of the day
@@ -927,7 +925,7 @@ def _outside_election(state, entity, dist_m, margin_m, secs, now, faint=None):
     there is no plan to measure against. Snapping a far-off fix into the
     nearest room is what said "Kitchen" for a pet in the garden.
 
-    ``faint`` is a dog's second way out (pets.faint_signal): ``"out"`` counts
+    ``faint`` is a dog's second way out (outside() of the add-on): ``"out"`` counts
     like a far fix, ``"in"`` like a near one, and ``"between"`` holds an
     outside dog outside until a proxy is close again. None for everything
     that is not a dog."""
@@ -1334,7 +1332,6 @@ TUNING_SPEC = {
 REMOVED_TUNING = frozenset({"zone_cross_secs", "zone_cross_floor", "zone_cross_stay_secs", "zone_cross_still_secs",
                             "zone_circle_exit_m", "zone_circle_exit_secs"})
 tuning_page.add(TUNING_SPEC, [   # in the order of the page
-    *group_pets.TUNING,
 ])
 # The two as they are with no add-on: _sync_addons starts from them.
 _CORE_TUNING = dict(TUNING_SPEC), {group: dict(rows) for group, rows in tuning_page.PAGE.items()}

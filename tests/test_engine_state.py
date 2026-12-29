@@ -16,6 +16,7 @@ from shapely.geometry import Point, box
 import sextant
 from sextant import bermuda_source, engine_state, hooks, replay, ws
 from sextant import storage as st
+import pets_addon
 import test_replay_resolve
 from test_setup import _Entry, _full_hass
 
@@ -626,6 +627,7 @@ def test_a_replayed_pet_is_let_out_on_the_floor_odds_of_its_own_rows(monkeypatch
                 for i in range(81)]
         return [zone for _t, _floor, zone in replay.run(sextant, layout, rows, habits={})["socks"]]
 
+    pets_addon.declare(monkeypatch)
     monkeypatch.setattr(sextant, "_engine", _Poisoned())
     assert rooms({"F": 0.9, "G": 0.1}) == ["Hall"] * 81   # ten cycles in the Office are under door_leave_secs
     got = rooms({"F": 0.3, "G": 0.6})
