@@ -56,6 +56,19 @@ test("without Sextant: Lab the Advice page says which add-on it comes with, and 
   assert.deepEqual(asked, []);
 });
 
+test("Tuning and the Proxies fold say what comes with Sextant: Lab, only while its tab is not there", () => {
+  const el = new (elements.get("sextant-health"))();
+  Object.assign(el, { performUpdate() {}, expert: true, hass: { user: { is_admin: true }, states: {} }, data: {} });
+  const page = (section) => { el.section = section; return text(el.render()); };
+  const link = '<a href="https://github.com/davidcoulson/sextant-lab" target="_blank" rel="noopener">Sextant: Lab</a>';
+  const tuning = `The stability figures, accuracy and trying a setting come with the add-on ${link}.`;
+  const proxies = `The proxy self-test and the report on proxies against real fixes come with the add-on ${link}.`;
+  assert.ok(page("tuning").includes(tuning));
+  assert.ok(page("proxies").split('<details class="fold"')[1].includes(proxies), "in the fold");
+  globalThis.sextantAddons = { interface: 1, pictures: [], tabs: [lab] };
+  for (const section of ["tuning", "proxies"]) assert.doesNotMatch(page(section), /Sextant: Lab/, section);
+});
+
 test("Advice keeps its place among the tabs, and the add-on's takes it", () => {
   const el = new (elements.get("sextant-panel"))();
   Object.assign(el, { requestUpdate() {}, performUpdate() {}, hass: { user: { is_admin: true }, states: {} } });

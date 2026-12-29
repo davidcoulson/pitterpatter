@@ -14,6 +14,7 @@ import { Sections } from "./sextant-settings.js";
 import "./sextant-section-wifi.js";
 import { pointInPolygon } from "./sextant-map.js";
 import { debugInfo, reportUrl, copyText } from "./sextant-debug.js";
+import { tabs } from "./sextant-addons.js";
 import { sharedStyles, widgetStyles, fmtAge, fmtNum, toast, callWS, confirmAsync, uiField, uiSelect, uiSwitch, uiButton, sortFloors, thingName, proxyName, fmtLen, isImperial } from "./sextant-ui.js";
 
 const QUIET_SECS = 120;   // online, but nothing heard for this long: "quiet"
@@ -152,9 +153,11 @@ class SextantHealth extends LitElement {
   }
 
   render() {
+    const withLab = (what) => tabs().some((t) => t.id === "lab") ? nothing
+      : html`<p class="small muted">${what} come with the add-on <a href="https://github.com/davidcoulson/sextant-lab" target="_blank" rel="noopener">Sextant: Lab</a>.</p>`;
     switch (this.section) {
       case "tuning":
-        return html`<div class="page"><div class="cols">${this._renderTuning()}
+        return html`<div class="page">${withLab("The stability figures, accuracy and trying a setting")}<div class="cols">${this._renderTuning()}
           <details class="fold"><summary>History</summary><div class="cols">${this._renderHistory()}</div></details></div></div>`;
       case "advice":   // Sextant: Lab's tab takes this page's place
         return html`<div class="page"><div class="cols"><section class="card wide">
@@ -163,7 +166,7 @@ class SextantHealth extends LitElement {
         </section></div></div>`;
       default:
         return html`<div class="page"><div class="cols">${this._renderReceivers()}${this._renderProblem()}
-          <details class="fold" ?hidden=${!this.expert}><summary>Diagnostics: Wi-Fi signal by room</summary><div class="cols">${this._sections.render(this._isAdmin())}</div></details></div></div>`;
+          <details class="fold" ?hidden=${!this.expert}><summary>Diagnostics: Wi-Fi signal by room</summary>${withLab("The proxy self-test and the report on proxies against real fixes")}<div class="cols">${this._sections.render(this._isAdmin())}</div></details></div></div>`;
     }
   }
 
