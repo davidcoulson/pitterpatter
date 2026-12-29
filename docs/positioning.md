@@ -26,11 +26,8 @@ nearest room, unless it stays more than `outside_margin_m` beyond every room for
 `outside_secs`, when the thing reads **Outside** instead (`kind: outside`, and
 `outside_m` in its fix). Only the ground floor (level 0, or a plan's only floor
 when none has a level) has a way out: on any other floor the fix is always snapped into a room.
-With the add-on [Sextant: Pets](https://github.com/davidcoulson/sextant-pets) a dog has a second way out, since a garden fix lands
-in a room all the same (no proxy out there pulls it out): heard by no more
-than `outside_faint_prox` proxies with the nearest `outside_faint_m` or more
-away, for `outside_secs`, it reads **Outside** too, and comes back in once a
-proxy is within `outside_near_m`. And once no proxy hears her at all, a dog whose GPS tracker (her collar, set on the People card; needs the add-on Sextant: People) says home reads **Outside** rather than home. With Sextant: Pets a cat never reads **Outside** for where its fix lands; without it a cat is placed like any other thing. A fix in a no-go area is snapped out of it, to the room the
+With the add-on [Sextant: Pets](https://github.com/davidcoulson/sextant-pets) a dog in the garden can read **Outside** even when its fix lands
+in a room. And once no proxy hears a dog at all, one whose GPS tracker (its collar, set on the People card; needs the add-on Sextant: People) says home reads **Outside** rather than home. With Sextant: Pets a cat never reads **Outside** for where its fix lands; without it a cat is placed like any other thing. A fix in a no-go area is snapped out of it, to the room the
 thing is already in while that room's wall is within 1.5 m of the nearest one
 (a fix inside a void is no evidence for either side of it).
 
@@ -39,7 +36,7 @@ nearest room (unless it reads Outside, above), which puts it on that room's wall
 the walls means fixes are landing outside the rooms: proxies reading long
 (not calibrated yet), proxy positions that are off, or a floor plan that is
 not lined up with the one above or below. Check the proxies sit where the plan
-says, run [calibration](calibration.md), and add location pins where a thing
+says, run [calibration](https://github.com/davidcoulson/sextant-calibration), and add location pins where a thing
 sits often.
 
 **Fingerprints.** Every proxy that advertises is heard by every other
@@ -63,7 +60,7 @@ only. The references are sampled from the proxies' own beacons, and a proxy
 set up to forward those only during a calibration run (it follows
 `binary_sensor.sextant_calibrating`) sends none otherwise: a home with such
 proxies on the fused or fingerprint estimator wants the add-on
-[Sextant: Calibration](calibration.md) installed, with auto-calibration on.
+[Sextant: Calibration](https://github.com/davidcoulson/sextant-calibration) installed, with auto-calibration on.
 Proxies that forward them all the time need no add-on for this.
 
 **Smoothing.** A constant-velocity Kalman filter on the position, in
@@ -85,9 +82,9 @@ cycle, so a faster refresh gives more fixes rather than jumpier ones.
 
 A pet whose motion collar has said still for `floor_collar_still_secs` (two
 minutes) keeps its floor against a lead under the margin, however long that
-lead lasts: a cat seldom changes floor without its collar moving. Meg on the
-Catwalk bed was put in the Foyer below twice in an hour by a lead of 0.03,
-his collar still throughout. A lead over the margin still wins after the
+lead lasts: a cat seldom changes floor without its collar moving. Pepper on an
+upstairs cat bed was put on the floor below twice in an hour by a lead of 0.03,
+the collar still throughout. A lead over the margin still wins after the
 dwell, and one shake lets the election run as before until the collar has
 been still that long again. The cost: a pet put on the wrong floor while it
 moved is held there against a small lead too, until the collar moves again.
@@ -149,10 +146,8 @@ A truth pin's comparison on the Things page still shows that fit.
 `tools/receiver_report.py` reads the election log and lists, per proxy,
 how often it was in the elected floor's fix and how far its ranges sat
 from that fix (a steady bias means a misplaced or miscalibrated
-proxy), with the placed proxies that never took part. The Lab
-page of the add-on [Sextant: Lab](https://github.com/davidcoulson/sextant-lab)
-shows the same report for the last six hours under **Proxies
-against real fixes**. Finished hours of the log are gzipped; the tools
+proxy), with the placed proxies that never took part. The add-on [Sextant: Lab](https://github.com/davidcoulson/sextant-lab)
+shows the same report under **Proxies against real fixes**. Finished hours of the log are gzipped; the tools
 read both.
 
 **Rooms.** Membership, not a point test: samples on the filter's error
@@ -219,7 +214,7 @@ has to win). While it reports still, a point up to `motion_hold_release_m`
 (4 m) off does not let it go; further than that, the distance rule applies as
 usual. Replayed over that night,
 the laptop, backpack, purse and office AirPods kept their rooms while
-Michelle's AirPods still followed her upstairs. A parked thing keeps its
+Sam's AirPods still followed them upstairs. A parked thing keeps its
 floor too: a lead under the floor margin has to last 15 minutes, not 5. The
 same laptop on the kitchen peninsula, about as close to the bedroom above as
 to the kitchen, lost its floor three times in an hour to leads of 0.02 that
@@ -272,8 +267,23 @@ when both proxies have heights) solve a per-proxy multiplier, normalised so
 they never rescale everything at once. A multiplier is exactly a
 per-scanner RSSI offset in Bermuda's model, which is how
 `calibration_target: bermuda` writes it. The runs and the solve are the
-add-on [Sextant: Calibration](calibration.md)'s; Sextant itself matches the
+add-on [Sextant: Calibration](https://github.com/davidcoulson/sextant-calibration)'s; Sextant itself matches the
 proxies, hands it their ranges and stores the factors it hands back.
+
+### Close range
+
+A correction is learned from proxies hearing each other, metres apart. A
+proxy that hears its siblings short gets a stretch above 1, and that is
+right across the room but wrong for a thing lying beside it: a watch on a
+bedside-table proxy read 1.1 m, the stretch of 1.73 made it 1.8 m, and the
+fix was pushed off the table into the room. So a stretch fades out at close
+range: none of it below `correction_fade_near_m` (1 m), all of it from
+`correction_fade_far_m` (2.5 m), blended in between. Corrections below 1
+are always applied in full. On the location pins this halved the error at
+that table and moved the others by a few centimetres. Switch it off, or
+move its edges, under Calibration on the Tuning page. It acts on factors
+stored with the layout; with `calibration_target: bermuda` the correction
+lives inside Bermuda's distances and is not faded.
 
 ## Routine: where a thing usually is
 

@@ -33,8 +33,9 @@ spot: the sofa, the bed, the dog basket.
   litter box, and hear about it when the count stops going up.
   ([Recipe](docs/recipes.md#a-cat-at-the-litter-boxes))
 - 📱 **"You left your phone at home."** Get a nudge when you've gone out
-  and your phone is still in the house, or when your wallet goes quiet,
-  with the room it was last heard in.
+  with your watch and your phone is still in
+  the house, or when your wallet goes quiet, with the room it was last heard
+  in.
   ([Recipes](docs/recipes.md#a-phone-left-behind))
 - 🗣️ **Just ask.** "Where is Alex?", "Who is in the kitchen?", "Who is
   home?" with Home Assistant's voice assistant.
@@ -60,7 +61,7 @@ It doesn't have to rely on Bluetooth alone. Add the motion sensors,
 mmWave presence sensors, door contacts and TVs you already have to a room
 and Sextant counts them too, so a guest without a phone still lights up
 the room. (The mmWave sensors need the add-on
-[Sextant: Radar](https://github.com/davidcoulson/sextant-radar).)
+[Sextant: Radar](#add-ons).)
 
 ![A sketch plan of an invented single-floor house with seven rooms. Bluetooth proxies sit in most rooms, motion sensors in the Kitchen, Lounge, Study and Bedroom, a tracking mmWave radar and a presence sensor on the Study wall, a door contact on the Bedroom door, and a TV in the Kitchen whose power draw is used as a sensor. Sam is in the Study, Robin in the Bedroom and Pepper the cat in the Lounge.](docs/images/occupancy-house.svg)
 
@@ -113,12 +114,9 @@ and units:
 - **[Edit](docs/edit.md)**: draw rooms and spots, place proxies and sensors.
 - **[Things](docs/things.md)**: choose what to track, give things names,
   colours and owners.
-- **Setup**: [Bermuda](docs/bermuda.md), [Proxies](docs/proxies.md),
-  [Calibration](docs/calibration.md) (with the add-on
-  [Sextant: Calibration](https://github.com/davidcoulson/sextant-calibration)) and [Advice](docs/advice.md) on where
-  one more proxy would help most (with the add-on
-  [Sextant: Lab](https://github.com/davidcoulson/sextant-lab)). Expert mode adds
-  [Tuning](docs/tuning.md).
+- **Setup**: [Bermuda](docs/bermuda.md) and [Proxies](docs/proxies.md).
+  Expert mode adds [Tuning](docs/tuning.md). Some [add-ons](#add-ons) add
+  pages of their own.
 
 <!-- SCREENSHOTS TO ADD: a small strip of Edit (drawing a room), Things
      (giving a tag an owner) and Advice. See "Shot list" in the PR description. -->
@@ -130,10 +128,6 @@ A few more things it does:
 - **Steady answers.** Someone asleep on the sofa stays "on the sofa".
 - **Teach it.** If something shows up in the wrong place, click where it
   really is and Sextant works out better settings for your house.
-- **Robot vacuums and Wi-Fi.** Roborock vacuums and Ecovacs Deebots show up
-  on the plan too, with the add-on
-  [Sextant: Vacuums](https://github.com/davidcoulson/sextant-vacuums). With UniFi and the add-on
-  **Sextant: Wi-Fi**, a phone on the home Wi-Fi keeps its owner home.
 
 ## How it compares
 
@@ -149,11 +143,33 @@ Sextant began as a fork of [BPS](https://github.com/Hogster/BPS) and can
 [Where Sextant fits](docs/compared.md#next-to-other-room-presence-projects)
 has the full side-by-side table.
 
+## Add-ons
+
+Sextant works on its own. Nine add-ons add the rest, each its own
+integration from its own repository.
+
+| Add-on | What it adds |
+|---|---|
+| [Sextant: People](https://github.com/davidcoulson/sextant-people) | Events when people come, leave and change rooms, GPS for someone the house has lost, and a Slept In sensor |
+| [Sextant: Apple Devices](https://github.com/davidcoulson/sextant-people-apple) | Whether an Apple Watch is worn and an iPhone, iPad or Mac is in use, so the right device speaks for its owner (needs Sextant: People) |
+| [Sextant: Pets](https://github.com/davidcoulson/sextant-pets) | Rules for cats and dogs (outdoors, shut doors) and activity points from motion collars |
+| [Sextant: Pets Toybox](https://github.com/davidcoulson/sextant-pets-toybox) | A cat board card, and holiday and away pictures |
+| [Sextant: Vacuums](https://github.com/davidcoulson/sextant-vacuums) | Roborock vacuums and Ecovacs Deebots on the plan |
+| [Sextant: Radar](https://github.com/davidcoulson/sextant-radar) | mmWave presence sensors on the plan, and a count of people no tracked thing accounts for |
+| [Sextant: Wi-Fi](https://github.com/davidcoulson/sextant-wifi) | With UniFi: a phone on the home Wi-Fi keeps its owner home, a floor hint, and a signal map |
+| [Sextant: Calibration](https://github.com/davidcoulson/sextant-calibration) | Measures how far each proxy reads long or short, and corrects it |
+| [Sextant: Lab](https://github.com/davidcoulson/sextant-lab) | How steady and accurate positions are, what another setting would do, and where one more proxy would help |
+
+To install one, add its repository in the Marketplace as a custom repository
+of the type Integration and download it, restart Home Assistant, then add it
+under **Settings → Devices & services**. Add-ons need Home Assistant 2026.10
+or newer.
+
 ## Docs
 
 | Start | Set up | Improve | Automate |
 |---|---|---|---|
-| [Getting started](docs/getting-started.md) · [Installing](docs/install.md) · [Hardware](docs/hardware.md) | [Edit](docs/edit.md) · [Things](docs/things.md) · [Bermuda](docs/bermuda.md) · [Proxies](docs/proxies.md) | [Live](docs/live.md) · [Calibration](docs/calibration.md) · [Tuning](docs/tuning.md) · [Advice](docs/advice.md) · [How positioning works](docs/positioning.md) | [Recipes](docs/recipes.md) · [How occupancy works](docs/occupancy.md) · [Sensors, card and services](docs/automation.md) · [Voice](docs/voice.md) |
+| [Getting started](docs/getting-started.md) · [Installing](docs/install.md) · [Hardware](docs/hardware.md) | [Edit](docs/edit.md) · [Things](docs/things.md) · [Bermuda](docs/bermuda.md) · [Proxies](docs/proxies.md) | [Live](docs/live.md) · [Calibration](https://github.com/davidcoulson/sextant-calibration) · [Tuning](docs/tuning.md) · [Lab](https://github.com/davidcoulson/sextant-lab) · [How positioning works](docs/positioning.md) | [Recipes](docs/recipes.md) · [How occupancy works](docs/occupancy.md) · [Sensors, card and services](docs/automation.md) · [Voice](docs/voice.md) |
 
 Also [Where Sextant fits](docs/compared.md) and
 [Data and development](docs/development.md).

@@ -14,32 +14,8 @@ last time it heard anything, its calibration correction and its height. A second
 lists what each proxy hears right now, so a proxy that is up but not
 scanning stands out.
 
-The **self-test**, on the Lab page of the add-on
-[Sextant: Lab](https://github.com/davidcoulson/sextant-lab), takes each proxy in turn, hides it, locates it from the
-other proxies' readings of its beacon, and measures how far that lands from
-where you placed it. The result is broken down by floor and by room (median
-and CEP95, the worst proxy in each), with rooms that have no proxy in them
-listed as such: a whole-house figure hides exactly which rooms the proxies
-place well. A proxy the others agree is somewhere else is called out above the table:
-at least five proxies hear it, their ranges meet at a spot 3 m or more from
-where it is drawn, and they fit that spot at least twice as well as the
-drawn one. That is usually a proxy placed in the wrong room or on the wrong
-side of one. **Move it there** redraws it at that spot (the plan it replaces
-is kept under History on the Edit page); check it first, because a proxy
-behind a thick wall or in a metal box can read far away while drawn right.
-The whole-house CEP95 is published as
-`sensor.sextant_position_accuracy` (metres) with per-floor and per-room
-figures in its attributes; the full detail is at `/api/sextant/selftest`.
-`sensor.sextant_position_accuracy` and that address need only the samples of the add-on
-[Sextant: Calibration](https://github.com/davidcoulson/sextant-calibration), and have no figures
-without it. With it, a floor has figures once it has been sampled: a manual
-run samples one floor and replaces the window, while **Auto calibration** on
-its Calibration page keeps every floor sampled in a rolling six-hour window.
-Turn that on if you want the whole house covered.
+A kiosk, a test board or an outdoor proxy shows up under "Heard but not placed" for as long as Bermuda hears it. To leave one out on purpose, click **Ignore** next to it under unplaced proxies on the Advice page (with [Sextant: Lab](https://github.com/davidcoulson/sextant-lab)); **Un-ignore** there brings it back. The list is kept in the layout, so it survives edits and restarts.
 
-**Wi-Fi signal by room**, which comes with the add-on **Sextant: Wi-Fi**, ranks the rooms by the median of their
-[Wi-Fi signal](live.md#wi-fi-signal) squares, weakest first. Each row
-shows the weakest square and the access point most squares are on. Below
-the table are the sample count, each device's learned offset, and **Start
-over**, which drops every sample. Use it after moving or replacing an access
-point.
+The **self-test** locates each proxy from what the others hear of it and compares that with where you placed it. Its whole-house CEP95 is published as `sensor.sextant_position_accuracy` (metres) with per-floor and per-room figures in its attributes; the full detail is at `/api/sextant/selftest`. Both need the samples of the add-on [Sextant: Calibration](https://github.com/davidcoulson/sextant-calibration) and have no figures without it. With it, a floor has figures once it has been sampled; keep **Auto calibration** on to cover the whole house. The add-on [Sextant: Lab](https://github.com/davidcoulson/sextant-lab) shows the results as a table, and points out proxies that look wrongly placed.
+
+With the add-on [Sextant: Wi-Fi](https://github.com/davidcoulson/sextant-wifi#wi-fi-signal-map), a **Wi-Fi signal by room** card here ranks the rooms, weakest first.

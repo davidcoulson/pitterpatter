@@ -20,7 +20,7 @@ target:
 ```
 
 **The toolbar** shows the four tools used every day: Select, Room, Proxy
-and Spot. Round spot, No-go, Scale, Anchor, mmWave, Wi-Fi (with the add-on **Sextant: Wi-Fi**) and Note are under **More
+and Spot. Round spot, No-go, Scale, Anchor, mmWave (with the add-on **Sextant: Radar**), Wi-Fi (with the add-on **Sextant: Wi-Fi**) and Note are under **More
 tools** (the **⋯** button); the one in use shows in the toolbar until you
 go back to Select. A selected item's card shows its main fields, and the
 rest are under **More options**. A new room offers this floor's Home
@@ -172,155 +172,14 @@ differently, and this is a one-way trip.
 
 ## mmWave sensors
 
-This section, the **mmWave** tool and a room's **Presence sensor** come with the
-add-on [Sextant: Radar](https://github.com/davidcoulson/sextant-radar),
-installed separately. Without it nothing reads the sensors; what you placed
-and set is kept.
-
-An mmWave presence sensor that tracks people as coordinates - an Everything
-Presence Pro or Lite, an Apollo R PRO-1, anything reporting
-`target_1_x` / `target_1_y`, or an Inovelli Blue mmWave switch (VZM32-SN)
-whose targets come as one `mmwave_targets` list - can be put on the plan
-with the **mmWave** tool. Click where it is mounted, pick the device (Sextant finds every
-device with enabled target-coordinate entities), and turn the marker the way the
-sensor faces: 0° is straight up the plan, clockwise from there, with quick
-buttons for the four walls and 15° nudges. The wedge drawn from it is what
-it sees: the range set on the device, ±60° either side.
-
-The Inovelli switch fills its `mmwave_targets` list only on Zigbee2MQTT with
-`mmWaveTargetInfoReport` turned on. On ZHA it has no such entity and is not
-offered; with reporting off it may still be offered but shows no targets.
-
-A sensor that only says someone is there, with no coordinates, does not go
-on the plan with this tool: add its occupancy `binary_sensor` to the room's
-inputs in the room setup's **Who is here** step instead.
-
-While it is selected, its targets show as pink dots, placed as the draft
-has it, refreshed every two seconds. Walk straight away from the sensor:
-your dot should follow the wedge's centre line. Off at an angle, turn the
-marker; moving the wrong way sideways, turn on **Flip left/right** (makers
-disagree on which side positive x is). An installation angle set on the
-device already turns the coordinates it reports, so face the marker the way
-that turned frame points.
-
-**Line it up** does the turning for you. Stand still a couple of metres out,
-off to one side of the centre line, press **Freeze** on the dot that's you,
-then tap the plan where you were really standing. The card says how far to
-turn the marker (and to what), and for a sensor on the wall whether the
-distance read long or short - a mount height that accounts for it is
-offered alongside. **Apply** puts the change in the draft; Save keeps it.
-One spot gives a rough answer, so do it again from somewhere else to check.
-
-**Mounted** is on the wall (the default) or on the ceiling. On the ceiling
-the sensor sees a circle below it, sized by the mount height, and its x/y
-are taken as offsets across the floor from the point below it; the facing
-is the way its y axis points. An LD2450-type sensor (x and y only) is made
-to look out from a wall, and the card says so if you put one on the
-ceiling: looking down, it loses one floor direction.
-
-A **3D sensor** - one that also reports `target_N_z`, such as the Hi-Link
-LD6004 - reports positions across the floor already, so the height doesn't
-change them, and it says how high each target is. Its dot shows that height
-and a rough posture (lying, sitting or standing). Firmwares disagree on
-what z means, so **Its z is** picks how to read it: down from the sensor
-(the default on the ceiling), up from it (the default on the wall), or
-height above the floor. Stand under it and check your dot reads about chest
-height. Sensors with more than three targets are read in full.
-
-**Mount height** is how high the sensor is. It measures a straight line from
-there to your chest (about a metre up), so from 2 m up someone a metre out
-reads 40 % too far and someone 3 m out 5 % too far; with the height set,
-Sextant turns that into distance across the floor, and the wedge shows how
-far across the floor the range reaches. **Counts people in** keeps its
-targets to one room: by default the room the sensor is in (or on the wall
-of), any room you pick, or "Everywhere it sees". These sensors see through
-drywall, so without it someone on the other side of the wall is a target
-too. Targets outside the room are hollow dots while you check it, and the
-wedge is filled only inside the room. To stop it seeing past a doorway at
-all, lower the max distance on the device itself.
-
-Two sensors that can see the same spot both report whoever is there. Their
-targets within `mmwave_merge_m` (0.8 m) of each other are one person - one
-sensor's targets are always different people, however close, and so are two
-sensors' targets kept to different rooms (two people either side of a
-wall) - placed at the mean of the two, claimed once and counted once.
-
-Saved, a placed sensor is read every half second (`mmwave_tick_s`), on
-its own clock between the 15 s cycles, and each target is followed from
-reading to reading as a track: smoothed, so a still person's dot does not
-jitter; counted only once it has been seen for `mmwave_verify_s` (2 s), so
-a reflection off a door that flickers for one reading is never a person;
-and kept where the sensor lost it for `mmwave_hold_s` (10 s), so someone
-who sits still, or crosses a doorway between readings, is not lost and
-found again as somebody new. A room's **Stays occupied for** overrides the
-hold for tracks in that room: give a bedroom minutes, since someone lying
-still drops out of a radar's view. A target in a no-go area is never a
-target: draw one over the stairwell, or the garden a window looks onto.
-
-With its tracks, a placed sensor does four things:
-
-- **Places things.** A thing whose Bluetooth fix is within
-  `mmwave_pair_m` (1.5 m) of a target is put on the target, to a few tens of
-  centimetres. Its Live card says "placed by" the sensor. Only things that
-  go with a body can claim a target - a phone, a watch, a person, a pet, or
-  a thing with no class - because the radar sees people and animals, not
-  objects: headphones on the desk or a Tile on the shelf never take the
-  person sitting beside them.
-- **Takes location pins.** When every sensor that sees someone sees only
-  them (one target each), one thing has claimed them, and both have been still for a minute, that is a location
-  pin nobody had to tap - at most one per thing per half hour, never within
-  a metre of that thing's last, and the newest 30 per thing kept. They join
-  the pins you place yourself, as fingerprint references and in the
-  accuracy score, marked as coming from the sensor.
-- **Counts people without a device.** A target no thing claims - a guest, or
-  someone whose phone is in another room - shows on Live as a dashed
-  marker with a question mark, and in `sensor.sextant_untracked_people`
-  (the count, with the rooms as an attribute). One the sensor has lost
-  stays, fainter and marked held, until its hold runs out. A robot vacuum
-  claims its target like any thing, so it is not counted, but it is not
-  moved by it.
-- **Fills the room sensors.** A room with a track in it is occupied
-  (`binary_sensor.<room>_sextant_occupancy`) whether or not the person
-  carries anything, and stays so through the hold: see
-  [Rooms](automation.md#rooms) and [How occupancy works](occupancy.md).
-
-A room's **Presence sensor** adds a plain occupancy sensor to the last of
-those: one that says someone is there without saying where, such as the
-LD2412 half of an Apollo R PRO-1. The room is occupied while it is on and
-through the room's hold after it goes off. It sees a still audience that a
-tracking sensor drops, counts as one person (`radar: 1`) whoever is there,
-and works with or without an mmWave sensor placed on the plan.
-
-`mmwave_fusion`, `mmwave_auto_pins` and `mmwave_rooms` on the Tuning page
-turn the first, the second and the fourth off without removing the sensor.
+With the add-on [Sextant: Radar](https://github.com/davidcoulson/sextant-radar), the **mmWave**
+tool places presence sensors that report target coordinates on the plan, and a
+room takes a **Presence sensor** and its own **Stays occupied for**.
 
 ## Wi-Fi access points
 
-This tool comes with the add-on **Sextant: Wi-Fi**. With it and Home Assistant's UniFi Network integration set up, the **Wi-Fi** tool
-places the house's access points on the plan. Pick one from the list (every
-access point the controller knows, with the HA area its device is in), then
-click where it is mounted. The list then empties again, so pick the next
-one before the next click. An access point that is already placed shows as
-placed, with its floor if that is another one; drag a placed one to move it.
-
-Selected, its card says whether the controller has it online, how many
-clients are on it now, which of the people's phones and watches are among
-them, and where people have been while their phone was on it. When that is
-mostly another floor, the card asks whether it is on the right one.
-
-Nothing positions by an access point: a phone's Wi-Fi association says
-which access point it is on, not how far away it is. A placed access point
-does two things:
-
-- **It says where it is.** Until Sextant has learned an access point's
-  footprint (see [Wi-Fi](things.md#wi-fi)), the floor and room it stands
-  for are the ones it is placed in, ahead of its device's HA area.
-- **It is on the map.** The Live page draws placed access points (the
-  **Wi-Fi** switch over the map) as round blue markers with the Wi-Fi fan
-  in them, so they are not mistaken for proxies. Point at one, or tap it on
-  a phone, for its name and client count. An offline access point is red,
-  and one the controller no longer lists (replaced or removed) is orange.
-  The [Wi-Fi signal](live.md#wi-fi-signal) map is drawn on the same plan.
+With the add-on [Sextant: Wi-Fi](https://github.com/davidcoulson/sextant/blob/main/addons/sextant_wifi/README.md#access-points),
+the **Wi-Fi** tool places the house's access points on the plan.
 
 ## Lining the floors up
 
@@ -382,7 +241,7 @@ The anchors' scale is only offered when at least four anchors agree with each
 other, and only when it differs from the floor's by 1 % or more; below that
 the difference is smaller than the anchors' own placement error. A scale read
 out of anchors that disagree is noise with two decimals. After adopting it,
-re-run [calibration](calibration.md) on that floor.
+re-run [calibration](https://github.com/davidcoulson/sextant-calibration) on that floor.
 
 Anchors cannot give the vertical leg. **Elevation** is how far this floor's
 finished floor sits above the ground floor's: the ceiling height below it

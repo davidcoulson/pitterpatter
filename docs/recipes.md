@@ -3,16 +3,16 @@
 # Recipes: automations and dashboards
 
 Copy-paste starting points, each built on the entities in
-[Sensors, card, services and API](automation.md). The entity ids are from
-one real house; swap in your own.
+[Sensors, card, services and API](automation.md). The names and entity ids are
+examples; swap in your own.
 
 ## Which entity for what
 
 | You want to know | Read | Why this one |
 |---|---|---|
-| where a **person** is, in words | `sensor.<person>_sextant_person_location` | the finest answer there is: a spot, a room, a GPS zone, or `away` |
+| where a **person** is, in words | `sensor.<person>_sextant_person_location` | the finest answer there is: a spot, a room, a GPS zone (with [Sextant: People](https://github.com/davidcoulson/sextant-people)), `home` (only [Sextant: Wi-Fi](https://github.com/davidcoulson/sextant-wifi) has them), or `away` |
 | the **room** a person is in, to act on it | `sensor.<person>_sextant_person_room` | stable (hysteresis and the stationary lock), and carries `area_id` |
-| whether a person is **home** | `device_tracker.<person>_sextant` | `home` on Sextant's word, the GPS zone once Sextant has lost them; `arrived_at` / `departed_at` say since when |
+| whether a person is **home** | `device_tracker.<person>_sextant` | `home` on Sextant's word, with Sextant: People the GPS zone once Sextant has lost them; `arrived_at` / `departed_at` say since when |
 | where a **thing** is | `sensor.<thing>_sextant_location` (or `_room`, `_floor`, `_spot`) | same shape as the person sensors, one per thing |
 | whether a thing is still **heard** | attribute `presence` on any of its sensors | `here` / `quiet` (2–15 min) / `away` |
 | where a **robot vacuum** is | `sensor.vacuum_<name>_sextant_room` | placed by the add-on Sextant: Vacuums from the robot's own map, not Bluetooth; `vacuum_state` rides along on `_location` |
@@ -152,16 +152,16 @@ The spot sensor reads the spot's name while the cat is on it. `for` keeps a
 cat that walks past from counting.
 
 ```yaml
-alias: Leela used the litter box
+alias: Pepper used the litter box
 triggers:
   - trigger: state
-    entity_id: sensor.leela_sextant_spot
+    entity_id: sensor.pepper_sextant_spot
     to: Litter Boxes
     for: "00:00:20"
 actions:
   - action: counter.increment
     target:
-      entity_id: counter.leela_litter_visits
+      entity_id: counter.pepper_litter_visits
 ```
 
 A daily count that stops going up is the earliest sign of a cat that is
@@ -171,7 +171,7 @@ day.
 ### Arriving and leaving
 
 The person's device_tracker is `home` while any of their things is heard in
-the house, and the GPS zone once Sextant has lost them, so it changes once
+the house (with Sextant: People, the GPS zone once Sextant has lost them), so it changes once
 per real arrival or departure rather than every time a phone's GPS wanders
 across the property line.
 
@@ -209,7 +209,20 @@ actions:
 
 ### A phone left behind
 
-The person is away by GPS, but the phone is still heard in the house.
+Needs a watch or tag of yours that leaves the house with you. While a phone
+that gives your location is heard at home, you are home, whatever GPS says. So
+on **Things**, open the phone and set **Gives the owner's location** to **No**;
+on a tag, set it to **Yes** (a watch does it already). Your own room sensors
+then follow the watch or tag alone. With
+[Sextant: Wi-Fi](https://github.com/davidcoulson/sextant-wifi), also remove the phone, and anything else of yours that
+stays at home, under *Wi-Fi keeps them home* on the People card. With
+[Sextant: People](https://github.com/davidcoulson/sextant-people), do not pick the phone's app as a GPS source.
+
+By Bluetooth alone the message comes about 20 minutes after the watch or tag was
+last heard: 15 until you are away, and the 5 in the automation. Another GPS
+source that goes with you can make it sooner, and Wi-Fi that still hears your
+watch can make it later. A watch or tag that stayed at home too prevents the
+message, unless GPS (with Sextant: People) shows it was left behind.
 
 ```yaml
 alias: Alex left his phone
@@ -256,25 +269,26 @@ often before it goes `away` is a battery on its way out.
 
 ### A robot vacuum that has stopped moving
 
-A robot placed on the plan (with the add-on Sextant: Vacuums, see
-[Robot vacuums](things.md#robot-vacuums)) has
+Needs the add-on [Sextant: Vacuums](https://github.com/davidcoulson/sextant-vacuums)
+(the second example below does not). A robot placed on the plan
+([Robot vacuums](things.md#robot-vacuums)) has
 the same room sensor as anything else, and its location sensor carries the
 vacuum's own state. Stuck under the dining table for twenty minutes:
 
 ```yaml
-alias: Rocky is stuck
+alias: The vacuum is stuck
 triggers:
   - trigger: state
-    entity_id: sensor.vacuum_rocky_sextant_room
+    entity_id: sensor.vacuum_downstairs_sextant_room
     for: "00:20:00"
 conditions:
   - condition: state
-    entity_id: vacuum.rocky
+    entity_id: vacuum.downstairs
     state: cleaning
 actions:
   - action: notify.mobile_app_alex_phone
     data:
-      message: "Rocky has been in the {{ states('sensor.vacuum_rocky_sextant_room') }} for 20 minutes"
+      message: "The vacuum has been in the {{ states('sensor.vacuum_downstairs_sextant_room') }} for 20 minutes"
 ```
 
 And one that waits for a room to be empty before cleaning it:
@@ -292,7 +306,7 @@ conditions:
 actions:
   - action: vacuum.start
     target:
-      entity_id: vacuum.katniss_everclean_s8
+      entity_id: vacuum.upstairs
 ```
 
 ### Seconds since a thing was heard
@@ -304,10 +318,10 @@ changes). A number for a dashboard or a condition:
 ```yaml
 template:
   - sensor:
-      - name: Socks last heard
+      - name: Olive last heard
         unit_of_measurement: s
         state: >
-          {% set t = state_attr('sensor.socks_sextant_location', 'last_heard') %}
+          {% set t = state_attr('sensor.olive_sextant_location', 'last_heard') %}
           {{ ((now() - as_datetime(t)).total_seconds()) | round(0) if t else none }}
 ```
 
@@ -333,7 +347,7 @@ subzones: true
 type: custom:sextant-map-card
 follow: true
 entities:
-  - socks
+  - olive
 height: 300
 ```
 
@@ -369,15 +383,15 @@ show_floor: true       # optional: the floor under the room when there is no spo
 entities:
   - entity: sensor.alex_smith_sextant_person_location
     person: person.alex_smith      # photo and name
-  - entity: sensor.socks_sextant_pet_location
-    person: person.socks
-    battery: sensor.socks_sextant_battery   # optional, glance and faces: a red badge at 20% or less
-    steps: sensor.socks_daily_steps         # optional, pets (a dog's card): today's steps, top right; a collar's daily steps or a phone's sensor.<phone>_steps
-    pronouns: she                           # optional, glance and faces: he, she or they; a room named after them ("Eilee's Room") reads "Her Room" on their own tile (not with precise: true)
-    moving_picture: /local/socks-fast.jpg   # optional: her photo while her motion collar says she is fast (fall, or moving from a collar that cannot tell fast); walking about keeps her own photo
-    resting_picture: /local/socks-sleepy.jpg   # optional: her photo while her motion collar says she is resting (the moon)
+  - entity: sensor.olive_sextant_pet_location
+    person: person.olive
+    battery: sensor.olive_sextant_battery   # optional, glance and faces: a red badge at 20% or less
+    steps: sensor.olive_daily_steps         # optional, pets (a dog's card): today's steps, top right; a collar's daily steps or a phone's sensor.<phone>_steps
+    pronouns: she                           # optional, glance and faces: he, she or they; a room named after them ("Robin's Room") reads "Her Room" on their own tile (not with precise: true)
+    moving_picture: /local/olive-fast.jpg   # optional: her photo while her motion collar says she is fast (fall, or moving from a collar that cannot tell fast); walking about keeps her own photo
+    resting_picture: /local/olive-sleepy.jpg   # optional: her photo while her motion collar says she is resting (the moon)
 rooms:                 # optional, rooms, rings and glance layouts: shows each room's mode
-  - binary_sensor.great_room_sextant_occupancy
+  - binary_sensor.living_room_sextant_occupancy
 mode_in_pill: true     # optional, rings: the mode icon in the time pill, not a badge
 hide_time: true        # optional, rings: no time under each face (with mode_in_pill, the pill keeps the icon)
 ring_style: arc        # optional: arc (default), comet, scaled or plain
@@ -396,10 +410,10 @@ the last `pulse_minutes` has a glow that slowly pulses; a device set to
 reduce motion keeps it still. Away has no glow.
 
 - `tiles`: a grid of tiles, room as the headline and the spot under it,
-  without the room's or the person's name ("David Bedside Table" is "Bedside
-  Table"). `rings` does the same; a card entry's `pronouns:` makes "Jack's
+  without the room's or the person's name ("Alex Bedside Table" is "Bedside
+  Table"). `rings` does the same; a card entry's `pronouns:` makes "Sam's
   Room" "His Room" in both. `precise` puts only the most precise place on one line.
-  Someone away gets both lines for their town ("Avon, OH"), the badge shows
+  Someone away gets both lines for their town ("Springfield, OH"), the badge shows
   driving or walking, the ring is a whole purple one (glance's bar is purple, in its `bar_color`) (Sextant has no confidence
   to show for someone away: GPS placed them, or nothing did), and the time is how
   long since they left.
@@ -419,7 +433,7 @@ reduce motion keeps it still. Away has no glow.
   the time there, with a dot in the floor's colour, in amber when she is outside,
   purple when away; the collar's address when away (pick its
   `*_current_place_address` sensor as `place`) with the distance from home;
-  who is with her ("with Michelle", by the same rule as the badges below); a
+  who is with her ("with Sam", by the same rule as the badges below); a
   badge for how she was placed (Bluetooth, Wi-Fi, GPS); and, with `steps:`,
   today's steps at the top right. Under that, her last 24 hours as a strip:
   the floor's colour inside, amber outside, purple away, from the recorder
@@ -433,9 +447,9 @@ reduce motion keeps it still. Away has no glow.
 - `glance`: for a wall panel, read from across the room. People and dogs get
   a wide tile each, with a square photo the tile's height along its left edge,
   then the name, the room large, and a line under it with the time there, the
-  spot (without the words the room already says: "Eilee Bedside Table" in
-  "Eilee's Room" is "Bedside Table"), and the other people and dogs (pets with a tracker) in the room ("2h · Office Chair · with
-  Michelle"); away, that line is the distance and, beside a town, what the phone is doing ("Driving"). The
+  spot (without the words the room already says: "Robin Bedside Table" in
+  "Robin's Room" is "Bedside Table"), and the other people and dogs (pets with a tracker) in the room ("2h · Office Chair · with
+  Sam"); away, that line is the distance and, beside a town, what the phone is doing ("Driving"). The
   other pets are smaller tiles, `columns` across, their room on up to two
   lines. A bar down the photo's left edge shows the confidence colour; no device badge. With `rooms:` and
   `mode_style`, a person (never a pet) shows their room's mode ("TV", "Gaming"): `pill` puts the icon and
@@ -459,7 +473,9 @@ dashboards served through Strimmer without an override rule.
 A photo for Christmas, for New Year or for while someone is away
 (`christmas_picture`, `new_year_picture`, `away_picture` on an entry) needs
 the add-on [Sextant: Pets Toybox](https://github.com/davidcoulson/sextant-pets-toybox); without it those three keys are
-ignored.
+ignored. The distance for someone away and the GPS badge need GPS, from the
+add-on [Sextant: People](https://github.com/davidcoulson/sextant-people); their town can also come from the
+entry's `place` sensor without it.
 
 ### A room at a glance
 
@@ -601,9 +617,6 @@ entities:
   - entity: sensor.robin_smith_sextant_person_location
     name: Robin
     secondary_info: last-changed
-  - entity: sensor.jamie_smith_sextant_person_location
-    name: Jamie
-    secondary_info: last-changed
 ```
 
 The same as a markdown card that writes itself from whatever people exist,
@@ -662,32 +675,20 @@ changed, which a restart resets. Use `%H:%M` for a 24-hour clock.
 ```yaml
 type: glance
 title: Pets
-columns: 4
+columns: 3
 entities:
-  - entity: sensor.meg_sextant_room
-    name: Meg
-  - entity: sensor.socks_sextant_room
-    name: Socks
-  - entity: sensor.fry_sextant_room
-    name: Fry
-  - entity: sensor.leela_sextant_room
-    name: Leela
-  - entity: sensor.lilibet_sextant_room
-    name: Lilibet
-  - entity: sensor.willow_sextant_room
-    name: Willow
-  - entity: sensor.primrose_sextant_room
-    name: Primrose
+  - entity: sensor.pepper_sextant_room
+    name: Pepper
+  - entity: sensor.olive_sextant_room
+    name: Olive
+  - entity: sensor.biscuit_sextant_room
+    name: Biscuit
 ```
 
 ### Which cat moved most
 
-The cat board card and its sensor, `sensor.sextant_cat_activity`, are in the
-add-on [Sextant: Pets Toybox](https://github.com/davidcoulson/sextant-pets-toybox): install it, and see its README for the
-card, its pictures and a markdown table of the same points. What a moving
-collar earns is said by the add-on
-[Sextant: Pets](https://github.com/davidcoulson/sextant-pets): without it no new points
-are earned. Sextant itself only keeps them.
+Needs the add-on [Sextant: Pets Toybox](https://github.com/davidcoulson/sextant-pets-toybox): its README
+has the cat board card and a markdown table of the same points.
 
 ### Where they have been today
 
@@ -696,8 +697,8 @@ type: history-graph
 title: Rooms today
 hours_to_show: 24
 entities:
-  - sensor.socks_sextant_room
-  - sensor.leela_sextant_room
+  - sensor.olive_sextant_room
+  - sensor.pepper_sextant_room
   - sensor.alex_smith_sextant_person_room
 ```
 
@@ -710,11 +711,11 @@ otherwise:
 type: conditional
 conditions:
   - condition: state
-    entity: sensor.leela_sextant_spot
+    entity: sensor.pepper_sextant_spot
     state: Litter Boxes
 card:
   type: markdown
-  content: "🐈 Leela is at the litter boxes"
+  content: "🐈 Pepper is at the litter boxes"
 ```
 
 ### Cards for the room you are in
@@ -748,13 +749,14 @@ card:
 
 ### Away people on the map
 
+Needs the add-on [Sextant: People](https://github.com/davidcoulson/sextant-people) (GPS).
 Home Assistant's own map card takes the Sextant device_trackers, so someone
 away shows at their GPS position and someone home shows at home:
 
 ```yaml
 type: map
 entities:
-  - device_tracker.jamie_smith_sextant
+  - device_tracker.alex_smith_sextant
   - device_tracker.robin_smith_sextant
 hours_to_show: 12
 ```
@@ -764,18 +766,9 @@ hours_to_show: 12
 - **`presence` and the room can disagree on purpose.** A person whose things
   have gone `quiet` keeps their last room (`source: held`); the room sensor is
   the best answer for a person who has not left the house. Once they are
-  `away`, the room sensors read `unknown` and the location sensor reads the
-  GPS zone.
-- **GPS sources are per person and in order** (the People card on the Things
-  page, with the add-on
-  [Sextant: People](https://github.com/davidcoulson/sextant-people)). A source that is unknown, unavailable, or has not reported for
-  `gps_stale_secs` (two hours by default, on the Tuning page) is passed over;
-  the sensor's `gps_ignored` attribute and the card say which and why. A
-  tracker with its own `last_seen` attribute (Life360, Google Maps) is dated
-  by that when it is older than Home Assistant's time for the tracker.
-- **A restart re-stamps every restored entity as fresh**, so a tracker that
-  is frozen and has no `last_seen` of its own looks alive for
-  `gps_stale_secs` after each restart. Put the source you trust most first.
+  `away` by Bluetooth, [Sextant: Wi-Fi](https://github.com/davidcoulson/sextant-wifi) can still say `home`, with a
+  floor. Otherwise the room sensors read `unknown` and the location sensor
+  reads `away`, or the GPS zone with [Sextant: People](https://github.com/davidcoulson/sextant-people#gps).
 - **`last_heard` is not recorded** (it moves every few minutes while a thing
   is heard); `presence` is, so history and the logbook show a thing
   going quiet and coming back.

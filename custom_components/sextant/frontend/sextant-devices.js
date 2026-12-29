@@ -31,7 +31,7 @@ const ICON_SIZE = 192;   // the icon that is uploaded (px)
 // The iBeacon every calibration probe advertises (README, "make each probe advertise"), hex without dashes.
 const PROBE_BEACON_UUID = "fde3b1502f6443baaee9867f75ee4a6f";
 const FINDMY_KEYS = ["master_key", "skn", "sks", "paired_at"];
-const FINDMY_GUIDE = "https://github.com/davidcoulson/bermuda/blob/fork-testing/docs/findmy.md";
+const FINDMY_GUIDE = "https://github.com/davidcoulson/bermuda/blob/main/docs/findmy.md";
 
 class SextantDevices extends LitElement {
   static properties = {
@@ -785,7 +785,7 @@ class SextantDevices extends LitElement {
 
   render() {
     if (!this._hasApi) {
-      return html`<div class="page"><div class="card">This Bermuda build has no device-management API. Update Bermuda to fork-testing.15 or later to manage things from here.</div></div>`;
+      return html`<div class="page"><div class="card">This Bermuda build has no device-management API. Update to the latest release of the Bermuda fork to manage things from here.</div></div>`;
     }
     return html`<div class="page">${this.section === "bermuda" ? this._renderBermuda() : this._renderThings()}</div>${this._renderWizard()}${this._renderFindMyWizard()}${this._renderAddWizard()}`;
   }

@@ -117,7 +117,7 @@ each node includes the same BLE package, which sets:
   That window is airtime taken from WiFi, and it is the knob to turn down
   first if a node becomes unstable.
 - **An iBeacon advertisement**, every 500 to 1000 ms. This is what makes
-  [calibration](calibration.md) possible: the proxies range each other, and
+  [calibration](https://github.com/davidcoulson/sextant-calibration) possible: the proxies range each other, and
   comparing those proxy-to-proxy distances against their placed positions is
   what exposes each proxy's error. A proxy that does not beacon is a
   proxy calibration cannot measure.
@@ -126,7 +126,7 @@ each node includes the same BLE package, which sets:
 
 ## Choosing where they go
 
-Placement beats hardware. The [Advice](advice.md) page (with the add-on
+Placement beats hardware. The **Advice** page (with the add-on
 [Sextant: Lab](https://github.com/davidcoulson/sextant-lab)) ranks rooms by how
 badly their proxies serve them and says where one more would help, which is
 a better guide than adding another outlet to a room that already has three.

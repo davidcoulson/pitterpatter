@@ -25,7 +25,9 @@ SLEEP, OWN = "sensor.robin_sextant_person_sleep", {"zone_agree_secs", "floor_com
                                                    "sleep_start_hour", "sleep_end_hour"}
 NIGHT = {"night": "2027-01-15", "rooms": {"Kitchen (F)": 60.0}, "places": {"Kitchen (F)": ["Kitchen", "F"]}, "place": None, "at": None}
 KEPT = {"sleep": {PERSON: NIGHT}, "asked": {PERSON: 1_800_000_000.0}}
-STORED = {"person_trackers": {PERSON: [APP]}, "tuning": {"person_log_hours": 0.0, "gps_leave_m": 350.0, "zone_agree_secs": 9.0}}
+# The night's hours are off (equal, 6 is the default end): run between 22:00 and 06:00, a cycle would start a new night over the kept one.
+STORED = {"person_trackers": {PERSON: [APP]},
+          "tuning": {"person_log_hours": 0.0, "gps_leave_m": 350.0, "zone_agree_secs": 9.0, "sleep_start_hour": 6.0}}
 LAYOUT = {"floor": [{"name": "F", "scale": 100.0, "receivers": [], "zones": [], "subzones": []}],
           "thing_owners": {"robin_phone": PERSON}, "thing_classes": {"robin_phone": "phone"}, **STORED}
 PACKAGE = Path(sextant.__file__).parent
