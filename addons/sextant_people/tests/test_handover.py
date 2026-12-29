@@ -547,6 +547,49 @@ def test_a_restart_while_nobody_can_say_tells_nothing_old(house, home):
     assert house.cycle() == (LEFT if home else ARRIVED) and house.cycle() == []
 
 
+def _restart(house):
+    """Home Assistant stops and starts: the visits come back from the runtime file alone."""
+    asyncio.run(sextant._save_runtime(house.hass, final=True))
+    engine.reset()
+    house.start({})
+    asyncio.run(sextant._restore_runtime(house.hass))
+
+
+@pytest.mark.parametrize("cycles", [(), (10,), (10, 400, 10)])
+@pytest.mark.parametrize("late", [False, True])
+def test_restarts_without_the_add_on_keep_when_someone_home_by_gps_alone_arrived(house, late, cycles):
+    since = sextant._person_visits[PERSON]["arrived"]
+    if late:   # it has an entry and does not serve
+        house.install()
+    assert [e for later in (10, 400, 10) for e in house.cycle(later)] == [] and PERSON in sextant._gps_unknown
+    for _ in range(2):   # the doubt is kept through a restart in the settling of the one before
+        _restart(house)
+        assert [e for later in cycles for e in house.cycle(later)] == []
+        assert PERSON in sextant._gps_unknown
+    house.install(), house.up()
+    assert [e for later in (10, 10, 400, 10) for e in house.cycle(later)] == []
+    assert sextant._person_visits[PERSON]["arrived"] == since and PERSON not in sextant._gps_unknown
+    house.go(home=False)
+    assert house.cycle() == LEFT and house.cycle() == []
+
+
+@pytest.mark.parametrize("home", [True, False])
+@pytest.mark.parametrize("cycles", [(), (10,), (10, 400, 10)])
+def test_whom_a_restart_without_the_add_on_reads_away_is_told_as_arrived_only_after_gps_said_so(house, home, cycles):
+    """Bluetooth or Wi-Fi alone had them out: GPS finds them at home, or really away."""
+    house.start({PERSON: {"arrived": None, "departed": 5.0}})
+    house.go(home)
+    assert [e for later in (10, 400, 10) for e in house.cycle(later)] == [] and PERSON in sextant._gps_unknown
+    _restart(house)
+    assert sextant._person_visits[PERSON]["departed"] == 5.0
+    assert [e for later in cycles for e in house.cycle(later)] == []
+    house.install(), house.up()
+    assert [e for later in (10, 10, 400, 10) for e in house.cycle(later)] == []
+    assert (sextant._person_visits[PERSON]["arrived"] is not None) == home
+    house.go(not home)
+    assert house.cycle() == (LEFT if home else ARRIVED) and house.cycle() == []
+
+
 def test_a_restart_with_the_add_on_later_than_the_settling_tells_nothing_old(house):
     house.settled()
     house.install()

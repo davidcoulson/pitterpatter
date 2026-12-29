@@ -1424,9 +1424,9 @@ def _wifi_hand_over(hass, engine, changed: bool = True) -> None:
 
 
 def _told_visits(people) -> dict:
-    """The visits as the events are told them, and as they are saved: nobody can say whether those lost with
-    Wi-Fi have left, so theirs stays the one the events last heard of. Those in _gps_unknown are left out: whoever
-    reads GPS next takes them as found."""
+    """The visits as the events are told them: nobody can say whether those lost with Wi-Fi have left, so theirs
+    stays the one the events last heard of. Those in _gps_unknown are left out: whoever reads GPS next takes them as
+    found. Saved the same way, those in _gps_unknown too, but marked (_save_runtime)."""
     now, last = time.time(), _settle_visits or {}   # the core's own memory, for when nobody serves or cannot say
     held = [p for p, v in _person_visits.items()
             if p in _wifi_lost or (now < _wifi_settle.get(p, 0.0) and v.get("arrived") is None)]
@@ -5683,6 +5683,8 @@ async def _restore_runtime(hass):
     for person, v in (back.get("visits") or {}).items():
         if "wifi_lost" in v:
             _wifi_lost[person] = v.pop("wifi_lost")
+        if v.pop("gps_unknown", None):
+            _gps_unknown.add(person)
     hass.data[_PEOPLE_SECTION] = {part: back.get(part) or {} for part in ("sleep", "asked")}
     if _settle_visits is None:   # else only the entry was reloaded: whoever serves goes on, and restore() would start them anew
         _people(_engine).restore(copy.deepcopy(hass.data[_PEOPLE_SECTION]))
@@ -5841,8 +5843,8 @@ async def _save_runtime(hass, final=False):
         rows = _rows_with_last_seen(rows, _last_seen)
         kept = _people_state(hass, _engine)
         visits, marks = _told_visits(_people(_engine)), dict(_wifi_lost)
-        if _people(_engine) is _PEOPLE_ABSENT:   # since when they are away; the next start is in the same doubt
-            visits.update({p: _person_visits[p] for p in _gps_unknown if _person_visits[p].get("arrived") is None})
+        # Those too whom nobody could judge, marked: the next start is in the same doubt.
+        visits.update({p: {**_person_visits[p], "gps_unknown": True} for p in _gps_unknown})
         for person, v in visits.items():   # Wi-Fi's add-on may not come up after the restart: mark who is home by it
             if v.get("via") == "wifi":
                 marks.setdefault(person, _wifi_held.get(person, (None, time.time()))[1])
@@ -6103,7 +6105,10 @@ def _update_person_sensors(state, hass):
     home_ssids = {c["ssid"] for c in (view.get("candidates") or {}).values()
                   if c.get("ssid") and isinstance(c["ssid"], str)}   # a router may say a number, or worse
     if _settle_visits is None:
-        _settle_visits, _events_from = dict(_person_visits), now + EVENTS_SETTLE_S
+        # shortcut: someone in doubt is no part of the baseline, so a real arrival of theirs while this start settles is
+        # not told; give the add-on a way to take them in then, if that ever matters.
+        _settle_visits = {p: v for p, v in _person_visits.items() if p not in _gps_unknown}
+        _events_from = now + EVENTS_SETTLE_S
     untold = now < _events_from or now - _served_at < EVENTS_SETTLE_S
     people.begin(hass, layout, by_person, _settle_visits if untold else _told_visits(people), _events_from)
     served = people is not _NO_PEOPLE
@@ -6343,7 +6348,7 @@ def _update_person_sensors(state, hass):
             _settle_visits.pop(person, None)
             if person in _wifi_lost:   # nor does Wi-Fi's return tell anything: as after its hour
                 _wifi_lost[person] = now - WIFI_LOST_S - 1
-        else:
+        elif via or gps_read:   # not the settling of a start alone: a restored doubt is no smaller for it
             _gps_unknown.discard(person)
         if ends or (person not in _gps_unknown and (via or gps_read or prev_visit.get("via") != "gps")):
             _person_visits[person] = persons_mod.visit(_person_visits.get(person), via, last_heard, now)
