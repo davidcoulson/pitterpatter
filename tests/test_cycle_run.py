@@ -835,7 +835,9 @@ def test_a_dump_that_fails_midway_leaves_no_file(tmp_path):
 def test_every_reader_of_a_store_is_known_to_the_runner():
     from sextant import storage
     keys = {value for name, value in vars(storage).items() if name.startswith("STORAGE_KEY_")}
-    assert cycle_run.STORES.keys() - {"store.wifi_heat"} == {name for name in world.READERS if name.startswith("store.")} and {*cycle_run.STORES.values()} <= keys
+    # The signal map's reader is Sextant: Wi-Fi's: here only once a test has loaded the add-on.
+    assert cycle_run.STORES.keys() == {name for name in world.READERS if name.startswith("store.")} | {"store.wifi_heat"}
+    assert {*cycle_run.STORES.values()} <= keys
 
 
 def test_a_store_that_was_seeded_wins_over_the_recording_and_no_other_does():
