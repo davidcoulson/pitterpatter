@@ -41,7 +41,7 @@
     },
     "moved_sextant_radar": {
       "title": "mmWave sensors have moved to Sextant: Radar",
-      "description": "Sextant itself no longer reads mmWave presence sensors, and this house has at least one on its plan. Until Sextant: Radar is installed, no targets are drawn, no location pins come from them, the rooms do not use them, and the count of untracked people is not available.\n\nNothing stored is lost: the sensors you placed stay where they are. Install [Sextant: Radar]({url}) from the Marketplace, restart Home Assistant and add it under Settings > Devices & services. This notice then clears itself. If you do not want it, ignore this notice."
+      "description": "Sextant itself no longer reads mmWave presence sensors, and this house has at least one on its plan or as a room's Presence sensor. Until Sextant: Radar is installed, no targets are drawn, no location pins come from them, the rooms do not use them, and the count of untracked people is not available.\n\nNothing stored is lost: the sensors you placed stay where they are. Install [Sextant: Radar]({url}) from the Marketplace, restart Home Assistant and add it under Settings > Devices & services. This notice then clears itself. If you do not want it, ignore this notice."
     },
     "moved_sextant_wifi": {
       "title": "Wi-Fi has moved to Sextant: Wi-Fi",
