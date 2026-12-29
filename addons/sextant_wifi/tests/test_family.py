@@ -1,23 +1,26 @@
 """What Sextant: Wi-Fi shares with the core: files and constants, copied, and no import."""
+import inspect
 import re
 from pathlib import Path
 
 from conftest import make_hass  # noqa: F401 - the stubs, before the core is imported
-from sextant import group_wifi, rooms
-from sextant_wifi import const, engine
+from sextant import rooms, wifi as core_wifi
+from sextant_wifi import const, wifi
 
 REPO = Path(__file__).resolve().parents[3]
 PACKAGE = REPO / "addons/sextant_wifi/custom_components/sextant_wifi"
 
 
 def test_its_copies_of_the_core_s_files_are_identical():
-    for name in ("requires.py", "wifi.py", "heat.py", "field.py", "registration.py", "frontend/sextant-find.js"):
+    for name in ("requires.py", "registration.py", "frontend/sextant-find.js"):
         assert (PACKAGE / name).read_bytes() == (REPO / "custom_components/sextant" / name).read_bytes(), name
 
 
-def test_its_copied_constants_and_settings_are_the_core_s():
+def test_its_copied_constants_and_rules_are_the_core_s():
     assert const.PET_CLASSES == rooms.PET_CLASSES
-    assert engine.TUNING == group_wifi.TUNING
+    assert (wifi.ROUTER, wifi.UNREAD, wifi.GONE_IDLE_SECS) == (core_wifi.ROUTER, core_wifi.UNREAD, core_wifi.GONE_IDLE_SECS)
+    for rule in ("heard_at", "seen_for_gps"):
+        assert inspect.getsource(getattr(wifi, rule)) == inspect.getsource(getattr(core_wifi, rule)), rule
     core = (REPO / "custom_components/sextant/storage.py").read_text()
     assert f'STORAGE_KEY_WIFI_HEAT = "{const.HEAT_KEY}"' in core and f"STORAGE_VERSION = {const.HEAT_VERSION}" in core
 

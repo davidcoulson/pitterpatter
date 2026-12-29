@@ -8,8 +8,9 @@ from pathlib import Path
 import pytest
 
 import sextant
-from sextant import api, group_wifi, hooks, layout_import
+from sextant import layout_import
 from sextant import storage as st
+from sextant.const import ADDON_WIFI
 
 from conftest import make_hass
 
@@ -454,6 +455,13 @@ def test_a_transform_must_be_a_turn_scale_and_shift_on_an_adopted_floor():
         assert layout_import.check([{"id": "f", "adopt": True, "transform": bad}]) is not None
 
 
+def _signal_map(monkeypatch, cells):
+    """The hooks Sextant: Wi-Fi has for a floor that moves, over ``cells``: how many there are of each floor."""
+    monkeypatch.setitem(sextant._engine.hooks["floor_cells"], ADDON_WIFI, lambda floor: cells.get(floor, 0))
+    monkeypatch.setitem(sextant._engine.hooks["floor_moved"], ADDON_WIFI, lambda floor: cells.pop(floor, None))
+    return cells
+
+
 def test_adopting_with_a_transform_moves_sextants_items_marks_and_wifi_map(tmp_path, monkeypatch):
     mine = {"name": "Ground Floor", "floor_id": "ground_floor", "scale": 50.0, "pins": [],
             "zones": [{"zone_id": "z0", "entity_id": "Kitchen", "area_id": "kitchen", "poly": True, "cords": SQUARE}],
@@ -464,22 +472,20 @@ def test_adopting_with_a_transform_moves_sextants_items_marks_and_wifi_map(tmp_p
     hass, imp = _hass(tmp_path, monkeypatch, {"floor": [mine], "tuning": {}})
     run(st.save_truth(hass, {"marks": [{"id": 1, "floor": "Ground Floor", "x": 100.0, "y": 0.0},
                                        {"id": 2, "floor": "Upstairs", "x": 1.0, "y": 1.0}], "next_id": 3}))
-    heat = {"cells": {"Ground Floor|0|0": {"t": 1}, "Upstairs|0|0": {"t": 1}}, "bias": {}, "last": {}}
-    monkeypatch.setattr(group_wifi, "_wifi_heat", heat)
+    cells = _signal_map(monkeypatch, {"Ground Floor": 1, "Upstairs": 1})
     shift = {"a": 2.0, "b": 0.0, "c": 0.0, "d": 2.0, "tx": 7.0, "ty": 0.0}
     sent = _floor(adopt=True, transform=shift, rooms=None, pins=None)   # only the kitchen proxy is DF's
     before = copy.deepcopy(st.get_layout(hass))
     out = run(imp(_Call(source="df", floors=[sent], dry_run=True)))
     assert out["floors"][0]["moved"] == {"zones": 1, "subzones": 1, "receivers": 2, "truth_marks": 1, "wifi_map_cells_dropped": 1}
-    assert st.get_layout(hass) == before and len(heat["cells"]) == 2
+    assert st.get_layout(hass) == before and len(cells) == 2
     out = run(imp(_Call(source="df", floors=[sent])))
     f = st.get_layout(hass)["floor"][0]
     assert f["subzones"][0]["cords"][0] == {"x": 27.0, "y": 20.0} and f["zones"][0]["cords"][1] == {"x": 807.0, "y": 0.0}
     by = {r["entity_id"]: r["cords"] for r in f["receivers"]}
     assert by == {"kitchen_proxy": {"x": 200.0, "y": 200.0}, "hall_proxy": {"x": 207.0, "y": 0.0}}
     marks = {m["id"]: (m["x"], m["y"]) for m in run(st.load_truth(hass))["marks"]}
-    assert marks == {1: (207.0, 0.0), 2: (1.0, 1.0)} and list(heat["cells"]) == ["Upstairs|0|0"]
-    assert list(hass._store_backing[st.STORAGE_KEY_WIFI_HEAT]["cells"]) == ["Upstairs|0|0"]
+    assert marks == {1: (207.0, 0.0), 2: (1.0, 1.0)} and cells == {"Upstairs": 1}
 
 
 def test_transform_review_edges():
@@ -518,8 +524,7 @@ def test_wifi_cells_and_mark_samples_on_the_service_path(tmp_path, monkeypatch):
     hass, imp = _hass(tmp_path, monkeypatch, {"floor": [mine], "tuning": {}})
     sample = {"floors": {"Ground": {"weighted": [[10.0, 0.0, 5.0, 1.0, 2.0]], "bounds": [0, 0, 10, 10], "scale": 50.0}}}
     run(st.save_truth(hass, {"marks": [{"id": 1, "floor": "Ground", "x": 10.0, "y": 0.0, "samples": [sample]}], "next_id": 2}))
-    heat = {"cells": {"Ground|0|0": {}, "Ground|Annex|0|0": {}}, "bias": {}, "last": {}}
-    monkeypatch.setattr(group_wifi, "_wifi_heat", heat)
+    cells = _signal_map(monkeypatch, {"Ground": 1, "Ground|Annex": 1})
     from sextant import truth
     buf = truth.Buffer()
     buf._by_entity["cat"] = [{"floors": {"Ground": {}, "Up": {}}}]
@@ -536,7 +541,7 @@ def test_wifi_cells_and_mark_samples_on_the_service_path(tmp_path, monkeypatch):
     sextant._engine.kf_position_state.pop("cat", None)
     mark = run(st.load_truth(hass))["marks"][0]
     assert (mark["x"], mark["y"]) == (1000.0, 30.0) and mark["samples"][0]["floors"]["Ground"]["weighted"][0][:3] == [1000.0, 30.0, 10.0]
-    assert list(heat["cells"]) == ["Ground|Annex|0|0"] and _ground(hass)["scale"] == 100.0
+    assert cells == {"Ground|Annex": 1} and _ground(hass)["scale"] == 100.0
 
 
 def test_the_groups_hear_of_a_moved_floor_with_no_cycle_running(tmp_path, monkeypatch):
@@ -560,17 +565,6 @@ def test_the_owners_hear_of_a_moved_floor_before_its_rows_move(tmp_path, monkeyp
     with pytest.raises(RuntimeError, match="row not moved"):
         run(imp(_Call(source="df", floors=[{"id": "f", "name": "Ground", "adopt": True, "transform": TURN}])))
     assert told == ["Ground"]
-
-
-def test_a_moved_floor_loses_its_signal_map_cells_and_no_other_floors(monkeypatch):
-    monkeypatch.setattr(api, "_failing", set())
-    cells = {"Ground|0|0": {}, "Ground|-1|2": {}, "Ground|Annex|0|0": {}, "Up|0|0": {}}
-    monkeypatch.setattr(group_wifi, "_wifi_heat", {"cells": cells, "bias": {"phone": 1.0}, "last": {"phone": 5.0}})
-    hooks.floor_moved(sextant._engine.hooks, "Ground")
-    assert group_wifi._wifi_heat == {"cells": {"Ground|Annex|0|0": {}, "Up|0|0": {}}, "bias": {"phone": 1.0}, "last": {"phone": 5.0}}
-    monkeypatch.setattr(group_wifi, "_wifi_heat", {})
-    hooks.floor_moved(sextant._engine.hooks, "Ground")
-    assert group_wifi._wifi_heat == {} and api._failing == set()
 
 
 def test_an_unreadable_truth_store_refuses_and_a_failed_mark_write_puts_the_layout_back(tmp_path, monkeypatch):

@@ -41,7 +41,8 @@ test("the row lists the trackers in their order, and picks, removes and tells", 
 });
 
 test("the People card draws it as a section, above Wi-Fi's, and no longer by itself", async () => {
-  await import(new URL("sextant-person-wifi.js", root));
+  globalThis.window.dispatchEvent ||= () => {};
+  await import("../../addons/sextant_wifi/custom_components/sextant_wifi/frontend/sextant-person-wifi.js");
   assert.deepEqual(slot("personSections").map((r) => r.id), ["gps", "wifi"]);
   const page = fs.readFileSync(new URL("sextant-devices.js", root), "utf8");
   assert.ok(page.includes('import "./sextant-person-gps.js";') && !page.includes("person/trackers/set"));

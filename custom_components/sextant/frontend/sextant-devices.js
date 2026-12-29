@@ -13,7 +13,6 @@ import * as lit from "./lit.js";
 import * as ui from "./sextant-ui.js";
 import { Sections, thingDraft, optionRows, saveSettings, personRows } from "./sextant-settings.js";
 import "./sextant-person-gps.js";
-import "./sextant-person-wifi.js";
 import "./sextant-option-battery.js";
 import { slot } from "./sextant-addons.js";
 import { pointInPolygon, thingColor } from "./sextant-map.js";
@@ -986,9 +985,9 @@ class SextantDevices extends LitElement {
   _renderPeople() {
     const people = this._people();
     if (!people.length) return nothing;
-    const section = this._sectionContext();
+    const section = this._sectionContext(), wifi = slot("personSections").some((r) => r.id === "wifi");
     return html`<section class="card wide">
-      <h3>People <span class="muted small">placed by what they carry, then Wi-Fi, then GPS</span></h3>
+      <h3>People <span class="muted small">${wifi ? "placed by what they carry, then Wi-Fi, then GPS" : "placed by what they carry, then GPS. Placing them by Wi-Fi comes with the add-on Sextant: Wi-Fi"}</span></h3>
       ${people.map((p) => {
         const slug = p.split(".", 1)[1] || p.slice(7);
         const name = this.hass?.states?.[p]?.attributes?.friendly_name || slug;

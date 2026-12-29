@@ -501,12 +501,12 @@ export function renderScaleBar(scale, k, imperial, onNoScale, noScaleTitle) {
 }
 
 /** What the signal lines' colours mean: close (green) to ten metres and
- * further (red), and the dashed Wi-Fi line. */
-export function signalLegend(imperial = false) {
+ * further (red), and with ``wifi`` the dashed Wi-Fi line. */
+export function signalLegend(imperial = false, wifi = false) {
   const ramp = [10, 7.5, 5, 2.5, 1].map((m) => distanceColour(m)).join(", ");
   return html`<div class="siglegend" title="Signal lines: how far each proxy reads the selected thing. Thicker lines count for more in the position">
     <span>${imperial ? "33 ft+" : "10 m+"}</span><i class="ramp" style=${`background: linear-gradient(90deg, ${ramp})`}></i><span>near</span>
-    <span class="wifi" aria-hidden="true"></span><span>Wi-Fi</span>
+    ${wifi ? html`<span class="wifi" aria-hidden="true"></span><span>Wi-Fi</span>` : nothing}
   </div>`;
 }
 

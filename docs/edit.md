@@ -20,7 +20,7 @@ target:
 ```
 
 **The toolbar** shows the four tools used every day: Select, Room, Proxy
-and Spot. Round spot, No-go, Scale, Anchor, mmWave, Wi-Fi and Note are under **More
+and Spot. Round spot, No-go, Scale, Anchor, mmWave, Wi-Fi (with the add-on **Sextant: Wi-Fi**) and Note are under **More
 tools** (the **⋯** button); the one in use shows in the toolbar until you
 go back to Select. A selected item's card shows its main fields, and the
 rest are under **More options**. A new room offers this floor's Home
@@ -296,7 +296,7 @@ turn the first, the second and the fourth off without removing the sensor.
 
 ## Wi-Fi access points
 
-With Home Assistant's UniFi Network integration set up, the **Wi-Fi** tool
+This tool comes with the add-on **Sextant: Wi-Fi**. With it and Home Assistant's UniFi Network integration set up, the **Wi-Fi** tool
 places the house's access points on the plan. Pick one from the list (every
 access point the controller knows, with the HA area its device is in), then
 click where it is mounted. The list then empties again, so pick the next

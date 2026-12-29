@@ -1,7 +1,6 @@
-"""The real add-on on the real core interface: Wi-Fi goes over and comes back, never twice."""
+"""The real add-on on the real core interface: what is kept for it reaches it, and is kept again when it goes."""
 import asyncio
 import importlib.util
-import json
 import time
 import types
 from datetime import datetime, timezone
@@ -14,35 +13,27 @@ import sextant_wifi
 from conftest import make_hass
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.exceptions import ConfigEntryNotReady
-from sextant import api, group_people, group_wifi, heat as heat_mod, runtime, sensor as sensor_mod, tuning_page
+from sextant import api, group_people, runtime, sensor as sensor_mod, tuning_page
 from sextant_wifi import engine
 from test_setup import _Entry
 
-CELLS = {"F|0|0": {}, "F|0|1": {}}
 LAYOUT = {"floor": [{"name": "F", "scale": 50.0, "receivers": [], "zones": [
     {"entity_id": "Office", "cords": [{"x": 0, "y": 0}, {"x": 100, "y": 0}, {"x": 100, "y": 100}]}]}]}
 
 
 @pytest.fixture
 def house(tmp_path, monkeypatch):
-    """A running core, and what each side writes to the stored signal map."""
+    """A running core that keeps what the add-on learned, and what it writes to the stored signal map."""
     monkeypatch.setattr(sextant_wifi, "MIN_SEXTANT", "2000.1.1")
     monkeypatch.setattr(api, "_failing", set())
     was = sextant._engine.hooks, dict(sextant.TUNING_SPEC), {g: dict(rows) for g, rows in tuning_page.PAGE.items()}
-    monkeypatch.setattr(group_wifi, "_map_is_current", True)
-    monkeypatch.setattr(group_wifi, "_wifi_store", {"aps": {"m": {}}, "matches": {}})
-    monkeypatch.setattr(group_wifi, "_wifi_heat", {"cells": dict(CELLS)})
     monkeypatch.setattr(engine, "_wifi_store", {"aps": {}, "matches": {}})
     monkeypatch.setattr(engine, "_wifi_heat", {})
     hass, wrote = make_hass(tmp_path), []
 
-    async def core_save(hass, data):
-        wrote.append("core")
-
     async def addon_save(hass):
         wrote.append("addon")
 
-    monkeypatch.setattr(group_wifi, "save_wifi_heat", core_save)
     monkeypatch.setattr(engine, "save_heat", addon_save)
 
     async def serve(configs):
@@ -54,6 +45,7 @@ def house(tmp_path, monkeypatch):
         async_entries=lambda domain, include_ignore=True, include_disabled=True: list(entries.get(domain, ())))
     hass.bus.async_listen = lambda event, target: (lambda: None)
     hass.data["sextant"] = {"layout": LAYOUT, "api": api.SextantApi(hass)}
+    hass.data[sextant._WIFI_SECTION] = {"aps": {"m": {}}, "matches": {}}
     sextant._sync_addons(hass)
     yield types.SimpleNamespace(hass=hass, entries=entries, wrote=wrote)
     sextant._engine.hooks = was[0]
@@ -84,11 +76,11 @@ def _unload(house, entry):
 
 def test_over_reload_and_back(house):
     hass = house.hass
-    assert _owners("presence") == ["wifi"]
+    assert _owners("presence") == []
     entry = _set_up(house)
     for kind in ("presence", "floor_factors", "floor_moved", "floor_cells", "payload"):
-        assert "sextant_wifi" in _owners(kind) and "wifi" not in _owners(kind), kind
-    assert engine._wifi_store["aps"] == {"m": {}}   # what the core had learned
+        assert "sextant_wifi" in _owners(kind), kind
+    assert engine._wifi_store["aps"] == {"m": {}}   # what was kept for it
     assert set(sextant.addon_payload("positions")) >= {"wifi_aps"}
     assert set(sextant.addon_payload("layout")) >= {"wifi", "access_points"}
     house.wrote.clear()
@@ -99,7 +91,6 @@ def test_over_reload_and_back(house):
     assert _owners("presence") == [] and sextant.addon_payload("positions")["wifi_aps"] == {}
     house.wrote.clear()
     _save(hass)
-    asyncio.run(group_wifi.save_heat(hass))   # the core's copy is stale: not written
     assert house.wrote == []
     entry = _set_up(house)
     assert _owners("presence") == ["sextant_wifi"]
@@ -108,8 +99,8 @@ def test_over_reload_and_back(house):
     _unload(house, entry)
     del house.entries["sextant_wifi"]
     sextant._sync_addons(hass)
-    assert _owners("presence") == ["wifi"] and "sextant_wifi" not in _owners("payload")
-    assert group_wifi._wifi_store["aps"] == {"learned by the add-on": {}}
+    assert _owners("presence") == [] and sextant.addon_payload("positions")["wifi_aps"] == {}
+    assert sextant._wifi_state(hass, sextant._engine)["aps"] == {"learned by the add-on": {}}
 
 
 def test_the_add_on_stays_across_a_reload_of_the_core(house):
@@ -122,7 +113,7 @@ def test_the_add_on_stays_across_a_reload_of_the_core(house):
     assert _owners("presence") == ["sextant_wifi"]
 
 
-def test_a_set_up_that_fails_runs_wifi_nowhere_twice_and_removal_gives_it_back(house, monkeypatch):
+def test_a_set_up_that_fails_leaves_nothing_running_and_loses_nothing(house, monkeypatch):
     async def refuse(*args):
         raise OSError("disk")
 
@@ -132,8 +123,8 @@ def test_a_set_up_that_fails_runs_wifi_nowhere_twice_and_removal_gives_it_back(h
     assert _owners("presence") == [] and _owners("floor_factors") == []
     del house.entries["sextant_wifi"]
     sextant._sync_addons(house.hass)
-    assert _owners("presence") == ["wifi"]
-    assert group_wifi._wifi_store["aps"] == {"m": {}}
+    assert _owners("presence") == []
+    assert sextant._wifi_state(house.hass, sextant._engine)["aps"] == {"m": {}}
 
 
 def test_a_save_that_fails_does_not_stop_the_removal_and_a_cancellation_does(house, monkeypatch):
@@ -198,9 +189,8 @@ def cycle(house, monkeypatch):
         return {"assigned": {PERSON: [{"entity": ROUTER}]}, "aps": {},
                 "candidates": {ROUTER: {"home": on_wifi[0], "ap": "ap1", "mac": "aa"}}}
 
-    for module in (group_wifi, engine):
-        monkeypatch.setattr(module, "_wifi_cycle", view)
-        monkeypatch.setattr(module, "_unifi_clients", lambda *args: {})
+    monkeypatch.setattr(engine, "_wifi_cycle", view)
+    monkeypatch.setattr(engine, "_unifi_clients", lambda *args: {})
     visits = {PERSON: {"arrived": clock[0] - 9000, "departed": None, "via": "wifi"}}
     for name, value in {"_person_visits": visits, "_event_visits": dict(visits), "_settle_visits": {}, "_events_from": 0.0, "_settles": 0.0, "_wifi_since": {},
                         "_wifi_held": {}, "_wifi_lost": {}, "_wifi_settle": {}, "_person_sleep": {}, "_person_places": {}, "_person_last": {},
@@ -220,14 +210,10 @@ def cycle(house, monkeypatch):
     return run
 
 
-def test_nobody_leaves_while_the_add_on_is_installed_reloaded_or_disabled(house, cycle):
+def test_nobody_leaves_while_the_add_on_is_reloaded_or_disabled(house, cycle):
+    entry = _set_up(house)
     since = cycle()[0]
     assert since and cycle() == (since, [])
-    house.entries["sextant_wifi"] = [types.SimpleNamespace(entry_id="wifi")]   # installed, not set up yet
-    sextant._sync_addons(house.hass)
-    assert _owners("presence") == [] and cycle(30) == (since, [])
-    entry = _set_up(house)
-    assert cycle() == (since, [])
     _unload(house, entry)   # a reload
     assert cycle(30) == (since, [])
     entry = _set_up(house)
@@ -259,21 +245,16 @@ def test_a_departure_while_nobody_served_wifi_is_told_when_it_is_back(house, cyc
     assert cycle(400)[1] == ARRIVED
 
 
-@pytest.mark.parametrize("removed", [False, True])
-def test_a_floor_moved_while_the_add_on_is_not_loaded_loses_its_cells(house, monkeypatch, removed):
+def test_a_floor_moved_while_the_add_on_is_not_loaded_loses_its_cells(house, monkeypatch):
     async def load(hass):
-        module._wifi_heat = {"cells": {"F|0|0": {}, "G|0|0": {}}}
-        if removed:
-            group_wifi._map_is_current = True
+        engine._wifi_heat = {"cells": {"F|0|0": {}, "G|0|0": {}}}
 
     def now(coroutine):   # the add-on's floor_moved saves in a task of its own
         with pytest.raises(StopIteration):
             coroutine.send(None)
 
     house.hass.async_create_task = now
-
-    module = group_wifi if removed else engine
-    monkeypatch.setattr(module, "load_heat", load)
+    monkeypatch.setattr(engine, "load_heat", load)
     entry = _set_up(house)
     _unload(house, entry)
     sextant._frame_moved(house.hass, sextant._engine, "F")
@@ -281,15 +262,10 @@ def test_a_floor_moved_while_the_add_on_is_not_loaded_loses_its_cells(house, mon
     assert saved["moved"] == ["F"]   # over a restart too
     house.hass.data[sextant._WIFI_SECTION] = saved
     house.wrote.clear()
-    if removed:
-        del house.entries["sextant_wifi"]
-        sextant._sync_addons(house.hass)
-        asyncio.run(sextant._wifi_reclaim(house.hass))
-    else:
-        _set_up(house)
-    assert list(module._wifi_heat["cells"]) == ["G|0|0"] and house.wrote == ["core" if removed else "addon"]
+    _set_up(house)
+    assert list(engine._wifi_heat["cells"]) == ["G|0|0"] and house.wrote == ["addon"]
     assert "moved" not in sextant._wifi_state(house.hass, sextant._engine)
-    module._wifi_store["clients"] = {"device_tracker.a": {}}   # from here its own store is what is carried
+    engine._wifi_store["clients"] = {"device_tracker.a": {}}   # from here its own store is what is carried
     assert "moved" not in sextant._wifi_state(house.hass, sextant._engine), "or it would drop them once more"
 
 
@@ -299,14 +275,12 @@ def _gps(cycle, state="not_home", lat=51.54, accuracy=15):
     return types.SimpleNamespace(state=state, attributes=at, last_updated=when, last_reported=when, last_changed=when)
 
 
-@pytest.mark.parametrize("installed", [False, True])
 @pytest.mark.parametrize("ssid", [12345, ["home"]])
-def test_a_network_that_is_no_text_stops_nobody_s_wi_fi(house, cycle, monkeypatch, installed, ssid):
+def test_a_network_that_is_no_text_stops_nobody_s_wi_fi(house, cycle, monkeypatch, ssid):
     seen = {"assigned": {PERSON: [{"entity": ROUTER}]}, "aps": {}, "candidates": {
         ROUTER: {"home": True, "ap": "ap1", "mac": "aa"}, "device_tracker.odd": {"home": True, "ap": "ap1", "mac": "bb", "ssid": ssid}}}
-    monkeypatch.setattr(engine if installed else group_wifi, "_wifi_cycle", lambda *args: seen)
-    if installed:
-        _set_up(house)
+    monkeypatch.setattr(engine, "_wifi_cycle", lambda *args: seen)
+    _set_up(house)
     cycle()
     assert not api._failing and not sextant._wifi_lost
 
@@ -401,14 +375,14 @@ def test_events_hold_nobody_at_home_for_ever_when_the_add_on_is_gone_for_good(ho
     assert cycle() == (None, []) and PERSON in group_people._event_visits
 
 
-def test_removing_the_add_on_gives_the_word_back_to_the_core(house, cycle):
+def test_removing_the_add_on_drops_its_word(house, cycle):
     entry = _set_up(house)
     since = cycle()[0]
     _unload(house, entry)
-    cycle(30), cycle(60)
     del house.entries["sextant_wifi"]
     sextant._sync_addons(house.hass)
-    assert cycle() == (cycle.clock[0], []) and not sextant._wifi_lost
+    assert since and cycle() == (None, []) and cycle(sextant.WIFI_LOST_S + 1) == (None, [])   # silently: nothing says they moved
+    assert sextant._told_visits(group_people.SOURCE)[PERSON]["arrived"] is None
 
 
 def _gone_past_the_hour(house, cycle):
@@ -419,18 +393,9 @@ def _gone_past_the_hour(house, cycle):
     assert cycle(sextant.WIFI_LOST_S) == (None, [])
 
 
-def _wifi_back(house, how):
-    if how == "enable":
-        _set_up(house)
-    else:
-        del house.entries["sextant_wifi"]
-        sextant._sync_addons(house.hass)
-
-
-@pytest.mark.parametrize("how", ["enable", "remove"])
-def test_wifi_coming_back_after_the_hour_tells_nothing(house, cycle, how):
+def test_wifi_coming_back_after_the_hour_tells_nothing(house, cycle):
     _gone_past_the_hour(house, cycle)
-    _wifi_back(house, how)
+    _set_up(house)
     arrived, events = cycle()
     assert arrived and events == [] and cycle(400) == (arrived, [])
 
@@ -460,7 +425,7 @@ def test_wifi_back_after_a_restart_past_the_hour_tells_nothing(house, cycle, mon
     cycle()
     _restart(house, monkeypatch)
     cycle(30)
-    _wifi_back(house, "enable")
+    _set_up(house)
     arrived, events = cycle(400)
     assert arrived and events == [] and cycle(400) == (arrived, [])
 
@@ -491,14 +456,6 @@ def test_leaving_while_home_assistant_was_down_is_told_once(house, cycle, monkey
         _set_up(house)
     assert cycle()[1] == []   # settling
     assert cycle(400) == (None, LEFT) and cycle(400) == (None, [])
-
-
-def test_without_the_add_on_the_visits_are_saved_as_they_are(house, cycle, monkeypatch):
-    cycle()
-    saved = {}
-    monkeypatch.setattr(sextant.runtime_mod, "snapshot", lambda now, **kwargs: saved.update(kwargs) or {})
-    asyncio.run(sextant._save_runtime(house.hass))
-    assert sextant._person_visits[PERSON]["via"] == "wifi" and saved["visits"] == sextant._person_visits
 
 
 @pytest.mark.parametrize("fix", [{"lat": 51.501, "accuracy": 60}, {"lat": None}], ids=["near", "no coordinates"])
@@ -605,38 +562,18 @@ def test_a_router_report_not_yet_confirmed_is_still_to_be_confirmed_after_wifi_w
     assert cycle(600)[1] == ARRIVED
 
 
-def _really_saved(monkeypatch):
-    """The stored map read and written as it is, not mocked."""
-    for module, names in (group_wifi, ("save_wifi_heat",)), (engine, ("save_heat",)):
-        for name in names:
-            monkeypatch.setattr(module, name, _REAL[module, name])
+REAL_SAVE = engine.save_heat
+SAMPLE = {"t": 1.0, "aps": {"aa": [2.0, -100.0, 0.0, 0.0]}}
 
 
-_REAL = {(group_wifi, "save_wifi_heat"): group_wifi.save_wifi_heat, (engine, "save_heat"): engine.save_heat}
-SAMPLE = {"cells": {"F|0|0": {"t": 1.0, "aps": {"aa": [2.0, -100.0, 0.0, 0.0]}}}, "bias": {}, "last": {}}
-
-
-@pytest.mark.parametrize("set_up", [True, False], ids=["set up", "removed before it came"])
-def test_samples_not_saved_yet_go_over_to_the_add_on_and_back(house, monkeypatch, set_up):
-    hass = house.hass
-    _really_saved(monkeypatch)
-    monkeypatch.setattr(group_wifi, "_wifi_heat", heat_mod.clean(SAMPLE))   # in memory only
-    house.entries["sextant_wifi"] = [types.SimpleNamespace(entry_id="wifi")]
-    sextant._sync_addons(hass)
-    if set_up:
-        entry = _set_up(house)
-        assert engine._wifi_heat == SAMPLE
-        engine._wifi_heat["cells"]["F|1|1"] = dict(SAMPLE["cells"]["F|0|0"])   # learned there, not saved yet
-        kept = json.loads(json.dumps(engine._wifi_heat))
-        _unload(house, entry)
-    else:
-        kept = SAMPLE
-    del house.entries["sextant_wifi"]
-    group_wifi._wifi_heat = heat_mod.new_store()   # the core reloads
-    sextant._sync_addons(hass)
-    asyncio.run(sextant._wifi_reclaim(hass))
-    assert group_wifi._wifi_heat == kept
-    assert asyncio.run(group_wifi.load_wifi_heat(hass)) == kept
+def test_samples_not_saved_yet_are_there_after_a_reload(house, monkeypatch):
+    monkeypatch.setattr(engine, "save_heat", REAL_SAVE)
+    entry = _set_up(house)
+    engine._wifi_heat["cells"]["F|1|1"] = dict(SAMPLE)
+    _unload(house, entry)
+    engine._wifi_heat = {}
+    _set_up(house)
+    assert engine._wifi_heat["cells"] == {"F|1|1": SAMPLE}
 
 
 @pytest.mark.parametrize("call", ["begin", "word"])
@@ -658,8 +595,7 @@ def test_an_answer_that_cannot_be_looked_up_stops_nobody_else(house, cycle, monk
         return {"assigned": {PERSON: [{"entity": ROUTER}], other: [{"entity": its}]}, "aps": {},
                 "candidates": {e: {"home": cycle.on_wifi[0] or e == ROUTER, "ap": "ap1", "mac": "aa"} for e in (ROUTER, its)}}
 
-    for module in (group_wifi, engine):
-        monkeypatch.setattr(module, "_wifi_cycle", view)
+    monkeypatch.setattr(engine, "_wifi_cycle", view)
     layout = house.hass.data["sextant"]["layout"]
     layout["thing_owners"]["other phone"], layout["thing_classes"]["other phone"] = other, "phone"
     layout["person_trackers"][other] = [APP + "_2"]
@@ -741,18 +677,17 @@ def test_leaving_while_home_assistant_was_down_is_told_by_a_people_source_that_c
     assert cycle(400) == (None, LEFT) and cycle(400) == (None, [])
 
 
-REAL_CYCLE = {module: module._wifi_cycle for module in (group_wifi, engine)}
+REAL_CYCLE = engine._wifi_cycle
 WATCH_WIFI = "device_tracker.robins_watch_wifi"
 
 
-@pytest.fixture(params=[False, True], ids=["core", "add-on"])
-def router(request, house, cycle, monkeypatch):
+@pytest.fixture
+def router(house, cycle, monkeypatch):
     """The real Wi-Fi view over the router's trackers: router[entity] is its state, None for one that is removed. As Home
     Assistant has them, an unavailable one keeps no more than its name."""
     states = {ROUTER: "home"}
-    for module, real in REAL_CYCLE.items():
-        monkeypatch.setattr(module, "_wifi_cycle", real)
-        monkeypatch.setattr(module, "_unavailable_since", {})
+    monkeypatch.setattr(engine, "_wifi_cycle", REAL_CYCLE)
+    monkeypatch.setattr(engine, "_unavailable_since", {})
     house.hass.data["sextant"]["layout"]["person_wifi"] = {PERSON: [ROUTER, WATCH_WIFI]}
     cycle.states[PERSON] = types.SimpleNamespace(state="home", attributes={"friendly_name": "Robin Example"})
 
@@ -763,8 +698,7 @@ def router(request, house, cycle, monkeypatch):
                 if (state := states.get(entity)) is not None]
 
     house.hass.states.async_all = trackers
-    if request.param:
-        _set_up(house)
+    _set_up(house)
     return states
 
 
@@ -890,10 +824,9 @@ def test_a_wait_does_not_outlive_who_serves(house, cycle, router):
     cycle()
     router[WATCH_WIFI] = "unavailable"
     cycle()
-    for module, source in ((group_wifi, group_wifi.SOURCE), (engine, sextant_wifi.PresenceSource)):
-        module._unavailable_since["old"] = 0.0
-        source.restore({"clients": {}})
-        assert module._unavailable_since == {}
+    engine._unavailable_since["old"] = 0.0
+    sextant_wifi.PresenceSource.restore({"clients": {}})
+    assert engine._unavailable_since == {}
 
 
 @pytest.mark.parametrize("state", ["unknown", None], ids=["unknown", "removed"])
@@ -911,21 +844,12 @@ def test_a_restart_into_an_outage_tells_nobody_left(house, cycle, router, monkey
     router[ROUTER] = "unavailable"
     _during(cycle, 120)
     _restart(house, monkeypatch)
-    for module in (group_wifi, engine):   # what the runtime file keeps
-        store = {k: v for k, v in module._wifi_store.items() if k in ("aps", "matches", "clients")}
-        monkeypatch.setattr(module, "_wifi_store", store)
-        monkeypatch.setattr(module, "_unavailable_since", {})
+    store = {k: v for k, v in engine._wifi_store.items() if k in ("aps", "matches", "clients")}   # what the runtime file keeps
+    monkeypatch.setattr(engine, "_wifi_store", store)
+    monkeypatch.setattr(engine, "_unavailable_since", {})
     assert _during(cycle, 600) == []
     router[ROUTER] = "home"
     assert _during(cycle, 600) == [] and sextant._person_visits[PERSON]["arrived"]
-
-
-def test_a_core_view_that_cannot_be_built_is_no_departure(house, cycle, monkeypatch):
-    since, real = cycle()[0], group_wifi._wifi_cycle
-    monkeypatch.setattr(group_wifi, "_wifi_cycle", _raise)
-    assert since and _during(cycle, 600) == []
-    monkeypatch.setattr(group_wifi, "_wifi_cycle", real)
-    assert _during(cycle, 600) == []
 
 
 def test_saying_unread_is_no_failure(house, cycle, router, caplog):
@@ -939,6 +863,4 @@ def test_the_floor_hint_is_never_asked_of_an_unread_word(router, cycle):
     router[WATCH_WIFI] = "unavailable"
     router[ROUTER] = "not_home"
     cycle()
-    for module in (group_wifi, engine):
-        view = module._wifi_now
-        assert module._wifi_for(PERSON, view, skip={ROUTER}) is None
+    assert engine._wifi_for(PERSON, engine._wifi_now, skip={ROUTER}) is None

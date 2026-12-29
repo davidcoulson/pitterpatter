@@ -1,4 +1,4 @@
-// The editor's tools as a list (sextant-addons.js "tools"), with the Wi-Fi tool on it.
+// The editor's tools as a list (sextant-addons.js "tools"), with Sextant: Wi-Fi's on it.
 // Run: node --test tests/frontend
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
@@ -12,7 +12,9 @@ globalThis.window = globalThis.window || { devicePixelRatio: 1 };
 const root = "../../custom_components/sextant/frontend/";
 const addonsJs = await import(root + "sextant-addons.js");
 const { slot, guarded, answered, said, toolRows, mapTool } = addonsJs;
-await import(root + "sextant-tool-wifi.js");
+globalThis.window.dispatchEvent ||= () => {};
+await import("../../addons/sextant_wifi/custom_components/sextant_wifi/frontend/sextant-tool-wifi.js");
+const { layers, tools } = globalThis.sextantAddons;   // the tool, and the layer its items are on
 
 const { roomRows } = await import(root + "sextant-settings.js");
 
@@ -27,7 +29,7 @@ const { SextantEdit, TOOLS, BASIC_TOOLS } = runInNewContext(source.replace(/^imp
   toast: (_el, text) => said_.push(text), confirmAsync: async (text) => { asked.push(text); return true; },
 });
 
-beforeEach(() => { globalThis.sextantAddons = undefined; said_.length = 0; asked.length = 0; });
+beforeEach(() => { globalThis.sextantAddons = { interface: 1, pictures: [], layers: [...layers], tools: [...tools] }; said_.length = 0; asked.length = 0; });
 const register = (kind, r) => ((globalThis.sextantAddons ||= { interface: 1, pictures: [] })[kind] ||= []).push(r);
 const core = () => TOOLS.map(([id, label, icon, tip, order]) => ({ id, label, icon, tip, order }));
 const rows = (opts = {}) => toolRows(core(), slot("tools"), { admin: true, basic: BASIC_TOOLS, ...opts });

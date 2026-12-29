@@ -17,10 +17,12 @@ globalThis.Path2D = class {
   constructor() { this.ops = []; for (const n of ["moveTo", "lineTo", "arc", "closePath", "rect"]) this[n] = (...a) => this.ops.push([n, ...a.map(round)]); }
 };
 const { SextantMap } = await import("../../custom_components/sextant/frontend/sextant-map.js");
-await import("../../custom_components/sextant/frontend/sextant-layer-wifi.js");
+globalThis.window.dispatchEvent ||= () => {};
+await import("../../addons/sextant_wifi/custom_components/sextant_wifi/frontend/sextant-layer-wifi.js");   // Sextant: Wi-Fi's, in the places it has among the core's
 const { slot } = await import("../../custom_components/sextant/frontend/sextant-addons.js");
 
 const FIXTURE = new URL("./fixtures/layer-calls.json", import.meta.url);
+const WIFI = slot("layers").find((l) => l.id === "access_points");   // withLayers takes the add-on's out; put this one back
 const plain = (v) => (v instanceof globalThis.Path2D ? v.ops : Array.isArray(v) ? v.map(plain) : typeof v === "object" && v ? "object" : round(v));
 
 /** A 2D context that writes down every call and property set into `log`. */
@@ -284,7 +286,7 @@ test("a selection, a hover or a drag whose layer is gone does not throw, and wri
 test("a layer whose kind is taken, by the map or by another layer, is left out and warned about once", () => {
   const floor = { ...floorOf(), mine: [{ id: "m0", cords: { x: 200, y: 200 } }] };
   withLayers([
-    dots({ id: "mine", order: 15, kind: "ap", list: "mine" }), dots({ id: "core", kind: "pin", list: "mine" }),
+    WIFI, dots({ id: "mine", order: 25, kind: "ap", list: "mine" }), dots({ id: "core", kind: "pin", list: "mine" }),
     dots({ id: "late", order: 2, kind: "dot", list: "late" }), dots({ id: "early", order: 1, kind: "dot", list: "early" }),
   ], (warnings) => {
     const map = mapOf("edit", structuredClone(floor));
@@ -299,7 +301,7 @@ test("a layer whose kind is taken, by the map or by another layer, is left out a
     assert.equal(map.floor.access_points[0].cords.x, at.x + 20);
     assert.deepEqual(map.floor.mine, floor.mine);
   });
-  withLayers([dots({ id: "access_points", kind: "ap", list: "mine" })], (warnings) => {
+  withLayers([WIFI, dots({ id: "access_points", kind: "ap", list: "mine" })], (warnings) => {
     assert.equal(mapOf("edit", structuredClone(floor))._pointList("ap"), "mine", "the same id replaces it");
     assert.equal(warnings.length, 0);
   });

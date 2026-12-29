@@ -1,12 +1,11 @@
-"""The moved engine answers as the core's group_wifi does, and learns what the core's person cycle learnt."""
-import copy
+"""The engine: the floor hint, what it learns of a cycle, and what it gives the pages."""
 import types
 
 import pytest
 
 from conftest import make_hass
 from house import AP_DOWN, AP_UP, PERSON, PHONE, WATCH, Api, tracker
-from sextant import group_wifi, hooks
+from sextant import hooks
 from sextant_wifi import engine, link
 
 LAYOUT = {"floor": [{"name": "Ground"}, {"name": "Upstairs"}],
@@ -46,19 +45,6 @@ def test_the_floor_hint_is_the_phone_s_not_the_watch_s(house):
     assert engine._wifi_floor_factors("e_phone", LAYOUT, ["Ground"]) == {}
 
 
-def test_it_answers_as_the_core_s_group_does(house, monkeypatch):
-    hass, _api = house
-    view = _view(hass)
-    monkeypatch.setattr(group_wifi, "_wifi_store", copy.deepcopy(engine._wifi_store))
-    monkeypatch.setattr(group_wifi, "_wifi_now", copy.deepcopy(view))
-    monkeypatch.setattr(group_wifi, "_core", lambda: type("Core", (), {"_tuning": staticmethod(lambda layout, name: 0.25)}))
-    for skip in ((), {WATCH}, {WATCH, PHONE}):
-        assert engine._wifi_for(PERSON, view, skip) == group_wifi._wifi_for(PERSON, view, skip)
-    floors = ["Ground", "Upstairs"]
-    for thing in ("e_phone", "e_watch", "e_keys"):
-        assert engine._wifi_floor_factors(thing, LAYOUT, floors) == group_wifi._wifi_floor_factors(thing, LAYOUT, floors)
-
-
 def test_it_learns_from_a_fix_of_this_cycle_only(house):
     hass, _api = house
     view = _view(hass)
@@ -75,10 +61,10 @@ def test_it_learns_from_a_fix_of_this_cycle_only(house):
 
 
 def test_a_moved_floor_drops_its_cells_only(house):
-    engine._wifi_heat["cells"] = {"Ground|1|2": {}, "Ground|3|4": {}, "Upstairs|1|2": {}}
+    engine._wifi_heat["cells"] = {"Ground|1|2": {}, "Ground|3|4": {}, "Upstairs|1|2": {}, "Ground|Annex|1|2": {}}
     assert engine.floor_cells("Ground") == 2
     engine._wifi_floor_moved("Ground")
-    assert list(engine._wifi_heat["cells"]) == ["Upstairs|1|2"]
+    assert list(engine._wifi_heat["cells"]) == ["Upstairs|1|2", "Ground|Annex|1|2"]
     engine._wifi_heat["cells"] = {}
 
 
@@ -89,6 +75,23 @@ def test_the_page_s_extras_carry_the_trackers(house):
     out = engine.layout_extras(hass)
     assert set(out["wifi"]["candidates"]) == {PHONE, WATCH} and out["access_points"] is None
     assert engine.positions_extras() == {"wifi_aps": {PHONE: AP_UP, WATCH: AP_DOWN}}
+
+
+def test_the_page_is_shown_what_wifi_knows_and_no_mac_of_a_client(house, monkeypatch):
+    hass, _api = house
+    placed = {"name": "Hall AP", "floor": "F", "room": "Hall"}
+    assigned = {PERSON: [{"entity": PHONE, "how": "name"}]}
+    monkeypatch.setattr(engine, "_wifi_now", {
+        "candidates": {PHONE: {"name": "iPhone", "home": True, "ap": AP_UP, "mac": "aa:bb:cc:00:04:91"}}, "aps": {AP_UP: {**placed, "area_id": "hall"}},
+        "assigned": assigned, "by_person": {}})
+    monkeypatch.setitem(engine._wifi_store, "aps", {AP_UP: {"floors": {"F": 3.0}, "rooms": {}}})
+    raw = {"type": "uap", "mac": AP_UP, "name": "Hall AP", "num_sta": 2, "state": 1}
+    hub = types.SimpleNamespace(api=types.SimpleNamespace(devices={"a": types.SimpleNamespace(raw=raw)}))
+    hass.config_entries = type("E", (), {"async_entries": lambda self, domain: [types.SimpleNamespace(runtime_data=hub)]})()
+    out = engine.layout_extras(hass)
+    assert out["wifi"] == {"candidates": {PHONE: {"name": "iPhone", "home": True, "ap": AP_UP, "ssid": None}}, "aps": {AP_UP: placed},
+                           "assigned": assigned, "footprints": {AP_UP: {"floors": {"F": 3.0}, "cycles": 3}}}
+    assert [(a["mac"], a["clients"]) for a in out["access_points"]] == [(AP_UP, 2)]
 
 
 def test_sextant_sends_every_page_field_as_it_is_given(house):

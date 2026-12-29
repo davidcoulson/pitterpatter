@@ -384,7 +384,7 @@ test("a layer's data in Live follows the positions, and a broken one gets none",
     { id: "secret", admin: true, draw() {}, live: () => [1] });
   el._map = new Proxy({ setLayerData: (id, value) => { given[id] = value; } }, { get: (t, k) => t[k] || (() => {}) });
   el._pushThings();
-  assert.deepEqual(given, { beams: ["Ground"], bad: null, late: null, secret: [1], access_points: null, wifi_link: null });
+  assert.deepEqual(given, { beams: ["Ground"], bad: null, late: null, secret: [1] });
   assert.deepEqual(asked, [{ positions: el.positions, data: el.data, floor: "Ground", selected: "phone", scrubbed: false }]);
   assert.equal(warnings.length, 1);
   el._loadMarks = el._loadLinks = () => {};
@@ -394,7 +394,7 @@ test("a layer's data in Live follows the positions, and a broken one gets none",
   el.hass = hass({ user: { is_admin: false } });
   delete given.secret;
   el._pushThings();
-  assert.deepEqual([given.access_points, "secret" in given], [null, false]);
+  assert.equal("secret" in given, false);
 });
 
 test("a layer that arrives late, or that a new administrator may see, has its data at once", () => {
@@ -404,7 +404,7 @@ test("a layer that arrives late, or that a new administrator may see, has its da
   el._map = new Proxy({ isAdmin: false, setLayerData: (id, value) => { given[id] = value; } }, { get: (t, k) => t[k] ?? (() => {}) });
   register("layers", { id: "beams", draw() {}, live: () => 1 }, { id: "secret", admin: true, draw() {}, live: () => 2 });
   events.dispatchEvent(new Event("sextant-addons"));
-  assert.deepEqual(given, { beams: 1, access_points: null, wifi_link: null });
+  assert.deepEqual(given, { beams: 1 });
   const old = el.hass;
   el.hass = hass({ areas: old.areas });
   el.updated(new Map([["hass", old]]));
@@ -460,7 +460,7 @@ test("a switch whose tip or icon is no text is left out, and a layer's modes can
   const { slot } = await import("../../custom_components/sextant/frontend/sextant-addons.js");
   const modes = ["live"], toggle = { option: "mine", label: "My map" };
   register("liveOverlays", { id: "tip", toggle: { ...toggle, tip: Symbol() }, create() {} }, { id: "icon", toggle: { ...toggle, icon: {} }, create() {} }, { id: "good", toggle, create() {} });
-  assert.deepEqual(slot("liveOverlays").map((r) => r.id).filter((id) => id !== "wifi_heat"), ["good"]);
+  assert.deepEqual(slot("liveOverlays").map((r) => r.id), ["good"]);
   register("layers", { id: "mine", modes, draw() {} });
   const mine = slot("layers").find((r) => r.id === "mine");
   modes.push("edit");

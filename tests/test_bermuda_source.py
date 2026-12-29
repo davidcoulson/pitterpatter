@@ -20,7 +20,7 @@ import sys
 import types
 
 import sextant
-from sextant import bermuda_source, group_wifi
+from sextant import bermuda_source
 
 from test_positioning import SCALE, run
 
@@ -733,40 +733,6 @@ def _new_style_registry(entries):
             raise AssertionError("deprecated .devices[...] used")
 
     return types.SimpleNamespace(devices=View(), async_get=lambda device_id: None)
-
-
-def test_unifi_and_wifi_access_points_read_a_new_style_registry(monkeypatch):
-    """The call sites, not just the helper: both read names and areas through
-    a registry whose deprecated mapping use raises. _unifi_access_points
-    swallows exceptions, so the registry-derived name is what proves it."""
-    # The test environment's Home Assistant is a stub: give it the two
-    # registry modules the call sites import.
-    helpers = sys.modules.get("homeassistant.helpers") or types.ModuleType("homeassistant.helpers")
-    dr, ar = types.ModuleType("homeassistant.helpers.device_registry"), types.ModuleType("homeassistant.helpers.area_registry")
-    for name, mod in (("device_registry", dr), ("area_registry", ar)):
-        monkeypatch.setitem(sys.modules, f"homeassistant.helpers.{name}", mod)
-        monkeypatch.setattr(helpers, name, mod, raising=False)
-    monkeypatch.setitem(sys.modules, "homeassistant.helpers", helpers)
-
-    kitchen = types.SimpleNamespace(id="d1", name="U7 ctrl name", name_by_user="Kitchen E7", manufacturer="Ubiquiti Inc.",
-                                    area_id="kitchen", connections={("mac", "aa:bb:cc:00:01:01")})
-    registry = _new_style_registry([kitchen])
-    dr.async_get = lambda hass: registry
-    ar.async_get = (lambda hass: types.SimpleNamespace(
-        async_get_area=lambda area_id: types.SimpleNamespace(floor_id="ground") if area_id == "kitchen" else None))
-    hub = types.SimpleNamespace(api=types.SimpleNamespace(devices={"a": types.SimpleNamespace(
-        raw={"type": "uap", "mac": "aa:bb:cc:00:01:01", "name": "U7 ctrl name", "num_sta": 3, "state": 1})}))
-
-    class Hass:
-        config_entries = types.SimpleNamespace(async_entries=lambda domain: [types.SimpleNamespace(runtime_data=hub)] if domain == "unifi" else [])
-
-    aps = group_wifi._unifi_access_points(Hass())
-    assert [(a["name"], a["area_id"]) for a in aps] == [("Kitchen E7", "kitchen")]   # from the registry
-
-    layout = {"floor": [{"name": "Ground", "floor_id": "ground", "zones": [
-        {"entity_id": "Kitchen", "area_id": "kitchen", "cords": [{"x": 0, "y": 0}, {"x": 1, "y": 0}, {"x": 1, "y": 1}]}]}]}
-    placed = group_wifi._wifi_access_points(Hass(), layout, ["aa:bb:cc:00:01:01"])
-    assert placed["aa:bb:cc:00:01:01"]["room"] == "Kitchen" and placed["aa:bb:cc:00:01:01"]["name"] == "Kitchen E7"
 
 
 def test_a_device_not_heard_since_a_reload_keeps_its_real_slug(monkeypatch):

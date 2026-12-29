@@ -99,7 +99,6 @@ from . import hooks
 from . import group_apple
 from . import group_people
 from . import group_pets
-from . import group_wifi
 from . import layout_check
 from . import election_log
 from . import fingerprint
@@ -110,7 +109,6 @@ from . import robots
 from . import truth as truth_mod
 from . import tuning_page
 from . import persons as persons_mod
-from . import heat as heat_mod
 from . import wifi as wifi_mod
 from . import person_log as person_log_mod
 from . import rooms as rooms_mod
@@ -738,7 +736,6 @@ NO_GO_SNAP_STICK_M = 1.5
 _engine = EngineState()
 # Each group by the add-on it is yielded to: what it attaches, and its settings. In the order they are asked.
 _GROUPS = {
-    ADDON_WIFI: (group_wifi.attach, group_wifi.TUNING),
     ADDON_PEOPLE: (group_people.attach, group_people.TUNING),
     ADDON_PEOPLE_APPLE: (group_apple.attach, group_apple.TUNING),
     ADDON_PETS: (group_pets.attach, group_pets.TUNING),
@@ -1341,7 +1338,6 @@ TUNING_SPEC = {
 REMOVED_TUNING = frozenset({"zone_cross_secs", "zone_cross_floor", "zone_cross_stay_secs", "zone_cross_still_secs",
                             "zone_circle_exit_m", "zone_circle_exit_secs"})
 tuning_page.add(TUNING_SPEC, [   # in the order of the page
-    *group_wifi.TUNING,
     *group_people.TUNING,
     *group_pets.TUNING,
 ])
@@ -1352,8 +1348,6 @@ _CORE_TUNING = dict(TUNING_SPEC), {group: dict(rows) for group, rows in tuning_p
 # The Wi-Fi runtime section as it was last known: what a source that registers later is handed, and what is saved while
 # nobody serves Wi-Fi. Not sextant_wifi_*, which a code reload keeps as the add-on's own.
 _WIFI_SECTION = "sextant_runtime_wifi"
-# The core's signal map while it changes hands, with the samples not saved yet. In memory only, not in the runtime section.
-_WIFI_HEAT = "sextant_runtime_wifi_heat"
 
 
 async def _nothing(*args) -> None:
@@ -1362,11 +1356,11 @@ async def _nothing(*args) -> None:
 
 _NO_WIFI = types.SimpleNamespace(begin=lambda *args: {"by_person": {}}, clients=lambda hass: {}, word=lambda *args: None,
                                  learn=lambda *args: None, sample=lambda *args: None, state=lambda: None,
-                                 restore=lambda saved: None, load=_nothing, save=_nothing)
+                                 restore=lambda saved: None, save=_nothing)
 
 
 def _presence(engine):
-    """Whose word of Wi-Fi the engine takes, and who keeps its signal map: the core's group, its add-on, or nobody."""
+    """Whose word of Wi-Fi the engine takes, and who keeps its signal map: Sextant: Wi-Fi, or nobody."""
     return next(iter(engine.hooks["presence"].values()), _NO_WIFI)
 
 
@@ -1434,14 +1428,10 @@ def _wifi_state(hass, engine) -> dict | None:
 
 
 def _wifi_hand_over(hass, engine, changed: bool = True) -> None:
-    owner = next(iter(engine.hooks["presence"]), None)
-    if owner not in (None, "wifi") and (heat := hass.data.pop(_WIFI_HEAT, None)):
-        _presence(engine).restore({"heat": heat})
     if carried := hass.data.get(_WIFI_SECTION):
         if changed:   # restoring clears how long a tracker has been unavailable
             _presence(engine).restore({part: value for part, value in carried.items() if part != "moved"})
-        # An add-on's source drops them now, and saves; the core's waits for its map to be read (_wifi_reclaim).
-        if owner not in (None, "wifi") and (drop := engine.hooks["floor_moved"].get(owner)):
+        if drop := engine.hooks["floor_moved"].get(next(iter(engine.hooks["presence"]), None)):   # which saves the map too
             for floor in carried.pop("moved", ()):
                 drop(floor)
 
@@ -1463,11 +1453,6 @@ def _frame_moved(hass, engine, floor) -> None:
     if _presence(engine) is _NO_WIFI:   # its signal map is stored: remembered until somebody is there to drop the cells
         carried = hass.data.setdefault(_WIFI_SECTION, {"aps": {}, "matches": {}})
         carried["moved"] = sorted({*carried.get("moved", ()), floor})
-
-
-async def _wifi_reclaim(hass) -> None:
-    """The signal map is the core's again, floors moved while nobody served it and all."""
-    await group_wifi.reclaim(hass, hass.data.get(_WIFI_SECTION, {}).pop("moved", ()), hass.data.pop(_WIFI_HEAT, None))
 
 
 def _hooks_with(registered, yielded, late=()) -> dict:
@@ -1503,8 +1488,6 @@ def _sync_addons(hass) -> None:
     yielded = {addon for addon in FAMILY[1:] if api_mod.yields(hass, addon)}
     late = {addon for addon in yielded if api_mod.addon_owns(hass, addon)}
     made = _hooks_with(api_mod.addon_hooks(hass), yielded, late)
-    if ADDON_WIFI in yielded and (heat := group_wifi.disown()):
-        hass.data[_WIFI_HEAT] = heat
     _wifi_state(hass, _engine)   # from the source that is going, for the one that comes
     if ADDON_PEOPLE_APPLE in yielded:
         group_apple.disown()
@@ -5403,7 +5386,7 @@ _gps_unknown = set()
 # person -> (room, floor) while in a real room.
 _person_places = {}
 EVENTS_SETTLE_S = 300.0
-# The Wi-Fi signal map (group_wifi.py) and the room habits are saved this often, on their own.
+# The Wi-Fi signal map (by who serves Wi-Fi) and the room habits are saved this often, on their own.
 _wifi_heat_saved_at = 0.0
 WIFI_HEAT_SAVE_EVERY_S = 600.0
 
@@ -5877,10 +5860,9 @@ async def _save_runtime(hass, final=False):
         visits, marks = _told_visits(_people(_engine)), dict(_wifi_lost)
         if _people(_engine) is _PEOPLE_ABSENT:   # since when they are away; the next start is in the same doubt
             visits.update({p: _person_visits[p] for p in _gps_unknown if _person_visits[p].get("arrived") is None})
-        if api_mod.yields(hass, ADDON_WIFI):   # the add-on may not come up after the restart: mark who is home on Wi-Fi
-            for person, v in visits.items():
-                if v.get("via") == "wifi":
-                    marks.setdefault(person, _wifi_held.get(person, (None, time.time()))[1])
+        for person, v in visits.items():   # Wi-Fi's add-on may not come up after the restart: mark who is home by it
+            if v.get("via") == "wifi":
+                marks.setdefault(person, _wifi_held.get(person, (None, time.time()))[1])
         data = runtime_mod.snapshot(time.time(), kf=_engine.kf_position_state, zones=_engine.zone_state,
                                     spots=_engine.subzone_state, arrivals=_engine.arrivals, rows=rows, visits={p: {**v, "wifi_lost": marks[p]} if p in marks else v for p, v in visits.items()}, sleep=kept.get("sleep"), asked=kept.get("asked"), wifi=_wifi_state(hass, _engine), charging=_last_charging, anchors=_engine.anchor_state, collars=_engine.minor_counts, activity=_cat_activity,
                                     doors={"seen": {d: v for d, v in _engine.door_seen.items() if rooms_mod.door_closed(v[0])
@@ -7205,7 +7187,7 @@ def _floor_scores(c):
     # prior can differ beside a void from what it is over a slab.
     c.biases = {f: _floor_bias(layout, f, c.solved[f]["fix"]) for f in c.prox_scores}
     # The access point the owner's phone or watch is joined to, through its
-    # learned footprint (wifi.py): a floor that access point never means
+    # learned footprint (Sextant: Wi-Fi): a floor that access point never means
     # scores less. Only for the owner's phones and watches; see wifi_floor_weight.
     c.wifi_factors = hooks.floor_factors(c.state.hooks, entity, layout, list(c.prox_scores))
     # Where this thing usually is at this hour (habits.py), when switched on for it.
@@ -9260,10 +9242,6 @@ def _push_payload(hass):
         # The refresh interval and when the last cycle ran, for the countdown
         # (and its menu, which sets a temporary interval).
         "interval": interval_info(),
-        # Which access point each Wi-Fi tracker at home is on now, for the
-        # panel's signal lines: the layout snapshot's copy goes stale as a
-        # phone roams.
-        "wifi_aps": {e: c["ap"] for e, c in (group_wifi._wifi_now.get("candidates") or {}).items() if c.get("home") and c.get("ap")},
         **addon_payload("positions"),
     }
 
@@ -10730,7 +10708,6 @@ async def _start_engine(hass):
         _LOGGER.warning("Truth marks or learned gains not loaded: %s", e)
     # Its own step: a failure above must not leave the saved references unread and overwritable.
     _set_pending_fp_refs(await load_fp_refs(hass))
-    await _presence(_engine).load(hass)
     _engine.habits = habits_mod.clean(await load_habits(hass))
     global _local_tz
     try:
@@ -10892,8 +10869,6 @@ async def _set_up_entry(hass, entry):
     ok = await async_setup(hass, entry)
     if ok:
         _serve_addons(hass)   # at a start of Home Assistant, before it loads the layout and starts the loops
-        if not api_mod.yields(hass, ADDON_WIFI):
-            await _wifi_reclaim(hass)   # removed while this set up, before anyone listened: no reload comes
         # Marketplace raises its repair after it has written the files, so the check then sees the new Python.
         # Listening before the sweep, so a repair raised in between is not missed; a re-download updates it.
         async def _on_issue(event) -> None:
@@ -11678,7 +11653,7 @@ async def _used_radar(hass, layout) -> bool:
 
 async def _used_wifi(hass, layout) -> bool:
     return (bool(layout.get("person_wifi") or layout.get("wifi_ignored")) or await _on_a_floor("access_points")(hass, layout)
-            or bool(heat_mod.clean(await load_wifi_heat(hass, strict=True))["cells"]))
+            or bool((await load_wifi_heat(hass, strict=True) or {}).get("cells")))
 
 
 async def _used_people(_hass, layout) -> bool:

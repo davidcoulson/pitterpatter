@@ -170,12 +170,13 @@ and why. See
 
 ### Wi-Fi
 
-A phone or watch that is still joined to one of the house's Wi-Fi access
+This comes with the add-on **Sextant: Wi-Fi**; without it nobody is
+placed by Wi-Fi. A phone or watch that is still joined to one of the house's Wi-Fi access
 points is in the house, however quiet its Bluetooth has gone. Home
 Assistant's **UniFi Network** integration (and any router integration that
 sets an `ap_mac` attribute) gives a `device_tracker` per Wi-Fi client with
 the access point it is on; turn those on for the phones and watches only
-(UniFi: *Configure → Create entities from network clients*). Sextant then
+(UniFi: *Configure → Create entities from network clients*). The add-on then
 does the rest by itself:
 
 - **Whose is it.** Every cycle a person is placed by BLE, each candidate

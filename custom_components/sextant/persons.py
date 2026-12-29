@@ -618,7 +618,7 @@ def fuse(best, why, presence, held, gps, ignored, home=None, wifi=None, dog=Fals
     Then Wi-Fi: BLE has lost them but a phone or watch of theirs is still
     joined to a home access point, so they are home, in the room that access
     point most often means (wifi: {"entity", "home", "ap", "floor", "room",
-    "area_id", "floor_id"}; see wifi.py). away: the GPS zone, or "away" with
+    "area_id", "floor_id"}, from Sextant: Wi-Fi). away: the GPS zone, or "away" with
     nothing usable; a dog (``dog``) whose collar says home while no proxy
     hears her is in the garden: Outside. The location sensor always carries the GPS side too
     (zone, coordinates, distance from home), so a dashboard can show both.

@@ -29,12 +29,10 @@ from homeassistant.components import websocket_api
 
 from . import api, bermuda_source, layout_check, world
 from . import history as history_mod
-from .const import ADDON_NAMES, ADDON_RADAR, GROUP_COMMANDS, PROBE_BEACON_UUID
+from .const import ADDON_NAMES, ADDON_RADAR, ADDON_WIFI, GROUP_COMMANDS, PROBE_BEACON_UUID
 from . import fingerprint as fingerprint_mod
 from . import truth as truth_mod
 from . import robots as robots_mod
-from . import group_wifi
-from . import heat as heat_mod
 from .storage import (
     maps_dir,
     LAYOUT_LOCK, TRUTH_LOCK, get_layout, get_layout_for_edit, get_layout_version,
@@ -278,21 +276,6 @@ async def ws_layout_get(hass, connection, msg):
         # answer after a restart (see runtime.py).
         "last_seen": {ent: last for ent, last in (getattr(core, "_last_seen", None) or {}).items()
                       if isinstance(last, dict)},
-        # Wi-Fi association (wifi.py): the client trackers Sextant can use,
-        # the access points it knows, and whose each tracker is - set by hand
-        # or learned - for the People card.
-        "wifi": _safe(lambda: {
-            "candidates": {e: {"name": c["name"], "home": c["home"], "ap": c["ap"], "ssid": c.get("ssid")} for e, c in (group_wifi._wifi_now.get("candidates") or {}).items()},
-            "aps": {m: {"name": a.get("name"), "floor": a.get("floor"), "room": a.get("room")} for m, a in (group_wifi._wifi_now.get("aps") or {}).items()},
-            "assigned": group_wifi._wifi_now.get("assigned") or {},
-            "footprints": {m: {"floors": fp.get("floors") or {}, "cycles": round(sum((fp.get("floors") or {}).values()))}
-                           for m, fp in (group_wifi._wifi_store.get("aps") or {}).items()},
-        }, {"candidates": {}, "aps": {}, "assigned": {}, "footprints": {}}),
-        # Every access point the UniFi controller knows, for the Edit page's
-        # Wi-Fi tool to place and the Live map to name: [{mac, name, model,
-        # clients, online, area_id}]. None while no UniFi hub is set up: not
-        # known, so nothing placed is marked as gone.
-        "access_points": _safe(lambda: group_wifi._unifi_access_points(hass), None),
         "running_version": RUNNING_VERSION,
         "restart_needed": RUNNING_CODE is not None and await hass.async_add_executor_job(code_signature) != RUNNING_CODE,
         "scanners": {
@@ -1886,6 +1869,9 @@ async def ws_person_trackers_set(hass, connection, msg):
     connection.send_result(msg["id"], {"person": person, "trackers": trackers})
 
 
+_NO_WIFI = f"{ADDON_NAMES[ADDON_WIFI]} is not installed, or not running"
+
+
 @websocket_api.websocket_command({
     vol.Required("type"): "sextant/person/wifi/set",
     vol.Required("person"): str,
@@ -1894,45 +1880,8 @@ async def ws_person_trackers_set(hass, connection, msg):
 })
 @websocket_api.require_admin
 @websocket_api.async_response
-@_yields
 async def ws_person_wifi_set(hass, connection, msg):
-    """A person's Wi-Fi client trackers (their phone, their watch), the ones
-    that say they are home when BLE has lost them (layout person_wifi; see
-    wifi.py). An empty list clears the choice and Sextant's own suggestion
-    stands again. ``ignore`` names trackers to take off the person's saved
-    list (``trackers`` is not read then) and to stop matching to anyone by
-    itself (layout wifi_ignored); picking one for a person brings it back."""
-    person = str(msg["person"])
-    if not person.startswith("person."):
-        return _error(connection, msg, "person must be a person.* entity")
-    trackers = list(dict.fromkeys(t for t in msg["trackers"] if isinstance(t, str) and t.startswith("device_tracker.")))
-    async with LAYOUT_LOCK:
-        layout = get_layout_for_edit(hass)
-        if not isinstance(layout, dict):
-            return _error(connection, msg, "No layout yet")
-        table = layout.setdefault("person_wifi", {})
-        ignore = {t for t in msg.get("ignore") or [] if t.startswith("device_tracker.")}
-        if ignore:
-            # A removal works from the saved list: two quick clicks each carry
-            # the list from before the other, and the second would put the
-            # first tracker back.
-            saved = table.get(person)
-            trackers = [t for t in (saved if isinstance(saved, list) else [saved]) if isinstance(t, str) and t not in ignore]
-        if trackers:
-            table[person] = trackers
-        else:
-            table.pop(person, None)
-        if not table:
-            layout.pop("person_wifi", None)
-        chosen = {e for lst in table.values() for e in (lst if isinstance(lst, list) else [lst])}
-        old = layout.get("wifi_ignored") if isinstance(layout.get("wifi_ignored"), list) else []
-        ignored = sorted(({e for e in old if isinstance(e, str)} | ignore) - chosen)
-        if ignored:
-            layout["wifi_ignored"] = ignored
-        else:
-            layout.pop("wifi_ignored", None)
-        await save_layout(hass, layout)
-    connection.send_result(msg["id"], {"person": person, "trackers": trackers, "ignored": ignored})
+    await _to_addon(hass, connection, msg, _NO_WIFI)
 
 
 @websocket_api.websocket_command({vol.Required("type"): "sextant/wifi/heat", vol.Optional("floor"): str,
@@ -1940,38 +1889,16 @@ async def ws_person_wifi_set(hass, connection, msg):
                                    vol.Optional("band"): vol.In(["2.4", "5", "6"])})
 @websocket_api.require_admin
 @websocket_api.async_response
-@_yields
 async def ws_wifi_heat(hass, connection, msg):
-    """The Wi-Fi signal map (heat.py): one floor's cells when ``floor`` is
-    given, and every floor's rooms, weakest first; with ``field``, also the
-    estimated field for that floor and the models behind it (field.py).
-    ``band`` ("2.4", "5", "6") keeps to one Wi-Fi band throughout. Admin
-    only, like the history: the cells are where people's phones have been."""
-    layout = get_layout(hass)
-    layout = layout if isinstance(layout, dict) else {}
-    out = group_wifi.wifi_heat_report(hass, layout, msg.get("floor"), msg.get("band"))
-    if msg["field"]:
-        squares = group_wifi.wifi_field_squares(layout)
-        try:
-            out["field"] = await hass.async_add_executor_job(group_wifi.wifi_field, layout, msg.get("floor"), squares, None, msg.get("band"))
-        except Exception as e:  # noqa: BLE001 - the measured map still stands without the estimate
-            _LOGGER.warning("Wi-Fi signal field not computed: %s", e)
-            out["field"] = None
-    connection.send_result(msg["id"], out)
+    """Admin only, like the history: the signal map's cells are where people's phones have been."""
+    await _to_addon(hass, connection, msg, _NO_WIFI)
 
 
 @websocket_api.websocket_command({vol.Required("type"): "sextant/wifi/heat/clear"})
 @websocket_api.require_admin
 @websocket_api.async_response
-@_yields
 async def ws_wifi_heat_clear(hass, connection, msg):
-    """Start the signal map over: after moving or replacing access points,
-    the old cells describe a network that is gone."""
-    wifi = _core().group_wifi   # the running one: this handler can be from before a code reload, and its own import with it
-    wifi._wifi_heat.clear()
-    wifi._wifi_heat.update(heat_mod.new_store())
-    await wifi.save_heat(hass)
-    connection.send_result(msg["id"], {"cleared": True})
+    await _to_addon(hass, connection, msg, _NO_WIFI)
 
 
 @websocket_api.websocket_command({vol.Required("type"): "sextant/property"})

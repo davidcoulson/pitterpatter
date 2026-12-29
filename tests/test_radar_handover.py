@@ -230,7 +230,7 @@ def test_a_setup_that_fails_or_a_disable_leaves_neither_running(house):
         with pytest.raises(ConfigEntryNotReady):
             await house.add_on_up()
         assert house.running() == [] and api.addon_hooks(house.hass) == []
-        assert sextant.addon_payload("positions") == {"radar_targets": []}
+        assert sextant.addon_payload("positions") == {"radar_targets": [], "wifi_aps": {}}
         house.sensor_fails = False
         await house.add_on_up()   # the next try
         assert house.running() == ["add-on"]

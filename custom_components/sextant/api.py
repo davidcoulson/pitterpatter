@@ -194,9 +194,8 @@ class SextantApi:
         forget(entity); floor_moved(floor); payload(what) -> {field: value} of what the pages get, ``what`` and the
         fields as in const.ADDON_PAYLOAD, of the type there and plain JSON, and to every user. Plain functions and quick ones. ``layout`` has the sections() an add-on may
         see, not copied: read it, never change or keep it.
-        "presence" is instead an object with PRESENCE_CALLS, as group_wifi.SOURCE: it keeps its own signal map, is
-        handed by restore() what was learned before it came
-        (and, on its own, {"heat": the core's signal map} with what of it was not saved), and is asked by state() for what is to be kept.
+        "presence" is instead an object with PRESENCE_CALLS, as PresenceSource of Sextant: Wi-Fi: it keeps its own signal map, is
+        handed by restore() what was learned before it came, and is asked by state() for what is to be kept.
 
         "people" is an object with PEOPLE_CALLS, as group_people.SOURCE. Each cycle, in this order:
         begin(hass, layout, by_person, visits, settles): forget who is not in by_person; when ``settles`` (when telling
@@ -814,12 +813,9 @@ def _shown_presence(addon: str, source):
         except Exception:  # noqa: BLE001
             _say_failed(("presence", addon, "save"), save, "presence source's save")
 
-    async def loaded(hass) -> None:
-        """An add-on reads its map before it registers."""
-
     return types.SimpleNamespace(
         source=source,   # the wrapper is made anew at every sync: this says whether the source is the same
-        begin=view, load=loaded, save=saved,
+        begin=view, save=saved,
         sample=lambda hass, layout, *rest: sample(hass, _shown(layout, SHARED_SECTIONS), *rest),
         clients=guard("clients", dict, lambda answer: isinstance(answer, dict) and _mapping_of_rows(answer)),
         word=lambda *args: word(*args) if read else UNREAD, learn=guard("learn"),

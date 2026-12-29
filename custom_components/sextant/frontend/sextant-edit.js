@@ -16,14 +16,13 @@ import { sharedStyles, widgetStyles, toast, callWS, confirmAsync, fmtNum, fmtLen
 import * as ui from "./sextant-ui.js";
 import { slot, answered, drawn, said, toolRows, mapTool } from "./sextant-addons.js";
 import "./sextant-addon-box.js";
-import "./sextant-tool-wifi.js";
 import { lostShapes, planKey, freeName, sameName, slugTwin } from "./sextant-shapes.js";
 import { ROOM_STEPS, areaEntities, suggestions, picked, toggled } from "./sextant-room-setup.js";
 
 /** The Anchor tool's "New anchor" choice (not a name any anchor can have). */
 const NEW_PIN = "\u0000new";
 
-// The editor's own tools: [id, label under the icon, icon, tooltip, order]. Registered ones (mmWave 85, Wi-Fi 90,
+// The editor's own tools: [id, label under the icon, icon, tooltip, order]. Registered ones (mmWave 85,
 // add-ons 100 unless they say) take their places by order.
 const TOOLS = [
   ["select", "Select", "mdi:cursor-default-outline", "Select and drag proxies, rooms and vertices. A dragged proxy snaps onto a nearby wall on the side you are dragging from; hold Alt to place it freely. A room dragged whole takes its spots along (hold Shift to take everything inside it) and snaps back home near where it started. Esc cancels a drag, Ctrl/Cmd+Z undoes, Ctrl/Cmd+Shift+Z redoes, Delete removes the selection", 10],

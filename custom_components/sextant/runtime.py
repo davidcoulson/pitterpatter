@@ -153,7 +153,7 @@ def snapshot(now, kf=None, zones=None, spots=None, arrivals=None, rows=None, flo
     # When each thing last began charging: a full watch on its puck stays out of the running (persons.still_on_charger).
     if charging:
         out["charging"] = {str(e): t for e, t in charging.items() if _epoch(t) is not None}
-    # What Wi-Fi association has taught (wifi.py): access-point footprints
+    # What Wi-Fi association has taught (Sextant: Wi-Fi): access-point footprints
     # and tracker-to-person scores. Kept whatever the gap: a week's learning
     # is worth more than a fresh start.
     if isinstance(wifi, dict) and (wifi.get("aps") or wifi.get("matches") or wifi.get("clients") or wifi.get("moved")):
@@ -206,7 +206,7 @@ def _counts(value):
 
 
 def _wifi_clean(wifi):
-    """The Wi-Fi store (wifi.py) with only well-formed leaves: a footprint is
+    """The Wi-Fi store (Sextant: Wi-Fi's) with only well-formed leaves: a footprint is
     two count tables, a match is finite agree/cycles (and a seen time). A
     stored record missing or mangling any of them is dropped, not carried
     into arithmetic that would raise every cycle."""

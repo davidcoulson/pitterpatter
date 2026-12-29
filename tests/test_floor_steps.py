@@ -142,14 +142,3 @@ def test_the_floor_scores_multiply_in_todays_order(clock, monkeypatch):
     case = _elect(state, None, F=0.61, Up=0.47)[1]
     assert case.wifi_factors == wifi
     assert case.scores == {f: s * bias[f] * wifi[f] * habit[f] for f, s in case.prox_scores.items()}
-
-
-def test_the_live_engines_wifi_hint_reaches_the_floor_scores(clock, monkeypatch):
-    layout = {**LAYOUT, "tuning": {"wifi_floor_weight": 0.5}, "thing_owners": {"x": "person.m"}, "thing_classes": {"x": "phone"}}
-    monkeypatch.setitem(globals(), "LAYOUT", layout)
-    monkeypatch.setattr(sextant.group_wifi, "_wifi_now", {"by_person": {"person.m": {"entity": "device_tracker.iphone", "odds": {"F": 1.0}}}})
-    state = engine_state.EngineState()
-    state.hooks = sextant._engine.hooks
-    case = _elect(state, None, F=0.6, Up=0.6)[1]
-    assert case.wifi_factors == {"F": 1.0, "Up": 0.5}
-    assert case.scores["Up"] == case.prox_scores["Up"] * case.biases["Up"] * 0.5

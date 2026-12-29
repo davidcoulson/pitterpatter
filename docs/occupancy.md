@@ -69,7 +69,7 @@ The `sources` attribute says why the room is on: `bluetooth`, `radar`,
 | **A person or device tracker**, listed under **Other sensors** | On while it reads `home`. | While it reads `home`. | Which room they are in. Listing one makes the room on whenever that person is home, so use it with care. |
 | **Any other entity** listed under **Other sensors** | On while it reads `on`, `home`, `playing`, `occupied` or `detected`. | While it reads so. | Whatever that sensor cannot. |
 | **Door contact**, set as the room's **Door contact** (a contact binary sensor, a cover or a lock) | Never turns the room on by itself. Someone who keeps reading in the room for `door_settle_secs` (90 s) after the door closes has shut themselves in: the room then stays on until the door opens. | Until the door opens, everyone it was holding for is placed in another room, or `door_hold_max_secs` (8 hours) passes. A door closed for `door_entry_grace_secs` (3 minutes) also keeps things outside from being placed in the room until it opens, and a thing inside is placed outside only after other rooms have led clearly for `door_leave_secs` (5 minutes). | Whether anyone is inside when nobody was seen after it closed. |
-| **Wi-Fi** (an access point that sees a person's phone) | Never puts anyone in a room. It keeps a person counted in `sensor.sextant_people_home` when Bluetooth has lost them. | A Wi-Fi "home" must stand for `wifi_confirm_secs` (5 minutes) before it starts a visit. | Which room. |
+| **Wi-Fi** (an access point that sees a person's phone; with the add-on **Sextant: Wi-Fi**) | Never puts anyone in a room. It keeps a person counted in `sensor.sextant_people_home` when Bluetooth has lost them. | A Wi-Fi "home" must stand for `wifi_confirm_secs` (5 minutes) before it starts a visit. | Which room. |
 | **Force occupied switch** | On while the switch is on. Counts as a person on the people sensor. | Until you turn it off. It survives a restart. | Nothing: it is your word. |
 | **Robot vacuum** | Never counts. | n/a | n/a |
 
@@ -128,7 +128,8 @@ Two more sensors count people rather than rooms:
 
 - `sensor.sextant_people_home` is how many people are home. A person counts
   while Bluetooth hears them (`here` or `quiet`), or while Bluetooth has
-  lost them but their phone is still on the house's Wi-Fi. Pets are listed
+  lost them but their phone is still on the house's Wi-Fi (with
+  the add-on **Sextant: Wi-Fi**). Pets are listed
   apart, under `pets_home`, and are not counted.
 - `sensor.sextant_household_floor` is the one floor everyone at home is on.
   It reads `away` with nobody home, `mixed` when people are on different
