@@ -10,7 +10,7 @@ from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import ACCURACY_ENTITY_ID, FIT_ATTRIBUTES, GLOBAL_ENTITY_IDS, HABIT_PAUSES_ENTITY_ID, HOUSEHOLD_FLOOR_ENTITY_ID, PEOPLE_HOME_ENTITY_ID, TOYBOX_ENTITY_IDS  # single source of truth (shared with __init__)
-from . import api, bermuda_source, robots, world
+from . import bermuda_source, robots, world
 from .storage import get_layout
 
 _LOGGER = logging.getLogger(__name__)
