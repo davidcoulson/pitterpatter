@@ -247,7 +247,7 @@ def test_a_source_that_changes_while_settling_starts_from_what_was_told(house, m
     _down_the_road(states)
     assert cycle()[3] == [], "the departure waits for the end of the settling"
     monkeypatch.setattr(sextant, "_events_from", time.time() - 1)
-    monkeypatch.setattr(group_people, "_settles", sextant._events_from)
+    monkeypatch.setattr(engine, "_settles", sextant._events_from)
     assert cycle()[3] == LEFT
 
 
@@ -297,8 +297,8 @@ def _installed(monkeypatch, cycle, slow=False):
 
 def _settled(monkeypatch):
     monkeypatch.setattr(sextant, "_events_from", time.time() - 1)
-    if group_people._settles is not None:   # it serves already
-        monkeypatch.setattr(group_people, "_settles", sextant._events_from)
+    if engine._settles is not None:   # it serves already
+        monkeypatch.setattr(engine, "_settles", sextant._events_from)
 
 
 def _restart(tmp_path, monkeypatch):

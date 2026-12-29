@@ -393,7 +393,7 @@ def test_removing_the_add_on_drops_its_word(house, cycle):
     del house.entries["sextant_wifi"]
     sextant._sync_addons(house.hass)
     assert since and cycle() == (None, []) and cycle(sextant.WIFI_LOST_S + 1) == (None, [])   # silently: nothing says they moved
-    assert sextant._told_visits(group_people.SOURCE)[PERSON]["arrived"] is None
+    assert sextant._told_visits(people_addon.source())[PERSON]["arrived"] is None
 
 
 def _gone_past_the_hour(house, cycle):
