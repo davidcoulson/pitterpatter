@@ -383,7 +383,6 @@ def test_the_first_cycle_hears_wifi_at_a_start_and_after_a_code_reload(tmp_path,
     monkeypatch.setattr(sextant.panel_custom, "async_register_panel", nothing)
     monkeypatch.setattr(sextant, "_start_layout", nothing)
     monkeypatch.setattr(sextant, "update_tracked_entities", loop)
-    monkeypatch.setattr(sextant.group_radar, "_radar_loop", nothing)
     hass.async_create_task = create_task
     asyncio.run(scenario())
     assert heard == [True]

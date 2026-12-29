@@ -6,9 +6,9 @@ import assert from "node:assert/strict";
 globalThis.ResizeObserver = class { observe() {} disconnect() {} };
 globalThis.requestAnimationFrame = () => 0;
 globalThis.cancelAnimationFrame = () => {};
-globalThis.window = globalThis.window || { devicePixelRatio: 1 };
-const { radarCalibration } = await import("../../custom_components/sextant/frontend/sextant-tool-radar.js");
-const { radarFloorReach } = await import("../../custom_components/sextant/frontend/sextant-layer-radars.js");
+globalThis.window = Object.assign(new EventTarget(), { devicePixelRatio: 1 });
+const { radarCalibration } = await import("../../custom_components/sextant_radar/frontend/sextant-tool-radar.js");
+const { radarFloorReach } = await import("../../custom_components/sextant_radar/frontend/sextant-layer-radars.js");
 
 const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
 
@@ -56,14 +56,14 @@ test("a ceiling sensor covers a circle; a wall sensor its range less the slant",
 // editor methods and map pointer handlers without a DOM or Home Assistant.
 const { readFileSync } = await import("node:fs");
 const { runInNewContext } = await import("node:vm");
-const editorSource = readFileSync(new URL("../../custom_components/sextant/frontend/sextant-edit.js", import.meta.url), "utf8");
-const addons = await import("../../custom_components/sextant/frontend/sextant-addons.js");
-await import("../../custom_components/sextant/frontend/sextant-tool-radar.js");
+const editorSource = readFileSync(new URL("../../../../custom_components/sextant/frontend/sextant-edit.js", import.meta.url), "utf8");
+const addons = await import("../../../../custom_components/sextant/frontend/sextant-addons.js");
+await import("../../custom_components/sextant_radar/frontend/sextant-tool-radar.js");
 const Editor = runInNewContext(editorSource.replace(/^import .*;$/gm, "") + "\nSextantEdit;", {
   LitElement: class {}, css: () => "", sharedStyles: "", widgetStyles: "", mapOverlayStyles: "",
   customElements: { get: () => true }, ...addons, lit: {}, ui: {},
 });
-const { SextantMap } = await import("../../custom_components/sextant/frontend/sextant-map.js");
+const { SextantMap } = await import("../../../../custom_components/sextant/frontend/sextant-map.js");
 
 for (const rearm of [false, true]) {
   test(`calibration consumes pointer-up's click with radar placement ${rearm ? "rearmed" : "initially armed"}`, () => {

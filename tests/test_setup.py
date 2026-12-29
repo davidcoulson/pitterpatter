@@ -14,7 +14,7 @@ import pytest
 
 import sextant
 from homeassistant.core import CoreState
-from sextant import group_radar, ws
+from sextant import ws
 from sextant import storage as st
 from sextant.const import ADDON_SERVICES
 
@@ -115,9 +115,7 @@ def test_setup_and_unload_round_trip(tmp_path, monkeypatch):
     assert captured["module_url"] == f"/sextant/v/{sextant._CODE_VERSION}/sextant-panel.js"
     assert ws.RUNNING_VERSION == sextant._CODE_VERSION
     assert st.get_layout(hass)["floor"][0]["name"] == "F"
-    assert hass.data["sextant_update_task"] is hass.tasks[-2] and not hass.tasks[-2].cancelled
-    assert hass.data["sextant_radar_task"] is hass.tasks[-1] and not hass.tasks[-1].cancelled
-    assert hass.tasks[-1].coro.cr_code is group_radar._radar_loop.__code__
+    assert hass.data["sextant_update_task"] is hass.tasks[-1] and not hass.tasks[-1].cancelled
     assert "homeassistant_stop" in hass.bus.listeners
     assert "state_changed" not in hass.bus.listeners   # sextant_vacuums' alone
     assert (tmp_path / "sextant_maps").is_dir() and (tmp_path / "www" / "sextant_icons").is_dir()
@@ -129,15 +127,15 @@ def test_setup_and_unload_round_trip(tmp_path, monkeypatch):
     hass.data["sextant_trackers"], hass.data["sextant_tracker_add"] = {"jack": object()}, object()   # as the tracker platform leaves them
     assert run(sextant.async_unload_entry(hass, entry)) is True
     assert entry.unloaded == [["sensor", "binary_sensor", "switch", "device_tracker", "button"]] and len(entry.on_unload) == 5   # options, config entry changes, Bermuda reload, Home Assistant started and Marketplace repair listeners
-    assert hass.tasks[-1].cancelled and hass.tasks[-2].cancelled
-    for key in ("sextant_initialized", "sextant_sensors", "sextant_add_entities", "sextant_update_task", "sextant_radar_task",
+    assert hass.tasks[-1].cancelled
+    for key in ("sextant_initialized", "sextant_sensors", "sextant_add_entities", "sextant_update_task",
                 "sextant_trackers", "sextant_tracker_add"):
         assert key not in hass.data
 
     # And it comes back after an unload (a reload from the options flow).
     assert run(sextant.async_setup(hass, {})) is True
-    assert hass.data["sextant_initialized"] and not hass.tasks[-1].cancelled and not hass.tasks[-2].cancelled
-    hass.tasks[-1].cancel(); hass.tasks[-2].cancel()
+    assert hass.data["sextant_initialized"] and not hass.tasks[-1].cancelled
+    hass.tasks[-1].cancel()
 
 
 def test_a_rollback_stops_what_the_failed_setup_started(tmp_path, monkeypatch):
@@ -207,8 +205,8 @@ def test_a_rollback_stops_what_the_failed_setup_started(tmp_path, monkeypatch):
     run(scenario())
     try:
         assert entry.state is State.LOADED and setups == [0, 1, 2]
-        assert [t.cancelled for t in hass.tasks] == [True, True, True, True, False, False]   # two loops a setup
-        assert [hass.data["sextant_update_task"], hass.data["sextant_radar_task"]] == hass.tasks[-2:]
+        assert [t.cancelled for t in hass.tasks] == [True, True, False]   # one loop a setup
+        assert hass.data["sextant_update_task"] is hass.tasks[-1]
         assert stopped == [(n, key) for n in (0, 1) for key in unsubs]
     finally:
         for task in hass.tasks:
@@ -255,12 +253,12 @@ def test_a_failed_setup_leaves_nothing_behind_and_the_next_try_starts(tmp_path, 
         run(sextant.async_setup_entry(hass, entry))
     assert all(task.cancelled for task in hass.tasks)
     assert unloaded == list(sextant._PLATFORMS) and panels == {} and "api" not in hass.data["sextant"]
-    assert not {"sextant_initialized", "sextant_sensors", "sextant_update_task", "sextant_radar_task"} & set(hass.data)
+    assert not {"sextant_initialized", "sextant_sensors", "sextant_update_task"} & set(hass.data)
     assert saves == []   # it may not have read the saved state yet: writing then would replace it with nothing
 
     started = len(hass.tasks)
     assert run(sextant.async_setup_entry(hass, entry)) is True
-    assert len(hass.tasks) == started + 2 and not any(task.cancelled for task in hass.tasks[started:])
+    assert len(hass.tasks) == started + 1 and not any(task.cancelled for task in hass.tasks[started:])
     assert "sextant" in panels and "api" in hass.data["sextant"]
     assert listening.count("homeassistant_stop") == 2   # the save and the loops' stop, once each over both tries
     run(sextant.async_unload_entry(hass, entry))
@@ -283,10 +281,10 @@ def test_one_failing_step_does_not_stop_the_rest_of_the_clean_up(tmp_path, caplo
         return False
 
     hass.config_entries.async_forward_entry_unload = unload_platform
-    hass.data.update({"sextant_initialized": True, "sextant_update_task": Loop(), "sextant_radar_task": Loop(),
+    hass.data.update({"sextant_initialized": True, "sextant_update_task": Loop(),
                       "sextant_state_listener_unsub": stop_listening})
     run(sextant._undo_setup(hass, entry))
-    assert len(cancelled) == 2 and tried == list(sextant._PLATFORMS) and "sextant_initialized" not in hass.data
+    assert len(cancelled) == 1 and tried == list(sextant._PLATFORMS) and "sextant_initialized" not in hass.data
     assert "did not unload" in caplog.text   # entities may be left: the log says to restart
 
 
@@ -328,12 +326,11 @@ def test_no_cycle_runs_before_the_add_ons_object_is_there(tmp_path, monkeypatch,
     monkeypatch.setattr(sextant.panel_custom, "async_register_panel", nothing)
     monkeypatch.setattr(sextant, "_start_layout", load)
     monkeypatch.setattr(sextant, "update_tracked_entities", loop)
-    monkeypatch.setattr(sextant.group_radar, "_radar_loop", loop)
     hass.async_create_task, hass.config_entries.async_forward_entry_setups = create_task, slow_platforms
     hass.data["sextant"] = {}
     run(scenario())
     # At a start of Home Assistant the entry is done first, and the add-ons wait for that alone.
-    assert seen == [("layout", order == "start"), ("loop", True), ("loop", True)]
+    assert seen == [("layout", order == "start"), ("loop", True)]
     run(sextant.async_unload_entry(hass, entry))
     assert sextant.api_mod.get(hass) is None
 
@@ -394,4 +391,4 @@ def test_a_component_set_up_that_is_cancelled_leaves_no_object(tmp_path, monkeyp
     run(st.save_layout(hass, {"floor": [], "tuning": {}}))
     with pytest.raises(asyncio.CancelledError):
         run(sextant.async_setup(hass, {}))
-    assert sextant.api_mod.get(hass) is None and len(hass.tasks) == 2 and all(task.cancelled for task in hass.tasks)
+    assert sextant.api_mod.get(hass) is None and len(hass.tasks) == 1 and all(task.cancelled for task in hass.tasks)

@@ -99,7 +99,6 @@ from . import hooks
 from . import group_apple
 from . import group_people
 from . import group_pets
-from . import group_radar
 from . import group_wifi
 from . import layout_check
 from . import election_log
@@ -739,7 +738,6 @@ NO_GO_SNAP_STICK_M = 1.5
 _engine = EngineState()
 # Each group by the add-on it is yielded to: what it attaches, and its settings. In the order they are asked.
 _GROUPS = {
-    ADDON_RADAR: (group_radar.attach, group_radar.TUNING),
     ADDON_WIFI: (group_wifi.attach, group_wifi.TUNING),
     ADDON_PEOPLE: (group_people.attach, group_people.TUNING),
     ADDON_PEOPLE_APPLE: (group_apple.attach, group_apple.TUNING),
@@ -1343,7 +1341,6 @@ TUNING_SPEC = {
 REMOVED_TUNING = frozenset({"zone_cross_secs", "zone_cross_floor", "zone_cross_stay_secs", "zone_cross_still_secs",
                             "zone_circle_exit_m", "zone_circle_exit_secs"})
 tuning_page.add(TUNING_SPEC, [   # in the order of the page
-    *group_radar.TUNING,
     *group_wifi.TUNING,
     *group_people.TUNING,
     *group_pets.TUNING,
@@ -1682,7 +1679,7 @@ def _set_truth_marks(marks):
     """Replace the marks the fingerprint matcher draws references from."""
     _truth_marks[:] = list(marks or [])
     _mark_ref_cache["key"] = None
-    group_radar.pins_changed()
+    _auto_pin_declined.clear()   # whatever was declined for being too near them may be taken now
 
 
 async def _replace_truth_marks(hass, marks):
@@ -1700,6 +1697,62 @@ async def _replace_truth_marks(hass, marks):
     finally:
         _set_truth_marks(marks)
         _mark_ref_cache.update(key=key, refs=refs)
+
+
+AUTO_PIN_MIN_GAP_M = 1.0      # no automatic pin within a metre of that thing's last
+AUTO_PIN_KEEP = 30            # automatic pins kept per thing, newest first
+AUTO_PIN_SOURCE = "mmwave"
+# Thing -> where the pin file had its last automatic pins when one was declined for being too near them, though the
+# pins in memory had none that near. Emptied when the pins change.
+_auto_pin_declined = {}
+
+
+def _auto_pins(marks, ent):
+    return [m for m in marks if m.get("entity") == ent and str(m.get("source") or "").startswith(AUTO_PIN_SOURCE)]
+
+
+def _auto_pin_too_near(pins, target, scale):
+    x, y = target["cords"]
+    return any(m.get("floor") == target["floor"] and math.hypot(m["x"] - x, m["y"] - y) < AUTO_PIN_MIN_GAP_M * scale for m in pins)
+
+
+async def _add_auto_pin(hass, ent, target, scale, now, frame, since, source):
+    """Record an automatic location pin at a radar target, for api.add_pin. False when there
+    are too few recent cycles to pin, or a recent pin is already that close."""
+    since = max(now - truth_mod.DEFAULT_WINDOW_SECS, since)
+    samples, _moved = truth_mod.pin_samples(_truth_buffer, ent, target["floor"], since)
+    if len(samples) < truth_mod.MIN_SAMPLES:
+        return False
+    x, y = target["cords"]
+    async with TRUTH_LOCK:  # the Tune page edits the same file
+        if _frame_epoch.get(target["floor"], 0) != frame:
+            return False   # an import moved the floor since the target was seen
+        # Someone in their usual seat is declined on every radar tick, and the file holds every pin's samples: the pins
+        # in memory are the file's, so they decide it without a load. Under the lock: a pin being deleted is gone from them.
+        if _auto_pin_too_near(_auto_pin_declined.get(ent) or _auto_pins(_truth_marks, ent)[-5:], target, scale):
+            return False
+        store = await load_truth(hass)
+        marks = store.setdefault("marks", [])
+        mine = _auto_pins(marks, ent)
+        if _auto_pin_too_near(mine[-5:], target, scale):
+            # The file is not what is in memory (a start that could not read it): remembered, or the next tick loads it again.
+            _auto_pin_declined[ent] = [{k: m[k] for k in ("floor", "x", "y") if k in m} for m in mine[-5:]]
+            return False
+        mark = {"id": int(store.get("next_id") or 1), "entity": ent, "floor": target["floor"], "x": round(float(x), 2),
+                "y": round(float(y), 2), "t": now, "samples": samples,
+                "source": source}
+        store["next_id"] = mark["id"] + 1
+        marks.append(mark)
+        loose = [m for m in mine if not m.get("keep")]   # a pin kept fresh is the user's, not the cap's
+        extra = len(loose) + 1 - AUTO_PIN_KEEP
+        if extra > 0:
+            drop = {id(m) for m in loose[:extra]}
+            store["marks"] = [m for m in marks if id(m) not in drop]
+        await save_truth(hass, store)
+        await _replace_truth_marks(hass, store["marks"])
+    _LOGGER.info("mmWave pin for %s on %s from %s", ent, target["floor"],   # no position in the log
+                 source.partition(":")[2].replace("+", ", "))
+    return True
 
 
 _kept_pin_tried = {}   # mark id -> when it last tried fresh readings
@@ -4589,7 +4642,7 @@ def _forget_thing_state(ent, keep_sighting=False):
     and error bookkeeping go too."""
     _engine.forget(ent)
     if not keep_sighting:
-        for table in (_last_seen, _presence_published, _thing_error_counts):
+        for table in (_last_seen, _presence_published, _thing_error_counts, _auto_pin_declined):
             table.pop(ent, None)
         for key in [k for k in _adverts_held if k[1] == ent]:
             del _adverts_held[key]
@@ -9204,9 +9257,6 @@ def _push_payload(hass):
         "layout_version": get_layout_version(hass),   # a card drawing the layout reloads when it moves on
         "positions": [_wire_row(r) for r in dom.get("apitricords") or []],
         "offline_receivers": list(dom.get("rl_offline") or []),
-        # mmWave radar targets on the plan: {floor, cords, radar_name, thing,
-        # room}; a target with no thing is someone Sextant has no device for.
-        "radar_targets": group_radar.fresh_targets(time.time()),
         # The refresh interval and when the last cycle ran, for the countdown
         # (and its menu, which sets a temporary interval).
         "interval": interval_info(),
@@ -9901,7 +9951,7 @@ def _restore_code(hass, dropped: list, package: str, domain: str) -> None:
 
 
 def _stop_loops(hass) -> None:
-    """Take back what a setup left running: its listeners and timers, then its two loops."""
+    """Take back what a setup left running: its listeners and timers, then its loop."""
     # Everything setup attached to: the state listener, Bermuda's coordinator
     # (and a retry still waiting for it), and the start event when Home
     # Assistant had not started yet - each would otherwise outlive the unload.
@@ -9913,10 +9963,8 @@ def _stop_loops(hass) -> None:
                 unsub()
             except Exception as e:  # noqa: BLE001 - one stale handle must not stop the unload
                 _LOGGER.debug("Unsubscribing %s on unload: %s", key, e)
-    for key in ("sextant_update_task", "sextant_radar_task"):
-        task = hass.data.pop(key, None)
-        if task:
-            task.cancel()
+    if task := hass.data.pop("sextant_update_task", None):
+        task.cancel()
     _end_rooms_wait(hass)
 
 
@@ -9942,9 +9990,7 @@ async def _reset_runtime_state(hass, forget: bool = False) -> list:
                                   KPI_LOCK,  # an add-on may be holding it
                                   LAYOUT_VERSION,  # and may hold a version from before
                                   "sextant_started_requirements")  # installed only at a restart
-                    # The mmWave group's rooms are the core's, though the name begins as Sextant: Radar's own do.
-                    and (k == "sextant_radar_rooms" and not api_mod.yields(hass, ADDON_RADAR)  # else the add-on's last word
-                         or k != "sextant_radar_rooms" and not any(k == addon or str(k).startswith(f"{addon}_") for addon in FAMILY[1:]))]:
+                    and not any(k == addon or str(k).startswith(f"{addon}_") for addon in FAMILY[1:])]:   # sextant_radar_rooms too: its last word
             hass.data.pop(key, None)
         hass.data.pop(DOMAIN, None)
         return _forget_code(hass, __name__, DOMAIN) if forget else []
@@ -10403,10 +10449,8 @@ async def async_setup(hass, config):
     async def handle_homeassistant_stop(event):
         """Stop background work promptly so shutdown cannot drag or leave
         the unload half-done (which strands stale registry entries)."""
-        for key in ("sextant_update_task", "sextant_radar_task"):
-            task = hass.data.pop(key, None)
-            if task:
-                task.cancel()
+        if task := hass.data.pop("sextant_update_task", None):
+            task.cancel()
         _end_rooms_wait(hass)
         try:
             await flush_position_history(hass)
@@ -10537,14 +10581,7 @@ async def async_setup(hass, config):
         if old_task:
             old_task.cancel()
         hass.data["sextant_update_task"] = hass.async_create_task(update_tracked_entities(hass))
-        old_task = hass.data.pop("sextant_radar_task", None)
-        if old_task:
-            old_task.cancel()
-        if not api_mod.yields(hass, ADDON_RADAR):
-            hass.data["sextant_radar_task"] = hass.async_create_task(group_radar._radar_loop(hass))
-        else:
-            group_radar.forget_timers()   # one installed while Sextant was down was never handed over to
-            _keep_radar_rooms(hass)
+        _keep_radar_rooms(hass)
 
         await _check_moved_calibration(hass)   # here, where the layout has been read
         await _check_moved_groups(hass)
@@ -10729,10 +10766,6 @@ async def _check_bermuda(hass) -> None:
 
 def _stop_yielded(hass) -> None:
     """Stop the loops of the groups an add-on has taken over. A setup starts them again when it is removed."""
-    if api_mod.yields(hass, ADDON_RADAR) and (task := hass.data.pop("sextant_radar_task", None)):
-        task.cancel()
-        group_radar.let_go(hass, time.time())
-        group_radar.forget_timers()
     if api_mod.yields(hass, ADDON_PEOPLE_APPLE):
         _stop_watch_log(hass)
 
@@ -11637,6 +11670,12 @@ async def _used_vacuums(_hass, layout) -> bool:
     return bool(layout.get("robots"))
 
 
+async def _used_radar(hass, layout) -> bool:
+    return (await _on_a_floor("radars")(hass, layout)   # or a room's Presence sensor, which counts without one
+            or any(isinstance(z, dict) and z.get("presence_entity") for f in layout.get("floor") or [] if isinstance(f, dict)
+                   for z in f.get("zones") or []))
+
+
 async def _used_wifi(hass, layout) -> bool:
     return (bool(layout.get("person_wifi") or layout.get("wifi_ignored")) or await _on_a_floor("access_points")(hass, layout)
             or bool(heat_mod.clean(await load_wifi_heat(hass, strict=True))["cells"]))
@@ -11661,7 +11700,7 @@ async def _used_pets(_hass, layout) -> bool:
 _MOVED = {
     ADDON_LAB: _used_lab,
     ADDON_VACUUMS: _used_vacuums,
-    ADDON_RADAR: _on_a_floor("radars"),
+    ADDON_RADAR: _used_radar,
     ADDON_WIFI: _used_wifi,
     ADDON_PEOPLE: _used_people,
     ADDON_PEOPLE_APPLE: _used_apple,

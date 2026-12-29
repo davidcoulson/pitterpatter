@@ -20,22 +20,23 @@ counted in `sensor.sextant_untracked_people`.
 3. Add **Sextant: Radar** under **Settings → Devices & services → Add integration**.
 4. Reload any open browser tab, or restart the companion app.
 
-Until the Sextant it needs is running, setup waits and **Settings → Repairs** says what to do. Sextant keeps doing the
-radar work itself in the meantime.
+Until the Sextant it needs is running, setup waits and **Settings → Repairs** says what to do. Nothing reads the
+sensors in the meantime.
 
-## What it takes over
+## What it adds
 
-The sensors you placed stay where they are, in Sextant's floor plan. `sensor.sextant_untracked_people` keeps its
-entity id, its history and your changes to it. The mmWave tool, map layers and room settings look as before. The
-settings on **Settings → Tuning → Robots and mmWave** stay with Sextant.
+The mmWave tool, the map layers and a room's mmWave settings on Sextant's **Edit** page, the mmWave settings on
+**Settings → Tuning → Robots and mmWave**, and `sensor.sextant_untracked_people`. Sensors you placed while Sextant did
+this itself stay where they are, the settings keep their values, and the sensor keeps its entity id, its history and
+your changes to it.
 
 To change its code without a restart, call Sextant's `sextant.reload_code` action with `integration: sextant_radar`.
 
 ## Disabling or removing
 
-**Remove** the integration to give the radar work back to Sextant, including the untracked people sensor with its
-history. A **disabled** Sextant: Radar still counts as yours: Sextant then does no radar work until you enable or remove
-it.
+While the integration is **disabled** or **removed**, nothing reads the sensors: they place nobody, count nobody and
+keep no room occupied. Sextant keeps what you placed and set, and the untracked people sensor's history, for when you
+enable or add it again.
 
 ## Problems and source
 

@@ -1,4 +1,4 @@
-// The map draws, finds and drags access points and mmWave sensors through the layer list.
+// The map draws, finds and drags access points through the layer list.
 // Run: node --test tests/frontend/*.test.mjs
 // fixtures/layer-calls.json holds the canvas calls of draw() from before that list existed
 // (RECORD=1 writes it again).
@@ -17,7 +17,6 @@ globalThis.Path2D = class {
   constructor() { this.ops = []; for (const n of ["moveTo", "lineTo", "arc", "closePath", "rect"]) this[n] = (...a) => this.ops.push([n, ...a.map(round)]); }
 };
 const { SextantMap } = await import("../../custom_components/sextant/frontend/sextant-map.js");
-await import("../../custom_components/sextant/frontend/sextant-layer-radars.js");
 await import("../../custom_components/sextant/frontend/sextant-layer-wifi.js");
 const { slot } = await import("../../custom_components/sextant/frontend/sextant-addons.js");
 
@@ -81,12 +80,6 @@ function scene(mode) {
   const map = mapOf(mode);
   map.setOptions({ access_points: true, labels: true });
   map.setLayerData("access_points", { aa: { mac: "aa", name: "Hall AP", clients: 3, online: true }, bb: { mac: "bb", online: false }, dd: { mac: "dd", clients: 1 } });
-  map.setLayerData("radars", { wall: { name: "Wall one", range_m: 4, fov_deg: 100 }, ceil: { range_m: 5 } });
-  map.setLayerData("radar_targets", [
-    { cords: [150, 450], state: "new" }, { cords: [250, 450], state: "held" }, { cords: [350, 450] }, { cords: [450, 450], thing: "phone" },
-  ]);
-  map.setLayerData("radar_live", { radar_id: "r0", targets: [{ index: 1, cords: [120, 160] }, { index: 2, cords: [140, 180], outside: true, heightLabel: "1.2 m" }] });
-  map.setLayerData("radar_calib", { from: [100, 100], frozen: [200, 200], at: [220, 180] });
   map.suggestions = [{ x: 300, y: 550, label: "add a proxy here" }];
   return map;
 }
@@ -110,7 +103,6 @@ function drawings() {
   const out = {};
   for (const [name, mode, selection, hover] of [
     ["live", "view", { kind: "ap", index: 0 }, { kind: "ap", index: 1 }],
-    ["edit, a radar selected", "edit", { kind: "radar", index: 0 }, { kind: "radar", index: 1 }],
     ["edit, an access point selected", "edit", { kind: "ap", index: 2 }, { kind: "ap", index: 3 }],
   ]) {
     const map = scene(mode);
@@ -130,7 +122,7 @@ test("hit order is unchanged where markers overlap", () => {
   const at = { x: 100, y: 100 };
   const floor = {
     ...floorOf(), access_points: [{ mac: "aa", cords: at }], remarks: [{ remark_id: "n1", cords: at }],
-    radars: [{ radar_id: "r0", cords: at }, { radar_id: "r1", cords: at }], pins: [{ name: "p", cords: at }], receivers: [{ entity_id: "p1", cords: at }],
+    pins: [{ name: "p", cords: at }], receivers: [{ entity_id: "p1", cords: at }],
   };
   const kinds = (map) => {
     const out = [];
@@ -139,10 +131,10 @@ test("hit order is unchanged where markers overlap", () => {
       if (!hit || hit.kind === "zone") return out;
       out.push(`${hit.kind}:${hit.id}`);
       if (hit.kind === "thing") map.things = [];
-      else map.floor[{ ap: "access_points", remark: "remarks", radar: "radars", pin: "pins", receiver: "receivers" }[hit.kind]].splice(hit.index, 1);
+      else map.floor[{ ap: "access_points", remark: "remarks", pin: "pins", receiver: "receivers" }[hit.kind]].splice(hit.index, 1);
     }
   };
-  assert.deepEqual(kinds(mapOf("edit", structuredClone(floor))), ["ap:aa", "remark:n1", "radar:r1", "radar:r0", "pin:p", "receiver:p1"]);
+  assert.deepEqual(kinds(mapOf("edit", structuredClone(floor))), ["ap:aa", "remark:n1", "pin:p", "receiver:p1"]);
   const live = mapOf("view", structuredClone(floor));
   live.setOptions({ access_points: true });
   live.things = [{ ent: "t", cords: [100, 100] }];
@@ -150,7 +142,7 @@ test("hit order is unchanged where markers overlap", () => {
 });
 
 test("a layer's item drags, rounds to 3 decimals and reports its kind and index", () => {
-  for (const [kind, list] of [["radar", "radars"], ["ap", "access_points"]]) {
+  for (const [kind, list] of [["ap", "access_points"]]) {
     const changes = [];
     const map = mapOf("edit", floorOf(), undefined, { onChange: (k, i) => changes.push([k, i]) });
     const before = structuredClone(map.floor);
@@ -353,7 +345,6 @@ test("a floor without an image is sized to every layer's points", () => {
   withLayers([dots()], () => {
     const map = mapOf("view", {
       name: "F", dots: [{ cords: { x: 2000, y: 1000 } }, { cords: { x: Infinity, y: 5 } }, { cords: { x: 9999 } }, null],
-      radars: [{ cords: { x: 100, y: 100 } }],
     });
     assert.deepEqual(map._mapSize(), { w: 2100, h: 1050 });
   });

@@ -20,7 +20,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.service import async_register_admin_service
 
-from . import activity, calibration, election_log, history, person_log, runtime, watch_adverts, wifi, world
+from . import activity, calibration, election_log, history, person_log, runtime, tuning_page, watch_adverts, wifi, world
 from .const import (
     ADDON_COMMANDS, ADDON_NAMES, ADDON_RADAR, ADDON_SECTIONS, ADDON_SERVICES, DOMAIN, DROPPED, FAMILY, GROUP_COMMANDS, GROUP_TAPS, HANDED_OVER,
     PLACED_FIELDS, SHARED_SECTIONS)
@@ -643,15 +643,15 @@ class SextantApi:
         if type(frame) is not int:   # without it a floor moved since the reading would go unnoticed
             raise ValueError(f"frame is not the floor's, a whole number: {frame!r}")
         core, layout = _core(), get_layout(self._hass)
-        if not isinstance(source, str) or len(source) > SOURCE_MAX or not source.startswith(f"{core.group_radar.AUTO_PIN_SOURCE}:"):
+        if not isinstance(source, str) or len(source) > SOURCE_MAX or not source.startswith(f"{core.AUTO_PIN_SOURCE}:"):
             raise ValueError(f"not the source of an automatic pin: {source!r}")
         floors = layout.get("floor", []) if isinstance(layout, dict) else []
         scale = next((f.get("scale") for f in floors if f.get("name") == floor), None)
         if not isinstance(scale, (int, float)) or scale <= 0:
             raise ValueError(f"no floor with a scale is named {floor!r}")
         target = {"floor": floor, "cords": (_finite(x, "x"), _finite(y, "y"))}
-        return await core.group_radar._add_auto_pin(self._hass, str(entity), target, scale, time.time(), frame,
-                                                    since=_finite(since, "since"), source=source)
+        return await core._add_auto_pin(self._hass, str(entity), target, scale, time.time(), frame,
+                                        since=_finite(since, "since"), source=source)
 
     async def release_entities(self, entity_ids) -> None:
         """Unload these of the core's sensors, so an add-on can take them over. Their registry entries stay.
@@ -977,7 +977,10 @@ def addon_hooks(hass) -> list[tuple[str, str, Callable]]:
 
 def addon_tuning(hass) -> list[tuple[str, list]]:
     """The settings the add-ons in force registered: (add-on, blocks)."""
-    return [(addon, blocks) for addon, (_, blocks) in _registered(hass, "tuning").items() if in_force(hass, addon)]
+    found = {addon: blocks for addon, (_, blocks) in _registered(hass, "tuning").items() if in_force(hass, addon)}
+    if in_force(hass, ADDON_RADAR):
+        found.setdefault(ADDON_RADAR, tuning_page.RADAR_TUNING)   # it reads them and registers none
+    return list(found.items())
 
 
 def command(hass, name: str) -> Callable | None:

@@ -1,4 +1,4 @@
-// The editor's tools as a list (sextant-addons.js "tools"), with the Wi-Fi and mmWave tools on it.
+// The editor's tools as a list (sextant-addons.js "tools"), with the Wi-Fi tool on it.
 // Run: node --test tests/frontend
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
@@ -13,7 +13,6 @@ const root = "../../custom_components/sextant/frontend/";
 const addonsJs = await import(root + "sextant-addons.js");
 const { slot, guarded, answered, said, toolRows, mapTool } = addonsJs;
 await import(root + "sextant-tool-wifi.js");
-await import(root + "sextant-tool-radar.js");
 
 const { roomRows } = await import(root + "sextant-settings.js");
 
@@ -44,9 +43,9 @@ function editor(floor) {
 const addonLayer = { id: "cams", list: "cameras", kind: "camera", radius: () => 10, itemId: (c) => c.id, draw() {} };
 
 test("the toolbar order is today's", () => {
-  assert.deepEqual(rows().map((t) => t.id), ["select", "receiver", "zone", "subzone", "circle", "nogo", "measure", "pin", "radar", "ap", "remark"]);
+  assert.deepEqual(rows().map((t) => t.id), ["select", "receiver", "zone", "subzone", "circle", "nogo", "measure", "pin", "ap", "remark"]);
   assert.deepEqual(rows().filter((t) => t.basic).map((t) => t.id), ["select", "receiver", "zone", "subzone"]);
-  assert.deepEqual(rows().filter((t) => t.id === "radar" || t.id === "ap").map((t) => [t.label, t.icon]), [["mmWave", "mdi:radar"], ["Wi-Fi", "mdi:wifi"]]);
+  assert.deepEqual(rows().filter((t) => t.id === "ap").map((t) => [t.label, t.icon]), [["Wi-Fi", "mdi:wifi"]]);
   register("tools", { id: "cams", create: () => ({}) });
   assert.equal(rows().at(-1).id, "cams", "an add-on's tool with no order comes last");
 });
@@ -135,15 +134,12 @@ test("the Wi-Fi tool places the picked access point in one undo step, and drops 
   assert.deepEqual(asked, ['Delete access point "Hall AP"?']);
 });
 
-test("a renamed room takes its mmWave sensor along, and a sensor is deleted without asking", async () => {
-  const floor = { name: "F", zones: [{ entity_id: "Den" }], radars: [{ room: "Den" }] };
+test("a renamed room takes the radars limited to it along, with no mmWave tool to do it", () => {
+  const floor = { name: "F", zones: [{ entity_id: "Den" }], radars: [{ room: "Den" }, { room: "*" }, {}] };
   const el = editor(floor);
   el._selection = { kind: "zone", index: 0 };
   el._edit("entity_id", "Study");
-  assert.equal(floor.radars[0].room, "Study");
-  el._selection = { kind: "radar", index: 0 };
-  await el._deleteSelection();
-  assert.deepEqual([floor.radars.length, asked.length], [0, 0]);
+  assert.deepEqual(floor.radars, [{ room: "Study" }, { room: "*" }, {}]);
 });
 
 test("a tool that throws in place() shows a message and keeps the draft", async () => {
@@ -161,76 +157,6 @@ test("a tool that throws in place() shows a message and keeps the draft", async 
     assert.deepEqual(said_, ["Cameras: no", "Slow: later"]);
     assert.ok(el._draft);
   } finally { console.warn = warn; }
-});
-
-test("the mmWave tool places, polls and renders with only what it is handed, and stop() ends the poll", async () => {
-  const floor = { name: "F", scale: 100, zones: [{ entity_id: "Den" }] }, sent = [];
-  const el = editor(floor);
-  el.hass.callWS = async (m) => (sent.push(m.type), m.type.endsWith("devices")
-    ? { devices: [{ device_id: "d1", name: "R", range_m: 6, has_z: false }] }
-    : { targets: [{ index: 1, cords: [1, 2] }], room: "Den" });
-  const o = () => "";
-  const reg = slot("tools").find((t) => t.id === "radar"), radar = reg.create({
-    lit: { html: (s, ...v) => ({ s, v }), nothing: "" },
-    ui: { uiButton: o, uiIconButton: o, uiSelect: o, uiSwitch: o, uiField: o, fmtLen: o, lenUnit: o, toDisplayLen: () => 1, fromDisplayLen: o, isImperial: () => false },
-    editor: el._editor(reg),
-  });
-  el._made.set(reg.id, { reg, tool: radar });
-  await radar.start();
-  assert.ok(el._map.layers.radars.d1);
-  radar.place({ x: 1, y: 2 });
-  assert.equal(floor.radars.length, 1);
-  assert.equal(el._undo.length, 1);
-  floor.radars[0].device_id = "d1";
-  assert.ok(radar.renderSelection(floor.radars[0]));
-  await new Promise((r) => setTimeout(r));
-  assert.equal(el._map.layers.radar_live.targets.length, 1);
-  radar.calib = { stage: "done", result: { turn: 5, heading: 5, height: 2, reportedM: 3, actualM: 2 } };
-  assert.ok(radar.renderSelection(floor.radars[0]));
-  radar.stop();
-  assert.deepEqual([radar.timer, radar.calib, el._map.layers.radar_live], [null, null, null]);
-});
-
-/** An editor with the mmWave tool made and its one sensor selected, a target in view. */
-async function radarSelected() {
-  const floor = { name: "F", scale: 1, radars: [{ radar_id: "r1", device_id: "d1", cords: { x: 1, y: 2 } }] };
-  const el = editor(floor);
-  el.hass.callWS = async (m) => m.type === "sextant/radar/targets" ? { targets: [{ index: 1, cords: [1, 1] }] } : { devices: [] };
-  el._selection = { kind: "radar", index: 0 };
-  const radar = el._toolFor(slot("tools").find((t) => t.id === "radar"));
-  const render = () => el._renderLayerItem(el._selection, floor.radars[0], floor);
-  render();
-  await new Promise((r) => setTimeout(r));
-  return { el, floor, radar, render };
-}
-
-test("no poll starts while the editor is off the page", async () => {
-  const { el, radar, render } = await radarSelected();
-  assert.ok(radar.timer);
-  el.isConnected = false;
-  el.disconnectedCallback();
-  render();   // Lit still renders a detached element
-  const timer = radar.timer;
-  radar.stop();
-  assert.equal(timer, null);
-  el.isConnected = true;
-  el.connectedCallback();
-  render();
-  assert.ok(radar.timer, "back on the page it polls again");
-  radar.stop();
-});
-
-test("selecting the selected sensor again keeps its targets", async () => {
-  const { el, radar, render } = await radarSelected();
-  const old = el._selection;
-  el._selection = { kind: "radar", index: 0 };
-  el.willUpdate(new Map([["_selection", old]]));
-  assert.equal(radar.live?.length, 1);
-  assert.equal(el._map.layers.radar_live?.targets.length, 1);
-  render();
-  el._selection = null;
-  el.willUpdate(new Map([["_selection", old]]));
-  assert.deepEqual([radar.live, radar.timer, el._map.layers.radar_live], [null, null, null]);
 });
 
 test("a tap waited for ends with its tool", () => {
@@ -412,20 +338,6 @@ test("a tap is taken once, and choosing another tool clears it", () => {
   assert.ok(el._waiting(), "the same tool again keeps it");
   el._setTool("remark");
   assert.ok(!el._waiting());
-});
-
-test("lining an mmWave sensor up still takes its tap after another tool was chosen", async () => {
-  const { el, floor, radar, render } = await radarSelected();
-  el._floorObj = () => floor;
-  radar.calibStart();
-  el._selection = { kind: "radar", index: 0 };
-  radar.calibFreeze({ index: 1, cords: [1, 1], x_m: 0, y_m: 2 });
-  el._setTool("remark");
-  render();
-  assert.ok(el._waiting());
-  el._mapTap({ x: 4, y: 4 });
-  assert.equal(radar.calib.stage, "done");
-  radar.stop();
 });
 
 test("undo and redo keep an add-on's own fields, and drop only what a save drops", () => {

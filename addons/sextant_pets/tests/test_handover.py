@@ -93,7 +93,7 @@ class RealHouse(House):
             return True
 
         def create_task(coro):
-            if coro.__name__ in ("update_tracked_entities", "_radar_loop"):
+            if coro.__name__ == "update_tracked_entities":
                 return core_setup._Task(coro)
             return self.loop.create_task(coro)
 

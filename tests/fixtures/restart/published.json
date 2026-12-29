@@ -1,6 +1,5 @@
 [
 {"e": "sensor.sextant_position_accuracy", "extra_state_attributes": {}, "i": 2, "icon": "mdi:target", "k": "state", "name": "Position Accuracy", "native_value": null},
-{"e": "sensor.sextant_untracked_people", "extra_state_attributes": {}, "i": 2, "icon": "mdi:account-question", "k": "state", "name": "Untracked People", "native_value": null},
 {"e": "sensor.sextant_people_home", "extra_state_attributes": {"away": [], "home": []}, "i": 2, "icon": "mdi:home-account", "k": "state", "name": "People Home", "native_value": null},
 {"e": "sensor.sextant_household_floor", "extra_state_attributes": {"floors": {}, "unplaced": []}, "i": 2, "icon": "mdi:home-floor-a", "k": "state", "name": "Household Floor", "native_value": null},
 {"e": "sensor.sextant_habit_pauses", "extra_state_attributes": {"pauses": [], "until": null}, "i": 2, "icon": "mdi:calendar-remove", "k": "state", "name": "Habit Pauses", "native_value": null},

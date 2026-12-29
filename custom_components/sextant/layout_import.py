@@ -155,7 +155,7 @@ def move_floor(layout: dict, floor: dict, t: dict) -> dict:
             cords = item.get("cords")
             hit = any([move(p) for p in cords]) if isinstance(cords, list) else move(cords)
             if key == "radars" and (_num(item.get("heading")) or item.get("heading") is None):
-                # Clockwise, as the plan's y points down; unset is 0 (radars.to_plan).
+                # Clockwise, as the plan's y points down; unset is 0 (Sextant: Radar's to_plan).
                 item["heading"] = round(((item.get("heading") or 0.0) + math.degrees(turn)) % 360, 3)
             if hit:
                 moved[key] = moved.get(key, 0) + 1

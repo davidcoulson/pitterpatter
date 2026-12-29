@@ -11,14 +11,12 @@ import * as lit from "./lit.js";
 import { LitElement, html, css, nothing } from "./lit.js";
 import { SextantMap, polygonCentroid, roundShape, snapToVertex, squareUp, thingHue } from "./sextant-map.js";
 import { roomRows } from "./sextant-settings.js";
-import "./sextant-room-mmwave.js";
 import { optionMatcher } from "./sextant-find.js";
 import { sharedStyles, widgetStyles, toast, callWS, confirmAsync, fmtNum, fmtLen, uiField, uiSelect, uiSwitch, uiButton, uiIconButton, uiMenu, uiSegmented, proxyName, lenUnit, toDisplayLen, fromDisplayLen, fmtScale, isImperial, THING_CLASSES, CLASS_FAMILIES, mapOverlayStyles, renderScaleBar, uiColour, mapUrlFor } from "./sextant-ui.js";
 import * as ui from "./sextant-ui.js";
 import { slot, answered, drawn, said, toolRows, mapTool } from "./sextant-addons.js";
 import "./sextant-addon-box.js";
 import "./sextant-tool-wifi.js";
-import "./sextant-tool-radar.js";
 import { lostShapes, planKey, freeName, sameName, slugTwin } from "./sextant-shapes.js";
 import { ROOM_STEPS, areaEntities, suggestions, picked, toggled } from "./sextant-room-setup.js";
 
@@ -1093,6 +1091,8 @@ class SextantEdit extends LitElement {
       const free = value && value !== "*" && value !== "auto" && !(f.zones || []).some((z) => z !== item && !z.no_go && z.entity_id === value);
       if (target === item && free) {
         const from = item.entity_id;
+        // The radars stay stored while Sextant: Radar, whose tool does this, is not there.
+        for (const r of f.radars || []) if (r.room && r.room === from) r.room = value;
         for (const reg of this._toolRegs()) {
           const tool = this._toolFor(reg);
           answered(reg, "renamedRoom", () => tool?.renamedRoom?.(from, value, f));

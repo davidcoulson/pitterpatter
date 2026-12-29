@@ -9,7 +9,7 @@ import logging
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.restore_state import RestoreEntity
 
-from .const import ACCURACY_ENTITY_ID, ADDON_RADAR, FIT_ATTRIBUTES, GLOBAL_ENTITY_IDS, HABIT_PAUSES_ENTITY_ID, HOUSEHOLD_FLOOR_ENTITY_ID, PEOPLE_HOME_ENTITY_ID, TOYBOX_ENTITY_IDS, UNTRACKED_ENTITY_ID  # single source of truth (shared with __init__)
+from .const import ACCURACY_ENTITY_ID, FIT_ATTRIBUTES, GLOBAL_ENTITY_IDS, HABIT_PAUSES_ENTITY_ID, HOUSEHOLD_FLOOR_ENTITY_ID, PEOPLE_HOME_ENTITY_ID, TOYBOX_ENTITY_IDS  # single source of truth (shared with __init__)
 from . import api, bermuda_source, robots, world
 from .storage import get_layout
 
@@ -430,41 +430,6 @@ def publish_tag_batteries(hass, levels):
         add_entities(new)
 
 
-class SextantUntrackedSensor(SensorEntity):
-    # Pushed by the positioning cycle; there is nothing for Home Assistant to poll.
-    _attr_should_poll = False
-
-    """How many people the mmWave radars see that no tracked thing accounts for.
-
-    A guest, or someone whose phone is on the charger in another room. The
-    rooms they are in are an attribute. 0 with no radars placed.
-    """
-
-    _attr_state_class = SensorStateClass.MEASUREMENT
-    _attr_icon = "mdi:account-question"
-
-    def __init__(self):
-        self._attr_name = "Untracked People"
-        self._attr_unique_id = "sextant_untracked_people"
-        self.entity_id = UNTRACKED_ENTITY_ID
-        self._state = None
-        self._attrs = {}
-        self._attr_device_info = DeviceInfo(
-            identifiers={("sextant", "sextant_system")},
-            name="Sextant",
-            manufacturer="Sextant",
-            model="System",
-        )
-
-    @property
-    def native_value(self):
-        return self._state
-
-    @property
-    def extra_state_attributes(self):
-        return self._attrs
-
-
 class SextantPeopleHomeSensor(SensorEntity):
     # Pushed by the positioning cycle; there is nothing for Home Assistant to poll.
     _attr_should_poll = False
@@ -845,11 +810,6 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
         accuracy = SextantAccuracySensor()
         hass.data["sextant_sensors"][ACCURACY_ENTITY_ID] = accuracy
         new_sensors.append(accuracy)
-    # Sextant: Radar makes this one while it has an entry, under the same ids.
-    if UNTRACKED_ENTITY_ID not in hass.data["sextant_sensors"] and not api.yields(hass, ADDON_RADAR):
-        untracked = SextantUntrackedSensor()
-        hass.data["sextant_sensors"][UNTRACKED_ENTITY_ID] = untracked
-        new_sensors.append(untracked)
     if PEOPLE_HOME_ENTITY_ID not in hass.data["sextant_sensors"]:
         people_home = SextantPeopleHomeSensor()
         hass.data["sextant_sensors"][PEOPLE_HOME_ENTITY_ID] = people_home

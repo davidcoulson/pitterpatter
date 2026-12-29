@@ -21,7 +21,6 @@ import * as map from "./sextant-map.js";   // whole, for the add-ons' tabs
 import { sharedStyles, widgetStyles, fmtAge, fmtNum, toast, confirmAsync, ensureHaComponents, uiSelect, uiButton, callWS, sortFloors, thingName, proxyName, fmtLen, fmtSpeed, classIcon, pronounsFor, uiIconButton, uiSegmented, uiMenu, expertMode, setExpertMode, isImperial, mapOverlayStyles, renderScaleBar, signalLegend, mapUrlFor, retryWait, loadLayout, subscribePositions } from "./sextant-ui.js";
 import { personGroups, petBattery, PET_CLASSES } from "./sextant-groups.js";
 import { batteryLevel, BATTERY_LOW, BATTERY_CRITICAL } from "./sextant-live-battery.js";
-import "./sextant-layer-radars.js";
 import "./sextant-layer-wifi.js";
 import "./sextant-overlay-wifi.js";
 import { spotInRoom, askStrimmer } from "./sextant-occupancy-data.js";

@@ -17,6 +17,8 @@ from conftest import make_hass
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
+MADE = GLOBAL_ENTITY_IDS - {UNTRACKED_ENTITY_ID}   # that one is Sextant: Radar's
+
 
 def run(coro):
     return asyncio.new_event_loop().run_until_complete(coro)
@@ -69,7 +71,7 @@ def test_setup_creates_sensors_and_the_accuracy_diagnostic(tmp_path, monkeypatch
     added, add = _added()
     run(sn.async_setup_entry(hass, None, add))
     ids = sorted(e.entity_id for e in added)
-    assert ids == sorted(list(GLOBAL_ENTITY_IDS) + [f"sensor.{t}_{k}" for t in ("cat", "watch") for k, _ in sn.SENSOR_KINDS])
+    assert ids == sorted(list(MADE) + [f"sensor.{t}_{k}" for t in ("cat", "watch") for k, _ in sn.SENSOR_KINDS])
     cat_room = hass.data["sextant_sensors"]["sensor.cat_sextant_room"]
     assert cat_room.name == "cat Sextant Room" and cat_room.unique_id == "sextant_room_cat"
     assert cat_room.state == "unknown" and cat_room.extra_state_attributes == {"area_id": None}
@@ -79,11 +81,9 @@ def test_setup_creates_sensors_and_the_accuracy_diagnostic(tmp_path, monkeypatch
     assert hass.data["sextant_add_entities"] is add
     # Second setup: nothing is created twice, the old listener is replaced.
     run(sn.async_setup_entry(hass, None, add))
-    # One per kind per thing, plus the global sensors (accuracy, untracked
-    # people). Derived rather than counted, so adding a kind does not fail here.
-    assert len(added) == 2 * len(sn.SENSOR_KINDS) + len(GLOBAL_ENTITY_IDS) and "state_changed" in hass.bus.listeners
-    unt = hass.data["sextant_sensors"][UNTRACKED_ENTITY_ID]
-    assert unt.native_value is None and unt._attr_unique_id == "sextant_untracked_people"
+    # One per kind per thing, plus the global sensors but the untracked people, which Sextant: Radar makes.
+    # Derived rather than counted, so adding a kind does not fail here.
+    assert len(added) == 2 * len(sn.SENSOR_KINDS) + len(MADE) and "state_changed" in hass.bus.listeners
 
 
 def test_setup_nests_under_the_bermuda_device_when_it_can_find_one(tmp_path, monkeypatch):
@@ -198,14 +198,14 @@ def test_new_distance_entity_and_bermuda_updates_create_sensors_later(tmp_path, 
     _patch_bermuda(monkeypatch, hass, subscribe)
     added, add = _added()
     run(sn.async_setup_entry(hass, None, add))
-    assert sorted(e.entity_id for e in added) == sorted(GLOBAL_ENTITY_IDS)
+    assert sorted(e.entity_id for e in added) == sorted(MADE)
 
     # A brand-new Bermuda distance entity appears on the state bus.
     er.async_get(hass).add("sensor.dog_distance_to_hall", platform="bermuda")
     hass.states.states["sensor.dog_distance_to_hall"] = "2"
     listener = hass.bus.listeners["state_changed"]
     listener(types.SimpleNamespace(data={"entity_id": "sensor.dog_distance_to_hall", "old_state": "1"}))  # an update: ignored
-    assert len(added) == len(GLOBAL_ENTITY_IDS)
+    assert len(added) == len(MADE)
     listener(types.SimpleNamespace(data={"entity_id": "sensor.dog_distance_to_hall", "old_state": None}))
     assert sorted(e.entity_id for e in added if e.entity_id not in GLOBAL_ENTITY_IDS) == sorted(f"sensor.dog_{k}" for k, _ in sn.SENSOR_KINDS)
 
@@ -267,7 +267,7 @@ def test_sextant_sensors_are_pushed_not_polled():
     the cycle had decided to write."""
     from sextant import sensor as sensor_mod
 
-    for cls in (sensor_mod.CustomDistanceSensor, sensor_mod.SextantUntrackedSensor, sensor_mod.SextantAccuracySensor):
+    for cls in (sensor_mod.CustomDistanceSensor, sensor_mod.SextantAccuracySensor):
         assert cls._attr_should_poll is False
 
 
@@ -457,7 +457,7 @@ def test_the_core_no_longer_creates_either_toybox_sensor_and_never_deletes_its_r
     added, add = _added()
     run(sn.async_setup_entry(hass, None, add))
     made = {e.entity_id for e in added}
-    assert not TOYBOX_ENTITY_IDS & made and GLOBAL_ENTITY_IDS <= made
+    assert not TOYBOX_ENTITY_IDS & made and MADE <= made
     assert reg.async_get("sensor.sextant_cat_activity") is renamed and (renamed.name, renamed.area_id) == ("Mine", "den")
     assert reg.async_get("sensor.my_cats") is None
     assert reg.async_get("sensor.my_holiday") is blocked and reg.async_get("sensor.sextant_holiday") is theirs, "never deleted to make room"
@@ -475,7 +475,7 @@ def test_a_toybox_sensor_stays_renamed_while_a_state_without_an_entry_has_its_fi
     added, add = _added()
     run(sn.async_setup_entry(hass, None, add))
     assert reg.async_get("sensor.my_cats") is renamed and reg.async_get("sensor.sextant_cat_activity") is None
-    assert GLOBAL_ENTITY_IDS <= {e.entity_id for e in added}, "and the setup goes on"
+    assert MADE <= {e.entity_id for e in added}, "and the setup goes on"
 
 
 def test_the_legacy_clean_up_takes_only_the_core_s_own_old_entries(tmp_path, monkeypatch):
@@ -515,7 +515,9 @@ def test_a_global_sensor_the_user_renamed_gets_its_id_back_and_keeps_its_registr
     added, add = _added()
     run(sn.async_setup_entry(hass, None, add))
     for fixed, entry in renamed.items():
-        assert reg.async_get(fixed) is entry and (entry.name, entry.icon, entry.area_id) == ("Mine", "mdi:cat", "den")
+        # The core makes no untracked people sensor: its entry is kept as the user left it, for Sextant: Radar.
+        now = fixed if fixed in MADE else "sensor.my_untracked_people"
+        assert reg.async_get(now) is entry and (entry.name, entry.icon, entry.area_id) == ("Mine", "mdi:cat", "den")
     if tracked:   # with nothing tracked the clean-up does not run
         assert legacy not in reg.entities.values() and alike not in reg.entities.values()
 
@@ -526,4 +528,4 @@ def test_every_global_sensors_unique_id_is_its_fixed_id(tmp_path, monkeypatch):
     _patch_bermuda(monkeypatch, hass)
     added, add = _added()
     run(sn.async_setup_entry(hass, None, add))
-    assert {f"sensor.{e.unique_id}" for e in added} == GLOBAL_ENTITY_IDS
+    assert {f"sensor.{e.unique_id}" for e in added} == MADE

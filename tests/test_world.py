@@ -27,7 +27,7 @@ EXPECTED_READERS = {
     "bermuda.async_get_scanner_ranging", "bermuda.async_get_tracked_devices", "bermuda.async_get_findmy_accessories",
     "bermuda.async_get_scanner_directory", "bermuda.async_get_readings_by_address", "bermuda.dump",
     "adverts.worn_now", "adverts.in_use_now", "tags.levels_now", "tags.beacons_now",
-    "registry.radars", "registry.wifi", "registry.access_points", "registry.entities", "registry.phones",
+    "registry.wifi", "registry.access_points", "registry.entities", "registry.phones",
     "registry.device_name", "registry.has", "registry.battery", "registry.device_count",
     "entries.unifi", "entries.mobile_app", "entries.options", "entries.addon", "config.has_recorder",
     "history.last_charge",
@@ -426,13 +426,13 @@ def test_the_engine_names_its_ticks(monkeypatch):
     monkeypatch.delitem(sys.modules, "sextant.device_tracker", raising=False)
     importlib.import_module("sextant.device_tracker")
     sys.modules.pop("sextant.device_tracker")
-    assert {"start", "start.layout", "cycle", "radar", "platform.sensor", "platform.binary_sensor",
+    assert {"start", "start.layout", "cycle", "platform.sensor", "platform.binary_sensor",
             "platform.device_tracker", "platform.switch"} <= set(world.TICKS)
     # On the right function too: one inserted under a decorator takes the tick for itself.
     on = {name: (f.__module__, f.__qualname__) for name, f in world.TICKS.items()}
     assert on == {
         "start": ("sextant", "_start_engine"), "start.layout": ("sextant", "_start_layout"),
-        "cycle": ("sextant", "_cycle_once"), "radar": ("sextant.group_radar", "_radar_once"),
+        "cycle": ("sextant", "_cycle_once"),
         **{f"platform.{p}": (f"sextant.{p}", "async_setup_entry") for p in ("sensor", "binary_sensor", "device_tracker", "switch")}}
 
 
@@ -455,8 +455,8 @@ def test_the_loop_waits_only_after_a_pass_that_did_not(monkeypatch, already_wait
     assert len(waited) == waits
 
 
-ENGINE = ["__init__.py", "api.py", "group_radar.py", "group_wifi.py", "sensor.py", "binary_sensor.py", "device_tracker.py", "switch.py",
-          "persons.py", "radars.py", "robots.py", "rooms.py", "wifi.py"]
+ENGINE = ["__init__.py", "api.py", "group_wifi.py", "sensor.py", "binary_sensor.py", "device_tracker.py", "switch.py",
+          "persons.py", "robots.py", "rooms.py", "wifi.py"]
 
 
 def test_every_outside_read_and_listener_is_registered():

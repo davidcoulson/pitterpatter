@@ -6,18 +6,13 @@ from pathlib import Path
 import pytest
 
 import sextant
+from sextant.const import ADDON_RADAR
 
 PACKAGE = Path(sextant.__file__).parent
 GROUPS = sorted(PACKAGE.glob("group_*.py"))
 
 # What each group reads of the core. A name more is a decision to take, not a list to keep up: never an election's table.
 CORE_NAMES = {
-    "radar": {
-        "apitricords", "radar_rooms", "_tuning", "thing_class", "find_zone_for_point", "_floor_zone_polygons", "_point_in_no_go",
-        "update_sextant_sensor_state", "SIGNAL_BPS_UPDATE", "ANCHOR_CONF",
-        # The automatic pins, and whether the floor has moved since the targets were seen.
-        "_frame_epoch", "_frame_moved_at", "_truth_buffer", "_truth_marks", "_replace_truth_marks", "TRUTH_LOCK",
-    },
     "wifi": {
         "_iter_registry_devices",   # the devices of the registry, whose names and areas place an access point
         "_selftest_rooms", "_room_at",   # the room an access point or a signal map square is in
@@ -34,10 +29,6 @@ CORE_NAMES = {
 
 # What the rest of the package reads of each group, by the file that does.
 GROUP_NAMES = {
-    "radar": {
-        "__init__.py": {"TUNING", "attach", "_radar_loop", "fresh_targets", "let_go", "forget_timers", "pins_changed"},
-        "ws.py": {"_radar_specs", "_radar_targets", "_radar_room"},
-    },
     "wifi": {
         "__init__.py": {
             "TUNING", "attach", "disown", "reclaim", "_wifi_now",   # the rest it asks of the presence source
@@ -51,8 +42,6 @@ GROUP_NAMES = {
 
 # The settings of the Tuning page each group brings (TUNING in its file).
 SETTINGS = {
-    "radar": {"mmwave_fusion", "mmwave_auto_pins", "mmwave_rooms", "mmwave_pair_m", "mmwave_merge_m", "mmwave_tick_s",
-              "mmwave_verify_s", "mmwave_hold_s"},
     "wifi": {"wifi_floor_weight"},
     "people": {"zone_agree_secs", "floor_companion_secs", "gps_stale_secs", "gps_leave_m", "sleep_start_hour", "sleep_end_hour"},
     "apple": set(),
@@ -62,15 +51,6 @@ SETTINGS = {
 CORE_STEPS = {"zone_agree_secs", "floor_companion_secs", "door_pet_out_secs"}
 
 MOVED = {
-    "radar": {
-        "AUTO_PIN_EVERY_S", "AUTO_PIN_KEEP", "AUTO_PIN_MIN_GAP_M", "AUTO_PIN_SOURCE", "AUTO_PIN_STILL_S", "RADAR_CLAIM_CLASSES",
-        "RADAR_FRESH_S", "RADAR_IDLE_S", "RADAR_ROOM_AUTO_M", "RADAR_ROOM_MARGIN_M", "RADAR_SPECS_TTL_S", "_add_auto_pin",
-        "_auto_pin_declined", "_auto_pin_too_near", "_auto_pins", "_find_radars", "_merge_radar_targets", "_presence_sensors",
-        "_radar_adjust_fix", "_radar_auto_pins", "_radar_claim", "_radar_cycle", "_radar_floor_moved", "_radar_forget",
-        "_radar_frame", "_radar_last_pin", "_radar_loop", "_radar_names", "_radar_once", "_radar_pet_claims", "_radar_push",
-        "_radar_pushed", "_radar_room", "_radar_specs", "_radar_specs_cache", "_radar_still", "_radar_targets",
-        "_radar_tracker", "_room_holds", "_room_presence_on",
-    },
     "wifi": {
         "UNIFI_CLIENT_FIELDS", "WIFI_AP_CACHE_S", "WIFI_FIELD_EVERY_S", "WIFI_HEAT_EVERY_S", "WIFI_HEAT_FIX_S",
         "WIFI_HEAT_SEEN_S", "_access_point_devices", "_assigned_macs", "_device_count", "_unifi_access_points",
@@ -145,9 +125,10 @@ def test_a_group_reads_the_settings_it_declares(path):
 def test_every_group_is_attached_at_import():
     """No setup has run here: a cycle that finds a group missing would sweep the settings of its things."""
     attached = {kind: list(owners) for kind, owners in sextant._engine.hooks.items()}
-    assert attached == {"things": ["vacuums"], "adjust_fix": ["radar"], "forget": ["radar"], "floor_moved": ["radar", "wifi"], "floor_factors": ["wifi"],
-                        "floor_cells": ["wifi"], "presence": ["wifi"], "payload": [], "people": ["people"], "adverts": ["apple"], "pets": ["pets"]}
-    assert {owner for owners in attached.values() for owner in owners} == {_name(path) for path in GROUPS} | {"vacuums"}   # which there are, of the layout
+    assert attached == {"things": ["vacuums"], "adjust_fix": [], "forget": [], "floor_moved": ["wifi"], "floor_factors": ["wifi"],
+                        "floor_cells": ["wifi"], "presence": ["wifi"], "payload": [ADDON_RADAR], "people": ["people"], "adverts": ["apple"], "pets": ["pets"]}
+    # "vacuums" is the core's own, of the layout; Radar's is an empty field
+    assert {owner for owners in attached.values() for owner in owners} == {_name(path) for path in GROUPS} | {"vacuums", ADDON_RADAR}
 
 
 @pytest.mark.parametrize("path", GROUPS, ids=_name)
