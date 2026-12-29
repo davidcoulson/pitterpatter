@@ -1076,6 +1076,7 @@ async def reset(hass, floor: str | None) -> int:
 
 
 def status(cal: dict) -> dict:
+    _drop_old(cal)
     pair_counts = {key: len(values) for key, values in cal["samples"].items()}
     payload = {
         "state": cal["state"],

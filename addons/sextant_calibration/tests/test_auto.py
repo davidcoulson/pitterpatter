@@ -1016,6 +1016,7 @@ def test_readings_too_old_or_from_the_future_are_not_used(tmp_path, monkeypatch,
     hass, cal, _heard, _live, _silent = _two_pairs(tmp_path, monkeypatch)
     run(calibration.round_once(hass, cal))
     _later(monkeypatch, shift)
+    assert calibration.status(cal)["pair_counts"] == {}
     assert calibration.window(hass) == {}
     with pytest.raises(ValueError, match="usable"):
         run(calibration.action(hass, SOLVE))
