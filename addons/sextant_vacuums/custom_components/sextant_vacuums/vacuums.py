@@ -3,6 +3,7 @@
 Sextant is reached through core(hass), at the moment of use: a reload of its code makes another one."""
 import asyncio
 import logging
+import math
 import time
 from datetime import timedelta
 
@@ -45,6 +46,7 @@ ROBOT_OUT_STATES = frozenset({"cleaning", "returning", "paused", "idle", "error"
 # "reads_ok", "reads_failed" (since start), "last_error"}
 _robot_state = {}
 _robot_rows_pushed = []   # the robot rows as the timer last saw them
+_robot_failed = set()   # vacuums whose last pass raised, so it is logged once
 _layout_seen = {}   # {"of": what it was read of, "layout": the sections}
 _robot_tick_busy = []   # the running robot pass's task, if any: a slow one is not stacked on, and unload cancels it
 _robot_changes = set()   # the tasks at work on an Ecovacs robot's own change, for unload to cancel
@@ -140,12 +142,24 @@ async def _robot_cycle(hass, layout):
         return
     now = time.time()
     for vac, cfg in _robots(layout).items():
-        if isinstance(cfg, dict) and cfg.get("provider") == "ecovacs" and cfg.get("floor"):
-            # Before the fit check: a robot saved without a fit realigns here.
-            await _ecovacs_robot_cycle(hass, layout, vac, cfg)
-            continue
-        if not isinstance(cfg, dict) or not (cfg.get("fit") or {}).get("transform") or not cfg.get("floor"):
-            continue
+        try:
+            await _robot_pass(hass, layout, vac, cfg, now)
+        except Exception:  # noqa: BLE001 - one robot must not stop the others
+            if core(hass) is None:
+                return   # Sextant went away meanwhile: the timer places them when it is back
+            if vac not in _robot_failed:
+                _robot_failed.add(vac)
+                _LOGGER.warning("Robot %s: not placed", vac, exc_info=True)
+        else:
+            _robot_failed.discard(vac)
+
+
+async def _robot_pass(hass, layout, vac, cfg, now):
+    """One robot's share of _robot_cycle."""
+    if isinstance(cfg, dict) and cfg.get("provider") == "ecovacs" and cfg.get("floor"):
+        # Before the fit check: a robot saved without a fit realigns here.
+        await _ecovacs_robot_cycle(hass, layout, vac, cfg)
+    elif isinstance(cfg, dict) and (cfg.get("fit") or {}).get("transform") and cfg.get("floor"):
         st = core(hass).state(vac)
         vac_state = st.state if st is not None else None
         rs = _robot_state.setdefault(vac, _new_robot_state())
@@ -156,12 +170,12 @@ async def _robot_cycle(hass, layout):
             # the row it had goes now instead of at the position timeout.
             rs.update(map=None, at=None)
             await core(hass).drop_thing(DOMAIN, robot_thing(vac))
-            continue
+            return
         if vac_state == "docked" and cfg.get("dock_map"):
             await _publish_robot(hass, vac, cfg, cfg["dock_map"], now, vac_state)
-            continue
+            return
         if vac_state not in ROBOT_OUT_STATES:
-            continue  # unavailable or unknown: publish nothing, and it goes quiet
+            return  # unavailable or unknown: publish nothing, and it goes quiet
         if not rs["inflight"] and now - rs["last_poll"] >= core(hass).tuning("robot_poll_secs"):
             rs["inflight"], rs["last_poll"] = True, now
             rs["task"] = hass.async_create_background_task(_robot_poll(hass, vac), f"sextant robot poll {vac}")
@@ -490,6 +504,8 @@ def _record_robot_path(hass, vac, path, at):
     rs = _robot_state.setdefault(vac, _new_robot_state())
     if not path:
         return
+    # A bad point becomes a break, or Sextant refuses the batch and it is offered again at every read.
+    path = [p if p is None or all(map(math.isfinite, p)) else None for p in path]
     layout = _layout(hass)
     cfg = (layout.get("robots") or {}).get(vac) or {}
     transform = (cfg.get("fit") or {}).get("transform")
@@ -583,7 +599,8 @@ async def _robot_poll(hass, vac):
             return  # Sextant is being reloaded: which map this is of cannot be asked, so it is not kept
         if error is not None:
             raise ReadFailed(error)
-        if isinstance(pos, dict) and isinstance(pos.get("x"), (int, float)) and isinstance(pos.get("y"), (int, float)):
+        if (isinstance(pos, dict) and isinstance(pos.get("x"), (int, float)) and isinstance(pos.get("y"), (int, float))
+                and math.isfinite(pos["x"]) and math.isfinite(pos["y"])):
             if _robot_other_map(hass, vac, _robots(_layout(hass)).get(vac) or {}):
                 return  # the map changed while this read was out: its millimetres and trail may be the other map's
             rs["map"], rs["at"], rs["fails"] = (float(pos["x"]), float(pos["y"])), time.time(), 0
@@ -681,6 +698,7 @@ def start(hass):
         # What was read before it stopped is not shown as fresh when it starts again, nor the trail drawn twice.
         _robot_state.clear()
         _robot_rows_pushed.clear()
+        _robot_failed.clear()
         _layout_seen.clear()
 
     return stop
