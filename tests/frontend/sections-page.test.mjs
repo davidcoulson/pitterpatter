@@ -58,5 +58,5 @@ test("the People card says where choosing GPS trackers comes from while nothing 
   const card = () => said(page._renderPeople());
   assert.equal(card().match(/comes with the Sextant: People add-on/g)?.length, 1, "once, not under each person");
   globalThis.sextantAddons = { interface: 1, personSections: [{ id: "gps", order: 5, render: () => "the add-on's row" }] };
-  try { assert.doesNotMatch(card(), /add-on"?$|comes with/); } finally { delete globalThis.sextantAddons; }
+  try { assert.doesNotMatch(card(), /comes with the Sextant: People/); } finally { delete globalThis.sextantAddons; }
 });

@@ -283,7 +283,7 @@ def test_someone_lost_with_wifi_stays_so_across_a_change_of_hands(house, wifi, a
     wifi.home = home
     wifi.serve(True)
     told = [event for later in (10, 10, sextant.EVENTS_SETTLE_S + 1, 10) for event in house.cycle(later)]
-    assert told == ([] if home else LEFT)
+    assert told == (LEFT if again and not home else [])   # on a first install nobody has read GPS: silence was no word
 
 
 def test_nobody_is_told_as_left_when_gps_and_wifi_both_go_unread_at_once(house, wifi):
@@ -328,7 +328,8 @@ def test_who_comes_or_goes_in_the_cycle_of_the_change_is_told_once(house, reques
         assert [e for _ in range(3) for e in house.cycle()] == (LEFT if again else [])
     go(home)
     change()
-    known = again or by == "wifi"   # else nobody has read their GPS before: taken as found
+    # Else nobody has read their GPS before: whom the add-on finds at home is taken as found, though Wi-Fi had them out.
+    known = again or (by == "wifi" and not home)
     assert house.cycle() == ((ARRIVED if home else LEFT) if known else [])
     assert [e for later in (10, 10, 400) for e in house.cycle(later)] == []
 
