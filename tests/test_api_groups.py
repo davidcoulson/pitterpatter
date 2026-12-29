@@ -126,8 +126,9 @@ def test_a_group_this_core_cannot_hand_over_stays_the_core_s(hass, monkeypatch):
 
     async def answer(_hass, _msg):
         return "the add-on's"
-    a.register_command("sextant/radar/devices", answer)
-    assert (1, "the add-on's") not in _call(hass, "sextant/radar/devices").results
+    a.register_command("sextant/person/trackers/set", answer)   # a group the core still has
+    _own(hass, ADDON_PEOPLE)
+    assert (1, "the add-on's") not in _call(hass, "sextant/person/trackers/set", person="person.a", trackers=[]).results
     _own(hass, ADDON_VACUUMS)
     assert _owners()["things"] == ["vacuums"]
 
@@ -284,24 +285,24 @@ def _apply(hass, *args, **kwargs):
 
 def test_an_add_on_s_settings_take_the_place_of_its_group_s_and_go_again(hass):
     spec, page = dict(sextant.TUNING_SPEC), {group: dict(rows) for group, rows in tuning_page.PAGE.items()}
-    _own(hass, ADDON_WIFI, ADDON_VACUUMS)
+    _own(hass, ADDON_PEOPLE, ADDON_VACUUMS)
     assert sextant.TUNING_SPEC == spec, "still declared while its add-on is not running: the core reads some"
-    [(floors, before, _rows)] = sextant._GROUPS[ADDON_WIFI][1]
-    remove_wifi = api.get(hass).register_tuning(ADDON_WIFI, [(floors, before, {"wifi_floor_weight": ((0.5, float, 0.0, 1.0), "Weigh the Wi-Fi", "Its help")})])
+    floors, before, _rows = sextant._GROUPS[ADDON_PEOPLE][1][1]
+    remove_people = api.get(hass).register_tuning(ADDON_PEOPLE, [(floors, before, {"floor_companion_secs": ((5.0, float, 0.0, 60.0), "Still beside", "Its help")})])
     remove = api.get(hass).register_tuning(ADDON_VACUUMS, BLOCKS)   # the core has none of these, and has a group for one
-    assert sextant.TUNING_SPEC["wifi_floor_weight"][0] == api.get(hass).tuning("wifi_floor_weight") == 0.5
+    assert sextant.TUNING_SPEC["floor_companion_secs"][0] == api.get(hass).tuning("floor_companion_secs") == 5.0
     assert list(tuning_page.PAGE[floors]) == list(page[floors]), "in its old place"
-    assert tuning_page.PAGE[floors]["wifi_floor_weight"] == ("Weigh the Wi-Fi", "Its help")
+    assert tuning_page.PAGE[floors]["floor_companion_secs"] == ("Still beside", "Its help")
     assert sextant.TUNING_SPEC["robot_poll_secs"][0] == api.get(hass).tuning("robot_poll_secs") == 45.0
     assert tuning_page.PAGE["Robots and mmWave"]["robot_poll_secs"] == ("Ask the vacuum", "Its help")
     assert list(tuning_page.PAGE)[-1] == "Vacuums" and ws._tuning_spec_json(sextant.TUNING_SPEC)["robot_trail"]["default"] is True
     assert _apply(hass, {"robot_trail": False}) == {"zone_switch_secs": 12, "robot_trail": False}
     assert api.get(hass).tuning("robot_trail") is False
-    assert remove() is None and remove_wifi() is None
+    assert remove() is None and remove_people() is None
     assert (sextant.TUNING_SPEC, tuning_page.PAGE) == (spec, page) and list(tuning_page.PAGE) == list(page)
 
 
-@pytest.mark.parametrize("key", ["zone_switch_secs", "wifi_floor_weight", sorted(sextant.REMOVED_TUNING)[0]])
+@pytest.mark.parametrize("key", ["zone_switch_secs", "floor_companion_secs", sorted(sextant.REMOVED_TUNING)[0]])
 def test_a_setting_of_somebody_else_is_refused_and_nothing_changes(hass, key):
     spec = dict(sextant.TUNING_SPEC)
     with pytest.raises(ValueError):
@@ -556,7 +557,7 @@ def test_a_group_s_commands_go_to_its_add_on_while_it_has_an_entry(hass):
         return {"asked": msg["type"]}
 
     removers = [api.get(hass).register_command(name, answer) for name in GROUP_COMMANDS]
-    assert _call(hass, "sextant/wifi/heat/clear").results != [(1, {"asked": "sextant/wifi/heat/clear"})], "no entry: the core's own"
+    assert _call(hass, "sextant/person/trackers/set", person="person.a", trackers=[]).results != [(1, {"asked": "sextant/person/trackers/set"})], "no entry: the core's own"
     _own(hass, *GROUPS, ADDON_LAB)
     for name in GROUP_COMMANDS:
         assert _call(hass, name).results == [(1, {"asked": name})]

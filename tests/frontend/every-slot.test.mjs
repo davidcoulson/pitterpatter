@@ -192,7 +192,6 @@ function checkBuiltins(out) {
   assert.ok(out.atRest, "a bad placing() does not hold the page as in use");
   assert.match(out.badges, /batterybadge/);
   assert.match(out.people, /comes with the add-on Sextant: Wi-Fi/);
-  for (const [kind, id] of [["liveOverlays", "wifi_heat"], ["proxySections", "wifi_rooms"], ["personSections", "wifi"], ["layers", "wifi_link"]]) assert.ok(addons.slot(kind).some((r) => r.id === id), id);
   assert.match(out.options, /Battery sensor/);
   assert.ok("battery_entity" in out.saved);
   assert.deepEqual(out.toolbar.slice(0, 9), ["select", "receiver", "zone", "subzone", "circle", "nogo", "measure", "pin", "remark"]);

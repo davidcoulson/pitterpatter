@@ -18,9 +18,9 @@ test("every part is registered under the id the panel knows it by", async () => 
 test("they come among the core's own where the core's Wi-Fi was", async () => {
   const core = new URL("../../../../custom_components/sextant/frontend/", import.meta.url);
   const { slot } = await import(new URL("sextant-addons.js", core));
-  for (const file of ["sextant-layer-radars.js", "sextant-person-gps.js", "sextant-tool-radar.js"]) await import(new URL(file, core));
+  for (const file of ["sextant-person-gps.js"]) await import(new URL(file, core));
   const ids = (kind) => slot(kind).map((r) => r.id);
-  assert.deepEqual(ids("layers"), ["radars", "wifi_link", "access_points", "radar_targets", "radar_live", "radar_calib"]);
+  assert.deepEqual(ids("layers"), ["wifi_link", "access_points"]);
   assert.deepEqual(ids("personSections"), ["gps", "wifi"]);
-  assert.deepEqual(slot("tools").map((r) => [r.id, r.order]), [["radar", 85], ["ap", 90]]);
+  assert.deepEqual(slot("tools").map((r) => [r.id, r.order]), [["ap", 90]]);
 });

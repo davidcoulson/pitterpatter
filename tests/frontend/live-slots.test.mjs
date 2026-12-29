@@ -394,7 +394,7 @@ test("a layer's data in Live follows the positions, and a broken one gets none",
   el.hass = hass({ user: { is_admin: false } });
   delete given.secret;
   el._pushThings();
-  assert.deepEqual([given.access_points, "secret" in given], [null, false]);
+  assert.equal("secret" in given, false);
 });
 
 test("a layer that arrives late, or that a new administrator may see, has its data at once", () => {

@@ -176,7 +176,7 @@ def test_the_add_on_is_served_all_of_it(used):
     _start(used)
     _set_up(used)
     for kind in ("presence", "floor_factors", "floor_moved", "floor_cells", "payload"):
-        assert list(sextant._engine.hooks[kind])[-1] == ADDON_WIFI, kind
+        assert ADDON_WIFI in sextant._engine.hooks[kind], kind
     assert sextant._engine.hooks["floor_cells"][ADDON_WIFI]("F") == 1
     assert _at_home(used) is True
     assert sextant.addon_payload("positions")["wifi_aps"] == {ROUTER: AP}

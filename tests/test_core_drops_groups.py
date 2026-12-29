@@ -158,7 +158,7 @@ def test_a_store_that_cannot_be_read_fails_no_setup_and_changes_no_notice(house,
 
 def test_a_signal_map_that_cannot_be_read_changes_no_notice(house, monkeypatch, drop):  # noqa: F811
     drop(ADDON_WIFI)
-    run(st.save_wifi_heat(house.hass, HEAT))
+    run(st._wifi_heat_store(house.hass).async_save(HEAT))
     _setup(house, {"floor": [FLOOR]})
 
     async def broken():
