@@ -14,7 +14,7 @@ import pytest
 from shapely.geometry import Point, box
 
 import sextant
-from sextant import bermuda_source, engine_state, group_apple, group_people, group_radar, hooks, replay, ws
+from sextant import bermuda_source, engine_state, group_apple, group_people, hooks, replay, ws
 from sextant import storage as st
 import test_replay_resolve
 from test_setup import _Entry, _full_hass
@@ -75,8 +75,6 @@ def _seeds(n):
     beside = {   # no election state, but kept, forgotten or carried with it. These stay names of the module
         "last_seen": {"zone": room, "spot": "Couch", "floor": floor, "updated": at - 31, "cords": [100.0, 200.0]},
         "presence_published": f"quiet {n}",
-        "radar_still": {"radar": "sensor.radar", "cords": [100.0, 200.0], "since": at - 29},
-        "radar_last_pin": at - 30,
         "auto_pin_declined": [{"floor": floor, "x": 1.0, "y": 2.0}],
         "thing_error_counts": 2 + n,
         "cat_activity": {"1799996400": 5.0 + n},
@@ -89,7 +87,6 @@ def _seeds(n):
         "together": at - 35,
         "truth_buffer": deque([{"t": at - 36, "gain": 1.0, "estimator": "geometric", "thing_vec": {"r0": 1.5},
                                 "floors": {floor: {"weighted": ((0.0, 0.0, 1.5, 1.5, 1.0),), "bounds": None, "min_wr": 0.001, "scale": 100.0}}}], maxlen=48),
-        "radar_claims": {"id": n, "floor": floor, "cords": [100.0, 200.0], "thing": THINGS[n]},
     }
     return {**election, **beside}
 
@@ -102,8 +99,6 @@ def _table(name):
     if name in engine_state.EngineState.__slots__:
         return getattr(sextant._engine, name)
     nested = {"thing_gain": lambda: sextant._fingerprint_db.thing_gain, "truth_buffer": lambda: sextant._truth_buffer._by_entity,
-              "radar_claims": lambda: group_radar._radar_frame["claims"], "radar_still": lambda: group_radar._radar_still,
-              "radar_last_pin": lambda: group_radar._radar_last_pin, "auto_pin_declined": lambda: group_radar._auto_pin_declined,
               "gps_asked": lambda: group_people._gps_asked, "person_sleep": lambda: group_people._person_sleep,
               "watch_worn": lambda: group_apple._watch_worn, "phone_use": lambda: group_apple._phone_use}
     return nested[name]() if name in nested else getattr(sextant, f"_{name}")
@@ -161,14 +156,13 @@ def clock(monkeypatch):
     """The time, to move; every table empty; and after, all the module and its groups hold as it was: what each of its names is bound to,
     what is in its collections, and the attributes of its functions."""
     tables = {name: copy.copy(_table(name)) for name in TABLES}
-    parts = [vars(sextant), vars(group_radar), vars(sextant._fingerprint_db), vars(sextant._truth_buffer)]
-    parts += [vars(function) for module in (sextant, group_radar) for function in vars(module).values() if isinstance(function, types.FunctionType)]
+    parts = [vars(sextant), vars(sextant._fingerprint_db), vars(sextant._truth_buffer)]
+    parts += [vars(function) for function in vars(sextant).values() if isinstance(function, types.FunctionType)]
     before = [(part, dict(part), {name: copy.copy(value) for name, value in part.items()
                                    if type(value) in (dict, list, set, deque) and not name.startswith("__")})
               for part in parts]
     now = [NOW]
     monkeypatch.setattr(sextant.time, "time", lambda: now[0])
-    monkeypatch.setattr(group_radar, "_radar_frame", {"t": 0.0, "targets": [], "claims": {}})
     monkeypatch.setattr(sextant, "_runtime_saved_at", 0.0)
     monkeypatch.setattr(sextant, "apitricords", [])
     _empty()
@@ -316,9 +310,9 @@ def test_what_the_store_lacks_of_a_thing_it_holds_stays_as_it_is_in_memory(hass,
 # --- forgetting a thing ------------------------------------------------------ #
 
 NEVER = {"released", "tag_beacons", "tag_activity", "door_seen", "door_kept", "habits_last", "habits_step", "habits",
-         "last_charging", "watch_worn", "phone_use", "charging_asked", "together", "truth_buffer", "radar_claims"}
+         "last_charging", "watch_worn", "phone_use", "charging_asked", "together", "truth_buffer"}
 COLLAR = {"minor_counts", "last_moving", "still_spot", "shown_activity", "activity_at", "still_since", "collar_run", "slot_runs", "cat_activity"}
-SIGHTING = {"last_seen", "presence_published", "radar_still", "radar_last_pin", "auto_pin_declined", "thing_error_counts"}
+SIGHTING = {"last_seen", "presence_published", "auto_pin_declined", "thing_error_counts"}
 # On disk, and what a restart reads back from it, when nothing is written at the time, and of what no way of forgetting clears.
 DISK = {"kf", "zone", "spot", "arrived", "floor", "anchor", "last", "collars", "activity", "charging", "doors.seen", "doors.in", "doors.out"} | GAINS
 DISK_NEVER, SAVED_NEVER = {"charging", "doors.seen"}, {"last_charging", "door_seen", "door_kept", "habits"}

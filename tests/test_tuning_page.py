@@ -100,11 +100,4 @@ def test_the_groups_settings_keep_their_place_and_range():
     ranges = {key: sextant.TUNING_SPEC[key] for key in ["wifi_floor_weight", *PAGE["Robots and mmWave"]]}
     assert list(ranges.items()) == [
         ("wifi_floor_weight", (0.25, float, 0.0, 1.0)),
-        ("mmwave_fusion", (True, bool)),
-        ("mmwave_auto_pins", (True, bool)),
-        ("mmwave_rooms", (True, bool)),
-        ("mmwave_pair_m", (1.5, float, 0.3, 5.0)),
-        ("mmwave_merge_m", (0.8, float, 0.2, 2.0)),
-        ("mmwave_tick_s", (0.5, float, 0.2, 15.0)),
-        ("mmwave_verify_s", (2.0, float, 0.0, 30.0)),
-        ("mmwave_hold_s", (10.0, float, 0.0, 3600.0))]
+        ]

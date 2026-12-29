@@ -1,4 +1,4 @@
-"""The real core and the real Sextant: Radar: the radars are run by one of them, and by the one that should."""
+"""The real core and the real Sextant: Radar: the add-on runs the radars, and Sextant goes on without it."""
 import asyncio
 import logging
 import sys
@@ -11,7 +11,7 @@ from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntr
 from homeassistant.exceptions import ConfigEntryNotReady
 
 import sextant
-from sextant import api, group_radar, hooks, storage, tuning_page, world
+from sextant import api, storage, tuning_page, world
 from sextant.const import ADDON_RADAR
 from test_setup import _Entry, _full_hass
 
@@ -96,7 +96,6 @@ class House:
         monkeypatch.setattr(radar.requires, "verdict", lambda *_: "ok")
         monkeypatch.setattr(radar.requires, "report", lambda hass, **kw: kw["state"] == "ok")
         monkeypatch.setattr(radar, "_clear_marketplace_restart", lambda hass: None)
-        monkeypatch.setattr(radar.ir, "async_delete_issue", lambda *_: None)
         monkeypatch.setattr(radar.handover, "take_over", nothing)
         monkeypatch.setattr(radar.handover, "give_back", lambda hass: None)
         monkeypatch.setattr(resources, "async_load", nothing)
@@ -137,13 +136,11 @@ class House:
         self._changed("REMOVED")
 
     def running(self) -> list[str]:
-        """Who reads the radars now; the engine's rules must be the same one's."""
-        task, state = self.hass.data.get("sextant_radar_task"), self.hass.data.get(ADDON_RADAR) or {}
-        found = ["core"] if task and not task.cancelled else []
-        found += ["add-on"] if state.get("loop") and not state["loop"].done() else []
+        """Who reads the radars now, whose rules the engine must follow: nobody while the add-on is away."""
+        state = self.hass.data.get(ADDON_RADAR) or {}
+        found = ["add-on"] if state.get("loop") and not state["loop"].done() else []
         if self.hass.data["sextant"].get("api") is not None:
-            owners = {"core": ["radar"], "add-on": [ADDON_RADAR]}
-            assert list(sextant._engine.hooks["adjust_fix"]) == [o for who in found for o in owners[who]]
+            assert list(sextant._engine.hooks["adjust_fix"]) == [ADDON_RADAR] * len(found)
         return found
 
 
@@ -163,9 +160,8 @@ def house(tmp_path, monkeypatch):
 def test_installed_on_a_running_sextant_then_reloaded_and_removed(house):
     async def go():
         await house.core_up()
-        assert house.running() == ["core"]
         house.install()
-        assert house.running() == [], "the core lets go before the add-on starts, so they never overlap"
+        assert house.running() == []
         await house.add_on_up()
         assert house.running() == ["add-on"]
         assert api.addon_hooks(house.hass) and sextant.addon_payload("positions")["radar_targets"] == []
@@ -182,12 +178,10 @@ def test_installed_on_a_running_sextant_then_reloaded_and_removed(house):
         assert house.running() == ["add-on"]
 
         await house.remove()
-        # The rules are the core's again at once; its loop starts with the reload it asks for.
-        assert house.reloads == ["entry-1"] and list(sextant._engine.hooks["adjust_fix"]) == ["radar"]
-        assert "sextant_radar_task" not in house.hass.data and ADDON_RADAR not in house.hass.data
+        assert house.reloads == ["entry-1"] and house.running() == [] and ADDON_RADAR not in house.hass.data
         await house.core_down()
         await house.core_up()   # the reload it asked for
-        assert house.running() == ["core"]
+        assert house.running() == []
         await house.core_down()
 
     asyncio.run(go())
@@ -252,7 +246,7 @@ def test_a_setup_that_fails_or_a_disable_leaves_neither_running(house):
         house._changed("REMOVED")
         await house.core_down()
         await house.core_up()
-        assert house.running() == ["core"]
+        assert house.running() == []
         await house.core_down()
 
     asyncio.run(go())
@@ -379,30 +373,6 @@ def test_a_code_reload_of_sextant_keeps_the_add_on_s_word_on_the_rooms(house):
         await house.core_down()
         await sextant._reset_runtime_state(house.hass)
         assert house.hass.data["sextant_radar_rooms"]
-
-    asyncio.run(go())
-
-
-def _timers():
-    return group_radar._radar_still, group_radar._radar_last_pin, group_radar._radar_pet_claims, group_radar._room_presence_on
-
-
-@pytest.mark.parametrize("core_is_up", [True, False])
-def test_an_add_on_installed_takes_the_core_s_radar_timers_with_it(house, core_is_up):
-    async def go():
-        await house.core_up()
-        if not core_is_up:
-            await house.core_down()
-        for table in _timers():
-            table["x"] = 1.0
-        group_radar._radar_tracker.tracks = [{"floor": "F"}]
-        group_radar._radar_frame = {"t": 1.0, "targets": [{"floor": "F"}], "claims": {"phone": {}}}
-        house.install()
-        if not core_is_up:
-            await house.core_up()
-        assert not any(_timers())
-        assert not group_radar._radar_tracker.tracks and not group_radar._radar_frame["claims"], "nor what it last saw"
-        await house.core_down()
 
     asyncio.run(go())
 

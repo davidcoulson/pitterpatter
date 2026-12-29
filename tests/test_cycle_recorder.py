@@ -644,7 +644,7 @@ def test_the_header_names_the_readers_of_modules_the_start_has_not_imported_yet(
     done = subprocess.run([sys.executable, "-c", asked], cwd=Path(__file__).parent, capture_output=True, text=True, timeout=60)
     engine = Path(__file__).parents[1] / "custom_components" / "sextant"
     held = {name for path in engine.glob("*.py") for name in re.findall(r'^@(?:world\.)?reads\("([^"]+)"', path.read_text(), re.MULTILINE)}
-    assert len(held) >= 44 and done.stdout.split() == sorted(held), done.stderr
+    assert len(held) >= 43 and done.stdout.split() == sorted(held), done.stderr
 
 
 def test_a_layout_line_for_each_version(tmp_path, bermuda):

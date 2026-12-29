@@ -91,23 +91,24 @@ def test_the_core_yields_a_group_with_an_add_on_and_takes_it_back(hass):
 
 
 def test_the_loops_of_a_group_this_core_cannot_hand_over_go_on(tmp_path, monkeypatch):
-    """The add-on refuses to run on this core: without the core's loop there are no radars at all."""
+    """The add-on refuses to run on this core: without the core's loop there is no watch log at all."""
     async def register_panel(_hass, **_kw):
         pass
 
     monkeypatch.setattr(api, "HANDED_OVER", frozenset())
+    monkeypatch.setattr(sextant.group_apple, "setup", lambda _hass: lambda: None)
     monkeypatch.setattr(sextant.panel_custom, "async_register_panel", register_panel)
     hass = _full_hass(tmp_path, entry := _Entry())
     before = hass.config_entries.async_entries
     add_on = {domain: types.SimpleNamespace(entry_id=domain, domain=domain, state=ConfigEntryState.SETUP_RETRY, disabled_by=None)
-              for domain in (ADDON_RADAR,)}
+              for domain in (ADDON_PEOPLE_APPLE,)}
     hass.config_entries.async_entries = lambda domain=None: [add_on[domain]] if domain in add_on else before(domain)
     asyncio.run(sextant.async_setup_entry(hass, entry))
-    assert "sextant_radar_task" in hass.data
-    radar = hass.data["sextant_radar_task"]
+    assert "sextant_watch_log_stop" in hass.data
+    log = hass.data["sextant_watch_log_stop"]
     for changed in add_on.values():
         sextant.async_dispatcher_send(hass, SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange.ADDED, changed)
-    assert hass.data.get("sextant_radar_task") is radar and not radar.cancelled
+    assert hass.data.get("sextant_watch_log_stop") is log
     asyncio.run(sextant.async_unload_entry(hass, entry))
 
 
@@ -301,7 +302,7 @@ def test_an_add_on_s_settings_take_the_place_of_its_group_s_and_go_again(hass):
     assert (sextant.TUNING_SPEC, tuning_page.PAGE) == (spec, page) and list(tuning_page.PAGE) == list(page)
 
 
-@pytest.mark.parametrize("key", ["zone_switch_secs", "mmwave_fusion", sorted(sextant.REMOVED_TUNING)[0]])
+@pytest.mark.parametrize("key", ["zone_switch_secs", "wifi_floor_weight", sorted(sextant.REMOVED_TUNING)[0]])
 def test_a_setting_of_somebody_else_is_refused_and_nothing_changes(hass, key):
     spec = dict(sextant.TUNING_SPEC)
     with pytest.raises(ValueError):
@@ -321,9 +322,9 @@ def test_a_setting_the_panel_or_a_save_could_not_take_is_refused(hass, entry):
 
 
 def test_the_groups_own_settings_would_be_taken_from_an_add_on(hass):
-    for addon, (_attach, tuning) in sextant._GROUPS.items():
-        api.get(hass).register_tuning(addon, tuning)
-    _own(hass, *GROUPS)
+    for addon, (_, own) in sextant._GROUPS.items():
+        api.get(hass).register_tuning(addon, own)
+    _own(hass, *sextant._GROUPS)
     assert sextant.TUNING_SPEC == sextant._CORE_TUNING[0]
 
 
@@ -479,7 +480,7 @@ def test_an_add_on_gives_its_own_fields_of_the_payloads_and_no_other(hass, caplo
     remove()
     hass.config_entries.by_domain.clear()
     sextant._sync_addons(hass)
-    assert sextant.addon_payload("positions") == {}
+    assert sextant.addon_payload("positions") == {"radar_targets": []}, "the panel gets the field, and nothing in it"
 
 
 class _Raises(dict):
@@ -616,6 +617,7 @@ def test_an_install_stops_the_group_s_loops_and_a_removal_starts_them(tmp_path, 
         pass
 
     monkeypatch.setattr(sextant.panel_custom, "async_register_panel", register_panel)
+    monkeypatch.setattr(sextant.group_apple, "setup", lambda _hass: lambda: None)
     hass = _full_hass(tmp_path, entry := _Entry())
     owned, reloads = {}, []
     before = hass.config_entries.async_entries
@@ -636,25 +638,23 @@ def test_an_install_stops_the_group_s_loops_and_a_removal_starts_them(tmp_path, 
             entry.on_unload.pop()()
 
     asyncio.run(sextant.async_setup_entry(hass, entry))
-    radar = hass.data["sextant_radar_task"]
+    log = hass.data["sextant_watch_log_stop"]
     changed("ADDED", ADDON_VACUUMS)
-    assert hass.data["sextant_radar_task"] is radar and not radar.cancelled
-    hass.data["sextant_radar_rooms"] = {("F", "Den"): {"count": 1, "held": 0}}
-    changed("ADDED", ADDON_RADAR)
-    assert "sextant_radar_task" not in hass.data and radar.cancelled
-    assert hass.data["sextant_radar_rooms"] == {}, "or the room stays occupied until the add-on says otherwise"
-    assert _owners()["adjust_fix"] == [] and hooks.things(sextant._engine.hooks, LAYOUT) == {"vacuum_rocky": False}
+    assert hass.data["sextant_watch_log_stop"] is log
+    changed("ADDED", ADDON_PEOPLE_APPLE)
+    assert "sextant_watch_log_stop" not in hass.data
+    assert hooks.things(sextant._engine.hooks, LAYOUT) == {"vacuum_rocky": False}
 
     unload()
     asyncio.run(sextant.async_setup_entry(hass, entry))   # a restart with both installed
-    assert "sextant_radar_task" not in hass.data
+    assert "sextant_watch_log_stop" not in hass.data
 
     changed("REMOVED", ADDON_VACUUMS)
-    changed("REMOVED", ADDON_RADAR)
-    assert _owners()["adjust_fix"] == ["radar"] and reloads == ["entry-1", "entry-1"]
+    changed("REMOVED", ADDON_PEOPLE_APPLE)
+    assert _owners()["adverts"] == ["apple"] and reloads == ["entry-1", "entry-1"]
     unload()
     asyncio.run(sextant.async_setup_entry(hass, entry))   # the reload it asked for
-    assert "sextant_radar_task" in hass.data
+    assert "sextant_watch_log_stop" in hass.data
     unload()
 
 
@@ -665,23 +665,24 @@ def test_an_entry_that_comes_or_goes_while_the_core_starts_is_not_missed(tmp_pat
         pass
 
     monkeypatch.setattr(sextant.panel_custom, "async_register_panel", register_panel)
+    monkeypatch.setattr(sextant.group_apple, "setup", lambda _hass: lambda: None)
     hass = _full_hass(tmp_path, entry := _Entry())
-    entries = [types.SimpleNamespace(entry_id="r", domain=ADDON_RADAR, state=ConfigEntryState.NOT_LOADED, disabled_by=None)]
-    owned, reloads = {ADDON_RADAR: entries if change == "REMOVED" else []}, []
+    entries = [types.SimpleNamespace(entry_id="r", domain=ADDON_PEOPLE_APPLE, state=ConfigEntryState.NOT_LOADED, disabled_by=None)]
+    owned, reloads = {ADDON_PEOPLE_APPLE: entries if change == "REMOVED" else []}, []
     before, start = hass.config_entries.async_entries, sextant._start_engine
     hass.config_entries.async_entries = lambda domain=None: owned[domain] if domain in owned else before(domain)
     hass.config_entries.async_schedule_reload = reloads.append
 
     async def and_then(hass):
         await start(hass)
-        owned[ADDON_RADAR] = entries if change == "ADDED" else []
+        owned[ADDON_PEOPLE_APPLE] = entries if change == "ADDED" else []
 
     monkeypatch.setattr(sextant, "_start_engine", and_then)
     asyncio.run(sextant.async_setup_entry(hass, entry))
     if change == "ADDED":
-        assert "sextant_radar_task" not in hass.data and _owners()["adjust_fix"] == []
+        assert "sextant_watch_log_stop" not in hass.data
     else:
-        assert "sextant_radar_task" in hass.data and _owners()["adjust_fix"] == ["radar"]
+        assert "sextant_watch_log_stop" in hass.data and _owners()["adverts"] == ["apple"]
     assert reloads == []
     asyncio.run(sextant.async_unload_entry(hass, entry))
 
@@ -710,20 +711,14 @@ def test_a_disabled_or_failed_add_on_keeps_its_group_and_nothing_is_deleted(tmp_
     asyncio.run(sextant.async_unload_entry(hass, entry))
 
 
-def test_a_code_reload_leaves_no_data_of_the_core_s_radar_behind(hass):
-    """Its keys begin as the add-on's own do, which stay."""
-    hass.data.update({"sextant_radar_rooms": {("F", "Kitchen"): {}}, "sextant_radar_state": "the add-on's"})
-    asyncio.run(sextant._reset_runtime_state(hass))
-    assert "sextant_radar_rooms" not in hass.data and hass.data["sextant_radar_state"] == "the add-on's"
-
-
 def test_every_tap_of_a_group_may_be_an_add_on_s():
     package = Path(sextant.__file__).parent
     found = {name for path in package.glob("group_*.py") for name in re.findall(r'^@world\.\w+\("([^"]+)"', path.read_text(), re.M)}
     others = {"store.wifi_heat", "adverts.worn_now", "adverts.in_use_now"}   # tapped in files of their own
     vacuums = package.parents[1] / "addons/sextant_vacuums/custom_components/sextant_vacuums/vacuums.py"   # the core has none of theirs
     found |= set(re.findall(r'\.tap\(\s*"\w+", "([^"]+)"', vacuums.read_text()))
-    assert found | others == GROUP_TAPS and others <= set(world.READERS)
+    dropped = {"radar", "registry.radars"}   # the add-on's only
+    assert found | others | dropped == GROUP_TAPS and others <= set(world.READERS) and not dropped & found
 
 
 def test_the_groups_add_ons_are_of_the_family():

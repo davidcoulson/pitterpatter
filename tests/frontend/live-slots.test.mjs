@@ -383,10 +383,8 @@ test("a layer's data in Live follows the positions, and a broken one gets none",
     { id: "bad", draw() {}, live: () => { throw new Error("boom"); } }, { id: "late", draw() {}, live: async () => [1] },
     { id: "secret", admin: true, draw() {}, live: () => [1] });
   el._map = new Proxy({ setLayerData: (id, value) => { given[id] = value; } }, { get: (t, k) => t[k] || (() => {}) });
-  const here = { floor: "Ground", cords: [1, 2] };
-  el.positions = { ...el.positions, radar_targets: [here, { floor: "Second", cords: [3, 4] }] };
   el._pushThings();
-  assert.deepEqual(given, { beams: ["Ground"], bad: null, late: null, secret: [1], radar_targets: [here], access_points: null, wifi_link: null });
+  assert.deepEqual(given, { beams: ["Ground"], bad: null, late: null, secret: [1], access_points: null, wifi_link: null });
   assert.deepEqual(asked, [{ positions: el.positions, data: el.data, floor: "Ground", selected: "phone", scrubbed: false }]);
   assert.equal(warnings.length, 1);
   el._loadMarks = el._loadLinks = () => {};
@@ -396,7 +394,7 @@ test("a layer's data in Live follows the positions, and a broken one gets none",
   el.hass = hass({ user: { is_admin: false } });
   delete given.secret;
   el._pushThings();
-  assert.deepEqual([given.radar_targets, "secret" in given], [[], false]);
+  assert.deepEqual([given.access_points, "secret" in given], [null, false]);
 });
 
 test("a layer that arrives late, or that a new administrator may see, has its data at once", () => {
@@ -406,7 +404,7 @@ test("a layer that arrives late, or that a new administrator may see, has its da
   el._map = new Proxy({ isAdmin: false, setLayerData: (id, value) => { given[id] = value; } }, { get: (t, k) => t[k] ?? (() => {}) });
   register("layers", { id: "beams", draw() {}, live: () => 1 }, { id: "secret", admin: true, draw() {}, live: () => 2 });
   events.dispatchEvent(new Event("sextant-addons"));
-  assert.deepEqual(given, { beams: 1, radar_targets: [], access_points: null, wifi_link: null });
+  assert.deepEqual(given, { beams: 1, access_points: null, wifi_link: null });
   const old = el.hass;
   el.hass = hass({ areas: old.areas });
   el.updated(new Map([["hass", old]]));

@@ -87,7 +87,7 @@ def test_over_reload_and_back(house):
     assert _owners("presence") == ["wifi"]
     entry = _set_up(house)
     for kind in ("presence", "floor_factors", "floor_moved", "floor_cells", "payload"):
-        assert _owners(kind)[-1] == "sextant_wifi" and "wifi" not in _owners(kind), kind
+        assert "sextant_wifi" in _owners(kind) and "wifi" not in _owners(kind), kind
     assert engine._wifi_store["aps"] == {"m": {}}   # what the core had learned
     assert set(sextant.addon_payload("positions")) >= {"wifi_aps"}
     assert set(sextant.addon_payload("layout")) >= {"wifi", "access_points"}
@@ -108,7 +108,7 @@ def test_over_reload_and_back(house):
     _unload(house, entry)
     del house.entries["sextant_wifi"]
     sextant._sync_addons(hass)
-    assert _owners("presence") == ["wifi"] and _owners("payload") == []
+    assert _owners("presence") == ["wifi"] and "sextant_wifi" not in _owners("payload")
     assert group_wifi._wifi_store["aps"] == {"learned by the add-on": {}}
 
 
@@ -383,7 +383,6 @@ def test_the_first_cycle_hears_wifi_at_a_start_and_after_a_code_reload(tmp_path,
     monkeypatch.setattr(sextant.panel_custom, "async_register_panel", nothing)
     monkeypatch.setattr(sextant, "_start_layout", nothing)
     monkeypatch.setattr(sextant, "update_tracked_entities", loop)
-    monkeypatch.setattr(sextant.group_radar, "_radar_loop", nothing)
     hass.async_create_task = create_task
     asyncio.run(scenario())
     assert heard == [True]
@@ -576,7 +575,7 @@ def test_a_wifi_read_that_fails_or_is_malformed_is_not_a_departure(house, cycle,
 def test_a_state_that_is_no_mapping_stops_no_set_up_and_no_save(house, cycle, monkeypatch):
     _answers(monkeypatch, "state", lambda: "x")[0] = True
     entry = _set_up(house)
-    assert cycle()[0] and _owners("payload") == ["sextant_wifi"]
+    assert cycle()[0] and "sextant_wifi" in _owners("payload")
     asyncio.run(sextant._save_runtime(house.hass))
     _unload(house, entry)
 

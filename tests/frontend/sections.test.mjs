@@ -6,7 +6,6 @@ import { readFileSync } from "node:fs";
 import { builtin } from "../../custom_components/sextant/frontend/sextant-addons.js";
 import { Sections, thingDraft, optionRows, saveSettings, roomRows } from "../../custom_components/sextant/frontend/sextant-settings.js";
 import "../../custom_components/sextant/frontend/sextant-option-battery.js";
-import "../../custom_components/sextant/frontend/sextant-room-mmwave.js";
 
 const warnings = [];
 console.warn = (...a) => warnings.push(a.join(" "));
@@ -138,19 +137,6 @@ test("an option replaced while the dialog is open reads what is stored", () => {
   optionRows(draft, thing, true, { lit, ui, hass }, () => {})[0].values[0].onChange("sensor.other");
   globalThis.sextantAddons.thingOptions = [{ id: "battery", render: () => "", read: (s) => s.battery_entity, write: (v) => ({ battery_entity: v }) }];
   assert.deepEqual(saveSettings({}, draft, thing, true), { battery_entity: "sensor.tag_battery" });
-});
-
-test("the mmWave rows edit hold_s and presence_entity", () => {
-  const edits = [];
-  const [rows] = roomRows(true, { lit, ui, room: { hold_s: 30 }, edit: (...a) => edits.push(a), data: {}, hass });
-  const [hold, sensor] = rows.values;
-  assert.equal(hold.label, "Stays occupied for (s)");
-  assert.equal(hold.value, 30);
-  assert.equal(sensor.label, "Presence sensor");
-  hold.onChange("60");
-  sensor.onChange("binary_sensor.x");
-  sensor.onChange("");
-  assert.deepEqual(edits, [["hold_s", "60"], ["presence_entity", "binary_sensor.x"], ["presence_entity", undefined]]);
 });
 
 test("read() cannot change the stored settings the other options read", () => {

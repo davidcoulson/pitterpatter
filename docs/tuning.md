@@ -148,7 +148,7 @@ distances in metres.
 | `history_hours` | 6 | hours of position history kept (scrubber, timeline, Activity), 1 to 168 |
 | `stale_after_secs` | 120 | unheard this long, a thing is drawn as a ghost on Live (display only) |
 | `nearest_proxy_secs` | 120 | another proxy takes over a thing's nearest-proxy sensor only after it has been the closest (by 20% whenever the one shown is heard too) for this long without a break, or once the one shown has not been heard for this long; changes that sensor only, not rooms or positions. 0 turns the hold off; the 20% stays |
-| `mmwave_fusion` | on | a thing whose Bluetooth fix is near an mmWave target is placed on the target |
+| `mmwave_fusion` | on | (this and the next three come with the add-on [Sextant: Radar](https://github.com/davidcoulson/sextant-radar)) a thing whose Bluetooth fix is near an mmWave target is placed on the target |
 | `mmwave_auto_pins` | on | one still target and one still thing make a location pin |
 | `mmwave_pair_m` | 1.5 | how near a thing's Bluetooth fix must be to claim a target |
 | `mmwave_merge_m` | 0.8 | two sensors' targets this close are one person seen by both |

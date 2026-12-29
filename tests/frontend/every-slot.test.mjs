@@ -194,11 +194,9 @@ function checkBuiltins(out) {
   for (const [kind, id] of [["liveOverlays", "wifi_heat"], ["proxySections", "wifi_rooms"], ["personSections", "wifi"], ["layers", "wifi_link"]]) assert.ok(addons.slot(kind).some((r) => r.id === id), id);
   assert.match(out.options, /Battery sensor/);
   assert.ok("battery_entity" in out.saved);
-  assert.match(out.room, /Stays occupied for/);
-  assert.match(out.room, /Presence sensor/);
-  assert.deepEqual(out.toolbar.slice(0, 11), ["select", "receiver", "zone", "subzone", "circle", "nogo", "measure", "pin", "radar", "ap", "remark"]);
+  assert.deepEqual(out.toolbar.slice(0, 10), ["select", "receiver", "zone", "subzone", "circle", "nogo", "measure", "pin", "ap", "remark"]);
   assert.deepEqual(out.tabs.slice(0, 2), ["live", "edit"]);
-  for (const id of ["ap", "radar"]) assert.ok(addons.slot("layers").some((l) => l.id === id || l.kind === id), id);
+  assert.ok(addons.slot("layers").some((l) => l.kind === "ap"));
 }
 
 function checkGood(out) {
@@ -290,4 +288,21 @@ test("an add-on that knows only pictures and tabs still works", async () => {
   assert.deepEqual(out.tabLoads, ["every-tab"]);
   assert.deepEqual(warnings, []);
   assert.equal(globalThis.sextantAddons.interface, 1);
+});
+
+test("Edit says that mmWave comes with Sextant: Radar, until its tool is there", () => {
+  delete globalThis.sextantAddons;
+  const floor = { name: "F", scale: 100, zones: [], subzones: [], receivers: [] };
+  const el = element("sextant-edit", { floor: "F" });
+  Object.assign(el, { _draft: { floor: [floor] }, _setup() {}, toggleAttribute() {} });
+  el.connectedCallback();
+  const line = 'The mmWave tool and a room\'s mmWave settings come with the add-on <a href="https://github.com/davidcoulson/sextant-radar" target="_blank" rel="noopener">Sextant: Radar</a>.';
+  assert.ok(said(el.render()).includes(line));
+  let drawn = 0;
+  el.requestUpdate = () => drawn++;
+  globalThis.sextantAddons = { interface: 1, pictures: [], tools: [{ id: "radar", order: 85, label: "mmWave", icon: "mdi:radar", tip: "", create: () => ({}) }] };
+  window.dispatchEvent(new Event("sextant-addons"));
+  assert.ok(drawn > 0, "drawn again when it arrives");
+  assert.doesNotMatch(said(el.render()), /Sextant: Radar/);
+  el.disconnectedCallback();
 });

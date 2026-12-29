@@ -128,7 +128,8 @@ where people are. What it adds, and what Sextant has in its place:
 - People: things given an owner place that person, by whichever of them is
   moving or most recently arrived, with a GPS tracker to fall back on when
   the house has lost them.
-- mmWave presence sensors (Everything Presence, Apollo R PRO-1 and other
+- With the add-on [Sextant: Radar](https://github.com/davidcoulson/sextant-radar),
+  mmWave presence sensors (Everything Presence, Apollo R PRO-1 and other
   LD2450 boards) on the plan: a thing near a target is put on it, a still
   target and a still thing make a pin nobody had to tap, and a target no
   device accounts for counts as an untracked person and keeps the room's

@@ -44,7 +44,8 @@ distance (about 30 s, Bermuda's timeout): the clean "who is home" signal.
 period (`position_timeout`, five minutes by default) so a brief gap does
 not blink someone out of a room; after it the thing leaves the map and
 all three read `unknown`. `sensor.sextant_position_accuracy` is the global
-self-test result. `sensor.sextant_untracked_people` counts the people the
+self-test result. `sensor.sextant_untracked_people`, made by the add-on
+[Sextant: Radar](https://github.com/davidcoulson/sextant-radar), counts the people the
 placed mmWave sensors see that no tracked thing accounts for, with the rooms
 they are in as `rooms` ([mmWave sensors](edit.md#mmwave-sensors)). Its
 `targets` list each one's room, floor and the sensors that see it, and a 3D
@@ -214,7 +215,7 @@ and each pet's tag; a watch left on the bedside table while its owner's
 phone is in the kitchen is a watch, not a person, and a wallet on the
 counter or luggage in a bedroom is listed but does not make the room
 occupied. A thing nobody owns (a guest's phone) counts by its class. A
-robot vacuum is not counted at all. A placed [mmWave
+robot vacuum is not counted at all. With the add-on Sextant: Radar a placed [mmWave
 sensor](edit.md#mmwave-sensors) counts too: the room is `on` while the
 radar has a track in it, device or no device, and stays `on` for the hold
 after the radar loses everyone (`mmwave_hold_s`, 10 s, or the room's own

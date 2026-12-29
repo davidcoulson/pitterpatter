@@ -7,7 +7,7 @@ every key of thing_classes), with nothing in the UI able to remove them.
 import asyncio
 
 import sextant
-from sextant import group_radar, ws
+from sextant import ws
 from sextant import storage as st
 from sextant import bermuda_source
 from conftest import make_hass
@@ -104,12 +104,10 @@ def test_a_thing_gone_quiet_keeps_its_radar_pin_times(tmp_path, monkeypatch):
     told = []
     monkeypatch.setitem(sextant._engine.hooks["forget"], "test", lambda ent: told.append((ent, ent in sextant._last_seen)))
     monkeypatch.setattr(sextant, "apitricords", [{"ent": "tile_live", "updated": 1.0}])
-    tables = (group_radar._radar_still, group_radar._radar_last_pin, group_radar._auto_pin_declined)
-    for table in tables:
-        monkeypatch.setitem(table, "tile_live", {"since": 1.0})
+    monkeypatch.setitem(sextant._auto_pin_declined, "tile_live", [{}])
     run(sextant.prune_stale_positions(sextant._engine, hass))
     assert sextant.apitricords == [], "it went quiet"
-    assert told == [] and all("tile_live" in table for table in tables)
+    assert told == [] and "tile_live" in sextant._auto_pin_declined
     _forget(hass, "tile_live")
     assert told == [("tile_live", False)], "once the core has forgotten it"
-    assert not any("tile_live" in table for table in tables)
+    assert "tile_live" not in sextant._auto_pin_declined

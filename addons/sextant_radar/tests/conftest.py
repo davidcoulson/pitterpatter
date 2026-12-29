@@ -6,6 +6,8 @@ import importlib.util
 import sys
 from pathlib import Path
 
+import pytest
+
 ADDON = Path(__file__).resolve().parents[1]
 REPO = ADDON.parents[1]
 
@@ -17,3 +19,14 @@ _spec.loader.exec_module(_stubs)  # installs the stubs and puts the core's custo
 sys.path.insert(0, str(ADDON / "custom_components"))
 
 make_hass = _stubs.make_hass
+
+import sextant  # noqa: E402 - on the path only now
+from sextant import tuning_page  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def radar_settings(monkeypatch):
+    """The settings the core declares while the add-on has an entry."""
+    spec = dict(sextant.TUNING_SPEC)
+    tuning_page.add(spec, tuning_page.RADAR_TUNING, {})
+    monkeypatch.setattr(sextant, "TUNING_SPEC", spec)

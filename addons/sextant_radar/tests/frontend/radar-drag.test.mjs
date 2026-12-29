@@ -10,9 +10,9 @@ import assert from "node:assert/strict";
 globalThis.ResizeObserver = class { observe() {} disconnect() {} };
 globalThis.requestAnimationFrame = () => 0;
 globalThis.cancelAnimationFrame = () => {};
-globalThis.window = globalThis.window || { devicePixelRatio: 1 };
-const { SextantMap } = await import("../../custom_components/sextant/frontend/sextant-map.js");
-const { radarRoomZone } = await import("../../custom_components/sextant/frontend/sextant-layer-radars.js");
+globalThis.window = Object.assign(new EventTarget(), { devicePixelRatio: 1 });
+const { SextantMap } = await import("../../../../custom_components/sextant/frontend/sextant-map.js");
+const { radarRoomZone } = await import("../../custom_components/sextant_radar/frontend/sextant-layer-radars.js");
 
 function fakeCanvas() {
   const ctx = new Proxy({}, { get: () => () => ({ addColorStop() {} }), set: () => true });
