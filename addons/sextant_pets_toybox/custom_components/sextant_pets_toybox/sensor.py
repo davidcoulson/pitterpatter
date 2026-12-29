@@ -10,7 +10,7 @@ from homeassistant.util import dt as dt_util
 
 from . import _parent_entries, core
 from .board import cat_board, holiday
-from .const import CORE_DEVICE
+from .const import CORE_DEVICE, DOMAIN
 
 
 async def async_setup_entry(hass, entry, async_add_entities) -> None:
@@ -27,6 +27,7 @@ async def async_setup_entry(hass, entry, async_add_entities) -> None:
         # Not device_info: a device belongs to one config entry, so that would make a second one.
         sensor.device_entry = device
     async_add_entities(sensors)
+    hass.data[f"{DOMAIN}_sensors"] = sensors   # for removal after an unload that failed
     entry.runtime_data = "ready"
 
 
