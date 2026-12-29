@@ -4,6 +4,7 @@ It imports nothing from Sextant: it asks the object in hass.data["sextant"]["api
 so a reload of Sextant's code never leaves it holding the old one.
 """
 import json
+import logging
 from pathlib import Path
 
 from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange, ConfigEntryState
@@ -14,6 +15,8 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from . import handover, requires, resources
 from .const import DOMAIN, INTERFACES, MIN_SEXTANT, PARENT, PARENT_NAME, PARENT_URL
+
+_LOGGER = logging.getLogger(__name__)
 
 # The version this module's code is, read at import (which runs in the import executor).
 _CODE_VERSION = json.loads((Path(__file__).parent / "manifest.json").read_text())["version"]
@@ -111,10 +114,21 @@ async def async_unload_entry(hass, entry) -> bool:
     """What it adds to hass.data goes here, as reload_code leaves it to this unload; the static paths stay (resources.py).
 
     Never the flags "<domain>_reloading" and "<domain>_reload_blocked": they are reload_code's."""
-    return await hass.config_entries.async_unload_platforms(entry, _PLATFORMS)
+    if not await hass.config_entries.async_unload_platforms(entry, _PLATFORMS):
+        return False
+    hass.data.pop(f"{DOMAIN}_sensors", None)
+    return True
 
 
 async def async_remove_entry(hass, entry) -> None:
     """Drop its notice, which one removed while it waited would leave until a restart, and give the sensors back."""
     ir.async_delete_issue(hass, DOMAIN, f"needs_{PARENT}")
+    # Home Assistant removes the entry whatever its unload said, and the registry does not move a loaded entity.
+    for sensor in hass.data.pop(f"{DOMAIN}_sensors", ()):
+        if sensor.hass is None:   # a disabled one was never loaded
+            continue
+        try:
+            await sensor.async_remove()
+        except Exception:
+            _LOGGER.exception("Could not remove %s cleanly", sensor.entity_id)
     handover.give_back(hass)

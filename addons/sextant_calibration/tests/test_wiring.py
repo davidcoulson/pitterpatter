@@ -23,6 +23,10 @@ SERVICES = ("start_calibration", "cancel_calibration", "apply_corrections", "res
 run = asyncio.run
 
 
+def _windows():
+    return {pair: calibration.SampleWindow(values) for pair, values in SAMPLES.items()}
+
+
 def _placed(tmp_path, *, auto=False, make=_house):
     """A house whose core has a layout, and in which a run is a real task that is never done by itself."""
     house = make(tmp_path)
@@ -120,7 +124,7 @@ def test_unload_stops_the_run_saves_the_window_and_takes_every_registration_back
 
     async def scenario():
         cal = await _set_up(house)
-        cal["samples"].update(SAMPLES)
+        cal["samples"].update(_windows())
         assert _runs() == [cal["task"]]
         task = cal["task"]
         await _unload(house)
@@ -231,7 +235,7 @@ def test_a_call_during_or_after_an_unload_is_refused_and_changes_nothing(tmp_pat
 
     async def scenario():
         cal = await _set_up(house)
-        cal["samples"].update(SAMPLES)
+        cal["samples"].update(_windows())
         _solved(house, cal)
         act, before = api.command(hass, COMMANDS[1]), house.api.proxies()
         held = {name: api.service(hass, name) for name in SERVICES}   # as a call that is on its way holds them
@@ -266,7 +270,7 @@ def test_an_apply_in_flight_at_an_unload_is_finished_and_its_window_is_the_one_s
 
     async def scenario():
         cal = await _set_up(house)
-        cal["samples"].update(SAMPLES)
+        cal["samples"].update(_windows())
         _solved(house, cal)
         pushed = asyncio.Event()
 
@@ -296,7 +300,7 @@ def test_an_unload_waits_only_so_long_for_an_action_that_is_stuck_in_the_core(tm
 
     async def scenario():
         cal = await _set_up(house)
-        cal["samples"].update(SAMPLES)
+        cal["samples"].update(_windows())
 
         async def stuck(floor):
             await asyncio.Event().wait()
@@ -521,7 +525,7 @@ def test_a_cycle_while_an_unload_saves_the_window_says_nothing(tmp_path, caplog)
     async def scenario():
         cal = await _set_up(house)
         await st.load_layout(hass)
-        cal["samples"].update(SAMPLES)
+        cal["samples"].update(_windows())
         store, cycles = calibration._store(hass), []
         save = store.async_save
 
@@ -592,7 +596,7 @@ def test_home_assistant_stopping_saves_the_window(tmp_path):
 
     async def scenario():
         cal = await _set_up(house)
-        cal["samples"].update(SAMPLES)
+        cal["samples"].update(_windows())
         await house.listeners["homeassistant_stop"](None)
         assert _runs() == [] and house.hass._store_backing[STORE_KEY]["samples"] == SAMPLES
     run(scenario())

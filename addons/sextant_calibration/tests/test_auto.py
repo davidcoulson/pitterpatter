@@ -903,3 +903,146 @@ def test_the_window_has_one_store(tmp_path, monkeypatch):
     run(calibration.save(hass))
     run(calibration.save(hass))
     assert made == [(1, "sextant_calibration_state")]
+
+
+def test_the_saved_window_ages_from_its_last_sample_not_from_the_save(tmp_path, monkeypatch):
+    hass = house(tmp_path)
+    cal = calibration.get_state(hass)
+    _clock(monkeypatch)
+    now = calibration.time.time
+    cal["receivers"] = calibration.receiver_map(sextant.api.get(hass).proxies())
+    tx, rx = list(cal["receivers"])[:2]
+
+    async def ranges():
+        return {"pairs": {f"{tx}|{rx}": [2.0]}, "matched": [], "source": "dump"}
+    monkeypatch.setattr(sextant.api.get(hass), "proxy_ranges", ranges)
+    run(calibration.round_once(hass, cal))
+    sampled_at = now()
+
+    def restored():
+        hass.data.pop("sextant_calibration")
+        state = calibration.get_state(hass)
+        run(calibration.restore(hass))
+        return state
+
+    monkeypatch.setattr(calibration, "time", types.SimpleNamespace(time=lambda: sampled_at + 3600))
+    run(calibration.save(hass))
+    assert hass._store_backing["sextant_calibration_state"]["saved_at"] == sampled_at
+    again = restored()
+    run(calibration.save(hass))   # as every stop does: it must not make the window any younger
+    assert restored()["samples"] and again["samples"]
+
+    monkeypatch.setattr(calibration, "time", types.SimpleNamespace(time=lambda: sampled_at + calibration.STATE_MAX_AGE + 1))
+    _no_tasks(hass)
+    state = calibration.get_state(hass)
+    run(calibration.set_auto(hass, True))
+    assert state["samples"] == {}
+
+
+def _two_pairs(tmp_path, monkeypatch):
+    """A house on a faked clock; ``heard`` is what the next rounds report."""
+    hass = house(tmp_path)
+    cal = calibration.get_state(hass)
+    _clock(monkeypatch)
+    cal["receivers"] = calibration.receiver_map(sextant.api.get(hass).proxies())
+    a, b, c = list(cal["receivers"])[:3]
+    live, silent = f"{a}|{b}", f"{a}|{c}"
+    heard = {live: [2.0], silent: [3.0]}
+
+    async def ranges():
+        return {"pairs": dict(heard), "matched": [], "source": "dump"}
+    monkeypatch.setattr(sextant.api.get(hass), "proxy_ranges", ranges)
+    return hass, cal, heard, live, silent
+
+
+def _later(monkeypatch, seconds):
+    now = calibration.time.time() + seconds
+    monkeypatch.setattr(calibration, "time", types.SimpleNamespace(time=lambda: now))
+
+
+def _restored(hass):
+    hass.data.pop("sextant_calibration")
+    state = calibration.get_state(hass)
+    run(calibration.restore(hass))
+    return state
+
+
+def test_a_pair_that_fell_silent_ages_by_itself_through_a_save_and_a_restore(tmp_path, monkeypatch):
+    hass, cal, heard, live, silent = _two_pairs(tmp_path, monkeypatch)
+    run(calibration.round_once(hass, cal))
+    del heard[silent]
+    _later(monkeypatch, calibration.STATE_MAX_AGE - 10)
+    run(calibration.round_once(hass, cal))
+    run(calibration.save(hass))
+    saved = hass._store_backing["sextant_calibration_state"]
+    assert saved["saved_at"] == saved["sampled_at"][live] and saved["sampled_at"][silent] < saved["saved_at"]
+    _later(monkeypatch, 20)
+    assert list(_restored(hass)["samples"]) == [live]
+
+
+def test_a_running_auto_loop_drops_the_silent_pair_and_keeps_the_live_one(tmp_path, monkeypatch):
+    hass, cal, heard, live, silent = _two_pairs(tmp_path, monkeypatch)
+
+    async def no_solve(*_):
+        pass
+    monkeypatch.setattr(calibration, "auto_solve_and_apply", no_solve)
+    _background(hass)
+
+    async def days():
+        await calibration.set_auto(hass, True)
+        started = calibration.time.time()
+        while silent not in cal["samples"]:
+            await asyncio.sleep(0)
+        del heard[silent]
+        while calibration.time.time() < started + calibration.STATE_MAX_AGE + 1000:
+            await asyncio.sleep(0)
+        kept = list(cal["samples"])
+        await calibration.shutdown(hass)
+        return kept
+    assert run(days()) == [live]
+
+
+def test_a_proxy_that_returns_starts_a_new_window(tmp_path, monkeypatch):
+    hass, cal, heard, _live, silent = _two_pairs(tmp_path, monkeypatch)
+    run(calibration.round_once(hass, cal))
+    _later(monkeypatch, calibration.STATE_MAX_AGE + 1)
+    heard[silent] = [4.0]
+    run(calibration.round_once(hass, cal))
+    assert list(cal["samples"][silent]) == [4.0]
+
+
+@pytest.mark.parametrize("shift", [-3600, calibration.STATE_MAX_AGE + 1])
+def test_readings_too_old_or_from_the_future_are_not_used(tmp_path, monkeypatch, shift):
+    hass, cal, _heard, _live, _silent = _two_pairs(tmp_path, monkeypatch)
+    run(calibration.round_once(hass, cal))
+    _later(monkeypatch, shift)
+    assert calibration.status(cal)["pair_counts"] == {}
+    assert calibration.window(hass) == {}
+    with pytest.raises(ValueError, match="usable"):
+        run(calibration.action(hass, SOLVE))
+
+
+def test_a_clock_put_back_a_little_costs_nothing(tmp_path, monkeypatch):
+    hass, cal, _heard, live, silent = _two_pairs(tmp_path, monkeypatch)
+    run(calibration.round_once(hass, cal))
+    _later(monkeypatch, -5)
+    assert list(calibration.window(hass)) == [live, silent]
+
+
+def test_a_manual_runs_readings_stay_while_it_runs(tmp_path, monkeypatch):
+    hass, cal, _heard, live, silent = _two_pairs(tmp_path, monkeypatch)
+    run(calibration.round_once(hass, cal))
+    cal.update(mode="manual", state="sampling")
+    _later(monkeypatch, -3600)   # the clock was set back
+    assert list(calibration.window(hass)) == [live, silent]
+
+
+def test_a_saved_window_without_times_for_each_pair_still_restores(tmp_path, monkeypatch):
+    hass, cal, _heard, live, silent = _two_pairs(tmp_path, monkeypatch)
+    run(calibration.round_once(hass, cal))
+    run(calibration.save(hass))
+    del hass._store_backing["sextant_calibration_state"]["sampled_at"]
+    _later(monkeypatch, 3600)
+    again = _restored(hass)
+    assert list(again["samples"]) == [live, silent]
+    assert {w.at for w in again["samples"].values()} == {calibration.time.time() - 3600}

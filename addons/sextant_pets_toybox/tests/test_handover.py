@@ -185,3 +185,23 @@ def test_a_fresh_install_with_no_old_entries_creates_them_under_the_same_ids(tmp
     _set_up(house)
     # Nothing holds the two ids, so the platform's sensors get them (test_sensors.py pins what they ask for).
     assert house.released == house.moved == [] and house.platforms == ["sensor"]
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_removed_after_a_failed_unload_the_loaded_sensors_are_removed_first(tmp_path, fails):
+    house = _with_sensors(tmp_path, platform=DOMAIN)
+
+    def loaded(entity_id):
+        async def async_remove():
+            if fails and entity_id == CAT_ACTIVITY_ENTITY_ID:
+                raise RuntimeError("busy")
+            house.registry.states[entity_id] = {"restored": True}
+
+        house.registry.states[entity_id] = {}
+        return types.SimpleNamespace(hass=house.hass, entity_id=entity_id, async_remove=async_remove)
+
+    house.hass.data[f"{DOMAIN}_sensors"] = [loaded(entity_id) for entity_id in IDS]
+    asyncio.run(toybox.async_remove_entry(house.hass, house.entry))
+    owners = [platform for platform, *_ in _owners(house).values()]
+    assert owners == [DOMAIN if fails else "sextant", "sextant"]   # one that will not go keeps neither from trying
+    assert f"{DOMAIN}_sensors" not in house.hass.data
