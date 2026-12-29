@@ -2,6 +2,9 @@
 
 # Advice
 
+> Advice comes with the add-on [Sextant: Lab](https://github.com/davidcoulson/sextant-lab). Without it the
+> page only says so. The rest of this page describes what the add-on does.
+
 ![The Advice page: one change plan per floor, worst floor first, each with its own tally and a button that marks every suggested spot on the plan](../img/screenshots/sextant-advice.png)
 
 Which rooms the proxies serve worst, and where one more would help. Press

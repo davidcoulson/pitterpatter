@@ -82,7 +82,7 @@ The rest of this page goes into the details.
 | Position history | no | session trail | scrubber, hours to days | scrubber, hours to days |
 | Panel | config flow | iframe with a pasted token | dark iframe panel | native Home Assistant panel |
 | Manage Bermuda from the panel | n/a | no | no | track, untrack, Find My, Tiles, global options |
-| Stability KPI and baselines | no | no | no | yes |
+| Stability KPI and baselines | no | no | no | with the add-on Sextant: Lab |
 | Live tuning | options flow | no | no | every knob, no restart |
 | Units | metres | metres | metres | Home Assistant's unit system |
 | Map card | no | yes | with proxy status | same renderer as the panel |
@@ -105,7 +105,7 @@ where people are. What it adds, and what Sextant has in its place:
 | Presence sensors and camera person counts linked to a zone | Radars, presence, motion, door and media sensors and number tests [per room](occupancy.md#every-kind-of-sensor-a-room-can-use) |
 | Follow me: music moves with a person, after asking | Not built in. [A recipe](recipes.md#music-follows-a-person) does it with an automation |
 | Suggestions that ask before changing lights, and learn from the answers | Not built in. Sextant says who is where and leaves acting on it to your automations |
-| Proxy placement from a model of the expected error, weighted by where people spend time | [Advice](advice.md) from the measured error and how well the proxies cover each room, with each room's share of people's time beside it |
+| Proxy placement from a model of the expected error, weighted by where people spend time | [Advice](advice.md) (with the add-on Sextant: Lab) from the measured error and how well the proxies cover each room, with each room's share of people's time beside it |
 | Administrators only by default, with a switch to open it to everyone | Everyone can look and administrators change things: [who can see and change what](install.md#who-can-see-and-change-what) |
 | Swedish and English | English |
 

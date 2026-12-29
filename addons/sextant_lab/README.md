@@ -46,7 +46,7 @@ It adds two pages to Sextant, behind Setup and for administrators only.
 
 ## The Advice page
 
-It takes the place of Sextant's own.
+It opens in the Advice tab of Sextant's panel.
 
 - **Where a proxy would help**: the rooms the proxies serve worst, with spots
   for new ones that you can show on the plan, and a map of the error to expect.

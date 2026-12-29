@@ -358,11 +358,12 @@ file in `config/sextant_maps/`) overrides the floor's plan.
 - Websocket commands, all request/response: `layout/get`, `layout/save`,
   `receivers`, `scanner_linking`, `beacon_links`, `adjust_zones`,
   `calibration/status` and `calibration/action` (answered by the add-on
-  Sextant: Calibration; an error without it), `history/index`,
-  `history/get`, `history/clear`, `kpi`, `kpi/baselines`,
-  `kpi/baseline/save`, `kpi/baseline/delete`, `tuning/set`,
+  Sextant: Calibration; an error without it), `kpi`, `kpi/baselines`,
+  `kpi/baseline/save`, `kpi/baseline/delete`, `receiver_report` and `advice`
+  (answered by the add-on Sextant: Lab; an error without it), `history/index`,
+  `history/get`, `history/clear`, `tuning/set`,
   `thing/tune`, `selftest`, `truth/mark`, `truth/list`,
-  `truth/delete`, `truth/evaluate`, `truth/health`, `truth/apply`, `proxy/info`, `advice`,
+  `truth/delete`, `truth/evaluate`, `truth/health`, `truth/apply`, `proxy/info`,
   `snapshots/list`, `snapshots/restore`, `thing/forget`,
   `person/trackers/set`, and under `bermuda/`: `candidates`,
   `tracked`, `track`, `scanners`, `scanner_ranging`, `options`,

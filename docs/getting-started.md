@@ -104,7 +104,8 @@ in the wrong room:
 
 - **Is it heard by at least three proxies?** The side panel lists them.
   Fewer, and it can only be placed near the loudest one. The
-  [Advice](advice.md) page says which rooms are short of proxies and
+  [Advice](advice.md) page of the add-on
+  [Sextant: Lab](https://github.com/davidcoulson/sextant-lab) says which rooms are short of proxies and
   where one more would help most.
 - **Are the proxies where the plan says they are?** A proxy placed a room
   away pulls everything toward the wrong room.
