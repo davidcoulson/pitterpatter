@@ -278,7 +278,7 @@ websocket commands, for administrators: `sextant/kpi`,
 ## While it is not loaded
 
 The Advice page only says where Advice comes from, and the Lab page is not
-there, and the websocket commands above answer with an error. Positions, rooms
+there, and the websocket commands above answer with the error `sextant_error`. Positions, rooms
 and Sextant's sensors are not affected, including
 `sensor.sextant_position_accuracy`.
 

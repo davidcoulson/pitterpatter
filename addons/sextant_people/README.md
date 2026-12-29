@@ -72,9 +72,9 @@ Not heard for a couple of minutes, a person is held in the last place they were
 put: they have not left the house. That hold ends early in two cases.
 
 **GPS has seen them go.** A fix made since the last sighting, outside the home
-zone and at least `gps_leave_m` (200 m) from home, ends the hold at once, and the
-person is `away` now rather than when `away_after_secs` runs out. The departure
-is stamped at the last sighting.
+zone and at least `gps_leave_m` (200 m) from home after taking off its accuracy,
+ends the hold at once, and the person is `away` now rather than when
+`away_after_secs` runs out. The departure is stamped at the last sighting.
 
 - Any of their GPS sources can see it: the first in their order is read, unless
   another has a fix from since that sighting that shows the departure while the

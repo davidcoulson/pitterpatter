@@ -54,8 +54,8 @@ comes ahead of GPS. Their location sensor then reads:
 Wi-Fi that would start a new visit (an arrival) must read home for
 `wifi_confirm_secs` (5 minutes) first, since a router holds a client for minutes
 after it left. A visit already under way is carried on at once. There is no wait
-in the first five minutes after a restart, or just after a spell in which Wi-Fi
-could not be read. Their `device_tracker.<person>_sextant` reads `home` with
+in the first five minutes after a restart, nor, once Wi-Fi can be read again
+after a gap, for someone it had been keeping home. Their `device_tracker.<person>_sextant` reads `home` with
 source type `router`.
 
 With [Sextant: People](https://github.com/davidcoulson/sextant-people) as well,

@@ -79,15 +79,17 @@ place, and the new ones.
 What it decided, and the three figures, show beside each floor's result.
 
 The self-test is taken on readings the new corrections were not worked out
-from: the newest third of each pair's readings. A pair of proxies with fewer
+from: the newest third of each pair's readings, at least five. The three readings
+just before those are left out of both. A pair of proxies with fewer
 than thirteen readings is used whole, for both. When the self-test can place
 fewer than three of the floor's proxies it gives no verdict, and auto
 calibration goes by the fit alone: it uses the new set unless the fit's own
 error got worse.
 
 Where a floor has location pins, the same three cases are also scored on them.
-That figure uses distances alone (no fingerprint) and only the pins that kept
-their raw readings. It is only shown; nothing is decided on it. Proxies sit high and on
+That figure is the median of the pins' own median errors. It uses distances
+alone (no fingerprint) and only the pins that kept their raw readings and can be
+placed in all three cases. It is only shown; nothing is decided on it. Proxies sit high and on
 walls, phones and watches do not, and the two can rank a calibration
 differently.
 

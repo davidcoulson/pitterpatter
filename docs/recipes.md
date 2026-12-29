@@ -209,14 +209,19 @@ actions:
 
 ### A phone left behind
 
-Needs a watch or tag that leaves the house with you. While a phone that
-gives your location is heard at home, you are home, whatever GPS says. So on
-**Things**, open the phone and set **Gives the owner's location** to **No**:
-your own room sensors then follow the watch or tag alone. With
-[Sextant: Wi-Fi](https://github.com/davidcoulson/sextant-wifi), also remove the phone under *Wi-Fi keeps them home*
-on the People card, and with [Sextant: People](https://github.com/davidcoulson/sextant-people) do not pick the phone's
-app as a GPS source. You are away about 15 minutes after the watch was last
-heard. A watch left at home too sends nothing.
+Needs a watch or tag of yours that leaves the house with you. While a phone
+that gives your location is heard at home, you are home, whatever GPS says. So
+on **Things**, open the phone and set **Gives the owner's location** to **No**;
+on a tag, set it to **Yes** (a watch does it already). Your own room sensors
+then follow the watch or tag alone. With
+[Sextant: Wi-Fi](https://github.com/davidcoulson/sextant-wifi), also remove the phone, and anything else of yours that
+stays at home, under *Wi-Fi keeps them home* on the People card. With
+[Sextant: People](https://github.com/davidcoulson/sextant-people), do not pick the phone's app as a GPS source.
+
+By Bluetooth alone the message comes about 20 minutes after the watch or tag was
+last heard: 15 until you are away, and the 5 in the automation. Another GPS
+source that goes with you can make it sooner, and Wi-Fi that still hears your
+watch makes it later. If the watch or tag stayed at home too, no message comes.
 
 ```yaml
 alias: Alex left his phone
