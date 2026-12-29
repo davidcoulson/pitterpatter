@@ -118,8 +118,8 @@ or more, the two at least 0.3 m apart. The result lists each proxy's factor, and
 factor below 0.5 or above 2, or from fewer than three pairs. Proxies with no
 samples, or that Bermuda's readings could not be matched to, are listed too. Factors stay between 0.2 and 5.
 
-**Reset** removes all the floor's corrections, including those you set by hand
-on proxies left out of calibration (below).
+**Reset** removes the floor's corrections. A proxy left out of calibration
+(below) keeps its own.
 
 ### When to calibrate again
 
@@ -131,8 +131,8 @@ the corrections were learned against distances measured at the old scale.
 
 To keep calibration away from one proxy, turn on *Leave this proxy's correction
 alone* in its panel on Sextant's Edit page. The proxy is kept out of the fit,
-and a run never overwrites a correction you set. **Reset** still removes it, so
-note it down before you reset the floor.
+and neither a run nor **Reset** touches a correction you set. (With Sextant
+2026.12.29.5 or older, **Reset** removes it too: note it down first.)
 
 This is for a proxy whose distances are wrong in a way one factor cannot fix.
 A wall tablet acting as a proxy read 3.2 m for something 2.1 m away and 2.5 m

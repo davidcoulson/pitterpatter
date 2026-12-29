@@ -58,8 +58,9 @@ apply_corrections:
 reset_corrections:
   name: Reset calibration corrections
   description: >-
-    Remove the stored per-proxy corrections for a floor, returning every
-    proxy to an uncorrected distance.
+    Remove the stored per-proxy corrections for a floor, returning its
+    proxies to an uncorrected distance. A proxy whose correction is to be
+    left alone (Edit page) keeps it.
   fields:
     floor:
       name: Floor

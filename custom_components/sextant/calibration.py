@@ -533,6 +533,8 @@ async def reset_corrections(hass, floor_name: str) -> int:
 
         removed = 0
         for receiver in floor.get("receivers", []):
+            if receiver.get("calibrate") is False:
+                continue           # its correction is the user's, not ours
             if receiver.pop("correction", None) is not None:
                 removed += 1
         # Offsets Sextant wrote into Bermuda for this floor's scanners go back to
