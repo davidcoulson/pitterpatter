@@ -36,6 +36,7 @@ from homeassistant.config_entries import ConfigEntryChange, ConfigEntryState
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.loader import DATA_CUSTOM_COMPONENTS, DATA_INTEGRATIONS, async_get_custom_components
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.json import json_bytes
 import logging
 import asyncio
 from datetime import datetime, timezone
@@ -1428,12 +1429,13 @@ def _wifi_state(hass, engine) -> dict | None:
     return hass.data.get(_WIFI_SECTION)
 
 
-def _wifi_hand_over(hass, engine) -> None:
+def _wifi_hand_over(hass, engine, changed: bool = True) -> None:
     owner = next(iter(engine.hooks["presence"]), None)
     if owner not in (None, "wifi") and (heat := hass.data.pop(_WIFI_HEAT, None)):
         _presence(engine).restore({"heat": heat})
     if carried := hass.data.get(_WIFI_SECTION):
-        _presence(engine).restore({part: value for part, value in carried.items() if part != "moved"})
+        if changed:   # restoring clears how long a tracker has been unavailable
+            _presence(engine).restore({part: value for part, value in carried.items() if part != "moved"})
         # An add-on's source drops them now, and saves; the core's waits for its map to be read (_wifi_reclaim).
         if owner not in (None, "wifi") and (drop := engine.hooks["floor_moved"].get(owner)):
             for floor in carried.pop("moved", ()):
@@ -1488,9 +1490,10 @@ def _sync_addons(hass) -> None:
     _wifi_state(hass, _engine)   # from the source that is going, for the one that comes
     if api_mod.yields(hass, ADDON_PEOPLE_APPLE):
         group_apple.disown()
-    kept, had = _people_state(hass, _engine), _people(_engine)
+    kept, had, heard = _people_state(hass, _engine), _people(_engine), _presence(_engine)
     _engine.hooks = made
-    _wifi_hand_over(hass, _engine)
+    hears = _presence(_engine)   # an add-on's is wrapped anew at every sync, as People's is
+    _wifi_hand_over(hass, _engine, getattr(hears, "source", hears) is not getattr(heard, "source", heard))
     has = _people(_engine)
     if getattr(has, "source", has) is not getattr(had, "source", had):   # an add-on's is wrapped anew at every sync
         has.restore(copy.deepcopy(kept))
@@ -1535,12 +1538,25 @@ def _tuning_with(registered) -> tuple[dict, dict]:
     return spec, page
 
 
+def _sendable(value) -> bool:
+    """Whether the pages can be sent this: one setting they cannot be sent breaks them all."""
+    try:
+        json.dumps(value, allow_nan=False)   # json_bytes makes a NaN or an infinity a null
+        json_bytes(value)
+    except (TypeError, ValueError):
+        return False
+    return True
+
+
 def _put_tuning(spec, page, addon, blocks) -> None:
     keys = [key for _, _, settings in blocks for key in settings]
     if gone := sorted(REMOVED_TUNING.intersection(keys)):
         raise ValueError(f"no longer settings, and dropped at every save: {gone}")
-    for _, _, settings in blocks:
-        for key, (declared, _label, _help) in settings.items():
+    for group, after, settings in blocks:
+        for name in (group, after or "", *settings):
+            if not (isinstance(name, str) and _sendable(name)):
+                raise ValueError(f"not the name of a setting or group: {name!r}")
+        for key, (declared, label, text) in settings.items():
             try:
                 default, kind, *limits = declared
                 if kind is bool:
@@ -1551,6 +1567,8 @@ def _put_tuning(spec, page, addon, blocks) -> None:
                     good = isinstance(default, dict) and limits[0] <= limits[1]
                 else:
                     good = kind in (int, float) and limits[0] <= default <= limits[1]
+                good = (good and isinstance(declared, (tuple, list)) and _sendable([default, *limits, label, text])
+                        and all(t is None or isinstance(t, str) for t in (label, text)))
             except (TypeError, ValueError, IndexError):
                 good = False
             if not good:
@@ -10969,7 +10987,7 @@ class SextantFrontendView(HomeAssistantView):
             return web.Response(status=404, text="File not found")
 
         if not await request.app["hass"].async_add_executor_job(frontend_path.is_file):
-            _LOGGER.error(f"Requested file not found: {frontend_path}")
+            _LOGGER.debug("Requested file not found: %s", frontend_path)   # no login: anybody could fill the log
             return web.Response(status=404, text="File not found")
 
         response = web.FileResponse(path=str(frontend_path))

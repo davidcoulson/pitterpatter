@@ -813,6 +813,7 @@ def _shown_presence(addon: str, source):
         """An add-on reads its map before it registers."""
 
     return types.SimpleNamespace(
+        source=source,   # the wrapper is made anew at every sync: this says whether the source is the same
         begin=view, load=loaded, save=saved,
         sample=lambda hass, layout, *rest: sample(hass, _shown(layout, SHARED_SECTIONS), *rest),
         clients=guard("clients", dict, lambda answer: isinstance(answer, dict) and _mapping_of_rows(answer)),

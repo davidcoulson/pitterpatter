@@ -1100,6 +1100,8 @@ async def ws_calibration_status(hass, connection, msg):
 @websocket_api.require_admin
 @websocket_api.async_response
 async def ws_calibration_action(hass, connection, msg):
+    if msg["action"] == "auto" and "enabled" not in msg:
+        return _error(connection, msg, 'The "auto" action needs "enabled": true or false')
     await _to_addon(hass, connection, msg, api.NO_CALIBRATION)
 
 

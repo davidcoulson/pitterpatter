@@ -225,6 +225,41 @@ def test_an_add_on_s_floor_cells_that_fail_count_nothing(hass, answer):
     assert sextant._engine.hooks["floor_cells"][ADDON_WIFI]("F") == 0
 
 
+def test_a_sync_that_keeps_the_source_hands_it_nothing_again(hass, monkeypatch):
+    """Restoring clears how long a tracker has been unavailable."""
+    monkeypatch.setattr(group_wifi, "_unavailable_since", {})
+    mine, restored = Source(), []
+    mine.restore = restored.append
+    hass.data[sextant._WIFI_SECTION] = {"aps": {"m": {}}, "matches": {}}
+    _own(hass, ADDON_WIFI)
+    api.get(hass).register_hook(ADDON_WIFI, "presence", mine)
+    sextant._sync_addons(hass)
+    assert [given for given in restored if "heat" not in given] == [{"aps": {"m": {}}, "matches": {}}]   # it came: given once
+    mine.store = {"aps": {"new": {}}, "matches": {}}
+    hass.config_entries.by_domain.clear()
+    group_wifi._unavailable_since["t"] = 1.0
+    sextant._sync_addons(hass)   # it went: the core's source takes what it had
+    assert group_wifi._unavailable_since == {} and "new" in group_wifi._wifi_store["aps"]
+    group_wifi._unavailable_since["t"] = 1.0
+    sextant._sync_addons(hass)
+    assert group_wifi._unavailable_since == {"t": 1.0}
+
+
+def test_the_carried_state_is_there_after_a_code_reload(hass):
+    """The reload drops hass.data and the modules: what is restored comes from the runtime file, to the source there already is."""
+    sextant._sync_addons(hass)
+    learned = {"m": {"floors": {"F": 1.0}, "rooms": {}}}   # an empty footprint is dropped at the restore
+    group_wifi._wifi_store.update(aps=dict(learned))
+    asyncio.run(sextant._save_runtime(hass))
+    asyncio.run(sextant._reset_runtime_state(hass))
+    assert sextant._WIFI_SECTION not in hass.data
+    group_wifi._wifi_store.update(aps={}, matches={})   # as a new module has it
+    hass.data["sextant"] = {"layout": LAYOUT}
+    sextant._sync_addons(hass)
+    asyncio.run(sextant._restore_runtime(hass))
+    assert group_wifi._wifi_store["aps"] == learned
+
+
 def test_a_registration_the_core_cannot_take_up_leaves_nothing(hass, monkeypatch):
     _own(hass, ADDON_WIFI)
     real = sextant._sync_addons
