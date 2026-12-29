@@ -643,6 +643,22 @@ def test_the_accuracy_sensor_s_self_test_reads_the_add_on_s_window_or_none(tmp_p
     asyncio.run(scenario())
 
 
+@pytest.mark.parametrize("declared, label, text", [
+    ((1.0, float, 0.0, 2.0), {"a set"}, "Help"),
+    ((1.0, float, 0.0, 2.0), "Label", 7),
+    (({"a": object()}, dict, 0.0, 2.0), "Label", "Help"),
+    (({"a": float("nan")}, dict, 0.0, 2.0), "Label", "Help"),
+    ((float("inf"), float, 0.0, float("inf")), "Label", "Help"),
+])
+def test_a_setting_the_pages_could_not_be_sent_is_refused(declared, label, text):
+    with pytest.raises(ValueError, match="not a declaration of a setting"):
+        sextant._put_tuning(dict(sextant._CORE_TUNING[0]), {}, ADDON_CALIBRATION, [("g", "", {"new_one": (declared, label, text)})])
+
+
+def test_a_setting_with_no_text_registers():
+    sextant._put_tuning(dict(sextant._CORE_TUNING[0]), {}, ADDON_CALIBRATION, [("g", "", {"new_one": ((1.0, float, 0.0, 2.0), None, None)})])
+
+
 def test_a_kind_of_registration_added_by_a_later_version_needs_no_restart(tmp_path):
     hass = _with_layout(tmp_path, {})
     hass.data[api.REGISTERED] = {"commands": {}}   # as a version before the other kinds left it
