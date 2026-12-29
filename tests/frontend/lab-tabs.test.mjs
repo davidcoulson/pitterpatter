@@ -1,5 +1,5 @@
-// What the panel does for Sextant: Lab: a tab gets the map code, "show-spots" opens the editor, and the cards that Lab
-// draws are left out of the core's pages while its tab is there.
+// What the panel does for Sextant: Lab: a tab gets the map code, "show-spots" opens the editor, and Advice is one line
+// until the add-on's tab takes its place.
 // Run: node --test tests/frontend/*.test.mjs
 import { elements } from "./fixtures/fake-dom.js";
 import { test, beforeEach } from "node:test";
@@ -26,12 +26,13 @@ test("a tab is loaded with the panel's map code", async () => {
   assert.equal(ctx.map.SextantMap, map.SextantMap);
 });
 
-test("show-spots opens the editor on that floor with the spots, from a tab as from the core's page", () => {
+test("show-spots opens the editor on that floor with the spots, from each of Lab's tabs", () => {
   const el = new (elements.get("sextant-panel"))();
   Object.assign(el, { requestUpdate() {}, performUpdate() {}, hass: { user: { is_admin: true }, states: {} }, _mode: "advice" });
   const spots = [{ x: 1, y: 2 }];
   const { _onShowSpots } = el;
-  globalThis.sextantAddons = { interface: 1, pictures: [], tabs: [lab] };
+  const advice = { ...lab, id: "advice", label: "Advice" };
+  globalThis.sextantAddons = { interface: 1, pictures: [], tabs: [advice, lab] };
   for (const mode of ["lab", "advice"]) {
     Object.assign(el, { _mode: mode, _data: { layout: { floor: [] } } });
     const page = el._renderMode();
@@ -42,20 +43,27 @@ test("show-spots opens the editor on that floor with the spots, from a tab as fr
   assert.equal(el._spots, spots);
 });
 
-test("the cards of Lab's tab are left out while it is there", () => {
+const text = (t) => (Array.isArray(t) ? t.map(text).join("") : t?.strings ? t.strings.map((s, i) => s + (i < t.values.length ? text(t.values[i]) : "")).join("") : typeof t === "string" ? t : "");
+
+test("without Sextant: Lab the Advice page says which add-on it comes with, and asks the server for nothing", () => {
   const el = new (elements.get("sextant-health"))();
-  const cards = ["_renderKpi", "_renderAccuracy", "_renderReplay", "_renderSelftest", "_renderReport", "_renderTuning", "_renderHistory", "_renderReceivers", "_renderProblem"];
-  const drawn = (section) => {
-    const seen = [];
-    for (const name of cards) el[name] = () => { seen.push(name); return ""; };
-    Object.assign(el, { performUpdate() {}, section, hass: { user: { is_admin: true } }, data: {} });
-    el._sections = { render: () => { seen.push("sections"); return ""; }, sync() {} };
-    el.render();
-    return seen.sort();
-  };
-  assert.deepEqual(drawn("tuning"), ["_renderAccuracy", "_renderHistory", "_renderKpi", "_renderReplay", "_renderTuning"]);
-  assert.deepEqual(drawn("proxies"), ["_renderProblem", "_renderReceivers", "_renderReport", "_renderSelftest", "sections"]);
-  globalThis.sextantAddons = { interface: 1, pictures: [], tabs: [lab] };
-  assert.deepEqual(drawn("tuning"), ["_renderHistory", "_renderTuning"]);
-  assert.deepEqual(drawn("proxies"), ["_renderProblem", "_renderReceivers", "sections"]);
+  const asked = [];
+  Object.assign(el, { performUpdate() {}, section: "advice", hass: { user: { is_admin: true }, callWS: async (m) => { asked.push(m.type); return {}; } }, data: {} });
+  el.updated(new Map());
+  const page = text(el.render());
+  assert.match(page, /come with the add-on <a href="https:\/\/github\.com\/davidcoulson\/sextant-lab"[^>]*>Sextant: Lab<\/a>/);
+  assert.doesNotMatch(page, /button/);
+  assert.deepEqual(asked, []);
+});
+
+test("Advice keeps its place among the tabs, and the add-on's takes it", () => {
+  const el = new (elements.get("sextant-panel"))();
+  Object.assign(el, { requestUpdate() {}, performUpdate() {}, hass: { user: { is_admin: true }, states: {} } });
+  const ids = () => el._tabs().modes.map(([id]) => id);
+  const before = ids();
+  assert.ok(before.includes("advice"));
+  globalThis.sextantAddons = { interface: 1, pictures: [], tabs: [{ ...lab, id: "advice", label: "Advice" }, lab] };
+  assert.deepEqual(ids(), [...before, "lab"]);
+  Object.assign(el, { _mode: "advice", _data: { layout: { floor: [] } } });
+  assert.match(el._renderMode().strings[0], /<sextant-addon-tab/);
 });

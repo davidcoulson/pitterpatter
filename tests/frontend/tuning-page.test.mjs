@@ -71,11 +71,6 @@ test("an older server's spec draws every setting under Other, and Apply sends th
   assert.deepEqual(await sends(OLD), sent);
 });
 
-test("Try a room setting lists the server's labels", () => {
-  assert.match(text(page(SPEC).el._renderReplay()), /Server's own name/);
-  assert.doesNotMatch(text(page(OLD).el._renderReplay()), /Room switch dwell/);
-});
-
 test("Apply leaves out a stored setting the server does not declare, which keeps it: its add-on is not running", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const { el, sent } = page(SPEC, { _tuning: { z_wait_s: 7, gone_kind: "auto", gone_map: { a: 1 }, gone_on: true } });
