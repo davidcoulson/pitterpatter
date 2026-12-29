@@ -98,6 +98,9 @@ def test_a_clearly_worse_third_reference_does_not_drag_the_match():
     # A third that matches nearly as well still counts.
     m = fp.match(thing, [*near, ref("third", 200.0, 0.60)], k=3)
     assert [slug for slug, _ in m["refs"]] == ["near", "beside", "third"]
+    # The limit itself, 1.3 times the best: 0.65 is in, just above it is out.
+    for off, kept in ((0.65, 3), (0.66, 2)):
+        assert len(fp.match(thing, [*near, ref("third", 200.0, off)], k=3)["refs"]) == kept
 
 
 def test_match_uses_missing_receivers_as_evidence_and_tolerates_nothing():

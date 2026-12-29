@@ -45,7 +45,7 @@ SCORE_SCALE = math.log(2.0)
 # References scoring worse than this multiple of the best are not averaged
 # in, even inside the k cut - a poor third neighbour would drag the fix.
 # Scores lie close together (the third best is 1.2x the best at the median),
-# so a loose cut never bites: at 3.0 a proxy 8 m off, at 1.5x the best, held a
+# so a loose cut hardly ever bites: at 3.0 a proxy 8 m off, at 1.5x the best, held a
 # still collar on the wrong side of a wall all night. Replayed over two days:
 # 1.4 mostly still lets that one in, 1.2 makes put-down things change rooms more.
 NEIGHBOUR_SCORE_RATIO = 1.3
@@ -493,10 +493,12 @@ def match(thing, refs, k=3, missing_m=12.0):
     """Place a thing vector against one floor's references.
 
     Returns None when nothing can be compared, else
-    {"x", "y", "conf", "score", "refs": [(slug, score), ...]} where the fix
-    is the inverse-score-weighted mean of the best ``k`` references (within
-    NEIGHBOUR_SCORE_RATIO of the best) and ``conf`` in (0, 1] falls with
-    the best score: 0.5 when the closest reference still disagrees with the
+    {"x", "y", "conf", "score", "ratio", "shared", "refs": [(slug, score), ...]}
+    where the fix is the mean of the best ``k`` references (those within
+    NEIGHBOUR_SCORE_RATIO of the best), each weighing 1 / (score + 0.05) ** 2.
+    The rest comes from the best reference alone: ``ratio`` is how far the thing
+    reads against it over the ``shared`` receivers, and ``conf`` in (0, 1] falls with
+    its score: 0.5 when the closest reference still disagrees with the
     thing by a factor of two on average.
     """
     if not thing or not refs:
