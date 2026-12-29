@@ -79,7 +79,7 @@ rises to the top. Set Find near back to Off when you're done.
 
 Give things an owner - **Belongs to**, a Home Assistant person - and two
 things follow. On Live, each owner gets a heading of their own (their
-picture, and where they are), which folds their things away with a click. And each owner gets four sensors of their own:
+picture, and where they are), which folds their things away with a click. And each owner gets these sensors of their own:
 `sensor.<person>_sextant_person_location` (the spot, or the room),
 `_sextant_person_room`, `_sextant_person_floor` and `_sextant_person_sleep` (and a
 `device_tracker.<person>_sextant`), with `via` naming the
@@ -88,7 +88,9 @@ where his phone is.
 A pet's are named `sensor.<pet>_sextant_pet_location`, `_sextant_pet_room` and
 `_sextant_pet_floor` instead (a pet is one whose things are all cat, dog or
 paw tags); an existing pet's sensors are renamed on the next start.
-`_sextant_person_sleep` ("Slept In") is the room they spent most of the night in,
+`_sextant_person_sleep` ("Slept In"), which comes with the add-on
+[Sextant: People](https://github.com/davidcoulson/sextant-people),
+is the room they spent most of the night in,
 22:00 to 06:00 by default (`sleep_start_hour`, `sleep_end_hour`); `minutes` has the
 time in each room ("Bedroom (Second Floor)"), `floor` the winner's floor, `night` the date the night began, and `tonight` is true while it is
 still counting (equal hours switch it off). It keeps last night's answer through the day and starts again at 22:00.
@@ -159,7 +161,8 @@ to say never takes a thing out of the running. The location sensor's
 
 Below the things, a **People** card lists each owner: where they read as
 being and how (by their things, the last place held while unheard, or a
-GPS tracker), and their **GPS sources** in order. Add the Companion app,
+GPS tracker), and, with the add-on
+[Sextant: People](https://github.com/davidcoulson/sextant-people), their **GPS sources** in order. Add the Companion app,
 Life360 or any `device_tracker` with coordinates; the first one that is
 neither broken nor stale is used once Sextant has lost the person. Another
 one still counts when its fix is the newer: down the road while the first

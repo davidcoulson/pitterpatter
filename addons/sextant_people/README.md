@@ -43,9 +43,9 @@ meantime is never told, nor may one be that falls in the moment of a reload.
 ## Removing
 
 Delete the **Sextant: People** entry under Settings > Devices & services, then
-remove the download in the Marketplace. Sextant then does this work itself again,
-with the same sensors. A later Sextant release will take its own part out; from
-then on, removing this add-on ends it. The stored settings stay.
+remove the download in the Marketplace. The events, GPS and Slept In end with it:
+Bluetooth and Wi-Fi alone then say who is home. The picked trackers, the settings
+and the nights stay stored, and are used again if you add it again.
 
 ## Problems and source
 

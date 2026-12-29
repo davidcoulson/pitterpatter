@@ -60,6 +60,11 @@ of the same shape — `sensor.<person>_sextant_person_location`, `_room` and
 `_floor` — placed by whichever of their things speaks for them (`via`), and a
 `device_tracker.<person>_sextant`.
 
+What is said here of GPS and the phone asked for its location, and the events
+of people [below](#events), come with the add-on [Sextant: People](https://github.com/davidcoulson/sextant-people),
+installed separately. Without it Bluetooth and Wi-Fi alone say who is home, and
+someone both have lost is `away` (`source: none`).
+
 While Sextant hears any of the person's things they are placed by BLE
 (`source: ble`). Not heard for a couple of minutes, the last place they were
 put stands (`source: held`): they have not left the house. Unless GPS has
@@ -161,7 +166,8 @@ minutes" is a state trigger on it, `to: Second Floor`, `for: "00:20:00"`.
 ### Events
 
 The same arrivals and departures are on the event bus, for a trigger that
-needs no state to compare:
+needs no state to compare. Those of people (arrived, left, room changed, first
+arrived, everyone left) come with the add-on [Sextant: People](https://github.com/davidcoulson/sextant-people):
 
 | Event | Fired when | Data |
 |---|---|---|
@@ -366,7 +372,7 @@ file in `config/sextant_maps/`) overrides the floor's plan.
   `thing/tune`, `selftest`, `truth/mark`, `truth/list`,
   `truth/delete`, `truth/evaluate`, `truth/health`, `truth/apply`, `proxy/info`,
   `snapshots/list`, `snapshots/restore`, `thing/forget`,
-  `person/trackers/set`, and under `bermuda/`: `candidates`,
+  `person/trackers/set` (needs the add-on Sextant: People; an error without it), and under `bermuda/`: `candidates`,
   `tracked`, `track`, `scanners`, `scanner_ranging`, `options`,
   `options/set`, `findmy`, `findmy/add`, `findmy/remove`, `tiles`,
   `tile_identities`, `tile/bind`, `tile/adopt`. All are prefixed
