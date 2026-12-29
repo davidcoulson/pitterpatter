@@ -1553,7 +1553,7 @@ def _put_tuning(spec, page, addon, blocks) -> None:
                     good = isinstance(default, dict) and limits[0] <= limits[1]
                 else:
                     good = kind in (int, float) and limits[0] <= default <= limits[1]
-                json.dumps(default, allow_nan=False)   # one the pages cannot be sent breaks them all
+                json.dumps([default, *limits], allow_nan=False)   # one the pages cannot be sent breaks them all
                 good = good and all(t is None or isinstance(t, str) for t in (label, text))
             except (TypeError, ValueError, IndexError):
                 good = False

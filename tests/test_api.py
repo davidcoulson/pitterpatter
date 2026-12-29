@@ -664,6 +664,8 @@ def test_calibration_auto_without_enabled_is_refused_and_not_sent_on(tmp_path):
     (({"a": object()}, dict, 0.0, 2.0), "Label", "Help"),
     (({"a": float("nan")}, dict, 0.0, 2.0), "Label", "Help"),
     ((float("inf"), float, 0.0, float("inf")), "Label", "Help"),
+    ((1.0, float, 0.0, float("inf")), "Label", "Help"),
+    (("a", str, ("a", object())), "Label", "Help"),
 ])
 def test_a_setting_the_pages_could_not_be_sent_is_refused(declared, label, text):
     with pytest.raises(ValueError, match="not a declaration of a setting"):
