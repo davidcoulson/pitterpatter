@@ -31,7 +31,7 @@ are drawn on the map when the fingerprint switch is on), and **It's
 actually here…** records a [location pin](live.md#location-pins). A thing with no fix shows *seen 40s
 ago* rather than a blank. A row of buttons over the map draws or hides the
 plan image, the labels, the trails, the spots, the proxies, the Wi-Fi
-access points placed on the plan, the solver's distance circles and the
+access points placed on the plan (with the add-on **Sextant: Wi-Fi**), the solver's distance circles and the
 fingerprint fix; each lights up while it is on.
 Labels names the rooms and the things (and whichever proxy you point at); a room's name sits at its most open point, so an L-shaped room's label is never in a corner or outside it,
 while Proxies and Wi-Fi (both off by default) draw the proxies and the access
@@ -263,7 +263,7 @@ With a thing selected, **Signal lines** (off by default, an Expert layer) draws 
 to every proxy the solver used for it this cycle. Each line is green when the
 proxy is close and red by ten metres, labelled with the distance, and thicker
 for the proxies the solver weighted most. A phone or watch also gets a dashed
-line to the Wi-Fi access point it is joined to, when its owner's Wi-Fi tracker
+line to the Wi-Fi access point it is joined to (with the add-on **Sextant: Wi-Fi**), when its owner's Wi-Fi tracker
 of the same kind is on an access point placed on this floor. The thing's
 [location pins](live.md#location-pins) carry their numbers while the lines are on.
 
@@ -287,7 +287,8 @@ the Edit page, where the Scale tool sets one.
 
 ## Wi-Fi signal
 
-With UniFi Network set up, the **Signal** switch over the map (admins only)
+This map comes with the add-on **Sextant: Wi-Fi**. With it and UniFi Network
+set up, the **Signal** switch over the map (admins only)
 colours the plan in one-metre squares by what the Wi-Fi is actually like
 there. The readings are what the UniFi controller reports for each wireless
 client: the signal its access point hears from it, in dBm. They are placed

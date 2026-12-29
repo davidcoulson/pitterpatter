@@ -132,8 +132,8 @@ A few more things it does:
   really is and Sextant works out better settings for your house.
 - **Robot vacuums and Wi-Fi.** Roborock vacuums and Ecovacs Deebots show up
   on the plan too, with the add-on
-  [Sextant: Vacuums](https://github.com/davidcoulson/sextant-vacuums). With UniFi, a phone on the home Wi-Fi keeps its owner
-  home.
+  [Sextant: Vacuums](https://github.com/davidcoulson/sextant-vacuums). With UniFi and the add-on
+  **Sextant: Wi-Fi**, a phone on the home Wi-Fi keeps its owner home.
 
 ## How it compares
 

@@ -73,7 +73,7 @@ sections and options, a person's rows, room options, Proxies sections, Live
 badges and details, card badges, tabs and pictures. The header of
 `custom_components/sextant/frontend/sextant-addons.js` is the contract: each list's fields, when they are called and what they are handed.
 A feature of the core's own registers with `builtin()`, as
-`sextant-layer-wifi.js` does.
+`sextant-layer-radar.js` does.
 
 `tests/frontend/fixtures/every-slot-addon.js` has a good and a failing
 registration in every list, and `every-slot.test.mjs` runs the pages with

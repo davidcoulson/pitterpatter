@@ -96,7 +96,7 @@ sources and no things, the first source alone speaks.
 So the phone reports promptly, the moment a person goes quiet (`stale_after_secs`,
 two minutes) Sextant asks their Home Assistant companion app (`notify.mobile_app_<device>`) for a fresh
 location, once per quiet spell. It is skipped when `gps_leave_m` is 0, and when GPS already shows them gone.
-Once Sextant has lost them (`presence: away`), a phone or watch of theirs still joined to one
+With the add-on **Sextant: Wi-Fi**, once Sextant has lost them (`presence: away`), a phone or watch of theirs still joined to one
 of the house's Wi-Fi access points keeps them home (`source: wifi`): the
 location is `home` (an access point's room is a guess, so no room), the floor is
 what that access point has been learned to mean, the
