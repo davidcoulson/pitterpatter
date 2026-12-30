@@ -532,28 +532,33 @@ test("the models are read again with every update while a thing is open, and a l
   assert.equal(el._models, null, "none rather than old ones");
 });
 
-test("the open thing's tie-breaker is a mark of its own on the map, on its own floor", () => {
+test("the open thing's tie-breaker and raw 3D are marks of their own on the map, each on its own floor", () => {
   const el = live({ selected: "phone", layout: { thing_colors: { phone: "#123456" } } });
-  const at = { floor: "Ground", cords: [30, 40] };
-  el._models = { ent: "phone", said: { published: GROUND, shadow: GROUND }, at };
-  const mark = { ent: "phone", cords: [30, 40], color: "#123456", label: "Tie-breaker" };
-  assert.deepEqual(el._shadowMark(), mark);
+  const at = { raw: { floor: "Ground", cords: [50, 60] }, shadow: { floor: "Ground", cords: [30, 40] } };
+  el._models = { ent: "phone", said: { published: GROUND, shadow: GROUND, raw: GROUND }, at };
+  const shadow = { model: "shadow", ent: "phone", cords: [30, 40], color: "#123456", label: "Tie-breaker" };
+  const raw = { ...shadow, model: "raw", cords: [50, 60], label: "Raw 3D" };
+  assert.deepEqual(el._modelMarks(), [shadow, raw]);
   assert.doesNotMatch(flat(el.render()), /floor.s map/);
   el._history = { ent: "phone", points: [] }; el._scrub = 5;
-  assert.equal(el._shadowMark(), null, "the past is on the map, and this is now");
+  assert.deepEqual(el._modelMarks(), [], "the past is on the map, and this is now");
   el._history = el._scrub = null;
-  el._models = { ...el._models, at: { ...at, floor: "Second" } };
-  assert.equal(el._shadowMark(), null);
-  assert.match(flat(el.render()), /Tie-breaker<\/dt>.*?its mark is on that floor's map/);
+  el._models = { ...el._models, at: { ...at, raw: { floor: "Second", cords: [50, 60] } } };
+  assert.deepEqual(el._modelMarks(), [shadow]);
+  assert.match(flat(el.render()), /Raw 3D<\/dt>.*?its mark is on that floor's map/);
+  assert.doesNotMatch(flat(el.render()), /Tie-breaker<\/dt>.*?floor.s map.*?Raw 3D/);
+  el._models = { ...el._models, at: { ...at, shadow: { floor: "Second", cords: [30, 40] } } };
+  assert.deepEqual(el._modelMarks(), [raw]);
+  assert.match(flat(el.render()), /Tie-breaker<\/dt>.*?its mark is on that floor's map.*?Raw 3D/);
   el._models = { ...el._models, at: null };   // the shadow is off
-  assert.equal(el._shadowMark(), null);
+  assert.deepEqual(el._modelMarks(), []);
   assert.doesNotMatch(flat(el.render()), /floor.s map/);
-  el._models = { ent: "keys", said: {}, at };
-  assert.equal(el._shadowMark(), null, "of another thing");
+  el._models = { ent: "keys", said: { shadow: GROUND, raw: GROUND }, at };
+  assert.deepEqual(el._modelMarks(), [], "of another thing");
 });
 
-test("a thing that is not heard any more has no tie-breaker mark", () => {
+test("a thing that is not heard any more has no marks of the models", () => {
   const el = live({ selected: "phone", row: { updated: Date.now() / 1000 - 4000 } });
-  el._models = { ent: "phone", said: { published: GROUND, shadow: GROUND }, at: { floor: "Ground", cords: [30, 40] } };
-  assert.equal(el._shadowMark(), null);
+  el._models = { ent: "phone", said: { published: GROUND, shadow: GROUND }, at: { shadow: { floor: "Ground", cords: [30, 40] } } };
+  assert.deepEqual(el._modelMarks(), []);
 });

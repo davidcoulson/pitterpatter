@@ -532,11 +532,11 @@ def test_wifi_cells_and_mark_samples_on_the_service_path(tmp_path, monkeypatch):
     buf._by_entity["cat"] = [{"floors": {"Ground": {}, "Up": {}}}]
     monkeypatch.setattr(sextant, "_truth_buffer", buf)
     sextant._engine.still_spot.update(cat={"at": (5.0, 6.0), "floor": "Ground"}, dog={"at": (5.0, 6.0), "floor": "Up"})
-    monkeypatch.setattr(sextant._shadow_floor.feedback, "now", {"cat": {"at": {"floor": "Ground", "cords": [5.0, 6.0]}}})
+    monkeypatch.setattr(sextant._shadow_floor.feedback, "now", {"cat": {"at": {"shadow": {"floor": "Ground", "cords": [5.0, 6.0]}}}})
     run(imp(_Call(source="df", floors=[{"id": "f", "name": "Ground", "adopt": True, "transform": TURN}])))
     assert list(buf._by_entity["cat"][0]["floors"]) == ["Up"]
     assert set(sextant._engine.still_spot) == {"dog"}   # a still collar's spot was in the old frame
-    assert sextant._shadow_floor.feedback.now == {"cat": {}}   # and the shadow's mark
+    assert sextant._shadow_floor.feedback.now == {"cat": {"at": {}}}   # and the shadow's mark
     sextant._engine.still_spot.clear()
     assert sextant._frame_epoch["Ground"] >= 1
     # The position filter on that floor starts again from the next fix.

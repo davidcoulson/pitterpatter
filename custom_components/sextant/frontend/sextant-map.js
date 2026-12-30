@@ -666,7 +666,7 @@ export class SextantMap {
     this.trails = new Map();
     this.offline = new Set();
     this.marks = [];   // location pins of the focused thing on this floor: [{x, y, label}]
-    this.shadow = null;   // the tie-breaker's mark: see setShadow
+    this.modelMarks = [];   // see setModelMarks
     this.heat = null;  // where the focused thing has been: {size, max, cells: [{x, y, secs}]} in map px
     this.dark = false;      // set from the page's own background before each draw
     this.areaIcons = {};  // Home Assistant area id -> its mdi icon, for rooms linked to an area
@@ -744,8 +744,8 @@ export class SextantMap {
   clearTrails() { this.trails.clear(); this.invalidate(); }
   setOffline(slugs) { this.offline = new Set(slugs || []); this.invalidate(); }
   setMarks(list) { this.marks = list || []; this.invalidate(); }
-  /** Where the tie-breaker has the thing that is open ({ent, cords, color, label}), or null. */
-  setShadow(mark) { this.shadow = mark; this.invalidate(); }
+  /** Where the other models have the thing that is open: [{model, ent, cords, color, label}]. */
+  setModelMarks(list) { this.modelMarks = list; this.invalidate(); }
   setHeat(heat) { this.heat = heat?.cells?.length ? heat : null; this._heatImg = null; this.invalidate(); }
   /** hass.areas ({area_id: {icon}}): a room linked to an area shows that area's icon in its label. */
   setAreas(areas) {
@@ -1414,7 +1414,7 @@ export class SextantMap {
       ctx.restore();
       this._drawSuggestions(ctx);
     }
-    if (this.mode !== "edit") { this._drawThings(ctx); this._drawShadow(ctx); this._drawMarks(ctx); }
+    if (this.mode !== "edit") { this._drawThings(ctx); this._drawModelMarks(ctx); this._drawMarks(ctx); }
     this._drawProxyPeeks(ctx);
     this._flushLabels(ctx);
     // Live only zooms to the room: its lines, pins and heat reach into other rooms.
@@ -2108,18 +2108,25 @@ export class SextantMap {
     }
   }
 
-  /** A dashed ring round a small cross, empty so that the plan shows through: no dot, which is what Sextant says. Not in
-   * `things`, so it cannot be clicked. */
-  _drawShadow(ctx) {
-    if (!this.shadow) return;
-    const { ent, cords: [x, y], color, label } = this.shadow, k = this.view.k, r = THING_RADIUS / k, s = 4 / k;
-    const ring = () => { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke(); };
-    const cross = () => { ctx.beginPath(); ctx.moveTo(x - s, y); ctx.lineTo(x + s, y); ctx.moveTo(x, y - s); ctx.lineTo(x, y + s); ctx.stroke(); };
-    ctx.save();
-    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 5 / k; ring(); cross();   // seen on a dark plan, and over the dot
-    ctx.strokeStyle = thingColor(ent, color); ctx.lineWidth = 2.5 / k; cross(); ctx.setLineDash([5 / k, 3 / k]); ring();
-    ctx.restore();
-    this._label(ctx, label, x, y + r + 9 / k, 11, 0.9, null, LABEL_PRIO.focus);
+  /** The tie-breaker: a dashed ring round a small cross, empty so that the plan shows through: no dot, which is what Sextant says.
+   * Raw 3D: a cross alone, smaller and fainter, under it. Not in `things`, so neither can be clicked. */
+  _drawModelMarks(ctx) {
+    const k = this.view.k, r = THING_RADIUS / k;
+    for (const { model, ent, cords: [x, y], color } of [...this.modelMarks].reverse()) {
+      const raw = model === "raw", s = (raw ? 5 : 4) / k;
+      const ring = () => { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke(); };
+      const cross = () => { ctx.beginPath(); ctx.moveTo(x - s, y); ctx.lineTo(x + s, y); ctx.moveTo(x, y - s); ctx.lineTo(x, y + s); ctx.stroke(); };
+      ctx.save();
+      if (raw) ctx.globalAlpha *= 0.6;
+      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = (raw ? 4 : 5) / k; cross(); if (!raw) ring();   // seen on a dark plan, and over the dot
+      ctx.strokeStyle = thingColor(ent, color); ctx.lineWidth = (raw ? 2 : 2.5) / k; cross();
+      if (!raw) { ctx.setLineDash([5 / k, 3 / k]); ring(); }
+      ctx.restore();
+    }
+    for (const { model, cords: [x, y], label } of this.modelMarks) {   // the tie-breaker's first, so that it is the one to keep its place
+      const raw = model === "raw";
+      this._label(ctx, label, x, y + (raw ? 5 / k : r) + 9 / k, raw ? 10 : 11, raw ? 0.7 : 0.9, null, LABEL_PRIO.focus);
+    }
   }
 
   _drawThings(ctx) {

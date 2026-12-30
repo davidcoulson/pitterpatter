@@ -80,9 +80,13 @@ The tie-breaker has a position too: where Sextant would put the thing if the
 tie-breaker were in charge, with the same fingerprint blend, filter and room
 rules as the published one. While the thing's panel is open, the map marks it
 with a dashed ring round a small cross, in the thing's colour and labelled
-*Tie-breaker*. It cannot be clicked. When it is on another floor than the one
-shown, its row says *its mark is on that floor's map*. It is not drawn in the
-view of all floors, nor while history is played back.
+*Tie-breaker*. A fainter, smaller cross without a ring, labelled *Raw 3D*, is
+the 3D model's spot of this instant on the floor it picks. Nothing smooths it,
+so it jumps about, and that is why the two rows can differ. The barometer knows
+a floor and no position, so it has no mark. Neither mark can be clicked. When
+one is on another floor than the one shown, its row says *its mark is on that
+floor's map*. They are not drawn in the view of all floors, nor while history
+is played back.
 
 **The list floats over the map**, and the focused thing's detail opens as a
 panel in the opposite corner rather than pushing the list down - the plan

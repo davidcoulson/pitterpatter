@@ -56,9 +56,12 @@ one function for the snap and one for the room election with its door rules, so 
   now the elected room; before this it was the raw spot's most common one. `spot` and `costs` are as they were.
 - **Feedback card and the Live page's rows.** The tie-breaker's room is this one. Stored answers keep their keys, so
   those before and after stand together; the time of an answer tells which room was meant.
-- **The Live page's map.** With a thing's panel open, a dashed ring round a small cross at the shadow's position,
-  in the thing's colour, labelled "Tie-breaker". It cannot be clicked. When it is on another floor than the one shown, its row says so. Not in
-  the view of all floors at once, and not while history is played back.
+- **The Live page's map.** With a thing's panel open, two marks beside the published dot, in the thing's colour, each
+  named as its row is: "Tie-breaker", a dashed ring round a small cross at the shadow's position, and "Raw 3D", a
+  fainter and smaller cross alone at the model's spot of this instant, on the floor it likes best. The second is not
+  smoothed: its jumping shows why the two rows differ. The barometer has no position, so no mark. Neither can be
+  clicked. When one is on another floor than the one shown, its row says so. Not in the view of all floors at once,
+  and not while history is played back.
 
 ## Cost and safety
 

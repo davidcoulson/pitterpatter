@@ -271,9 +271,9 @@ def test_a_spot_is_put_on_the_plan_the_model_was_made_of(models, clock, monkeypa
 def test_a_plan_moved_to_another_frame_takes_the_places_on_the_old_one_with_it(clock):
     state, runner = engine_state.EngineState(), shadow.Shadow()
     own = _placed(runner, state, clock, (100.0, 100.0), F=0.9)
-    runner.feedback.now.update({"x": {"at": {"floor": "F"}}, "y": {"at": {"floor": "Up"}}, "z": {}})
+    runner.feedback.now.update({"x": {"at": {"shadow": {"floor": "F"}, "raw": {"floor": "Up"}}}, "z": {}})
     runner.moved(state, "F")
-    assert own.at is None and runner.feedback.now == {"x": {}, "y": {"at": {"floor": "Up"}}, "z": {}}
+    assert own.at is None and runner.feedback.now == {"x": {"at": {"raw": {"floor": "Up"}}}, "z": {}}
     assert runner.model is None and runner._made is None, "made of the old plan"
 
 
@@ -301,6 +301,7 @@ def differing(clock):
     runner.enter(state, "x", "Up")
     own = state.shadow["x"]
     own.room, own.answer, own.at = "Office", UP, ("Up", 200.004, 100.0)
+    own.frames = {"Up": {"ok": True, "theta": 0.0, "tx": 0.0, "ty": 0.0, "scale": 50.0}}
     return hass, state, runner
 
 
@@ -309,7 +310,7 @@ def test_what_goes_in_the_log_and_on_the_sensor(differing):
     assert runner.publish(hass, state, "x", "F", "Kitchen") == {
         "floor": "Up", "room": "Office", "cords": [200.0, 100.0], "spot": [2.0, 1.0], "costs": {"F": 0.3, "Up": 0.1}}
     runner.show_card(state, "x", 5.0, "F", "Kitchen", runner.publish(hass, state, "x", "F", "Kitchen"), None)
-    assert runner.feedback.now["x"]["at"] == {"floor": "Up", "cords": [200.0, 100.0]}
+    assert runner.feedback.now["x"]["at"] == {"shadow": {"floor": "Up", "cords": [200.0, 100.0]}, "raw": {"floor": "Up", "cords": [100.0, 50.0]}}
     state.shadow["x"].answer, state.shadow["x"].at = {}, ("F", 5.0, 5.0)   # last placed on a floor it is not on any more
     assert runner.publish(hass, state, "x", "F", "Kitchen") == {"floor": "Up", "room": "Office", "cords": None, "spot": None, "costs": {}}
 

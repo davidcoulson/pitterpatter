@@ -277,8 +277,8 @@ class Shadow:
             if own.at and own.at[0] == floor:
                 own.at = None
         for said in self.feedback.now.values():
-            if said.get("at", {}).get("floor") == floor:
-                del said["at"]
+            if at := said.pop("at", None):
+                said["at"] = {model: spot for model, spot in at.items() if spot["floor"] != floor}
 
     def forget(self, entity):
         """The thing is gone, or goes by another name now: what was said and asked of it is not the next one's of that name."""
@@ -468,7 +468,7 @@ class Shadow:
     def show_card(self, state, entity, t, floor, room, shadow, barometer):
         """Keep what each model says for the dashboard card: the published floor and room, and what ``publish`` and ``measured`` gave."""
         own = state.shadow.get(entity)
-        self.feedback.heard(entity, t, floor, room, own.answer if own else {}, shadow, barometer)
+        self.feedback.heard(entity, t, floor, room, own.answer if own else {}, shadow, barometer, own.frames if own else None)
 
     def show(self, hass):
         """The counts, on their sensor."""

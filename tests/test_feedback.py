@@ -43,10 +43,15 @@ def test_a_place_without_a_room_has_none_and_a_model_that_says_nothing_is_not_th
     assert kept.now["collar"]["said"] == {"published": GROUND}
 
 
-def test_where_the_shadow_has_it_is_kept_beside_what_an_answer_is_stored_with():
+def test_where_each_model_has_it_is_kept_beside_what_an_answer_is_stored_with():
     kept = feedback.Feedback()
-    kept.heard("collar", NOW, "Ground", "Foyer", {}, {"floor": "Second", "room": "Office", "cords": [3.0, 4.0], "costs": {}}, None)
-    assert kept.now["collar"] == {"t": NOW, "said": {"published": FOYER, "shadow": OFFICE}, "at": {"floor": "Second", "cords": [3.0, 4.0]}}
+    answer = {"Ground": (0.1, 1.004, 2.0, "Morning Room"), "Second": (0.3, 5.0, 5.0, "Office")}
+    shadow = {"floor": "Second", "room": "Office", "cords": [3.0, 4.0], "costs": {}}
+    kept.heard("collar", NOW, "Ground", "Foyer", answer, shadow, None, {"Ground": {"ok": True, "theta": 0.0, "tx": 0.0, "ty": 0.0, "scale": 50.0}})
+    assert kept.now["collar"] == {"t": NOW, "said": {"published": FOYER, "shadow": OFFICE, "raw": MORNING}, "at": {
+        "shadow": {"floor": "Second", "cords": [3.0, 4.0]}, "raw": {"floor": "Ground", "cords": [50.2, 100.0]}}}
+    kept.heard("collar", NOW, "Ground", "Foyer", answer, {**shadow, "cords": None}, None, {})   # a floor without a frame has no plan to be on
+    assert "at" not in kept.now["collar"]
 
 
 def test_a_thing_outside_is_published_as_outside_and_the_models_still_say_theirs():
