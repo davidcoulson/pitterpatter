@@ -108,7 +108,7 @@ const THING_STORES = {
   locates_owner: "thing_locates_owner", always_home: "thing_always_home", charging_entity: "thing_charging_entity",
   battery_entity: "thing_battery_entity", home_entity: "thing_home_entity", pressure_entity: "thing_pressure_entity", height: "thing_heights",
   ref_offset_db: "thing_ref_offsets", icon: "thing_icons", estimator: "thing_estimators", fp_weight: "thing_fp_weights",
-  color: "thing_colors",
+  color: "thing_colors", fit_model: "thing_fit_models",
 };
 
 /** The draft of a thing's options. read() gets its stored settings by the names Save sends. */

@@ -13,7 +13,7 @@ await import("../../custom_components/sextant/frontend/sextant-feedback-card.js"
 
 const FOYER = { floor: "Ground", room: "Foyer" }, MORNING = { floor: "Ground", room: "Morning Room" }, OFFICE = { floor: "Second", room: "Office" };
 const none = { floor_right: 0, floor_wrong: 0, room_right: 0, room_wrong: 0 };
-const tally = (answers) => ({ answers, published: none, shadow: none, raw: none, barometer: { floor_right: 0, floor_wrong: 0 } });
+const tally = (answers) => ({ answers, standard: none, tie_breaker: none, raw: none, barometer: { floor_right: 0, floor_wrong: 0 } });
 const row = (o = {}) => ({ thing: "collar", name: "Primrose", class: "dog", t: 1000, age: 1, fresh: true, said: { published: FOYER, raw: MORNING }, ...o });
 const reading = (rows, answers = 0) => ({ rows, floors: [{ name: "Ground", level: 0, rooms: ["Foyer"] }], tally: tally(answers) });
 const settle = () => new Promise((done) => setImmediate(done));
@@ -159,7 +159,7 @@ test("a person's things are lines of one row, each with its own answers", async 
   assert.deepEqual(screen.keys.slice(0, 2), [["person.david"], ["phone", "watch"]], "each is known by what it is, not by its place");
   assert.match(screen.all, /iPhone[^]*Watch[^]*speaks for David/);
   assert.equal(screen.all.match(/speaks for/g).length, 1);
-  for (const label of ["David, iPhone is in Foyer, as published says", "David, Watch is in Office, as published says", "None of them, for David, Watch"]) assert.ok(screen.all.includes(label), label);
+  for (const label of ["David, iPhone is in Foyer, as standard (published) says", "David, Watch is in Office, as standard (published) says", "None of them, for David, Watch"]) assert.ok(screen.all.includes(label), label);
   screen.tap("David, Watch is in Office");
   assert.deepEqual([calls.at(-1).msg.thing, calls.at(-1).msg.truth], ["watch", OFFICE]);
   await next("answer", { id: 1, tally: tally(1) });

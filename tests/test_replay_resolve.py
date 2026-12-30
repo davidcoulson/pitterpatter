@@ -247,3 +247,12 @@ def test_resolving_a_logged_cycle_asks_no_floor_factor(tmp_path, monkeypatch):
     monkeypatch.setitem(sextant._engine.hooks["floor_factors"], "test", lambda *a: asked.append(a) or {})
     assert [out for _row, out in replay.resolve_rows(sextant, rows)] == logged
     assert logged and not asked
+
+
+def test_the_lean_of_a_thing_fitted_by_the_3d_model_is_multiplied_in(tmp_path, monkeypatch):
+    layout, rows = _logged(tmp_path, monkeypatch)
+    row = next(r for r in rows if r.get("ent") and set(r["floor_cands"]) == {"F", "U"})
+    plain = replay.resolve(sextant, layout, row)["floors"]
+    row["floor_cands"]["F"]["lean"] = 0.5
+    leaned = replay.resolve(sextant, layout, row)["floors"]
+    assert leaned["F"]["score"] == 0.5 * plain["F"]["score"] and leaned["U"]["score"] == plain["U"]["score"]

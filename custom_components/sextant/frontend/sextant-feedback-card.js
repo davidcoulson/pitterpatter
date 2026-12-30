@@ -127,7 +127,7 @@ class SextantFeedbackCard extends LitElement {
     // While a place is chosen the line stays as it was when none of its answers was right.
     const picking = this._picking && this._picking.row.thing === now.thing ? this._picking : null;
     const row = picking ? picking.row : now, name = who(row);
-    const can = this._isAdmin(this.hass) && row.fresh, said = answers(row.said);
+    const can = this._isAdmin(this.hass) && row.fresh, said = answers(row.said, row.model);
     return html`<div class="line ${row.fresh ? "" : "old"}">
         <div class=${row.via ? "device" : "name"}>${row.via ? deviceName(row) : row.name}
           ${now.speaks ? html`<span class="muted">speaks for ${row.name}</span>` : nothing}

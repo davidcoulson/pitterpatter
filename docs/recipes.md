@@ -507,8 +507,11 @@ or *not heard*. One that is heard by too few proxies to be placed keeps its line
 which says *not placed*. A thing under its person is not shown again by its class.
 
 Each row has the distinct answers as buttons, with the models that give them:
-*published* (what every sensor and card shows), *tie-breaker* (the floor,
-and the room, Sextant would publish if the shadow were in charge), *raw 3D* (the 3D model alone) and *barometer* (a floor only).
+*standard* (Sextant's usual fit), *tie-breaker* (the floor and the room
+with the 3D model breaking ties), *raw 3D* (the 3D model alone) and *barometer* (a floor only).
+The one that every sensor and card shows has *(published)* after it: the
+standard one, or the tie-breaker for a thing [set to the 3D model](positioning.md#publishing-the-3d-model-for-a-thing).
+The counts at the foot of the card are per model, whichever was published.
 Models that agree share a button, and there is one to confirm when all agree.
 Tap the right one. *None of them* opens a floor and a room to choose; leave them
 as they are when you do not know. The card then says what it saved, with *Undo*.

@@ -1843,7 +1843,7 @@ def _replay_inputs(layout, entity, jobs, fp_gain, fp_floors):
     return rp
 
 
-def _floors_to_solve(candidates, incumbent, fp_floors):
+def _floors_to_solve(candidates, incumbent, fp_floors, beside=None):
     """The candidate floors that get a solve this cycle.
 
     Only floors with enough receivers to trilaterate compete for the solve
@@ -1855,18 +1855,15 @@ def _floors_to_solve(candidates, incumbent, fp_floors):
     receiver hearing the thing; trilateration alone needs three. Only with
     that receiver close, though: one or two far ones say "within 10 m of
     the garage", and the best match for that put a phone still out in the
-    drive on the Couch.
+    drive on the Couch. ``beside`` is a floor kept in like the incumbent:
+    the one the model that is not published holds.
     """
     solvable = [
         c for c in candidates
         if len(c["cords"]) >= 3 or (c["name"] in fp_floors and c["nearest_m"] <= FP_ONLY_MAX_NEAREST_M)
     ]
     to_solve = solvable[:FLOOR_CANDIDATES]
-    if incumbent is not None and not any(c["name"] == incumbent for c in to_solve):
-        inc_cand = next((c for c in solvable if c["name"] == incumbent), None)
-        if inc_cand is not None:
-            to_solve.append(inc_cand)
-    return to_solve
+    return to_solve + [c for c in solvable[FLOOR_CANDIDATES:] if c["name"] in (incumbent, beside)]
 
 
 def _zones_box(zone_polys):
@@ -4057,7 +4054,8 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
         refs_by_floor = fingerprint.build_references(layout, _fingerprint_db.vectors(), fp_gain, extra=_mark_refs(layout, entity))
         thing_vec = fingerprint.thing_vector(layout)
     fp_floors = set(refs_by_floor) if thing_vec else set()
-    to_solve = _floors_to_solve(candidates, incumbent, fp_floors)
+    beside = _shadow_floor.beside_floor(state, layout, entity)
+    to_solve = _floors_to_solve(candidates, incumbent, fp_floors, beside)
 
     # Phase 1 (event loop): prepare every candidate floor's solve inputs.
     # Phase 2 (executor): the solves themselves - the only real CPU work in
@@ -4104,7 +4102,7 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
         # weight says so) and last cycle settled on this same floor: try
         # continuing from there first instead of a fresh multi-start battery.
         # See STABLE_HINT_MIN_JUMP_WEIGHT and trilaterate()'s stable_hint.
-        kf_state = state.kf_position_state.get(entity)
+        kf_state = _shadow_floor.started(state, layout, entity)
         stable_hint = None
         if (
             min_jump_w >= STABLE_HINT_MIN_JUMP_WEIGHT
@@ -4142,6 +4140,8 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
     # marks' solver inputs per floor, plus the raw readings and the elector's state.
     replay_in = _replay_inputs(layout, entity, jobs, fp_gain, fp_floors) \
         if jobs and _tuning(layout, "election_log_hours") > 0 else None
+    if replay_in is not None and beside not in (None, incumbent):
+        replay_in["beside"] = beside   # solved for the other model's sake
     if jobs:
         try:
             borrowed = _cross_floor_points(layout, _floor_frames(hass, layout, _version_of_data(hass, new_global_data)),
@@ -4200,6 +4200,7 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
 
     c = _FloorCase(state, hass, entity, layout, candidates, solved, replay_in, incumbent,
                    _version_of_data(hass, new_global_data))
+    _shadow_floor.fit(c, shadow_answer)
     (lowest_floor_name,) = _run_steps(FLOOR_STEPS, c)
     if lowest_floor_name is None:
         _shadow_floor.beside.behind_since.pop(entity, None)   # a blind cycle for the shadow too
@@ -4209,18 +4210,21 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
 
     elected = solved[lowest_floor_name]
     # The elected floor's match is the one whose thing-vs-reference range
-    # ratio says something about the probe gain; fold it in (slowly).
-    fp_tel = elected.get("fp")
+    # ratio says something about the probe gain; fold it in (slowly). The gain
+    # is every thing's: the floor is the standard model's, published or not.
+    taught = solved.get(_shadow_floor.standard_floor(c, shadow_answer, lowest_floor_name))
+    fp_tel = taught and taught.get("fp")
     if fp_tel and fp_tel.get("ratio") and _tuning(layout, "fingerprint_auto_gain"):
         _fingerprint_db.learn(fp_tel["ratio"], fp_tel.get("conf") or 0.0, entity=entity)
     weighted = elected["weighted"]
-    _learn_range_scale(entity, _range_ratio(elected["fix"], weighted, elected["scale"]), elected["conf"],
-                       _applied_range_scale(layout, entity))
+    if taught:
+        _learn_range_scale(entity, _range_ratio(taught["fix"], taught["weighted"], taught["scale"]), taught["conf"],
+                           _applied_range_scale(layout, entity))
     _persist_fp_gains(hass, now)
     zone_polys = elected["zone_polys"]
     floor_bounds = elected["bounds"]
     scale = elected["scale"]
-    tricords = elected["fix"]
+    tricords = _shadow_floor.spot(c, lowest_floor_name) or elected["fix"]
     # A thing sitting on a proxy is placed on the proxy (see _elect_anchor).
     anchor = _elect_anchor(state, entity, lowest_floor_name, _floor_receivers(layout, lowest_floor_name), layout, now=now)
     if anchor is not None and tricords is not None:
@@ -4392,6 +4396,8 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
                 "radar": None if adjusted is None else adjusted["by"],
                 "rms_m": None if elected["rms_m"] is None else round(elected["rms_m"], 3),
                 "conf": round(elected["conf"], 3),
+                # The model this position is of, when not the standard one (shadow.fit).
+                **({"model": c.model} if c.model else {}),
                 # This thing's learned range scale (applied only with range_auto_scale).
                 "range_scale": round(_range_scale.get(entity, 1.0), 3),
                 # Fingerprint fusion telemetry: which estimator ran, the
@@ -4406,8 +4412,8 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
         _shadow_floor.place(c, new_global_data, epochs)
         shown = (None, None) if is_outside else (lowest_floor_name, zone)
         baro = _shadow_floor.measured(hass, layout, entity, shown[0])
-        shadow = _shadow_floor.publish(hass, state, entity, *shown, baro and baro["floor"])
-        _shadow_floor.show_card(state, entity, row["updated"], *shown, shadow, baro)
+        shadow = _shadow_floor.publish(hass, state, entity, *shown, baro and baro["floor"], c.model)
+        _shadow_floor.show_card(state, entity, row["updated"], *shown, shadow, baro, c.model, c.why)
         # Opt-in: keep this cycle's election for replay (election_log.py).
         if _tuning(layout, "election_log_hours") > 0:
             # With what the thing's latest iBeacon frame said: a collar's Shake or Fall slot sends its own minor.
@@ -4455,7 +4461,7 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
         update_sextant_sensor_state(hass, f"sensor.{entity}_sextant_location", loc_state, loc_attrs)
         # Only while the thing has them (sensor.floor_kinds).
         update_sextant_sensor_state(hass, f"sensor.{entity}_sextant_raw_3d_floor", shadow_mod.raw_floor(shadow) or "unknown")
-        update_sextant_sensor_state(hass, f"sensor.{entity}_sextant_tie_breaker_floor", shadow["floor"] if shadow else "unknown")
+        update_sextant_sensor_state(hass, f"sensor.{entity}_sextant_tie_breaker_floor", lowest_floor_name if c.model else shadow["floor"] if shadow else "unknown")
         update_sextant_sensor_state(hass, f"sensor.{entity}_sextant_barometer_floor", baro and baro["floor"] or "unknown")
 
 
@@ -4641,6 +4647,8 @@ def update_or_add_entry(data, new_entry):
     """
     for item in data:
         if item["ent"] == new_entry["ent"]:  # Check if "ent" already exists
+            if "model" not in new_entry:   # said only of a thing the 3D model placed
+                item.pop("model", None)
             item.update(new_entry)
             return data
 
@@ -7165,12 +7173,14 @@ class _FloorCase:
     """One thing's floor election in one cycle: what it is given, and below that what its steps work out."""
     __slots__ = ("state", "hass", "entity", "layout", "candidates", "solved", "replay_in", "incumbent", "version",
                  "valid_floors", "prox_scores", "biases", "wifi_factors", "habit_factors", "scores", "floor_cands", "now", "probs",
-                 "margin", "switch_secs", "shut_in", "held", "companion", "collar", "parked", "floor", "came_from")
+                 "margin", "switch_secs", "shut_in", "held", "companion", "collar", "parked", "floor", "came_from",
+                 "answer", "fixes", "standard", "model", "why")
 
     def __init__(self, state, hass, entity, layout, candidates, solved, replay_in, incumbent, version=None):
         self.version = version   # the layout's, which is a copy
         self.state, self.hass, self.entity, self.layout = state, hass, entity, layout
         self.candidates, self.solved, self.replay_in, self.incumbent = candidates, solved, replay_in, incumbent
+        self.answer, self.fixes, self.model, self.why = None, {}, None, None   # for a thing on the 3D model (shadow.fit)
 
 
 def _floor_gone(c):
@@ -7243,7 +7253,9 @@ def _floor_scores(c):
     c.wifi_factors = hooks.floor_factors(c.state.hooks, entity, layout, list(c.prox_scores))
     # Where this thing usually is at this hour (habits.py), when switched on for it.
     c.habit_factors = _habit_floor_factors(c.state, c.hass, layout, entity, list(c.prox_scores))
-    c.scores = {f: s * c.biases[f] * c.wifi_factors[f] * c.habit_factors.get(f, 1.0) for f, s in c.prox_scores.items()}
+    c.scores = c.standard = {f: s * c.biases[f] * c.wifi_factors[f] * c.habit_factors.get(f, 1.0) for f, s in c.prox_scores.items()}
+    if c.answer is not None:
+        c.scores = shadow_mod.lean(c.standard, c.answer)
 
 
 def _floor_report(c):
@@ -7267,6 +7279,7 @@ def _floor_report(c):
             "bias": round(c.biases[f], 4),
             "wifi": round(c.wifi_factors[f], 4),
             **({"habit": round(c.habit_factors[f], 4)} if f in c.habit_factors else {}),
+            **({"lean": float(f"{c.scores[f] / c.standard[f]:.9g}") if c.standard[f] else 1.0} if c.answer is not None else {}),
             "score": round(c.scores[f], 4),
             # Which proxies said what, per floor. The scores alone cannot tell
             # a floor that lost from a floor that was not listening: Meg's

@@ -14,6 +14,7 @@ from . import registration
 
 OUTSIDE = "Outside"
 MODELS = ("published", "shadow", "raw", "barometer")   # a barometer knows the floor alone
+NAMED = ("standard", "tie_breaker")   # the two of which one is "published" and the other "shadow"
 STALE_SECS = 300.0   # an answer to what was shown longer ago than this is about another moment
 # shortcut: the oldest answers of each source fall off, and out of the counts; keep running totals once a house answers this many.
 KEEP = 2000
@@ -22,6 +23,12 @@ SOURCES = (None, "witness")   # who answered: a person on the card, or a room's 
 
 def place(floor, room):
     return {"floor": floor, "room": room if room and room != "unknown" else None}
+
+
+def named(said_by, model):
+    """The name of the model behind "published" or "shadow", for a thing whose published ``model`` was "3d", or the standard one
+    (None, as is all that was kept before there was a choice). None for the others."""
+    return {"published": NAMED, "shadow": NAMED[::-1]}[said_by][model == "3d"] if said_by in ("published", "shadow") else None
 
 
 def is_place(value) -> bool:
@@ -51,20 +58,22 @@ def score(model, said, truth):
 
 def _tally(answers):
     out = {"answers": len(answers)}
-    for model in MODELS:
+    for model in (*MODELS, *NAMED):
         kinds = ("floor",) if model == "barometer" else ("floor", "room")
         out[model] = {f"{kind}_{mark}": 0 for kind in kinds for mark in ("right", "wrong")}
     for a in answers:
         for model, said in a["said"].items():
             for kind, right in zip(("floor", "room"), score(model, said, a["truth"])):
-                if right is not None and f"{kind}_right" in out[model]:
-                    out[model][f"{kind}_{'right' if right else 'wrong'}"] += 1
+                for name in (model, named(model, a.get("model"))):
+                    if right is not None and name and f"{kind}_right" in out[name]:
+                        out[name][f"{kind}_{'right' if right else 'wrong'}"] += 1
     return out
 
 
 def _is_answer(a) -> bool:
     truth = a.get("truth") if isinstance(a, dict) else None
-    return (isinstance(truth, dict) and a.get("source") in SOURCES and type(a.get("id")) is int and isinstance(a.get("thing"), str)
+    return (isinstance(truth, dict) and a.get("model") in (None, "3d") and a.get("source") in SOURCES
+            and type(a.get("id")) is int and isinstance(a.get("thing"), str)
             and all(type(a.get(k)) in (int, float) for k in ("t", "shown")) and is_said(a.get("said"))
             and all(truth.get(k, 0) is None or isinstance(truth.get(k, 0), str) for k in ("floor", "room")))
 
@@ -76,18 +85,18 @@ def _display(a):
 
 class Feedback:
     """The models' answers now, and the people's: {"id", "t", "thing", "shown": the ``t`` of what was on the card, "truth", "said"},
-    a witness's with its "source" and "entity"."""
+    with "model": "3d" when the published one was the 3D model's, and a witness's with its "source" and "entity"."""
 
     def __init__(self):
-        self.now = {}        # thing -> {"t", "said": {model: place}, "at": {model: {"floor", "cords"}} of those with a position}, as the last cycle that placed it left them
+        self.now = {}        # thing -> {"t", "said": {model: place}, "at": {model: {"floor", "cords"}} of those with a position, "model": "3d" when that was published, "why" when it should have been}, as the last cycle that placed it left them
         self.answers = []    # oldest first
         self.tally = self.witnessed = _tally([])   # of the card's, and of the witnesses'
         self._undone = set()   # taken back before the store they may be in was read
         self._last_id = 0
 
-    def heard(self, thing, t, floor, room, answer, shadow, barometer, frames=None):
+    def heard(self, thing, t, floor, room, answer, shadow, barometer, frames=None, **by):
         """One cycle's: the published floor and room (None, None outside), the model's ``answer`` {floor: (cost, x, y,
-        room)} in the house metres of ``frames``, and what ``Shadow.publish`` and ``Shadow.measured`` gave."""
+        room)} in the house metres of ``frames``, what ``Shadow.publish`` and ``Shadow.measured`` gave, and ``by`` which "model" or "why"."""
         at = {}   # on that floor's plan
         said = {"published": place(OUTSIDE, None) if floor is None else place(floor, room)}
         if shadow:
@@ -101,13 +110,13 @@ class Feedback:
                     at["raw"] = {"floor": raw, "cords": [round(spot[0], 2), round(spot[1], 2)]}
         if barometer and barometer["floor"]:
             said["barometer"] = place(barometer["floor"], None)
-        self.now[thing] = {"t": t, "said": said}
+        self.now[thing] = {"t": t, "said": said, **by}
         if at:
             self.now[thing]["at"] = at
 
     def add(self, thing, shown, said, truth, t, **by):
-        """Keep an answer, ``by`` the "source" and "entity" of a witness's. -> (it, the id of the one it takes the place of: another tap on
-        the same display)."""
+        """Keep an answer, ``by`` the "model" that was published when not the standard one, and the "source" and "entity" of a witness's. -> (it, the id of the one it takes the place
+        of: another tap on the same display)."""
         self._last_id = max(self._last_id + 1, int(t * 1000))
         answer = {"id": self._last_id, "t": t, "thing": thing, "shown": shown, "truth": truth, "said": said, **by}
         replaced = next((a["id"] for a in self.answers if _display(a) == _display(answer)), None)

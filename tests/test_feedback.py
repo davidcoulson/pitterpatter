@@ -91,7 +91,8 @@ def test_the_tally_counts_floors_and_rooms_apart_for_each_model():
     assert kept.tally == {
         "answers": 2, "published": {**none, "floor_right": 2, "room_right": 1, "room_wrong": 1},
         "shadow": {**none, "floor_right": 1, "room_wrong": 1}, "raw": {**none, "floor_right": 1, "room_right": 1},
-        "barometer": {"floor_right": 1, "floor_wrong": 0}}
+        "barometer": {"floor_right": 1, "floor_wrong": 0},
+        "standard": kept.tally["published"], "tie_breaker": kept.tally["shadow"]}
 
 
 # --- Keeping them ---
@@ -181,7 +182,7 @@ def _get(hass, admin=True, **msg):
 
 
 def _tap(hass, row, truth, admin=True, **msg):
-    return _ask(hass, ws.ws_feedback_answer, admin, **{"thing": row["thing"], "t": row["t"], "said": row["said"], "truth": truth, "none": False, **msg})
+    return _ask(hass, ws.ws_feedback_answer, admin, **{"thing": row["thing"], "t": row["t"], "said": row["said"], "truth": truth, "none": False, "model": row["model"], **msg})
 
 
 def test_the_card_reads_what_each_model_says_with_the_pets_name_and_picture(house):
@@ -189,7 +190,7 @@ def test_the_card_reads_what_each_model_says_with_the_pets_name_and_picture(hous
     clock["t"] += 4
     got = _get(hass, admin=False, things=["collar"])
     assert got["rows"] == [{"thing": "collar", "name": "Primrose", "via": None, "person": None, "speaks": False, "word": None, "picture": "/api/image/p", "class": "dog",
-                            "t": NOW, "age": 4.0, "fresh": True, "said": DOG, "at": None}]
+                            "t": NOW, "age": 4.0, "fresh": True, "said": DOG, "at": None, "model": None, "why": None}]
     assert got["floors"] == [{"name": "Ground", "level": 0, "rooms": ["Foyer", "Morning Room"]}, {"name": "Second", "level": 1, "rooms": ["Office"]}]
     assert got["tally"]["answers"] == 0
 
@@ -552,3 +553,17 @@ def test_publish_hands_the_card_the_models_and_only_whats_published_with_the_sha
     own.room, own.answer, runner.model = "Foyer", {"Ground": (0.1, 1.0, 1.0, "Morning Room")}, object()
     runner.show_card(state, "collar", NOW, "Ground", "Foyer", runner.publish(hass, state, "collar", "Ground", "Foyer"), {"floor": "Ground"})
     assert runner.feedback.now["collar"]["said"] == DOG
+
+
+def test_a_page_from_before_the_fit_model_cannot_answer(house):
+    """It does not say which model it showed as the published one, and could be counted the wrong way round: the thing may have been
+    on another model when the page was drawn."""
+    hass, _runner, _clock = house
+    row = _get(hass, things=["collar"])["rows"][0]
+    truth = row["said"]["published"]
+    old = {"thing": row["thing"], "t": row["t"], "said": row["said"], "truth": truth, "none": False}
+    layout = sextant.get_layout(hass)
+    for models in ({row["thing"]: "3d"}, {}):
+        layout["thing_fit_models"] = models
+        assert "Reload" in _ask(hass, ws.ws_feedback_answer, True, **old)
+        assert "id" in _tap(hass, row, truth)

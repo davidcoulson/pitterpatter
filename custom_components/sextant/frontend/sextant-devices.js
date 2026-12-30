@@ -386,6 +386,7 @@ class SextantDevices extends LitElement {
       ref: layout.thing_ref_offsets?.[slug] ?? "",
       icon: layout.thing_icons?.[slug] || "",
       estimator: layout.thing_estimators?.[slug] || "",
+      fitModel: layout.thing_fit_models?.[slug] || "",
       color: layout.thing_colors?.[slug] || "",
       file: null,     // the cropped photo (a Blob) waiting to be uploaded on Save
       preview: null,  // its object URL
@@ -499,6 +500,7 @@ class SextantDevices extends LitElement {
       ref_offset_db: w.ref === "" || w.ref == null ? null : Number(w.ref),
       icon: w.icon || null,
       estimator: w.estimator || null,
+      fit_model: w.fitModel || null,
       color: w.color || null,
     };
     const sent = saveSettings(settings, w.extra, this._optionThing(w), this._isAdmin());
@@ -627,6 +629,10 @@ class SextantDevices extends LitElement {
           ${!this.expert ? nothing : uiSelect({ label: "Positioning", value: w.estimator || "default", options: [{ value: "default", label: `Default (${this.data?.layout?.tuning?.position_estimator || "geometric"})` }, { value: "geometric", label: "Geometric only, no fingerprint" }, { value: "fused", label: "Fused" }, { value: "fingerprint", label: "Fingerprint only" }], onChange: (v) => { w.estimator = v === "default" ? "" : v; this.requestUpdate(); }, style: "min-width: 280px" })}
         </div>
         <p class="small muted" ?hidden=${!this.expert}>Positioning for this thing only. Pick geometric if the fingerprint places it worse.</p>
+        ${!w.fitModel && (this.data?.layout?.tuning?.shadow_model || "off") === "off" ? nothing : html`<div class="row">
+          ${uiSelect({ label: "Fit model", value: w.fitModel || "standard", options: [{ value: "standard", label: "Standard" }, { value: "3d", label: "3D (the tie-breaker)" }], onChange: (v) => { w.fitModel = v === "standard" ? "" : v; this.requestUpdate(); }, style: "min-width: 280px" })}
+        </div>
+        <p class="small muted">Which model's floor and position Sextant shows for this thing. The other one runs beside it, to compare on the Live page.</p>`}
         </details>
         <div class="row end">
           ${uiButton({ label: "Cancel", kind: "text", onClick: () => { this._wizard = null; } })}

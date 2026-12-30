@@ -444,6 +444,7 @@ async def ws_tuning_set(hass, connection, msg):
     # Its air pressure sensor (a phone's barometer): which floor it is on, beside the one Sextant shows (barometer.py).
     vol.Optional("pressure_entity"): vol.Any(None, str),
     vol.Optional("estimator"): vol.Any(None, "", "geometric", "fingerprint", "fused"),
+    vol.Optional("fit_model"): vol.Any(None, "", "standard", "3d"),
     vol.Optional("fp_weight"): vol.Any(None, vol.Coerce(float)),
     vol.Optional("color"): vol.Any(None, str),
 })
@@ -452,8 +453,9 @@ async def ws_tuning_set(hass, connection, msg):
 async def ws_thing_tune(hass, connection, msg):
     """Per-thing settings, each applied on its own: ref-power trim (dB),
     carry height (m), map icon, display name, class (person, dog, phone...
-    the panel draws an icon per class) and position estimator (geometric,
-    fingerprint or fused for this thing alone; null follows the tuning).
+    the panel draws an icon per class), position estimator (geometric,
+    fingerprint or fused for this thing alone; null follows the tuning) and
+    fit model (standard, or 3d: the shadow's is published for it).
     A null clears the field."""
     core = _core()
     entity = msg["entity"]
@@ -552,6 +554,11 @@ async def ws_thing_tune(hass, connection, msg):
                 estimators.pop(entity, None)
             data["thing_estimators"] = estimators
             changes["estimator"] = msg["estimator"] or None
+        if "fit_model" in msg:
+            models = dict(data.get("thing_fit_models") or {})
+            models.pop(entity, None)
+            data["thing_fit_models"] = {**models, entity: "3d"} if msg["fit_model"] == "3d" else models
+            changes["fit_model"] = msg["fit_model"] or "standard"
         for key, store in (("name", "thing_names"), ("thing_class", "thing_classes"), ("pronouns", "thing_pronouns"),
                            ("owner", "thing_owners")):
             if key in msg:
@@ -747,7 +754,8 @@ async def ws_feedback_get(hass, connection, msg):
             "picture": (state.attributes.get("entity_picture") if state else None) or (icon and (icon if icon.startswith("/") else f"/sextant/{icon}")) or None,
             "class": classes.get(thing) or "", "t": at["t"], "age": None if since is None else round(now - since, 1), "fresh": fresh,
             "said": {model: p for model, p in at["said"].items() if shadowed or model not in ("shadow", "raw")},
-            "at": at.get("at") if shadowed else None})
+            "at": at.get("at") if shadowed else None,
+            "model": at.get("model"), "why": at.get("why")})   # "3d" when that is the published one, or why it is not
     connection.send_result(msg["id"], {"rows": list(rows.values()), "floors": feedback_mod.plan(layout), "tally": core._shadow_floor.feedback.tally})
 
 
@@ -758,19 +766,22 @@ async def ws_feedback_get(hass, connection, msg):
     vol.Required("said"): dict,
     vol.Required("truth"): dict,
     vol.Optional("none", default=False): bool,
+    vol.Optional("model"): vol.Any(None, "3d"),
 })
 @websocket_api.require_admin
 @websocket_api.async_response
 async def ws_feedback_answer(hass, connection, msg):
-    """Where the thing really is, with what each model said on the card: ``t`` and ``said`` as sextant/feedback/get gave them."""
+    """Where the thing really is, with what each model said on the card: ``t``, ``said`` and ``model`` as sextant/feedback/get gave them."""
     shadow = _core()._shadow_floor
     if msg["thing"] not in shadow.feedback.now:
         return _error(connection, msg, f"Sextant does not track a thing called {msg['thing']!r}")
     if why := feedback_mod.refusal(get_layout(hass), msg, time.time()):
         return _error(connection, msg, why)
+    if "model" not in msg:
+        return _error(connection, msg, "This page is older than Sextant. Reload it and answer again")   # it cannot say which model it showed as published
     said = {model: feedback_mod.place(p["floor"], p["room"]) for model, p in msg["said"].items()}
     truth = {**feedback_mod.place(msg["truth"]["floor"], msg["truth"]["room"]), "none": msg["none"]}
-    number = await shadow.tapped(hass, msg["thing"], msg["t"], said, truth)
+    number = await shadow.tapped(hass, msg["thing"], msg["t"], said, truth, **({"model": msg["model"]} if msg.get("model") else {}))
     connection.send_result(msg["id"], {"id": number, "tally": shadow.feedback.tally})
 
 

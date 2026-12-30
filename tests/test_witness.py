@@ -43,14 +43,14 @@ def house(tmp_path, monkeypatch):
     monkeypatch.setattr(sextant, "_shadow_floor", runner)
     run(runner.load(hass))
 
-    def cycle(secs, box="None", other="None", heard=("tag_a", "tag_b", "tag_c", "phone"), said=SAID):
+    def cycle(secs, box="None", other="None", heard=("tag_a", "tag_b", "tag_c", "phone"), said=SAID, **by):
         clock["t"] += secs
         states.update({BOX: box, OTHER: other})
         for entity in (BOX, OTHER):
             if states[entity] is None:
                 del states[entity]
         for thing in heard:
-            runner.feedback.now[thing] = {"t": clock["t"], "said": json.loads(json.dumps(said))}
+            runner.feedback.now[thing] = {"t": clock["t"], "said": json.loads(json.dumps(said)), **by}
         runner.witnessed(hass, layout, rooms.room_keys(layout))
         return runner.feedback.answers
     cycle.layout, cycle.runner, cycle.hass = layout, runner, hass
@@ -188,6 +188,15 @@ def test_it_is_counted_apart_and_a_tap_on_the_same_display_stands_beside_it(hous
     monkeypatch.setattr(sextant, "update_sextant_sensor_state", lambda _h, _e, _state, attrs: shown.append(attrs))
     house.runner.show(house.hass)
     assert shown[0]["card"] == kept.tally and shown[0]["witness"] == kept.witnessed
+
+
+def test_a_visit_of_a_thing_on_the_3d_model_counts_for_the_model_that_was_published(house):
+    house(0)
+    house(10, "Pip", model="3d")
+    house(20, "Pip", said={"published": STORE})   # back on the standard one while the name still waits
+    (answer,) = house(20, "Pip")
+    assert answer["model"] == "3d" and answer["source"] == "witness"
+    assert house.runner.feedback.witnessed["tie_breaker"]["floor_wrong"] == house.runner.feedback.witnessed["standard"]["room_right"] == 1
 
 
 def test_many_visits_push_out_no_tap(monkeypatch):

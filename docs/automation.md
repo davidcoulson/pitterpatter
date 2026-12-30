@@ -12,7 +12,7 @@ device, nested beneath its Bermuda device:
 | `sensor.<device>_sextant_room` | the elected room, with hysteresis and the stationary lock |
 | `sensor.<device>_sextant_nearest_room` | the nearest room on that floor, instantaneous |
 | `sensor.<device>_sextant_nearest_proxy` | the name of the placed proxy that reads the device closest (the name Bermuda's Nearest Scanner shows); `unknown` when none hears it. Another proxy takes over only after it has been the closest for `nearest_proxy_secs` (120 s) without a break, by 20% whenever the held one is heard too; or once the held one has not been heard for that long, or is no longer placed |
-| `sensor.<device>_sextant_raw_3d_floor`, `sensor.<device>_sextant_tie_breaker_floor` | only with `shadow_model` on, for the classes in `shadow_classes`: the floor the 3D model alone says, and the floor the [shadow election](positioning.md#the-shadow-floor) picks with it; `unknown` when there is none. The raw one is made disabled: enable it for the things you want to watch (Settings > Devices & services > Entities, filter on disabled, open it, turn on Enabled). Home Assistant then reloads Sextant after about 30 seconds, and the sensor has its floor from the first update that works one out. Enabled, it is written about 365 times a day for a phone and up to 2,800 for a robot |
+| `sensor.<device>_sextant_raw_3d_floor`, `sensor.<device>_sextant_tie_breaker_floor` | only with `shadow_model` on, for the classes in `shadow_classes`: the floor the 3D model alone says, and the floor the [shadow election](positioning.md#the-shadow-floor) picks with it (for a thing set to the 3D model, the published floor); `unknown` when there is none. The raw one is made disabled: enable it for the things you want to watch (Settings > Devices & services > Entities, filter on disabled, open it, turn on Enabled). Home Assistant then reloads Sextant after about 30 seconds, and the sensor has its floor from the first update that works one out. Enabled, it is written about 365 times a day for a phone and up to 2,800 for a robot |
 | `sensor.<device>_sextant_barometer_floor` | only for a thing with a pressure sensor, with `pressure_reference` set: the floor its [air pressure](positioning.md#the-barometer-floor) says; `unknown` on the stairs, outside, with an old reading, or until the offset of its sensor is learned |
 | `sensor.<device>_sextant_spot` | the spot inside the room, `unknown` when in none; attribute `room` |
 
@@ -127,7 +127,7 @@ needs no state to compare. Those of people come with the add-on
 |---|---|---|
 | `sextant_room_occupancy_changed` | a room's occupancy `state` changes between `clear`, `occupied` and `extended` (not in the first five minutes after a restart, nor for a room's first reading) | `entity_id`, `room`, `floor`, `area_id`, `state`, `previous`, `people`, `pets`, `sources`, `mode`, `dark`, `asleep` |
 | `sextant_layout_changed` | a save changes how a floor is drawn (the editor, `update_layout`, `import_layout`, a snapshot restore); calibration writing corrections does not count | `floors` (names of the floors added, removed or changed), `version` (the layout version to fetch with `sextant/layout/get`), `source` (`sextant`, or the `source` an import named) |
-| `sextant_shadow_disagrees` | with `shadow_model` on, the published floor of a thing and the [shadow's](positioning.md#the-shadow-floor) have differed for five minutes; once until they agree again, and not when the thing's [barometer](positioning.md#the-barometer-floor) has already settled it | `thing` (the slug before `_sextant_room`), `published_floor`, `published_room`, `shadow_floor`, `shadow_room` (a room can be null), `question` (which question this is, for the answer: the time in Unix seconds), `last_asked` (the `question` before it about the same thing, or null) |
+| `sextant_shadow_disagrees` | with `shadow_model` on, the published floor of a thing and the [shadow's](positioning.md#the-shadow-floor) have differed for five minutes; once until they agree again, and not when the thing's [barometer](positioning.md#the-barometer-floor) has already settled it | `thing` (the slug before `_sextant_room`), `published_floor`, `published_room`, `shadow_floor`, `shadow_room` (a room can be null), `question` (which question this is, for the answer: the time in Unix seconds), `last_asked` (the `question` before it about the same thing, or null), and `model`: `3d` when the published floor is the tie-breaker's and the shadow's the standard model's, for a thing [set to it](positioning.md#publishing-the-3d-model-for-a-thing) |
 
 ## Rooms
 
@@ -246,11 +246,15 @@ last end; 0 means the routines are in use.
 as attributes: `published_right`, `shadow_right`, `neither`, and
 `both_right` for truth pins on the floor both had chosen. What a thing's
 [barometer](positioning.md#the-barometer-floor) answered is apart from what
-people said: `barometer_published_right` and `barometer_shadow_right`. The newest 2,000
+people said: `barometer_published_right` and `barometer_shadow_right`. For a thing
+[set to the 3D model](positioning.md#publishing-the-3d-model-for-a-thing) the
+published floor is the tie-breaker's, so the same answers are counted by model
+too: `standard_right`, `tie_breaker_right`, `barometer_standard_right` and
+`barometer_tie_breaker_right`. The newest 2,000
 answers are counted. What people tapped on the
 [feedback card](recipes.md#which-model-is-right) is apart from all of these, in
-the attribute `card`: `answers`, and for `published`, `shadow` (the tie-breaker),
-`raw` (the 3D model alone) and `barometer` how often each was right and wrong,
+the attribute `card`: `answers`, and for `published`, `shadow` (the other of the two),
+`standard`, `tie_breaker`, `raw` (the 3D model alone) and `barometer` how often each was right and wrong,
 as `floor_right`, `floor_wrong`, `room_right` and `room_wrong` (the barometer
 has floors only). The attribute `witness` has the same for the visits named by
 a [room's witness](voice.md#per-room-timing-other-sensors-a-door).
