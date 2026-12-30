@@ -37,18 +37,21 @@ function onPage(config = { things: ["collar"] }) {
 
 /** What is drawn: the text, and each button's handler by the text of it. */
 function drawn(card) {
-  const buttons = [];
+  const buttons = [], inputs = [];
   const text = (v) => {
     if (v == null || typeof v === "symbol" || typeof v === "function" || typeof v === "boolean") return "";
     if (Array.isArray(v)) return v.map(text).join("");
+    if (v._$litDirective$) return v.values[0].map((item) => text(v.values.at(-1)(item))).join("");   // repeat(items, key, template)
     if (!v.strings) return String(v);
     const out = v.strings.reduce((all, s, i) => all + s + (i < v.values.length ? text(v.values[i]) : ""), "");
+    if (v.strings.some((s) => s.includes("<input"))) inputs.push(...v.values.filter((x) => typeof x === "function"));
     if (/^\s*<button/.test(v.strings[0])) buttons.push([out, v.values.find((x) => typeof x === "function")]);
     return out;
   };
   const all = text(card.render());
   // A template that has more than the button in it: its own handlers are reached through the card's methods instead.
-  return { all, tap: (what) => { const b = buttons.find(([t]) => t.includes(what)); assert.ok(b, `a button with ${what}`); b[1](); } };
+  return { all, tap: (what) => { const b = buttons.find(([t]) => t.includes(what)); assert.ok(b, `a button with ${what}`); b[1](); },
+    type: (value) => inputs[0]({ target: { value } }), check: (checked) => inputs[1]({ target: { checked } }) };
 }
 
 test("a tap sends what was drawn, though a later reading has come in by then", async () => {
@@ -150,11 +153,11 @@ test("the search and the filter hide rows without asking for anything", async ()
   const { card, next, calls } = onPage();
   await next("get", reading([row(), FRY]));
   assert.match(drawn(card).all, /Primrose[^]*Fry/);
-  card._search = "fr";
+  drawn(card).type("fr");
   assert.doesNotMatch(drawn(card).all, /Primrose/);
-  card._disagreeing = true;
+  drawn(card).check(true);
   assert.match(drawn(card).all, /Nothing that matches \u201cfr\u201d disagrees right now/);
-  card._search = "";
+  drawn(card).type("");
   assert.match(drawn(card).all, /Primrose/);
   assert.doesNotMatch(drawn(card).all, /Fry/);
   assert.equal(calls.length, 0);
@@ -165,9 +168,12 @@ test("an open picker and the last answer stay whatever the filters say", async (
   await next("get", reading([row(), FRY]));
   card._picking = { row: FRY, floor: "Ground", room: "" };
   card._kept = { id: 7, text: "Meg: Office" };
-  card._search = "nobody";
-  card._disagreeing = true;
+  drawn(card).type("nobody");
+  drawn(card).check(true);
+  card._load();
+  await next("get", reading([row(), { ...FRY, t: 1010 }]));   // nor does a reading take any of it away
   const { all } = drawn(card);
+  assert.deepEqual([card._search, card._disagreeing, card._picking.floor], ["nobody", true, "Ground"]);
   assert.match(all, /Fry: floor[^]*Meg: Office[^]*Undo/);
   assert.doesNotMatch(all, /Primrose|Nothing/);
 });
@@ -176,8 +182,11 @@ test("the option starts the filter on, and a page can turn it off", async () => 
   const { card, next } = onPage({ things: ["collar"], disagreeing: true });
   await next("get", reading([FRY]));
   assert.match(drawn(card).all, /Nothing here disagrees right now/);
-  card._disagreeing = false;
+  drawn(card).check(false);
   assert.match(drawn(card).all, /Fry/);
+  drawn(card).type("fr");
+  card.setConfig({ things: ["fry"], disagreeing: true });
+  assert.deepEqual([card._search, card._disagreeing], ["", true], "another configuration starts anew");
   assert.equal(onPage().card._disagreeing, false);
 });
 

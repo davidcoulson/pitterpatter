@@ -9,7 +9,7 @@
  * No resource to add: Sextant has the frontend load it (_load_feedback_card in __init__.py). As that is on every page, this
  * file imports little, and the rest when a card is drawn. See docs/recipes.md.
  */
-import { LitElement, html, css, nothing } from "./lit.js";
+import { LitElement, html, css, nothing, repeat } from "./lit.js";
 import { answers, answerMessage, noneMessage, placeText, tallyLine, ago, shownRows, emptyText } from "./sextant-feedback.js";
 import { forwardHaContext, loadHaEditors } from "./sextant-ha-editors.js";
 import { sortFloors } from "./sextant-floors.js";
@@ -124,7 +124,7 @@ class SextantFeedbackCard extends LitElement {
         <div class="name">${row.name}${row.via ? html` <span class="muted">${row.via}</span>` : nothing}
           ${row.fresh ? nothing : html`<span class="muted">${row.age == null ? "not heard yet" : `not heard for ${ago(row.age)}`}</span>`}</div>
         <div class="answers">
-          ${said.map((a) => (can
+          ${repeat(said, (a) => JSON.stringify(a.place), (a) => (can
             ? html`<button ?disabled=${this._busy || !!picking} @click=${() => this._answer(row, answerMessage(row, a.place))} aria-label="${row.name} is in ${a.label}, as ${a.models} says">${a.label}<small>${a.models}</small></button>`
             : html`<span class="said">${a.label}<small>${a.models}</small></span>`))}
           ${can && said.length ? html`<button class="none" aria-label="None of them, for ${row.name}" aria-expanded=${picking ? "true" : "false"} ?disabled=${this._busy}
@@ -142,7 +142,8 @@ class SextantFeedbackCard extends LitElement {
 
   _list(rows) {
     const shown = shownRows(rows, { search: this._search, disagreeing: this._disagreeing, picking: this._picking?.row.thing });
-    return shown.length ? html`<ul>${shown.map((row) => this._row(row))}</ul>` : html`<p class="muted" role="status">${emptyText(this._search, this._disagreeing)}</p>`;
+    // By thing, not by place: a row that moves up must not take the tap meant for the one that was there.
+    return shown.length ? html`<ul>${repeat(shown, (row) => row.thing || row.name, (row) => this._row(row))}</ul>` : html`<p class="muted" role="status">${emptyText(this._search, this._disagreeing)}</p>`;
   }
 
   _picker(p) {
