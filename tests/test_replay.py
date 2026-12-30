@@ -171,6 +171,22 @@ def test_a_replay_never_touches_the_live_engine(monkeypatch):
     assert replay.run(sextant, layout, rows, habits={}) == normal
 
 
+def test_a_replay_does_not_read_the_panels_refresh(monkeypatch):
+    """A collar leaving A, 60 s between its two fixes outside: a silence at the configured refresh, whatever the panel is set to now."""
+    monkeypatch.setattr(sextant, "secToUpdate", 5)
+    layout = {**LAYOUT, "tuning": {**LAYOUT["tuning"], "zone_switch_secs": 600, "zone_clear_secs": 5, "zone_clear_inset_m": 1.0}}   # by B's wall: no clear move
+    rows = [{"t": t, "ent": "cat", "floor": "F", "cords": [x, 280], "zone_raw": "A" if x < 300 else "B", "zone": "A", "activity": "shake", "beacon": None,
+             "anchor": None, "rms_m": 0.2, "speed": 0.0} for t, x in ((1000.0, 150), (1005.0, 150), (1010.0, 450), (1070.0, 450))]
+    monkeypatch.setattr(sextant, "_slot_says", lambda activity, beacon: "shake")
+    normal = replay.run(sextant, layout, rows, habits={})
+    assert normal["cat"][-1][2] == "A"
+    sextant.set_interval_override(60, now=1000.0)
+    try:
+        assert replay.run(sextant, layout, rows, habits={}) == normal
+    finally:
+        sextant.set_interval_override(None)
+
+
 def test_a_replay_learns_no_habit(monkeypatch):
     layout, rows = _door_house()
     habits = {"keys": {"wd14": {"at": 900.0, "z": {"F|Hall": 100.0}}}}

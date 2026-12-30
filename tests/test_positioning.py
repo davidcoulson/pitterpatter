@@ -3394,6 +3394,14 @@ def test_a_phone_shut_in_a_room_its_worn_watch_walked_out_of_beside_it_is_let_ou
     for first in (False, True):
         got = _phone_shut_in_watch_out(monkeypatch, step=15.1, phone_first=first)
         assert got[-1][1] == "Hall" and all(z == "Office" for t, z in got if t < 15.1 * 4), first
+    # At the panel's 60 s refresh, over a configured one of a few seconds: shut in at 60 s, beside the watch from 120 s.
+    sextant.set_interval_override(60, now=0.0)
+    try:
+        for first in (False, True):
+            got = _phone_shut_in_watch_out(monkeypatch, step=60.0, cycles=6, phone_first=first)
+            assert [z for _t, z in got[:3]] == ["Office"] * 3 and got[4][1] == "Hall", first
+    finally:
+        sextant.set_interval_override(None)
     # Left on the desk behind the shut door: its dot does not go with the watch.
     assert all(z == "Office" for _t, z in _phone_shut_in_watch_out(monkeypatch, phone_x=450.0))
     # Nor does a still phone whose fix has drifted through the wall next to the watch.

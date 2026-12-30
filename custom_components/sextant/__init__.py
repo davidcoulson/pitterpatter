@@ -7713,7 +7713,7 @@ def _doors_shut(state, hass, zone_polys, now=None):
 CROSS_GAP_S = 15.0       # a gap in the readings this long ends a running challenge
 
 
-def _elect_zone(state, entity, floor_name, instant_zone, point, kf_state, zone_polys, scale, layout, now=None, hold=False, anchor_point=None, closed=(), new_floor=False, doors_shut=None, still=False, unattended=False, parks=False, slot=None, near_point=None):
+def _elect_zone(state, entity, floor_name, instant_zone, point, kf_state, zone_polys, scale, layout, now=None, hold=False, anchor_point=None, closed=(), new_floor=False, doors_shut=None, still=False, unattended=False, parks=False, slot=None, near_point=None, cycle=None):
     """The zone to PUBLISH for a thing this cycle. Returns
     (zone, locked, speed_m_s).
 
@@ -7751,6 +7751,8 @@ def _elect_zone(state, entity, floor_name, instant_zone, point, kf_state, zone_p
     nearest_zone stays instantaneous for automations that want the raw
     answer, and zone_raw in the API carries the point's own zone. Turning
     zone_hysteresis off publishes zone_raw as before.
+
+    ``cycle`` (seconds between fixes) defaults to the live one; the replay passes its own.
     """
     now = time.time() if now is None else now
     valid = {zid for zid, _p, _b, no_go in zone_polys if not no_go}
@@ -7772,7 +7774,9 @@ def _elect_zone(state, entity, floor_name, instant_zone, point, kf_state, zone_p
         zone_polys=zone_polys, scale=scale, layout=layout, now=now, hold=hold, anchor_point=anchor_point, closed=closed,
         # doors_shut, not closed: the entry grace must not leave a thing just shut in free to blip out.
         doors_shut=closed if doors_shut is None else doors_shut,
-        still=still, unattended=unattended, parks=parks, slot=slot, near_point=near_point, st=st, valid=valid, challenge_since=None)
+        still=still, unattended=unattended, parks=parks, slot=slot, near_point=near_point,
+        # Two cycles, or CROSS_GAP_S, between fixes is no silence: at the panel's 60 s refresh the next one is on time.
+        gap=max(CROSS_GAP_S, 2.0 * (cycle_interval(now) if cycle is None else cycle)), st=st, valid=valid, challenge_since=None)
     return _run_steps(ROOM_STEPS, c)
 
 
@@ -7781,6 +7785,7 @@ class _RoomCase:
     __slots__ = (
         "state", "entity", "floor_name", "instant_zone", "point", "kf_state", "zone_polys", "scale", "layout", "now", "hold",
         "anchor_point", "closed", "doors_shut", "still", "unattended", "parks", "slot", "near_point",
+        "gap",              # seconds between two fixes that still count as unbroken
         "st", "valid", "incumbent", "center", "metres", "speed", "shares", "probs",
         "shut",             # its shut_in entry: (floor, room, shut at)
         "fresh", "same_shutting",
@@ -7896,15 +7901,14 @@ def _room_phone_out(c):
     # A phone shut in a room, outside it beside its owner's worn watch (outside too) for
     # DOOR_WITH_WATCH_S and moving at least once meanwhile, was carried out: it takes the room
     # its dot is in. One left on the desk does not go with the watch.
-    # A gap of two cycles (or CROSS_GAP_S) is no break: the watch is placed before or after it.
+    # A gap of two cycles is no break: the watch is placed before or after it.
     with_watch, watch = c.st.get("with_watch"), None
-    gap = max(CROSS_GAP_S, 2.0 * float(secToUpdate))
     room_poly = next((p for zid, p, _b, _n in c.zone_polys if c.shut is not None and zid == c.shut[1]), None)
     if (c.shut is not None and c.shut[0] == c.floor_name and c.incumbent == c.shut[1] and thing_class(c.layout, c.entity) == "phone"
             and room_poly is not None and c.instant_zone in c.valid and c.instant_zone != c.shut[1] and c.instant_zone not in c.closed):
-        watch = _phone_with_watch_out(c.state, c.layout, c.entity, c.shut, c.metres, room_poly, c.scale, c.now, gap)
+        watch = _phone_with_watch_out(c.state, c.layout, c.entity, c.shut, c.metres, room_poly, c.scale, c.now, c.gap)
     if watch is not None:
-        kept_on = with_watch and with_watch[0] == (c.shut, watch) and c.now - with_watch[2] <= gap
+        kept_on = with_watch and with_watch[0] == (c.shut, watch) and 0 <= c.now - with_watch[2] <= c.gap
         moved = bool(kept_on and with_watch[3]) or c.st.get("moving_since") is not None
         c.st["with_watch"] = ((c.shut, watch), with_watch[1] if kept_on else c.now, c.now, moved)
         if moved and c.now - c.st["with_watch"][1] >= DOOR_WITH_WATCH_S:
@@ -8119,7 +8123,7 @@ def _room_left(c):
         return None
     room = next((zid for zid, p in rooms if p.covers(here)), None)
     # A silence is not time spent out of it.
-    if not was or was[0] != c.incumbent or c.now - was[2] > max(CROSS_GAP_S, 2.0 * float(secToUpdate)):
+    if not was or was[0] != c.incumbent or not 0 <= c.now - was[2] <= c.gap:
         was = (c.incumbent, c.now, c.now, None, c.now)
     c.st["out"] = out = (c.incumbent, was[1], c.now, room, was[4] if room == was[3] else c.now)
     if room is None or room in c.barred:

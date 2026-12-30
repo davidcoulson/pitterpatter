@@ -131,7 +131,7 @@ def run(core, layout, rows, tuning=None, habits=None) -> dict:
                                                  still=still_hold(r["ent"], r.get("activity"), r["t"], lay, Point(x, y), scale, r["floor"]),
                                                  parks=(lay.get("thing_classes") or {}).get(r["ent"]) in core.UNATTENDED_CLASSES,
                                                  slot=core._slot_says(r.get("activity"), r.get("beacon")),
-                                                 near_point=near)
+                                                 near_point=near, cycle=float(core.secToUpdate))
         out.setdefault(r["ent"], []).append((r["t"], r["floor"], zone))
     return out
 

@@ -247,6 +247,26 @@ def test_a_silence_is_not_time_spent_out_of_the_room(state):
     assert _elect(state, 60, 105, slot="shake", tuning=CLOCKS) == "Office"
 
 
+@pytest.fixture
+def every_minute():
+    """The panel's 60 s refresh, over a configured one of a few seconds."""
+    sextant.set_interval_override(60, now=0.0)
+    yield
+    sextant.set_interval_override(None)
+
+
+def test_a_moving_collar_leaves_its_room_at_the_panels_slowest_refresh(state, every_minute):
+    # The next cycle, one missed, and more than that: a silence.
+    for entity, then, room in (("next", 120, "Hall"), ("missed", 180, "Hall"), ("silent", 181, "Office")):
+        steps = ((0, OFFICE), (60, 95), (then, 105))
+        assert [_elect(state, t, x, entity=entity, slot="shake", tuning=CLOCKS) for t, x in steps] == ["Office", "Office", room]
+
+
+def test_a_clock_set_back_starts_the_time_out_of_the_room_again(state):
+    assert _left_the_office(state, "shake", until=4) is None
+    assert [_elect(state, t, x, slot="shake", tuning=CLOCKS) for t, x in ((-3600, 95), (-3596, 105), (-3592, 95))] == ["Office", "Office", "Kitchen"]
+
+
 def test_a_far_room_waits_the_far_dwell(state):
     assert _left_the_office(state, "shake", tuning={"far_move_secs": 45.0}) == (12, "Hall")   # not the Kitchen at 8 s
 
