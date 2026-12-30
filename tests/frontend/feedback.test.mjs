@@ -1,37 +1,37 @@
 // The card that asks which model is right: equal answers are one button, and a tap sends what was on screen.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { answers, answerMessage, noneMessage, placeText, tallyLine, ago, shownGroups, emptyText, deviceName, who } from "../../custom_components/sextant/frontend/sextant-feedback.js";
+import { answers, answerMessage, noneMessage, placeText, tallyLine, ago, shownGroups, emptyText, deviceName, who, otherModels } from "../../custom_components/sextant/frontend/sextant-feedback.js";
 
 const FOYER = { floor: "Ground", room: "Foyer" }, MORNING = { floor: "Ground", room: "Morning Room" }, OFFICE = { floor: "Second", room: "Office" };
 const GROUND = { floor: "Ground", room: null }, OUTSIDE = { floor: "Outside", room: null };
 const seen = (said) => answers(said).map((a) => [a.label, a.models]);
 
 test("each distinct answer is one button, with the models that give it", () => {
-  assert.deepEqual(seen({ published: FOYER, shadow: MORNING, raw: MORNING }), [["Foyer", "published"], ["Morning Room", "tie-breaker, 3D"]]);
+  assert.deepEqual(seen({ published: FOYER, shadow: MORNING, raw: MORNING }), [["Foyer", "published"], ["Morning Room", "tie-breaker, raw 3D"]]);
 });
 
 test("all agreeing is still one button", () => {
-  assert.deepEqual(seen({ published: FOYER, shadow: FOYER, raw: FOYER }), [["Foyer", "published, tie-breaker, 3D"]]);
+  assert.deepEqual(seen({ published: FOYER, shadow: FOYER, raw: FOYER }), [["Foyer", "published, tie-breaker, raw 3D"]]);
   assert.deepEqual(seen({ published: FOYER }), [["Foyer", "published"]]);
 });
 
 test("the floor is named only when the answers are on different ones", () => {
-  assert.deepEqual(seen({ published: FOYER, raw: OFFICE }), [["Foyer, Ground", "published"], ["Office, Second", "3D"]]);
-  assert.deepEqual(seen({ published: OUTSIDE, raw: OFFICE }), [["Outside", "published"], ["Office, Second", "3D"]]);
+  assert.deepEqual(seen({ published: FOYER, raw: OFFICE }), [["Foyer, Ground", "published"], ["Office, Second", "raw 3D"]]);
+  assert.deepEqual(seen({ published: OUTSIDE, raw: OFFICE }), [["Outside", "published"], ["Office, Second", "raw 3D"]]);
 });
 
 test("the barometer joins every answer on its floor, and has a button of its own on another", () => {
-  assert.deepEqual(seen({ published: FOYER, raw: MORNING, barometer: GROUND }), [["Foyer", "published, barometer"], ["Morning Room", "3D, barometer"]]);
+  assert.deepEqual(seen({ published: FOYER, raw: MORNING, barometer: GROUND }), [["Foyer", "published, barometer"], ["Morning Room", "raw 3D, barometer"]]);
   assert.deepEqual(seen({ published: OFFICE, barometer: GROUND }), [["Office, Second", "published"], ["Ground", "barometer"]]);
 });
 
 test("a model that names no room does not pass for one that does", () => {
-  assert.deepEqual(seen({ published: GROUND, raw: MORNING }), [["Ground", "published"], ["Morning Room", "3D"]]);
+  assert.deepEqual(seen({ published: GROUND, raw: MORNING }), [["Ground", "published"], ["Morning Room", "raw 3D"]]);
 });
 
 test("rooms of one name on two floors are two answers", () => {
-  assert.deepEqual(seen({ published: { floor: "Ground", room: "Hall" }, raw: { floor: "Second", room: "Hall" } }), [["Hall, Ground", "published"], ["Hall, Second", "3D"]]);
+  assert.deepEqual(seen({ published: { floor: "Ground", room: "Hall" }, raw: { floor: "Second", room: "Hall" } }), [["Hall, Ground", "published"], ["Hall, Second", "raw 3D"]]);
 });
 
 test("nothing said is no button", () => assert.deepEqual(answers({}), []));
@@ -60,7 +60,7 @@ test("the tally: each model's rooms and floors, and nothing for one that was nev
   assert.equal(tallyLine({ answers: 1, published: { ...none, room_wrong: 1 }, shadow: none, raw: none, barometer: { floor_right: 0, floor_wrong: 0 } }), "1 answer. Right so far: published 0 of 1 rooms");
   assert.equal(tallyLine({ answers: 12, published: { floor_right: 11, floor_wrong: 1, room_right: 7, room_wrong: 3 }, shadow: none,
     raw: { ...none, room_right: 9, room_wrong: 1 }, barometer: { floor_right: 5, floor_wrong: 0 } }),
-  "12 answers. Right so far: published 7 of 10 rooms, 11 of 12 floors; 3D 9 of 10 rooms; barometer 5 of 5 floors");
+  "12 answers. Right so far: published 7 of 10 rooms, 11 of 12 floors; raw 3D 9 of 10 rooms; barometer 5 of 5 floors");
 });
 
 test("how long ago", () => assert.deepEqual([4, 90, 3600 * 5, null].map(ago), ["4 s", "2 min", "5 h", ""]));
@@ -121,4 +121,13 @@ test("why nothing is there", () => {
   assert.equal(emptyText(" zz ", false), "Nothing here matches \u201czz\u201d.");
   assert.equal(emptyText("", true), "Nothing here disagrees right now.");
   assert.equal(emptyText("fry", true), "Nothing that matches \u201cfry\u201d disagrees right now.");
+});
+
+test("a model differs by its floor, or by a room when it has one", () => {
+  const FOYERS = { floor: "Ground", room: "Foyer" };
+  const differs = (raw, published = FOYERS) => otherModels({ published, raw })[0].differs;
+  assert.deepEqual([differs(FOYERS), differs({ floor: "Ground", room: null }), differs({ floor: "Ground", room: "Office" }), differs({ floor: "Second", room: null })], [false, false, true, true]);
+  assert.equal(differs(FOYERS, { floor: "Outside", room: null }), true);
+  assert.deepEqual(otherModels({ published: FOYERS, barometer: { floor: "Ground", room: null }, shadow: FOYERS }).map((m) => [m.label, m.text]), [["Tie-breaker", "Ground \u00b7 Foyer"], ["Barometer", "Ground"]]);
+  assert.deepEqual([otherModels(undefined), otherModels({})], [[], []]);
 });

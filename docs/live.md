@@ -67,6 +67,16 @@ survives an update rather than resetting to it. That holds however many
 restarts it has been quiet through: a thing's last sighting stays in the
 saved state until it is heard again.
 
+**What the other floor models say.** Under *Floor*, the focused thing's panel
+has a row for each model beside the published answer that has something to say
+about it while it is heard: *Tie-breaker* and *Raw 3D* (floor and room, with `shadow_model` on and
+the thing's class in `shadow_classes`) and *Barometer* (a floor, for a thing
+with a pressure sensor). A row that differs from the published floor or room is
+amber. The names are those of the
+[feedback card](recipes.md#which-model-is-right), where you say which is right;
+here they are only shown, to everyone who can see the page, and the map draws
+the published place alone.
+
 **The list floats over the map**, and the focused thing's detail opens as a
 panel in the opposite corner rather than pushing the list down - the plan
 runs the full width underneath both. Close it with the × or by clicking the

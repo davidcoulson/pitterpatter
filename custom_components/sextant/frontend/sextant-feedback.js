@@ -1,7 +1,7 @@
-/** What the feedback card makes of the models' answers. No Lit, so it loads in node tests. */
+/** What the feedback card and the Live page make of the models' answers. No Lit, so it loads in node tests. */
 
 // In the order of the buttons. A barometer knows a floor and never a room.
-const MODELS = [["published", "published"], ["shadow", "tie-breaker"], ["raw", "3D"], ["barometer", "barometer"]];
+const MODELS = [["published", "published"], ["shadow", "tie-breaker"], ["raw", "raw 3D"], ["barometer", "barometer"]];
 const OUTSIDE = "Outside";
 
 /** The distinct answers in `said` {model: {floor, room}}: [{place, label, models}], each with the models that give it. */
@@ -19,6 +19,16 @@ export function answers(said) {
   }
   const floors = new Set(out.map((a) => a.place.floor)).size > 1;
   return out.map(({ place, names }) => ({ place, models: names.join(", "), label: floors && place.room ? `${place.room}, ${place.floor}` : place.room || place.floor }));
+}
+
+/** What the other models say beside the published answer, for the Live page: [{label, text, differs}], none for a model with nothing to
+ *  say. One that knows the floor and no room differs by the floor alone. */
+export function otherModels(said) {
+  return MODELS.filter(([model]) => model !== "published" && said?.[model]).map(([model, name]) => {
+    const { floor, room } = said[model], published = said.published;
+    return { label: name[0].toUpperCase() + name.slice(1), text: room ? `${floor} \u00b7 ${room}` : floor,
+             differs: !!published && (floor !== published.floor || (!!room && room !== published.room)) };
+  });
 }
 
 /** What a person's thing is called under their name: "Watch" for "David's Watch". */

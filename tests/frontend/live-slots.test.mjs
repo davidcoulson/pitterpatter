@@ -466,3 +466,68 @@ test("a switch whose tip or icon is no text is left out, and a layer's modes can
   modes.push("edit");
   assert.deepEqual(mine.modes, ["live"]);
 });
+
+const GROUND = { floor: "Ground", room: "Sewing Room" }, UP = { floor: "Second", room: "Landing" };
+const panel = (said, admin = true) => { const el = live({ selected: "phone", admin }); el._models = { ent: "phone", said }; return flat(el.render()); };
+
+test("the other models are under Floor, and the ones that differ from what is published stand out", () => {
+  const page = panel({ published: GROUND, shadow: GROUND, raw: UP, barometer: { floor: "Second", room: null } });
+  assert.match(page, /<dt>Floor<\/dt><dd>Ground<\/dd><dt>Tie-breaker<\/dt><dd class= title=>Ground · Sewing Room<\/dd><dt>Raw 3D<\/dt><dd class=warn title=[^>]+>Second · Landing<\/dd><dt>Barometer<\/dt><dd class=warn title=[^>]+>Second<\/dd><dt>Proxies/);
+  assert.match(panel({ published: GROUND, raw: UP }, false), /<dt>Raw 3D<\/dt>/, "for whoever sees the page");
+});
+
+test("no row for a model with nothing to say, nor for another thing's answers", () => {
+  const bare = flat(live({ selected: "phone" }).render());
+  for (const said of [{}, { published: GROUND }]) assert.equal(panel(said), bare);
+  const el = live({ selected: "phone" });
+  el._models = { ent: "keys", said: { published: GROUND, raw: UP } };
+  assert.equal(flat(el.render()), bare);
+});
+
+test("no model rows beside a thing that is not heard any more, though nothing has been read since", () => {
+  const el = live({ selected: "phone", row: { updated: Date.now() / 1000 - 1000 } }), bare = flat(el.render());
+  el._models = { ent: "phone", said: { published: GROUND, raw: UP } };
+  assert.equal(flat(el.render()), bare);
+});
+
+test("the radars' own pushes between two cycles do not read the models again", () => {
+  const el = live({ selected: "phone" }), asked = [];
+  el.hass = hass({ callWS: async (m) => { if (m.type === "sextant/feedback/get") asked.push(m.things); return {}; } });
+  el._map = new Proxy({}, { get: () => () => {} });
+  const push = (payload) => { const old = el.positions; el.positions = payload; el.updated(new Map([["positions", old]])); };
+  push({ ...el.positions, radar_targets: [1] });
+  assert.equal(asked.length, 0);
+  push({ positions: [...el.positions.positions] });
+  assert.equal(asked.length, 1);
+});
+
+test("the models are read again with every update while a thing is open, and a late answer about another is dropped", async () => {
+  const el = live(), asked = [], answer = [];
+  el.hass = hass({ callWS: (m) => (m.type === "sextant/feedback/get" ? new Promise((yes, no) => { asked.push(m.things); answer.push({ yes, no }); }) : Promise.resolve({})) });
+  el._map = new Proxy({}, { get: () => () => {} });
+  const settle = () => new Promise((r) => setTimeout(r));
+  el.updated(new Map([["positions", null]]));
+  assert.deepEqual(asked, [], "nothing is open");
+  el._select("phone");
+  el.updated(new Map([["positions", null]]));
+  assert.deepEqual(asked, [["phone"], ["phone"]]);
+  const row = (raw, o) => ({ rows: [{ fresh: true, said: { raw }, ...o }] });
+  answer[1].yes(row(UP)); await settle();
+  answer[0].yes(row(GROUND)); await settle();
+  assert.deepEqual(el._models, { ent: "phone", said: { raw: UP } }, "the last asked counts, whichever comes last");
+  el._select("keys");
+  assert.equal(el._models, null);
+  el._select("phone");
+  assert.equal(el._models, null, "not what was said before it was closed");
+  answer[3].yes(row(UP)); await settle();
+  answer[2].yes(row(GROUND)); await settle();
+  assert.deepEqual(el._models, { ent: "phone", said: { raw: UP } });
+  el.updated(new Map([["positions", null]]));
+  answer[4].yes(row(UP, { fresh: false })); await settle();
+  assert.equal(el._models, null, "of a thing not heard no model says anything now");
+  el.updated(new Map([["positions", null]]));
+  answer[5].yes(row(UP)); await settle();
+  el.updated(new Map([["positions", null]]));
+  answer[6].no(new Error("gone")); await settle();
+  assert.equal(el._models, null, "none rather than old ones");
+});

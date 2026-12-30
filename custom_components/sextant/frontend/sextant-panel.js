@@ -23,6 +23,7 @@ import { personGroups, petBattery, PET_CLASSES } from "./sextant-groups.js";
 import { batteryLevel, BATTERY_LOW, BATTERY_CRITICAL } from "./sextant-live-battery.js";
 import { spotInRoom, askStrimmer } from "./sextant-occupancy-data.js";
 import { panelTabs, allowed, shown, tabTag, said, slot, guarded, answered, drawn } from "./sextant-addons.js";
+import { otherModels } from "./sextant-feedback.js";
 import "./sextant-addon-box.js";
 
 // What this page is running: the version of the files it was loaded from
@@ -610,6 +611,7 @@ class SextantLive extends LitElement {
     _find: { state: true },
     _timeline: { state: true },
     _timelineAll: { state: true },
+    _models: { state: true },
     _pin: { state: true },
   };
 
@@ -640,6 +642,7 @@ class SextantLive extends LitElement {
     this._history = null; // {ent, from, to, points:[{t,x,y,f}] }
     this._timeline = null; // {ent, at, stays:[{start,end,floor,room,spot,unheard?,partial?}], last_heard}
     this._timelineAll = false;
+    this._models = null;   // {ent, said}: what each floor model says of the selected thing
     this._scrub = null;   // seconds, absolute
     this._icons = new Map();
     this._optionsOpen = false; // the map-options sheet, phone-width only
@@ -721,7 +724,7 @@ class SextantLive extends LitElement {
   }
 
   _select(ent) {
-    if (ent !== this._selected) { this._truth = null; this._marking = false; this._blend = null; this._heat = null; }
+    if (ent !== this._selected) { this._truth = null; this._marking = false; this._blend = null; this._heat = null; this._models = null; }
     this._selected = ent;
     this._pushLayers();
     if (ent) {
@@ -732,7 +735,7 @@ class SextantLive extends LitElement {
       this.updateComplete.then(() => this.renderRoot.querySelector(".list li.selected")?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
     }
     this._map?.setOptions({ focus: ent });
-    if (ent) { this._loadLinks(); this._loadMarks(ent); this._loadTimeline(ent); if (this._heatHours) this._loadHeat(ent, this._heatHours); } else { this._links = null; this._marks = []; this._map?.setMarks([]); this._timeline = null; }
+    if (ent) { this._loadLinks(); this._loadModels(ent); this._loadMarks(ent); this._loadTimeline(ent); if (this._heatHours) this._loadHeat(ent, this._heatHours); } else { this._links = null; this._marks = []; this._map?.setMarks([]); this._timeline = null; }
   }
 
   /** Seconds unheard before a thing is shown as a ghost (tuning stale_after_secs). */
@@ -753,6 +756,14 @@ class SextantLive extends LitElement {
       // rather than cleared so the once-a-minute throttle holds off retries.
       if (this._selected === ent) this._timeline = { ent, at: Date.now(), failed: true };
     }
+  }
+
+  /** What the other floor models say of the thing, as the feedback card reads them. */
+  async _loadModels(ent) {
+    const asked = this._modelsAsked = (this._modelsAsked || 0) + 1;
+    let row = null;   // none, rather than old ones, when it cannot be read
+    try { row = (await this.hass.callWS({ type: "sextant/feedback/get", things: [ent] })).rows[0]; } catch (_e) { /* the rows are left out */ }
+    if (this._selected === ent && asked === this._modelsAsked) this._models = row?.fresh ? { ent, said: row.said } : null;
   }
 
   async _loadMarks(ent) {
@@ -1245,6 +1256,8 @@ class SextantLive extends LitElement {
     if (changed.has("_options")) this._map.setOptions(this._options);
     if (changed.has("data")) this._map.setOptions({ staleAfter: this._staleAfter() });
     if (["_options", "floor", "data", "hass"].some((k) => changed.has(k))) this._syncOverlays();
+    // A radar's push between two cycles carries the last cycle's rows: nothing new to read.
+    if (changed.has("positions") && this._selected && changed.get("positions")?.positions !== this.positions?.positions) this._loadModels(this._selected);
     // A stay grows every cycle; re-read the timeline once a minute while a thing is focused.
     if (changed.has("positions") && this._selected && (!this._timeline || Date.now() - this._timeline.at > 60000)) this._loadTimeline(this._selected);
   }
@@ -1924,6 +1937,7 @@ class SextantLive extends LitElement {
                 ${this._isAdmin() && !own ? uiIconButton({ icon: "mdi:lock-open-variant-outline", title: `Release ${this._label(sel.ent)}: let go of the room and floor ${this._pn(sel.ent).subj} ${this._pn(sel.ent).is} held in (a room lock, or a door Sextant never saw open), so the next update places ${this._pn(sel.ent).obj} afresh`, onClick: () => this._release(sel.ent) }) : nothing}</dd>
               <dt>Spot</dt><dd>${sel.sub_zone && sel.sub_zone !== "unknown" ? sel.sub_zone : "—"}</dd>
               <dt>Floor</dt><dd>${sel.floor}</dd>
+              ${this._models?.ent === sel.ent && !this._state(sel).ghost ? otherModels(this._models.said).map((m) => html`<dt>${m.label}</dt><dd class=${m.differs ? "warn" : ""} title=${m.differs ? "Not where Sextant shows it" : ""}>${m.text}</dd>`) : nothing}
               ${this._liveDetails(sel)}
               ${own ? nothing : html`<dt>Proxies</dt><dd>${sel.radii?.length ?? 0} in the solve${sel.anchor ? html`<br><span class="pill ok" title=${`one proxy reads ${this._label(sel.ent)} within arm's reach and no other comes close: placed on that proxy`}>anchored to ${proxyName(this.data, sel.anchor)}</span>` : nothing}${sel.radar ? html`<br><span class="pill ok" title=${`an mmWave sensor sees someone where Bluetooth puts ${this._label(sel.ent)}: placed on the radar's target, to a few tens of centimetres`}>placed by ${sel.radar}</span>` : nothing}</dd>`}
               ${this._renderHere(sel)}

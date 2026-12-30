@@ -25,7 +25,7 @@ A dashboard card shows what each model says of a person, a pet or a thing, and a
 | --- | --- | --- | --- |
 | `published` | published | the sensors' | the sensors' |
 | `shadow` | tie-breaker | the shadow election's | the shadow's room |
-| `raw` | 3D | the lowest cost | its spot's room on that floor |
+| `raw` | raw 3D | the lowest cost | its spot's room on that floor |
 | `barometer` | barometer | the settled one | never |
 
 A thing outside is published as floor `Outside` with no room. The cycle reads nothing new for this: with the shadow off a
@@ -53,7 +53,7 @@ answer by a new truth. A row whose thing was last heard longer ago than `stale_a
 One row a thing: picture, name, then a button for each distinct answer with the models that give it.
 
 ```
-(o) Primrose      [ Foyer · published ]  [ Morning Room · 3D, tie-breaker ]  [ None of them ]
+(o) Primrose      [ Foyer · published ]  [ Morning Room · tie-breaker, raw 3D ]  [ None of them ]
 ```
 
 - A person's row has a line for each of their things that can stand for them (`persons.locates_owner`: the thing's own setting,
