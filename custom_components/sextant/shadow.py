@@ -101,8 +101,10 @@ def _fix(solved, frame, spot):
     """The model's ``spot`` (cost, x, y, room) on the floor's plan, blended with the fingerprint match as the floor's own fix
     is; None without a spot or a frame."""
     fix = spot and registration.from_house(frame, spot[1], spot[2])
-    if not fix or solved["fp"] is None:
-        return fix or None
+    if not fix or not _core()._finite_xy(fix):
+        return None
+    if solved["fp"] is None:
+        return fix
     return _core()._fuse_fingerprint({**solved["fp_spec"], "match": solved["fp_spec"]["matched"]}, fix, solved["conf"])[0]
 
 
@@ -270,6 +272,9 @@ class Shadow:
             return None
         try:
             raw, quality = (replay_in["raw"], replay_in.get("q")) if replay_in is not None else core._raw_readings(layout)
+            if leads(layout, entity):   # what is published heeds "Use in positioning"
+                out = {core._replay_key(r) for f in layout.get("floor") or [] for r in f.get("receivers") or [] if not core._solves(r)}
+                raw = {key: m for key, m in raw.items() if key not in out}
             factor = core._thing_distance_factor(layout, entity) * core._applied_range_scale(layout, entity)
             height, model = core._thing_height(layout, entity), self.model
             self.enter(state, entity, incumbent, leads(layout, entity))
@@ -313,7 +318,8 @@ class Shadow:
     def enter(self, state, entity, incumbent, leads=False):
         """Before the live election: a thing seen for the first time, or since it was set to another model, starts where the live one stands."""
         own = state.shadow.get(entity)
-        if own is not None and own.leads != leads:
+        switched = own is not None and own.leads != leads
+        if switched:
             del state.shadow[entity]
             own = None
         if own is None:
@@ -323,6 +329,8 @@ class Shadow:
                     getattr(self.beside, table).update(getattr(state, table))
             for table in OWN:
                 self._follow(state, entity, table, copy.deepcopy)
+            if leads and not switched:   # after a restart: where the 3D model had it is no place of the standard one's (started)
+                self.beside.kf_position_state.pop(entity, None)
             own = state.shadow[entity] = _Election(state, entity, incumbent, leads)
         own.incumbent = incumbent
 
@@ -333,11 +341,13 @@ class Shadow:
         else:
             mine.pop(entity, None)
 
-    def started(self, state, entity):
-        """The filter whose last position the standard solve may start from: the standard model's, published or not."""
+    def started(self, state, layout, entity):
+        """The filter whose last position the standard solve may start from: the standard model's, published or not. None where only
+        the 3D model's is known (after a restart, say): started from there, the solve could settle beside it and stay."""
         own = state.shadow.get(entity)
-        beside = own is not None and own.leads and self.model is not None
-        return (self.beside if beside else state).kf_position_state.get(entity)
+        if own.leads if own else leads(layout, entity):
+            return self.beside.kf_position_state.get(entity) if own and self.model is not None else None
+        return state.kf_position_state.get(entity)
 
     def fit(self, case, answer):
         """Before the live election: for a thing set to the 3D model, what that model says of the floors (``case.answer``) and its
@@ -354,7 +364,7 @@ class Shadow:
             c.why = "class" if is_on(c.layout) else "off"
         elif c.entity in self.quiet:
             c.why = "error"
-        elif answer is None:
+        elif answer is None or c.entity not in c.state.shadow:   # released while the model was asked
             c.why = "building"
         elif isinstance(answer, Exception):
             raise answer
@@ -363,7 +373,7 @@ class Shadow:
                 raise ValueError("the model's cost of a floor is no number")
             frames = c.state.shadow[c.entity].frames
             fixes = {f: _fix(solved, frames.get(f), answer.get(f)) for f, solved in c.solved.items()}
-            c.fixes = {f: fix for f, fix in fixes.items() if fix and _core()._finite_xy(fix)}
+            c.fixes = {f: fix for f, fix in fixes.items() if fix}
             # A floor it cannot place the thing on is one it says nothing of: the scores are left alone when that one is in the running.
             c.answer = {f: a for f, a in answer.items() if f in c.fixes or f not in c.solved} if c.fixes else None
             c.why = None if c.fixes else "no_spot"
@@ -374,6 +384,9 @@ class Shadow:
         fix = case.fixes.get(floor)
         if fix:
             case.model = "3d"
+            if (elected := case.solved[floor])["fp"]:   # the map draws the match with the spot it was blended with
+                x, y = registration.from_house(case.state.shadow[case.entity].frames[floor], *case.answer[floor][1:3])
+                elected["fp"] = {**elected["fp"], "geo": [round(float(x), 1), round(float(y), 1)]}
         elif case.answer is not None:
             case.why = "no_spot"
         return fix
@@ -496,10 +509,11 @@ class Shadow:
         thing outside: it is on neither floor, so there is nothing to ask. Asks when they have differed long enough, unless ``barometer``,
         the floor the thing's own has settled on, is one of the two. ``model`` is "3d" when that is the published one."""
         own = state.shadow.get(entity)
-        if own is None or own.floor is None or self.model is None:
-            return None
-        if own.leads and not model:   # the standard fit was published this cycle: there is no other to hold it against
+        # With the standard fit published for a thing on the 3D model there is no other to hold it against.
+        if own is None or own.floor is None or self.model is None or (own.leads and not model):
             self.said.pop(entity, None)
+            if own is not None:
+                own.apart = None
             return None
         try:
             self._compare(hass, own, entity, floor, room, barometer, {"model": model} if model else {})

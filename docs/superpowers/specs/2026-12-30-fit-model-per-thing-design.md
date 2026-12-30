@@ -21,6 +21,10 @@ One live pipeline, with two inputs of another origin:
 2. The fix is the 3D model's spot on the elected floor, blended with the fingerprint match as the tie-breaker's is. A thing on a
    proxy is still placed on the proxy.
 
+The model is not asked about a proxy with *Use in positioning* off, which the shadow of a thing on standard goes on reading as
+before. It does read one with only *Use for floor choice* off: that is how the model was measured, and what it weighs is all the
+readings at once, not which floor's proxies are nearest.
+
 All that follows is the pipeline as it is, on the thing's own live state: filter, snap, room rules, doors, holds, Outside, the radar
 adjustment, spots, presence, which device speaks for a person. What is learned from a fit (the range scale, the fingerprint gain)
 and the fit's confidence and residual stay those of the standard fit, which is solved for every thing as before: the 3D model has
@@ -31,7 +35,8 @@ all things, and on another floor it would move the ones that are on standard.
 
 The shadow election of a thing on 3D takes the unleaned scores and the standard fix. So both are always there to compare: the panel,
 the marks, the card, the log. The standard solve starts from where the *standard* last had the thing (`stable_hint`), so it is the
-same solve whichever of the two is published.
+same solve whichever of the two is published. After a restart only the published place is known, and that is the 3D model's: the
+standard solve and its filter then start afresh, for a solve started from there could settle beside it and stay.
 
 ## When the 3D model has no answer
 
@@ -45,7 +50,11 @@ Never no position: the thing is fitted the standard way for that cycle, on the s
 | `error` | the model raised for this thing; quiet until a restart, as before |
 | `no_spot` | no usable answer this cycle, or none on the elected floor (one that is not lined up with the others) |
 
-In such a cycle there is no standard shadow to show: what is published is the standard fit.
+In such a cycle there is no standard shadow to show: what is published is the standard fit. The last comparison ends with it, for a
+pin and for the five minutes before a question. The next cycle with an answer is the model's again; the filter takes both.
+
+A plan that is edited keeps its old model for the seconds the new one is built, as the shadow does: its spots are on the plan
+itself, and stay right there. One that is moved into another frame (an import) drops it at once.
 
 ## Switching
 

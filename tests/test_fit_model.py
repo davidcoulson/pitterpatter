@@ -122,10 +122,10 @@ def test_switching_keeps_the_live_state_and_starts_the_shadow_from_it(running, t
 def test_the_standard_solve_starts_from_where_the_standard_model_had_it(running):
     runner, state, _clock = running
     _until_settled(running)
-    assert runner.started(state, "x") is runner.beside.kf_position_state["x"] is not state.kf_position_state["x"]
-    runner.model = None   # the plan was moved: the standard fit is published meanwhile
-    assert runner.started(state, "x") is state.kf_position_state["x"]
-    assert runner.started(state, "y") is None
+    assert runner.started(state, ON, "x") is runner.beside.kf_position_state["x"] is not state.kf_position_state["x"]
+    runner.model = None   # the plan was moved: neither filter is the standard model's there
+    assert runner.started(state, ON, "x") is None
+    assert runner.started(state, ON, "y") is None
 
 
 # --- What is said and kept ---
@@ -191,3 +191,76 @@ def test_the_cards_answers_are_counted_per_model():
     again = feedback.Feedback()
     again.load(kept.answers)
     assert again.tally == kept.tally
+
+
+# --- What the published model must not be told, or keep ---
+
+def test_a_proxy_kept_out_of_positioning_is_kept_out_of_the_published_model(running, monkeypatch):
+    """The shadow reads every proxy; what is published heeds the proxy's own switch."""
+    asked = []
+    monkeypatch.setattr(_Model, "solve", lambda _self, raw, quality, *_a: asked.append((dict(raw), quality)) or dict(UP))
+    monkeypatch.setattr(sextant, "_raw_readings", lambda _layout: ({"in": 1.0, "out": 0.5}, {"out": 0.5}))
+    house = {**ON, "floor": [*ON["floor"], {"name": "G", "receivers": [{"entity_id": "in"}, {"entity_id": "out", "solve": False}]}]}
+    _live(running, layout=house, F=0.9)
+    _live(running, layout={**house, "thing_fit_models": {}}, F=0.9)
+    assert [sorted(raw) for raw, _quality in asked] == [["in"], ["in", "out"]]
+
+
+def test_after_a_restart_the_standard_solve_does_not_start_from_the_3d_models_spot(running):
+    runner, state, _clock = running
+    _until_settled(running)
+    state.shadow.clear()   # not kept over a restart; the live filter is
+    assert state.kf_position_state["x"] and runner.started(state, ON, "x") is None
+    assert runner.started(state, {**ON, "thing_fit_models": {}}, "x") is state.kf_position_state["x"]
+    _live(running, F=0.5, Up=0.48)
+    assert tuple(map(float, runner.beside.kf_position_state["x"]["x"][:2])) == (100.0, 100.0), "its shadow comes from there"
+
+
+def test_a_thing_released_while_the_model_was_asked_is_not_given_up_on(running):
+    runner, state, _clock = running
+    monkey = runner.question
+    runner.question = lambda *a: (monkey(*a), state.shadow.pop("x"))[0]
+    case, fix = _live(running, F=0.5, Up=0.48)
+    assert (fix, case.model, case.why) == ((100.0, 100.0), None, "building") and not runner.quiet
+    runner.question = monkey
+    assert _live(running, F=0.5, Up=0.48)[0].model == "3d"
+
+
+def test_a_spot_that_is_no_place_is_none_even_where_the_match_alone_places(running, monkeypatch):
+    monkeypatch.setattr(sextant, "_fuse_fingerprint", lambda *_a: ((5.0, 5.0), 0.5, None))
+    case, fix = _live(running, answer={"F": (0.1, math.nan, 1.0, None), "Up": (0.5, 1.0, 1.0, None)}, fp={"add": 0}, F=0.5, Up=0.48)
+    assert "F" not in case.fixes and "F" not in case.answer
+
+
+def test_the_match_shown_has_the_spot_it_was_blended_with(running):
+    fp = {"fix": [1.0, 1.0], "geo": [100.0, 100.0], "x": 1.0, "y": 1.0}
+    case, _fix = _live(running, fp=None, Up=0.9)
+    case.solved["Up"]["fp"] = fp
+    shadow.Shadow.spot(case, "Up")
+    assert case.solved["Up"]["fp"]["geo"] == [UP["Up"][1] * 100, UP["Up"][2] * 100] and fp["geo"] == [100.0, 100.0]
+
+
+def test_a_cycle_without_a_comparison_ends_the_last_one(running):
+    """Else a pin counts against it, and the five minutes the two must differ run on."""
+    runner, state, _clock = running
+    case, _fix = _until_settled(running)
+    _publish(running, case)
+    assert runner.said_now("x") and state.shadow["x"].apart
+    _publish(running, _live(running, answer={}, F=0.5, Up=0.48)[0])
+    assert runner.said_now("x") is None and state.shadow["x"].apart is None
+    _publish(running, _until_settled(running)[0])
+    runner.model = None
+    _publish(running, _live(running, answer=None, F=0.5, Up=0.48)[0])
+    assert runner.said_now("x") is None
+
+
+def test_the_row_of_a_thing_back_on_the_standard_model_does_not_name_the_3d_one():
+    rows = sextant.update_or_add_entry([], {"ent": "x", "floor": "F", "model": "3d"})
+    assert sextant.update_or_add_entry(rows, {"ent": "x", "floor": "Up"}) == [{"ent": "x", "floor": "Up"}]
+
+
+def test_a_lean_of_next_to_nothing_is_not_logged_as_nothing(running):
+    """Both floors may lie far above one that was not solved: a replay needs which of the two was leaned less."""
+    case, _fix = _live(running, answer={"F": (3.0, 1.0, 1.0, None), "Up": (2.7, 1.0, 1.0, None), "Attic": (0.01, 1.0, 1.0, None)}, F=0.5, Up=0.48)
+    assert 0 < case.floor_cands["F"]["lean"] < case.floor_cands["Up"]["lean"] < 1e-4
+    assert case.floor_cands["Up"]["lean"] == pytest.approx(case.scores["Up"] / case.standard["Up"], rel=1e-6)

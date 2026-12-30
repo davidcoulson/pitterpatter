@@ -4,7 +4,7 @@
 const NAMES = [["standard", "standard"], ["tie-breaker", "tie_breaker"], ["raw 3D", "raw"], ["barometer", "barometer"]];
 const OUTSIDE = "Outside";
 // Why a thing set to the 3D model was not fitted by it (shadow.fit).
-const WHY = { off: "the 3D model is switched off", class: "the 3D model does not run for this class", building: "the 3D model is still being built",
+const WHY = { off: "the 3D model is switched off", class: "the 3D model does not run for this class", building: "the 3D model is not built yet",
   error: "the 3D model failed on this thing, and is tried again after a restart", no_spot: "the 3D model had no spot on this floor just now" };
 
 /** [[what `said` has it under, its name]] in that order: of the first two one is published, the tie-breaker when `model` is "3d". */
@@ -81,7 +81,7 @@ export function emptyText(search, disagreeing) {
 
 /** The answer to `row` as it was drawn: the models may say something else by the time of the tap. */
 export function answerMessage(row, truth, none = false) {
-  return { type: "sextant/feedback/answer", thing: row.thing, t: row.t, said: row.said, truth, none, ...(row.model ? { model: row.model } : {}) };
+  return { type: "sextant/feedback/answer", thing: row.thing, t: row.t, said: row.said, truth, none, ...(row.model === undefined ? {} : { model: row.model }) };
 }
 
 /** None of the answers was right; the floor and the room are what was chosen, "" for not known. */

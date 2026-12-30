@@ -4104,7 +4104,7 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
         # weight says so) and last cycle settled on this same floor: try
         # continuing from there first instead of a fresh multi-start battery.
         # See STABLE_HINT_MIN_JUMP_WEIGHT and trilaterate()'s stable_hint.
-        kf_state = _shadow_floor.started(state, entity)
+        kf_state = _shadow_floor.started(state, layout, entity)
         stable_hint = None
         if (
             min_jump_w >= STABLE_HINT_MIN_JUMP_WEIGHT
@@ -4647,6 +4647,8 @@ def update_or_add_entry(data, new_entry):
     """
     for item in data:
         if item["ent"] == new_entry["ent"]:  # Check if "ent" already exists
+            if "model" not in new_entry:   # said only of a thing the 3D model placed
+                item.pop("model", None)
             item.update(new_entry)
             return data
 
@@ -7276,7 +7278,7 @@ def _floor_report(c):
             "bias": round(c.biases[f], 4),
             "wifi": round(c.wifi_factors[f], 4),
             **({"habit": round(c.habit_factors[f], 4)} if f in c.habit_factors else {}),
-            **({"lean": round(c.scores[f] / c.standard[f], 6) if c.standard[f] else 1.0} if c.answer is not None else {}),
+            **({"lean": float(f"{c.scores[f] / c.standard[f]:.9g}") if c.standard[f] else 1.0} if c.answer is not None else {}),
             "score": round(c.scores[f], 4),
             # Which proxies said what, per floor. The scores alone cannot tell
             # a floor that lost from a floor that was not listening: Meg's

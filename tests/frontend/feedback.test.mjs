@@ -138,7 +138,8 @@ test("for a thing on the 3D model the two change places, and each keeps its name
   assert.deepEqual(otherModels(said, "3d").map((m) => [m.model, m.label, m.differs]), [["shadow", "Standard", true], ["raw", "Raw 3D", false]]);
   const row = { thing: "collar", t: 5, said, model: "3d" };
   assert.equal(answerMessage(row, FOYER).model, "3d");
-  assert.equal("model" in answerMessage({ ...row, model: null }, FOYER), false, "a Sextant that does not know the field would refuse it");
+  assert.equal(answerMessage({ ...row, model: null }, FOYER).model, null, "the standard one, said outright: a page that does not know the field leaves it out");
+  assert.equal("model" in answerMessage({ ...row, model: undefined }, FOYER), false, "a Sextant that does not know the field would refuse it");
 });
 
 test("which model is published, and why not the one that was asked for", () => {

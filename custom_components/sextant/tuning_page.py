@@ -77,7 +77,7 @@ PAGE = {
         "floor_proximity_near_m": ("Nearest proxy alone under (m)", "a floor whose nearest proxy reads under this, and at most half the nearest reading on any other floor, is scored on that proxy alone, not the average; 0 = off"),
         "habit_floor_weight": ("Floor routine", "how much the floor a thing is usually on at this hour counts in its floor election (per class on the Things page); 0 = off"),
         "habit_floor_min_share": ("Floor routine gate", "the floor routine applies only at an hour when one floor has at least this share of the thing's time; 0 = always"),
-        "shadow_model": ("Shadow floor", "a second floor election beside the published one, which changes nothing but says where it differs and asks who is right: 3d leans a near-tie to the floor whose best spot explains every proxy's reading best; off = nothing runs"),
+        "shadow_model": ("Shadow floor", "a second floor election beside the published one, which says where it differs and asks who is right; it changes nothing, except for the things set to the 3D fit model on the Things page: 3d leans a near-tie to the floor whose best spot explains every proxy's reading best; off = nothing runs"),
         "shadow_classes": ("Shadow floor for", "the classes of thing it runs for and gives its two floor sensors, the raw 3D floor and the tie-breaker's; Pet and Bag stand for every kind of them"),
         "pressure_reference": ("House pressure sensor", "an indoor air pressure sensor that never moves; each thing given a pressure sensor of its own on the Devices page is held against it, and gets a sensor with the floor that says"),
     },

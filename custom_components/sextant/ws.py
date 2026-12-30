@@ -777,6 +777,8 @@ async def ws_feedback_answer(hass, connection, msg):
         return _error(connection, msg, f"Sextant does not track a thing called {msg['thing']!r}")
     if why := feedback_mod.refusal(get_layout(hass), msg, time.time()):
         return _error(connection, msg, why)
+    if "model" not in msg and shadow_mod.leads(get_layout(hass), msg["thing"]):
+        return _error(connection, msg, "This page is older than Sextant. Reload it and answer again")   # it cannot say which model it showed as published
     said = {model: feedback_mod.place(p["floor"], p["room"]) for model, p in msg["said"].items()}
     truth = {**feedback_mod.place(msg["truth"]["floor"], msg["truth"]["room"]), "none": msg["none"]}
     number = await shadow.tapped(hass, msg["thing"], msg["t"], said, truth, **({"model": msg["model"]} if msg.get("model") else {}))
