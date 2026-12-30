@@ -93,12 +93,13 @@ class Answers:
         self.questions = []   # oldest first: {"thing", "t": the second it was asked, "published", "shadow"}
 
     def load(self, stored):
-        """What was stored; whatever is not as this module writes it is left out."""
+        """What was stored, before what was said since; whatever is not as this module writes it is left out."""
         stored = stored if isinstance(stored, dict) else {}
         asked, answers, questions = stored.get("asked"), stored.get("answers"), stored.get("questions")
-        self.asked = asked if type(asked) is int and asked > 0 else 0
-        self.answers = [a for a in answers if _both(a) and isinstance(a.get("answer"), str) and a["answer"] in COUNTED][-KEEP_ANSWERS:] if isinstance(answers, list) else []
-        self.questions = [q for q in questions if _both(q) and type(q.get("t")) is int][-KEEP_QUESTIONS:] if isinstance(questions, list) else []
+        self.asked += asked if type(asked) is int and asked > 0 else 0
+        answers = [a for a in answers if _both(a) and isinstance(a.get("answer"), str) and a["answer"] in COUNTED] if isinstance(answers, list) else []
+        questions = [q for q in questions if _both(q) and type(q.get("t")) is int] if isinstance(questions, list) else []
+        self.answers, self.questions = [*answers, *self.answers][-KEEP_ANSWERS:], [*questions, *self.questions][-KEEP_QUESTIONS:]
 
     def stored(self):
         return {"asked": self.asked, "answers": list(self.answers), "questions": list(self.questions)}
@@ -146,7 +147,7 @@ class Shadow:
         self._again_at = 0.0
         self._task = None
         self._failed = False
-        self._unread = None      # True: the store could not be read, and is not written over; None: not tried yet
+        self._unread = None      # True: the store has not been read, and is not written over; None: not tried yet
 
     # --- The model ---
 
@@ -329,17 +330,23 @@ class Shadow:
     # --- What people say ---
 
     async def load(self, hass):
-        """The answers kept before a restart. A store that cannot be read is left as it is, and nothing is kept this run.
-        Read once: after a reload the ones in memory are the newest, and one given during the read would be lost."""
+        """The answers kept before a restart. A store that cannot be read is left as it is until a later setup can.
+        Read once: after a reload the ones in memory are the newest."""
         if self._unread is False:
             return
+        self._unread = True   # until it has been: what is said meanwhile is added to it, not written over it
         try:
             stored = await load_shadow(hass)
-            self._unread = stored is None
+            if stored is None:
+                return
+            new = self.answers.asked or self.answers.answers
             self.answers.load(stored)
+            self._unread = False
         except Exception:  # noqa: BLE001 - Sextant starts without them
-            self._unread = True
             _LOGGER.exception("The shadow floor's answers could not be read")
+            return
+        if new:
+            await self._save(hass)
 
     async def _save(self, hass):
         if self._unread:

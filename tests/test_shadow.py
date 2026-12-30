@@ -396,16 +396,38 @@ def test_an_answer_given_while_a_reload_reads_the_store_is_kept(differing, clock
     assert _answered(runner) == {"asked": 1, "shadow_right": 1}
 
 
-def test_a_store_that_was_busy_is_read_at_the_next_setup(differing, monkeypatch):
-    hass, _state, _runner = differing
-    asyncio.run(save_shadow(hass, {"asked": 9}))
-    runner = shadow.Shadow()
-    hass._store_raise_on_load = {storage.STORAGE_KEY_SHADOW}
-    asyncio.run(runner.load(hass))
-    assert _answered(runner) == {}
-    hass._store_raise_on_load = set()
-    asyncio.run(runner.load(hass))
-    assert _answered(runner) == {"asked": 9}
+@pytest.mark.parametrize("busy", [False, True])
+def test_what_is_said_before_the_store_is_read_is_added_to_it(differing, clock, monkeypatch, busy):
+    """During the first read, or (busy) after one that failed and during the next setup's."""
+    hass, state, runner = differing
+    before = {"asked": 9, "answers": [], "questions": []}
+    asyncio.run(save_shadow(hass, before))
+    if busy:
+        hass._store_raise_on_load = {storage.STORAGE_KEY_SHADOW}
+        asyncio.run(runner.load(hass))
+        hass._store_raise_on_load = set()
+    _apart(runner, state, hass, clock, 20)
+
+    async def setup():
+        disk = asyncio.Event()
+
+        async def reading():
+            await disk.wait()
+            return before
+
+        with monkeypatch.context() as slow:
+            slow.setattr(storage._shadow_store(hass), "async_load", reading)
+            loading = asyncio.ensure_future(runner.load(hass))
+            await asyncio.sleep(0)
+            assert await runner.answered(hass, "x", "shadow")
+            assert hass._store_backing[storage.STORAGE_KEY_SHADOW] == before, "not written over before it is read"
+            disk.set()
+            await loading
+        again = shadow.Shadow()
+        await again.load(hass)
+        return again
+
+    assert _answered(asyncio.run(setup())) == _answered(runner) == {"asked": 9, "shadow_right": 1}
 
 
 def test_a_house_that_never_asked_has_no_store_made_for_it(differing):
