@@ -247,6 +247,26 @@ def test_a_silence_is_not_time_spent_out_of_the_room(state):
     assert _elect(state, 60, 105, slot="shake", tuning=CLOCKS) == "Office"
 
 
+@pytest.fixture
+def every_minute():
+    """The panel's 60 s refresh, over a configured one of a few seconds."""
+    sextant.set_interval_override(60, now=0.0)
+    yield
+    sextant.set_interval_override(None)
+
+
+def test_a_moving_collar_leaves_its_room_at_the_panels_slowest_refresh(state, every_minute):
+    # The next cycle, one missed, and more than that: a silence.
+    for entity, then, room in (("next", 120, "Hall"), ("missed", 180, "Hall"), ("silent", 181, "Office")):
+        steps = ((0, OFFICE), (60, 95), (then, 105))
+        assert [_elect(state, t, x, entity=entity, slot="shake", tuning=CLOCKS) for t, x in steps] == ["Office", "Office", room]
+
+
+def test_a_clock_set_back_starts_the_time_out_of_the_room_again(state):
+    assert _left_the_office(state, "shake", until=4) is None
+    assert [_elect(state, t, x, slot="shake", tuning=CLOCKS) for t, x in ((-3600, 95), (-3596, 105), (-3592, 95))] == ["Office", "Office", "Kitchen"]
+
+
 def test_a_far_room_waits_the_far_dwell(state):
     assert _left_the_office(state, "shake", tuning={"far_move_secs": 45.0}) == (12, "Hall")   # not the Kitchen at 8 s
 
@@ -310,3 +330,45 @@ def test_dropping_a_spot_does_not_restart_the_wait_of_the_next(state):
     for t in range(-80, 4, 4):
         spot(t, 50)
     assert [spot(t, 300 if t < 20 else 390) for t in range(4, 28, 4)] == ["Bed"] * 4 + ["unknown", "Couch"]
+
+
+def _let_in(state, start, step, new_floor=True):
+    """Seconds from the first cycle until a phone kept out of the shut Hall it sits in is let in."""
+    for t in range(start, start + 1200, step):
+        if _elect(state, t, HALL, kind="phone", new_floor=new_floor and t == start, closed={"Hall"}, doors_shut={"Hall": 5.0}) == "Hall":
+            return t - start
+
+
+def _let_out(state, start, step):
+    """Seconds from the first cycle outside until a walking cat is let out of the Hall it is shut in."""
+    for t in range(start, start + 1200, step):
+        _elect(state, t, OFFICE, kind="cat", closed={"Hall"}, tuning={"door_leave_secs": 3600.0})
+        if "x" in state.let_out:
+            return t - start
+
+
+@pytest.fixture
+def cat_in_the_hall(state, monkeypatch):
+    pets_addon.declare(monkeypatch)
+    state.tag_activity["x"] = "shake"
+    for t in (0, 10):
+        _elect(state, t, HALL, kind="cat", closed={"Hall"} if t else set())
+    assert state.shut_in["x"] == ("F", "Hall", None)
+
+
+def test_a_shut_door_lets_a_phone_in_at_the_panels_slowest_refresh(state, every_minute):
+    assert _let_in(state, 10, 62) == 620   # the first cycle past 600 s; a cycle's own work puts them over 60 s apart
+
+
+def test_a_shut_door_lets_a_walking_pet_out_at_the_panels_slowest_refresh(state, every_minute, cat_in_the_hall):
+    assert _let_out(state, 72, 62) == 620
+
+
+def test_a_clock_set_back_starts_the_time_inside_a_shut_room_again(state):
+    assert _elect(state, 5000, HALL, kind="phone", new_floor=True, closed={"Hall"}, doors_shut={"Hall": 5.0}) == "unknown"
+    assert _let_in(state, 10, 10, new_floor=False) == 600
+
+
+def test_a_clock_set_back_starts_the_time_outside_a_shut_room_again(state, cat_in_the_hall):
+    assert _elect(state, 5000, OFFICE, kind="cat", closed={"Hall"}, tuning={"door_leave_secs": 3600.0}) == "Hall"
+    assert _let_out(state, 20, 10) == 600

@@ -89,6 +89,15 @@ def test_cycles_that_never_reach_the_sensor_start_the_challenger_over(monkeypatc
     assert cycle(250, hall=2.0, porch=1.4) == "porch"
 
 
+def test_another_proxy_takes_over_at_the_panels_slowest_refresh(monkeypatch):
+    core.set_interval_override(60)
+    try:
+        cycle = _held(monkeypatch)
+        assert [cycle(t, hall=2.0, porch=p) for t, p in ((0, 3.0), (62, 1.4), (124, 1.4), (186, 1.4))] == ["hall"] * 3 + ["porch"]
+    finally:
+        core.set_interval_override(None)
+
+
 def test_the_held_proxy_missing_a_cycle_keeps_its_name(monkeypatch):
     cycle = _held(monkeypatch)
     cycle(0, hall=2.0)

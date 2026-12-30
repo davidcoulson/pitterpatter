@@ -656,7 +656,7 @@ DOOR_BACK_S = 600.0
 # shortcut: fixed, not tuning values, and readings over CROSS_GAP_S apart restart the count, so cycles of 30 s+ never qualify (the rule stays off); make them tuning if a house needs that.
 DOOR_HELD_MIN_S = 60.0
 DOOR_HELD_OUT_S = 120.0
-# Out of the shut room this long ends a door_let_in_secs clock: the fix wanders over the wall now and then.
+# Out of the shut room this long (or two cycles) ends a door_let_in_secs clock: the fix wanders over the wall now and then.
 DOOR_LET_IN_GAP_S = 60.0
 # A thing shut in a room is let out when another floor starts out-scoring its own within
 # DOOR_OUT_START_S of the door shutting and keeps it up, every cycle, for DOOR_OUT_LEAD_S:
@@ -740,7 +740,7 @@ HABIT_CONFIDENT_SHARE = 0.8         # an election counts toward the habits only 
 MINOR_COUNTS_CAP = 2000   # about three hours of cycles; past it every count halves
 ACTIVITY_KEEP_S = 120.0     # how long the last activity stays shown with no frame; then the collar is not being heard
 STILL_SHOW_S = 300.0        # still is shown once it has lasted this long; nothing before (David, 2026-11-29)
-COLLAR_QUIET_S = 60.0       # a collar unheard this long says nothing: its still run starts again (_collar_holds_floor)
+COLLAR_QUIET_S = 60.0       # a collar unheard this long (or two cycles) says nothing: its still run starts again (_collar_holds_floor)
 SHARE_WINDOW_S = 120.0
 _cat_activity: dict = {}  # slug -> {hour start: points} (activity.py), which Sextant: Pets Toybox reads (api.pet_activity)
 SHARE_MOVING = 0.25   # Willow 2026-12-01: 0 on the couch, 0.5-0.9 at dinner
@@ -844,7 +844,7 @@ def _collar_seen(state, entity, activity, now, age=None):
         return
     heard = now - (age if isinstance(age, (int, float)) and age > 0 else 0.0)
     run = state.collar_run.get(entity)
-    if run is None or heard - run[1] > COLLAR_QUIET_S:
+    if run is None or heard - run[1] > max(COLLAR_QUIET_S, 2.0 * cycle_interval(now)):
         run = state.collar_run[entity] = [None, heard]
     run[1] = max(run[1], heard)
     if activity != "still":
@@ -862,13 +862,14 @@ def _collar_holds_floor(state, layout, entity, now):
     243 floor changes that day came while their collars said still. From the run _collar_seen keeps,
     fed at the start of every cycle, fix or none, so no shake is missed: one shake ends the hold until the
     collar has been still that long again, and a collar
-    not heard for COLLAR_QUIET_S, or never heard, does not hold. Only the collar's motion slots count as moving:
+    not heard for COLLAR_QUIET_S (or two cycles), or never heard, does not hold. Only the collar's motion slots count as moving:
     a soft walk under their threshold holds against a small lead, never against one over the margin.
     The cost: a pet put on the wrong floor while it moved is held there against a small lead too, until the
     collar moves again or the right floor leads by the margin (Meg, 03:15, grooming on the Catwalk)."""
     secs = _tuning(layout, "floor_collar_still_secs")
     run = state.collar_run.get(entity)
-    return bool(secs > 0 and run is not None and run[0] is not None and now - run[1] <= COLLAR_QUIET_S and now - run[0] >= secs)
+    return bool(secs > 0 and run is not None and run[0] is not None and now - run[0] >= secs
+                and now - run[1] <= max(COLLAR_QUIET_S, 2.0 * cycle_interval(now)))
 
 
 def _still_hold(state, entity, activity, now, layout, point=None, scale=None, floor=None, cycle=None):
@@ -5101,7 +5102,7 @@ def update_sextant_sensor_state(hass, entity_id, state, attributes=None, now=Non
 
 # Another proxy takes "nearest" only when this much closer, so two level ones don't swap every cycle.
 NEAREST_PROXY_SHARE = 0.8
-# A cycle with too few readings never reaches the sensor: a longer gap than this (cycles are 4 to 10 s apart) breaks a challenge.
+# A cycle with too few readings never reaches the sensor: a longer gap than this, or than two cycles, breaks a challenge.
 NEAREST_PROXY_GAP_S = 30.0
 _proxy_names = {}     # address -> Bermuda's name for it, refreshed with the identities
 
@@ -5130,7 +5131,7 @@ def _publish_nearest_proxy(state, hass, eids):
         # Unheard it is held too: a thing misses a cycle at its nearest proxy often. Not for longer than the hold.
         if best != last and last in slugs and now - heard_at < secs:
             challenge = state.nearest_proxy_challenge.get(thing)
-            unbroken = challenge and challenge[0] == best and now - challenge[2] <= NEAREST_PROXY_GAP_S
+            unbroken = challenge and challenge[0] == best and now - challenge[2] <= max(NEAREST_PROXY_GAP_S, 2.0 * cycle_interval())
             challenge = (best, challenge[1] if unbroken else now, now)
             if now - challenge[1] >= secs:
                 challenge = None
@@ -7366,7 +7367,7 @@ def _phone_with_watch_out(state, layout, entity, shutting, at, room_poly, scale,
     return None
 
 
-def _pet_door_out(state, entity, shutting, now, outside, moving, secs):
+def _pet_door_out(state, entity, shutting, now, outside, moving, secs, gap=DOOR_LET_IN_GAP_S):
     """Whether a pet shut in by ``shutting`` (its shut_in entry) has been outside it, by its dot or
     its floor, on DOOR_PET_OUT_SHARE of its cycles over the last ``secs``, its collar moving on at
     least one, and shut in that long. Records this cycle. See door_pet_out_secs."""
@@ -7375,7 +7376,7 @@ def _pet_door_out(state, entity, shutting, now, outside, moving, secs):
         return False
     was = state.door_out.get(entity)
     # A gap in the readings starts it again: the window must be covered, not just old enough.
-    if was is None or was[0] != shutting or (was[2] and now - was[2][-1][0] > DOOR_LET_IN_GAP_S):
+    if was is None or was[0] != shutting or (was[2] and not 0 <= now - was[2][-1][0] <= gap):
         was = state.door_out[entity] = (shutting, now, [])
     seen = was[2]
     seen.append((now, bool(outside), bool(moving)))
@@ -7713,7 +7714,7 @@ def _doors_shut(state, hass, zone_polys, now=None):
 CROSS_GAP_S = 15.0       # a gap in the readings this long ends a running challenge
 
 
-def _elect_zone(state, entity, floor_name, instant_zone, point, kf_state, zone_polys, scale, layout, now=None, hold=False, anchor_point=None, closed=(), new_floor=False, doors_shut=None, still=False, unattended=False, parks=False, slot=None, near_point=None):
+def _elect_zone(state, entity, floor_name, instant_zone, point, kf_state, zone_polys, scale, layout, now=None, hold=False, anchor_point=None, closed=(), new_floor=False, doors_shut=None, still=False, unattended=False, parks=False, slot=None, near_point=None, cycle=None):
     """The zone to PUBLISH for a thing this cycle. Returns
     (zone, locked, speed_m_s).
 
@@ -7751,6 +7752,8 @@ def _elect_zone(state, entity, floor_name, instant_zone, point, kf_state, zone_p
     nearest_zone stays instantaneous for automations that want the raw
     answer, and zone_raw in the API carries the point's own zone. Turning
     zone_hysteresis off publishes zone_raw as before.
+
+    ``cycle`` (seconds between fixes) defaults to the live one; the replay passes its own.
     """
     now = time.time() if now is None else now
     valid = {zid for zid, _p, _b, no_go in zone_polys if not no_go}
@@ -7772,7 +7775,9 @@ def _elect_zone(state, entity, floor_name, instant_zone, point, kf_state, zone_p
         zone_polys=zone_polys, scale=scale, layout=layout, now=now, hold=hold, anchor_point=anchor_point, closed=closed,
         # doors_shut, not closed: the entry grace must not leave a thing just shut in free to blip out.
         doors_shut=closed if doors_shut is None else doors_shut,
-        still=still, unattended=unattended, parks=parks, slot=slot, near_point=near_point, st=st, valid=valid, challenge_since=None)
+        still=still, unattended=unattended, parks=parks, slot=slot, near_point=near_point,
+        # Two cycles, or CROSS_GAP_S, between fixes is no silence: at the panel's 60 s refresh the next one is on time.
+        gap=max(CROSS_GAP_S, 2.0 * (cycle_interval(now) if cycle is None else cycle)), st=st, valid=valid, challenge_since=None)
     return _run_steps(ROOM_STEPS, c)
 
 
@@ -7781,6 +7786,7 @@ class _RoomCase:
     __slots__ = (
         "state", "entity", "floor_name", "instant_zone", "point", "kf_state", "zone_polys", "scale", "layout", "now", "hold",
         "anchor_point", "closed", "doors_shut", "still", "unattended", "parks", "slot", "near_point",
+        "gap",              # seconds between two fixes that still count as unbroken
         "st", "valid", "incumbent", "center", "metres", "speed", "shares", "probs",
         "shut",             # its shut_in entry: (floor, room, shut at)
         "fresh", "same_shutting",
@@ -7885,7 +7891,8 @@ def _room_pet_out(c):
         # A dot in another room, not one in no room: a cat by an outside wall reads "unknown".
         elsewhere = c.instant_zone not in (None, "unknown", c.shut[1]) and c.instant_zone in c.valid
         if _pet_door_out(c.state, c.entity, c.shut, c.now, elsewhere or (lead > 0 and lead >= margin),
-                         c.state.tag_activity.get(c.entity) not in (None, "still"), _tuning_or_off(c.layout, "door_pet_out_secs")):
+                         c.state.tag_activity.get(c.entity) not in (None, "still"), _tuning_or_off(c.layout, "door_pet_out_secs"),
+                         max(DOOR_LET_IN_GAP_S, c.gap)):
             _release_shut_in(c.state, c.entity)   # this shutting does not hold it again
             c.state.door_out.pop(c.entity, None)
             c.shut = None
@@ -7896,15 +7903,14 @@ def _room_phone_out(c):
     # A phone shut in a room, outside it beside its owner's worn watch (outside too) for
     # DOOR_WITH_WATCH_S and moving at least once meanwhile, was carried out: it takes the room
     # its dot is in. One left on the desk does not go with the watch.
-    # A gap of two cycles (or CROSS_GAP_S) is no break: the watch is placed before or after it.
+    # A gap of two cycles is no break: the watch is placed before or after it.
     with_watch, watch = c.st.get("with_watch"), None
-    gap = max(CROSS_GAP_S, 2.0 * float(secToUpdate))
     room_poly = next((p for zid, p, _b, _n in c.zone_polys if c.shut is not None and zid == c.shut[1]), None)
     if (c.shut is not None and c.shut[0] == c.floor_name and c.incumbent == c.shut[1] and thing_class(c.layout, c.entity) == "phone"
             and room_poly is not None and c.instant_zone in c.valid and c.instant_zone != c.shut[1] and c.instant_zone not in c.closed):
-        watch = _phone_with_watch_out(c.state, c.layout, c.entity, c.shut, c.metres, room_poly, c.scale, c.now, gap)
+        watch = _phone_with_watch_out(c.state, c.layout, c.entity, c.shut, c.metres, room_poly, c.scale, c.now, c.gap)
     if watch is not None:
-        kept_on = with_watch and with_watch[0] == (c.shut, watch) and c.now - with_watch[2] <= gap
+        kept_on = with_watch and with_watch[0] == (c.shut, watch) and 0 <= c.now - with_watch[2] <= c.gap
         moved = bool(kept_on and with_watch[3]) or c.st.get("moving_since") is not None
         c.st["with_watch"] = ((c.shut, watch), with_watch[1] if kept_on else c.now, c.now, moved)
         if moved and c.now - c.st["with_watch"][1] >= DOOR_WITH_WATCH_S:
@@ -7964,7 +7970,7 @@ def _room_let_in(c):
                     inside = shutting
                 break
     was = c.st.get("let_in")
-    if was is not None and (c.now - was[2] > DOOR_LET_IN_GAP_S or let_in_secs <= 0 or c.hold or inside not in (None, was[0])
+    if was is not None and (not 0 <= c.now - was[2] <= max(DOOR_LET_IN_GAP_S, c.gap) or let_in_secs <= 0 or c.hold or inside not in (None, was[0])
                             or was[0][1] not in c.barred):   # opened (or unreadable) meanwhile: a closing unseen has no time of its own
         was = None
     if inside is not None:
@@ -8119,7 +8125,7 @@ def _room_left(c):
         return None
     room = next((zid for zid, p in rooms if p.covers(here)), None)
     # A silence is not time spent out of it.
-    if not was or was[0] != c.incumbent or c.now - was[2] > max(CROSS_GAP_S, 2.0 * float(secToUpdate)):
+    if not was or was[0] != c.incumbent or not 0 <= c.now - was[2] <= c.gap:
         was = (c.incumbent, c.now, c.now, None, c.now)
     c.st["out"] = out = (c.incumbent, was[1], c.now, room, was[4] if room == was[3] else c.now)
     if room is None or room in c.barred:

@@ -3394,6 +3394,14 @@ def test_a_phone_shut_in_a_room_its_worn_watch_walked_out_of_beside_it_is_let_ou
     for first in (False, True):
         got = _phone_shut_in_watch_out(monkeypatch, step=15.1, phone_first=first)
         assert got[-1][1] == "Hall" and all(z == "Office" for t, z in got if t < 15.1 * 4), first
+    # At the panel's 60 s refresh, over a configured one of a few seconds: shut in at 60 s, beside the watch from 120 s.
+    sextant.set_interval_override(60, now=0.0)
+    try:
+        for first in (False, True):
+            got = _phone_shut_in_watch_out(monkeypatch, step=60.0, cycles=6, phone_first=first)
+            assert [z for _t, z in got[:3]] == ["Office"] * 3 and got[4][1] == "Hall", first
+    finally:
+        sextant.set_interval_override(None)
     # Left on the desk behind the shut door: its dot does not go with the watch.
     assert all(z == "Office" for _t, z in _phone_shut_in_watch_out(monkeypatch, phone_x=450.0))
     # Nor does a still phone whose fix has drifted through the wall next to the watch.
@@ -4288,6 +4296,21 @@ def test_a_still_watch_keeps_the_floor_its_owners_phone_is_on(monkeypatch):
     assert holds()
     monkeypatch.delitem(sextant.TUNING_SPEC, "floor_companion_secs")   # nobody declares it: the step is off
     assert not holds()
+
+
+def test_a_still_collar_keeps_its_floor_at_the_panels_slowest_refresh(monkeypatch):
+    monkeypatch.setattr(sextant._engine, "collar_run", {})
+    sextant.set_interval_override(60)
+    try:
+        now, held = sextant.time.time(), []
+        for t in (0, 62, 124, 186):   # a cycle's own work puts them over 60 s apart
+            sextant._collar_seen(sextant._engine, "cat", "still", now + t, age=2.0)
+            held.append(sextant._collar_holds_floor(sextant._engine, {"tuning": {}}, "cat", now + t))
+        assert held == [False, False, True, True]
+        assert sextant._collar_holds_floor(sextant._engine, {"tuning": {}}, "cat", now + 186 + 75)   # one cycle with no frame
+        assert not sextant._collar_holds_floor(sextant._engine, {"tuning": {}}, "cat", now + 186 + 121)   # two cycles unheard
+    finally:
+        sextant.set_interval_override(None)
 
 
 def test_a_pet_whose_collar_says_still_keeps_its_floor(monkeypatch):
