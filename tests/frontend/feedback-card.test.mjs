@@ -37,10 +37,11 @@ function onPage(config = { things: ["collar"] }) {
 
 /** What is drawn: the text, and each button's handler by the text of it. */
 function drawn(card) {
-  const buttons = [], inputs = [];
+  const buttons = [], inputs = [], keys = [];
   const text = (v) => {
     if (v == null || typeof v === "symbol" || typeof v === "function" || typeof v === "boolean") return "";
     if (Array.isArray(v)) return v.map(text).join("");
+    if (v._$litDirective$) keys.push(v.values[0].map((item) => v.values[1](item)));
     if (v._$litDirective$) return v.values[0].map((item) => text(v.values.at(-1)(item))).join("");   // repeat(items, key, template)
     if (!v.strings) return String(v);
     const out = v.strings.reduce((all, s, i) => all + s + (i < v.values.length ? text(v.values[i]) : ""), "");
@@ -50,7 +51,7 @@ function drawn(card) {
   };
   const all = text(card.render());
   // A template that has more than the button in it: its own handlers are reached through the card's methods instead.
-  return { all, tap: (what) => { const b = buttons.find(([t]) => t.includes(what)); assert.ok(b, `a button with ${what}`); b[1](); },
+  return { all, keys, tap: (what) => { const b = buttons.find(([t]) => t.includes(what)); assert.ok(b, `a button with ${what}`); b[1](); },
     type: (value) => inputs[0]({ target: { value } }), check: (checked) => inputs[1]({ target: { checked } }) };
 }
 
@@ -155,6 +156,7 @@ test("a person's things are lines of one row, each with its own answers", async 
   await next("get", reading([PHONE, WATCH]));
   const screen = drawn(card);
   assert.equal(screen.all.match(/<li/g).length, 1);
+  assert.deepEqual(screen.keys.slice(0, 2), [["person.david"], ["phone", "watch"]], "each is known by what it is, not by its place");
   assert.match(screen.all, /iPhone[^]*Watch[^]*speaks for David/);
   assert.equal(screen.all.match(/speaks for/g).length, 1);
   for (const label of ["David, iPhone is in Foyer, as published says", "David, Watch is in Office, as published says", "None of them, for David, Watch"]) assert.ok(screen.all.includes(label), label);
@@ -170,6 +172,10 @@ test("none of them opens under the line it was tapped on", async () => {
   drawn(card).tap("None of them, for David, Watch");
   const { all } = drawn(card);
   assert.ok(all.includes("David, Watch: floor") && !all.includes("David, iPhone: floor"));
+  card._load();
+  await next("get", reading([{ ...PHONE, speaks: true }, { ...WATCH, speaks: false }]));   // the phone takes over meanwhile
+  assert.match(drawn(card).all, /iPhone[^]*speaks for David[^]*Watch/);
+  assert.equal(drawn(card).all.match(/speaks for/g).length, 1);
 });
 
 test("someone who is out has one line that says so, and nothing to tap", async () => {

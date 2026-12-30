@@ -130,7 +130,7 @@ class SextantFeedbackCard extends LitElement {
     const can = this._isAdmin(this.hass) && row.fresh, said = answers(row.said);
     return html`<div class="line ${row.fresh ? "" : "old"}">
         <div class=${row.via ? "device" : "name"}>${row.via ? deviceName(row) : row.name}
-          ${row.speaks ? html`<span class="muted">speaks for ${row.name}</span>` : nothing}
+          ${now.speaks ? html`<span class="muted">speaks for ${row.name}</span>` : nothing}
           ${row.fresh ? nothing : html`<span class="muted">${row.word || (row.age == null ? "not heard yet" : `not heard for ${ago(row.age)}`)}</span>`}</div>
         <div class="answers">
           ${repeat(said, (a) => JSON.stringify(a.place), (a) => (can

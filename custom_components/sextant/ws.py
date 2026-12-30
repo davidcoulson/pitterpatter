@@ -691,12 +691,12 @@ def _current_weight(core, layout, entity):
 
 
 def _person_says(hass, person):
-    """(the thing that speaks for them now or None, "away" or "not heard" for when none of theirs is), as their own sensor has it."""
+    """(the thing that speaks for them now or None, "away" or "not heard" for when none of theirs is), as their own sensor and tracker have it."""
     slug = person.split(".", 1)[1]
     st = world.state(hass, f"sensor.{slug}_sextant_person_location") or world.state(hass, f"sensor.{slug}_sextant_pet_location")
     says = st.attributes if st else {}
-    # Away is what Bluetooth makes of it: on the Wi-Fi they are in the house, and "outside" is the garden.
-    away = says.get("presence") == "away" and says.get("source") != "wifi" and says.get("kind") != "outside"
+    tracker = world.state(hass, f"device_tracker.{slug}_sextant")   # home by the Wi-Fi or GPS too, when Bluetooth has lost them
+    away = tracker is not None and tracker.state not in ("home", "unknown", "unavailable")
     return says.get("via") if says.get("source") in ("ble", "held") else None, "away" if away else "not heard"
 
 
@@ -714,7 +714,8 @@ async def ws_feedback_get(hass, connection, msg):
     pets = persons_mod.pet_persons(owned, classes)
     # What can stand for each person, and what of it is heard: a suitcase left at home says nothing of its owner.
     theirs = {p: [t for t in owned.get(p, ()) if persons_mod.locates_owner(layout, t, classes.get(t))] for p in msg["things"] if p.startswith("person.")}
-    lines = {p: [t for t in things if t in heard and core._presence_of(heard[t]["t"], now, layout) != "away"] for p, things in theirs.items()}
+    seen = lambda t: max(heard[t]["t"], (core._last_seen.get(t) or {}).get("updated") or 0)   # heard by too few proxies, it is not placed
+    lines = {p: [t for t in things if t in heard and core._presence_of(seen(t), now, layout) != "away"] for p, things in theirs.items()}
     under, of_persons = {t for things in lines.values() for t in things}, {t for things in theirs.values() for t in things}
     of_class = [t for t in heard if t not in of_persons and core.spot_accepts(msg["classes"], classes.get(t) or "")] if msg["classes"] else []
     names = _thing_names(hass, {*under, *of_class, *(t for t in msg["things"] if t not in theirs)}, layout)

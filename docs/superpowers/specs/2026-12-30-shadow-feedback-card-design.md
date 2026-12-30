@@ -57,7 +57,7 @@ One row a thing: picture, name, then a button for each distinct answer with the 
 
 - A person's row has a line for each of their things that can stand for them (`persons.locates_owner`: the thing's own setting,
   else its class) and is not *away* by the engine's own times. The one their sensor names in `via` is marked. An answer is about
-  the line's thing and is kept under its key. With no such line there is one word, *away* or *not heard*, from their sensor.
+  the line's thing and is kept under its key. With no such line there is one word, *away* or *not heard*, from their tracker.
   Before 2026-12-30 the row was the one thing that spoke for them, else whatever of theirs was heard last: a suitcase left at home
   put its owner in a bedroom.
 - What can stand for a person on the card is not shown again by its class, nor by its own key while it has a line.
