@@ -519,10 +519,10 @@ without buttons.
 At the top, *Search* shows the persons and things with what you type in their
 name, or in that of one of a person's things, and *Disagreeing only* those where
 the models give more than one answer for a thing. A person's row stays whole:
-where the watch is helps to judge the phone. A barometer on the floor of an answer agrees with it. Set `disagreeing: true` (in
-the editor, *Start with only those whose models disagree*) for a card that
-starts that way. A row whose floor and room you are choosing stays until you
-save or cancel.
+where the watch is helps to judge the phone. A barometer on the floor of an
+answer agrees with it. Set `disagreeing: true` (in the editor, *Start with only
+those whose models disagree*) for a card that starts that way. The filters never
+hide a row whose floor and room you are choosing.
 
 The answers are counted per model, floors and rooms apart, in the line at the
 foot of the card and in [the counts sensor](automation.md#sensors-card-services-and-api).
