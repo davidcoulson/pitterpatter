@@ -190,6 +190,7 @@ def test_a_reading_beyond_all_numbers_is_no_reading():
             proxy["correction"] = 2.0
     wild = m3.Model(layout, {}).solve({**raw, key: 1e308})
     assert wild == m3.Model(layout, {}).solve({k: v for k, v in raw.items() if k != key})
+    assert m3.Model(_layout(), {}).solve(dict.fromkeys(raw, 1e308)) == {}, "so far that they weigh nothing"
 
 
 def test_readings_that_weigh_nothing_say_nothing():

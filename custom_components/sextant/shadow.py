@@ -96,9 +96,9 @@ class Answers:
         """What was stored; whatever is not as this module writes it is left out."""
         stored = stored if isinstance(stored, dict) else {}
         asked, answers, questions = stored.get("asked"), stored.get("answers"), stored.get("questions")
-        self.asked = asked if isinstance(asked, int) and not isinstance(asked, bool) else 0
-        self.answers = [a for a in answers if isinstance(a, dict) and isinstance(a.get("answer"), str) and a["answer"] in COUNTED][-KEEP_ANSWERS:] if isinstance(answers, list) else []
-        self.questions = [q for q in questions if isinstance(q, dict) and _both(q) and isinstance(q.get("t"), int)][-KEEP_QUESTIONS:] if isinstance(questions, list) else []
+        self.asked = asked if type(asked) is int and asked > 0 else 0
+        self.answers = [a for a in answers if _both(a) and isinstance(a.get("answer"), str) and a["answer"] in COUNTED][-KEEP_ANSWERS:] if isinstance(answers, list) else []
+        self.questions = [q for q in questions if _both(q) and type(q.get("t")) is int][-KEEP_QUESTIONS:] if isinstance(questions, list) else []
 
     def stored(self):
         return {"asked": self.asked, "answers": list(self.answers), "questions": list(self.questions)}
@@ -121,7 +121,13 @@ class Answers:
 
 
 def _both(said):
-    return isinstance(said.get("published"), dict) and isinstance(said.get("shadow"), dict)
+    """Whether a stored record names both floors."""
+    return isinstance(said, dict) and all(isinstance(said.get(k), dict) and isinstance(said[k].get("floor"), str) for k in ("published", "shadow"))
+
+
+def _most(rooms):
+    """The room most of ``rooms`` [(when, room)] name, the later of two level ones; None of none."""
+    return Counter(room for _t, room in reversed(rooms)).most_common(1)[0][0] if rooms else None
 
 
 def _floors(said):
@@ -140,7 +146,6 @@ class Shadow:
         self._again_at = 0.0
         self._task = None
         self._failed = False
-        self._saving = None      # the task keeping the last question asked
         self._unread = False     # the store could not be read: it is not written over
 
     # --- The model ---
@@ -241,8 +246,7 @@ class Shadow:
         own.answer = answer
         while own.rooms and c.now - own.rooms[0][0] > ROOM_SECS:
             own.rooms.popleft()
-        if not own.rooms:
-            own.room = None
+        own.room = _most(own.rooms)
         # The holds that come of the live floor's room hold the shadow while it is on that floor; the collar's always does.
         same = own.floor == own.incumbent
         incumbent = c.incumbent if same else own.floor
@@ -270,12 +274,11 @@ class Shadow:
         if floor is None:
             return
         if floor != own.floor:
-            own.floor, own.since, own.room = floor, c.now, None
+            own.floor, own.since = floor, c.now
             own.rooms.clear()
         if floor in answer:
             own.rooms.append((c.now, answer[floor][3]))
-        if own.rooms:
-            own.room = Counter(room for _t, room in reversed(own.rooms)).most_common(1)[0][0]   # the later of two level ones
+        own.room = _most(own.rooms)
 
     # --- What it says ---
 
@@ -316,7 +319,7 @@ class Shadow:
                                     "shadow_floor": own.floor, "shadow_room": own.room,
                                     "question": asked,                              # which one it is, for the answer
                                     "last_asked": last["t"] if last else None})   # for whoever limits how often a person is asked
-        self._saving = hass.async_create_task(self._save(hass))
+        hass.async_create_task(self._save(hass))
 
     def show(self, hass):
         """The counts, on their sensor."""
@@ -343,10 +346,11 @@ class Shadow:
         except Exception as e:  # noqa: BLE001 - a pin or a question stands without it, and the next save keeps this one too
             _LOGGER.warning("Could not save the shadow floor's answers: %s", e)
 
-    async def close(self):
-        """Before an unload: what was asked last must be on disk when the next setup reads it."""
-        if self._saving is not None:
-            await self._saving
+    async def close(self, hass):
+        """Before an unload: a question or an answer still being written must be on disk when the next setup reads it.
+        The store writes one at a time, so this one comes after theirs."""
+        if self.answers.asked or self.answers.answers:
+            await self._save(hass)
 
     @staticmethod
     def _gap(now):

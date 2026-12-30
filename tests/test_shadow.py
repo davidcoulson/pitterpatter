@@ -151,6 +151,19 @@ def test_a_room_no_spot_speaks_for_any_more_is_not_kept(clock):
     assert state.shadow["x"].room is None
 
 
+def test_the_room_keeps_up_while_a_dark_floor_is_held(clock):
+    state, runner = engine_state.EngineState(), shadow.Shadow()
+
+    for step, room in ((8.0, "Office"), (8.0, "Office"), (8.0, "Hall")):
+        _cycle(runner, state, {"F": (0.9, 1.0, 1.0, "Kitchen"), "Up": (0.1, 1.0, 1.0, room)}, clock, step=step, F=0.55, Up=0.5)
+    own = state.shadow["x"]
+    own.floor = "Up"
+    own.rooms = type(own.rooms)([(clock["t"] - 16, "Office"), (clock["t"] - 8, "Office"), (clock["t"], "Hall")])
+    own.room = "Office"
+    _cycle(runner, state, {}, clock, step=25.0, F=0.55)
+    assert own.floor == "Up" and own.dark_since and own.room == "Hall"
+
+
 def _apart(runner, state, hass, clock, secs, step=10.0, floor="F", room="Kitchen"):
     for _ in range(int(secs / step)):
         clock["t"] += step
@@ -316,11 +329,34 @@ def test_answers_and_the_open_question_survive_a_restart(differing, clock):
 
 
 @pytest.mark.parametrize("stored", [None, [], {"asked": "3", "answers": {}, "questions": []}, {"answers": [1, {"answer": "maybe"}, {"answer": []}]},
+                                    {"asked": -4, "answers": [{"answer": "shadow"}, {"answer": "shadow", "published": {}, "shadow": {}}]},
+                                    {"questions": [{"thing": "x", "t": True, "published": {"floor": "F"}, "shadow": {"floor": "Up"}}, {"thing": "x", "t": 1, "published": {}, "shadow": {}}]},
                                     {"questions": [1, {"thing": "x", "t": "now", "published": {}, "shadow": {}}, {"thing": "x", "t": 1, "published": {}}]}])
 def test_a_damaged_store_starts_empty(stored):
     runner = shadow.Shadow()
     runner.answers.load(stored)
     assert _answered(runner) == {} and runner.answers.questions == []
+
+
+def test_an_answer_still_being_written_at_an_unload_is_kept(differing, clock):
+    hass, state, runner = differing
+    _apart(runner, state, hass, clock, 320)
+
+    async def evening():
+        task = asyncio.ensure_future(runner.answered(hass, "x", "shadow"))
+        await asyncio.sleep(0)
+        await runner.close(hass)
+        kept = await load_shadow(hass)
+        await task
+        return kept
+
+    assert len(asyncio.run(evening())["answers"]) == 1
+
+
+def test_a_house_that_never_asked_has_no_store_made_for_it(differing):
+    hass, _state, _runner = differing
+    asyncio.run(shadow.Shadow().close(hass))
+    assert asyncio.run(load_shadow(hass)) == {}
 
 
 def test_a_store_that_could_not_be_read_is_not_written_over(differing, clock, monkeypatch):
@@ -359,7 +395,7 @@ def test_an_unload_waits_for_the_question_being_saved(differing, clock):
     async def evening():
         hass.async_create_task = asyncio.ensure_future
         _apart(runner, state, hass, clock, 320)
-        await runner.close()
+        await runner.close(hass)
 
     asyncio.run(evening())
     assert asyncio.run(load_shadow(hass))["asked"] == 1
@@ -384,7 +420,7 @@ def test_only_so_many_questions_are_kept(clock):
 
 def test_only_the_newest_answers_are_kept(differing):
     hass, state, runner = differing
-    runner.answers.load({"asked": 5000, "answers": [{"t": n, "thing": "x", "answer": "shadow"} for n in range(shadow.KEEP_ANSWERS + 5)]})
+    runner.answers.load({"asked": 5000, "answers": [{"t": n, "thing": "x", "answer": "shadow", "published": {"floor": "F"}, "shadow": {"floor": "Up"}} for n in range(shadow.KEEP_ANSWERS + 5)]})
     assert len(runner.answers.answers) == shadow.KEEP_ANSWERS and runner.answers.answers[0]["t"] == 5
     asyncio.run(save_shadow(hass, runner.answers.stored()))
     assert asyncio.run(load_shadow(hass))["asked"] == 5000
@@ -493,7 +529,9 @@ def test_a_model_that_cannot_be_built_is_said_once(models, clock, monkeypatch, c
 def test_what_keeps_a_model_from_being_ordered_costs_the_cycle_nothing_and_is_tried_again(models, clock, monkeypatch, caplog, what):
     house, state, runner = _House(), engine_state.EngineState(), shadow.Shadow()
 
-    def broken(*_a, **_kw):
+    def broken(*a, **_kw):
+        if a and asyncio.iscoroutine(a[0]):
+            a[0].close()
         raise RuntimeError("no")
 
     with monkeypatch.context() as patch:

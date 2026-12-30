@@ -153,8 +153,8 @@ class Model:
             correction = np.where(correction > 1.0, correction ** np.clip((d - near) / (far - near), 0.0, 1.0), correction)
         with np.errstate(over="ignore"):
             d = d * correction * factor
-        n, d, w = (column[np.isfinite(d) & (w > 0)] for column in (n, d, w))
-        return n, d, w * np.minimum(1.0, (FAR_M / d) ** 2)
+        w = w * np.minimum(1.0, (FAR_M / d) ** 2)
+        return tuple(column[np.isfinite(d) & (w > 0)] for column in (n, d, w))
 
     def _geometry(self, points, to):
         """(ln metres, whether a storey's floor lies between) from each point to each of `to`."""

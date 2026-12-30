@@ -10655,7 +10655,7 @@ async def async_unload_entry(hass: HomeAssistant, entry):
     _stop_loops(hass)
     await cycle_recorder.async_close(hass)   # before anything below can return early
     await _save_runtime(hass, final=True)
-    await _shadow_floor.close()
+    await _shadow_floor.close(hass)
     # The cancelled loop flushes the election log only at the end of a cycle.
     try:
         layout = get_layout(hass)
