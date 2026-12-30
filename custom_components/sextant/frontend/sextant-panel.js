@@ -1238,6 +1238,7 @@ class SextantLive extends LitElement {
       this._pin = null;
       this._map?.clearTrails();
     }
+    if (changed.has("data") && this._models) this._models = { ...this._models, at: null };   // on the old plan, for all we know; read again in updated()
     // The map step takes the whole screen: the stage goes fixed and the
     // rest of the page hides under it (see :host(.pinning) in the styles).
     if (changed.has("_pin")) this.classList.toggle("pinning", this._pin?.step === "where");
@@ -1248,7 +1249,7 @@ class SextantLive extends LitElement {
     if (changed.has("_mapOpen")) this._restoreDetailHeight();
     if (changed.has("data") || changed.has("floor")) this._pushFloor();
     if (changed.has("positions") || changed.has("floor") || changed.has("data") || changed.has("_scrub") || changed.has("_history")) this._pushThings();
-    if (["_models", "floor", "positions", "data", "_scrub", "_history"].some((k) => changed.has(k))) this._map.setModelMarks(this._modelMarks());
+    this._map.setModelMarks(this._modelMarks());   // each time, as the rows: they go when the thing is not heard any more, which no property tells
     if (changed.has("hass") && changed.get("hass")?.areas !== this.hass?.areas) this._map.setAreas(this.hass?.areas);
     if (changed.has("hass") && this._map.isAdmin !== this._isAdmin()) { this._map.isAdmin = this._isAdmin(); this._pushLayers(); this._map.invalidate(); }
     if (changed.has("floor") || changed.has("_marks") || changed.has("_options")) this._pushMarks();
@@ -1258,7 +1259,7 @@ class SextantLive extends LitElement {
     if (changed.has("data")) this._map.setOptions({ staleAfter: this._staleAfter() });
     if (["_options", "floor", "data", "hass"].some((k) => changed.has(k))) this._syncOverlays();
     // A radar's push between two cycles carries the last cycle's rows: nothing new to read.
-    if (changed.has("positions") && this._selected && changed.get("positions")?.positions !== this.positions?.positions) this._loadModels(this._selected);
+    if (this._selected && (changed.has("data") || (changed.has("positions") && changed.get("positions")?.positions !== this.positions?.positions))) this._loadModels(this._selected);
     // A stay grows every cycle; re-read the timeline once a minute while a thing is focused.
     if (changed.has("positions") && this._selected && (!this._timeline || Date.now() - this._timeline.at > 60000)) this._loadTimeline(this._selected);
   }

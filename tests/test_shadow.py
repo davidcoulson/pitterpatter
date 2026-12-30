@@ -272,7 +272,9 @@ def test_a_plan_moved_to_another_frame_takes_the_places_on_the_old_one_with_it(c
     state, runner = engine_state.EngineState(), shadow.Shadow()
     own = _placed(runner, state, clock, (100.0, 100.0), F=0.9)
     runner.feedback.now.update({"x": {"at": {"shadow": {"floor": "F"}, "raw": {"floor": "Up"}}}, "z": {}})
+    own.answer, own.frames = {"F": (0.1, 1.0, 1.0, "Kitchen")}, {"F": {"ok": True}}
     runner.moved(state, "F")
+    assert own.answer == {} and own.frames == {}, "a model made again in mid-cycle must not place it by the old one's"
     assert own.at is None and runner.feedback.now == {"x": {"at": {"raw": {"floor": "Up"}}}, "z": {}}
     assert runner.model is None and runner._made is None, "made of the old plan"
 

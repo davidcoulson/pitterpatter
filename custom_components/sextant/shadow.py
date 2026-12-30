@@ -274,6 +274,7 @@ class Shadow:
         """The floor's plan is in another frame: what is on the old one is no place any more, and the model is made again."""
         self.model = self._made = None
         for own in state.shadow.values():
+            own.answer, own.frames = {}, {}
             if own.at and own.at[0] == floor:
                 own.at = None
         for said in self.feedback.now.values():

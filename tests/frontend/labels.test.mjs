@@ -100,3 +100,9 @@ test("only the covered proxy of a pair is reported - the other stays as drawn", 
   assert.equal(out.length, 1);
   assert.equal(out[0].x, 267);
 });
+
+test("a label keeps clear of what is told to stay in sight, and is not printed over it", () => {
+  const mark = { x0: 88, x1: 112, y0: 88, y1: 112 };
+  const [{ label, y }] = placeLabels([lab(100, 100)], undefined, [mark]);
+  assert.ok(!overlaps(boxOf({ label, y }), mark));
+});

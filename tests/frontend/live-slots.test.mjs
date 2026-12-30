@@ -217,7 +217,7 @@ test("the row is copied once, however many badges a thing or a card picture has"
 test("Live's map follows a change of admin at once", () => {
   const el = live();
   let drawn = 0;
-  el._map = { isAdmin: true, invalidate: () => drawn++, setAreas() {}, setOverlays() {}, setLayerData() {} };
+  el._map = { isAdmin: true, invalidate: () => drawn++, setAreas() {}, setModelMarks() {}, setOverlays() {}, setLayerData() {} };
   const old = el.hass;
   el.hass = hass({ user: { is_admin: false }, areas: old.areas });
   el.updated(new Map([["hass", old]]));
@@ -415,7 +415,7 @@ test("a layer that arrives late, or that a new administrator may see, has its da
 test("a Live overlay is made while its switch is on, and stopped when it goes off, the user loses admin or the page goes", () => {
   const el = live(), told = [];
   let shown = null;
-  el._map = { isAdmin: true, invalidate() {}, setAreas() {}, setLayerData() {}, setOptions() {}, setMarks() {}, destroy() {}, setOverlays: (l) => { shown = l.map((o) => o.reg.id); } };
+  el._map = { isAdmin: true, invalidate() {}, setAreas() {}, setModelMarks() {}, setLayerData() {}, setOptions() {}, setMarks() {}, destroy() {}, setOverlays: (l) => { shown = l.map((o) => o.reg.id); } };
   register("liveOverlays", { id: "mine", admin: true, toggle: { option: "mine", label: "My map", tip: "", icon: "mdi:map" },
     create: ({ host }) => { told.push("create"); return { update: ({ options, name }) => told.push(`update ${name} ${options.mine}`), render: () => `legend of ${host.options.mine}`, stop: () => told.push("stop") }; } });
   const turn = (options) => { el._options = { ...el._options, ...options }; el._syncOverlays(); };
@@ -561,4 +561,25 @@ test("a thing that is not heard any more has no marks of the models", () => {
   const el = live({ selected: "phone", row: { updated: Date.now() / 1000 - 4000 } });
   el._models = { ent: "phone", said: { published: GROUND, shadow: GROUND }, at: { shadow: { floor: "Ground", cords: [30, 40] } } };
   assert.deepEqual(el._modelMarks(), []);
+});
+
+test("a new layout takes the marks on the old plan away until the models are read again", async () => {
+  const el = live({ selected: "phone" }), answer = [], pushed = [];
+  const said = { published: GROUND, shadow: GROUND }, at = { shadow: { floor: "Ground", cords: [30, 40] } };
+  el.hass = hass({ callWS: (m) => (m.type === "sextant/feedback/get" ? new Promise((yes) => answer.push(yes)) : Promise.resolve({})) });
+  el._map = new Proxy({}, { get: (_t, k) => (k === "setModelMarks" ? (list) => pushed.push(list.length) : () => {}) });
+  el._pushFloor = el._pushThings = el._pushHeat = el._syncOverlays = () => {};
+  const settle = () => new Promise((r) => setTimeout(r));
+  const update = (key) => { const changed = new Map([[key, null]]); el.willUpdate(changed); el.updated(changed); };
+  update("positions");   // asked of the old plan
+  el._models = { ent: "phone", said, at };
+  update("data");
+  assert.deepEqual([el._models.said, el._modelMarks(), pushed.at(-1)], [said, [], 0], "the rows stay");
+  answer[0]({ rows: [{ fresh: true, said, at }] }); await settle();
+  assert.deepEqual(el._modelMarks(), [], "an answer from before the new layout is dropped");
+  answer[1]({ rows: [{ fresh: true, said, at }] }); await settle();
+  assert.equal(el._modelMarks().length, 1);
+  el.positions.positions[0].updated -= 4000;   // no positions come any more, and Home Assistant's own states go on
+  update("hass");
+  assert.equal(pushed.at(-1), 0, "gone with the rows");
 });
