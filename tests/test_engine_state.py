@@ -63,7 +63,7 @@ def _seeds(n):
         "let_out": (floor, "Attic", at - 201),
         "away_since": at - 19,
         "held_out": [floor, "Attic", at - 21, at - 20],
-        "behind_since": (floor, at - 22, 0.2),
+        "behind_since": (floor, at - 22, 0.2, at - 2),
         "door_out": ((floor, room, at - 200), at - 199, [(at - 23, True, False)]),
         "worn_read": (True, at - 24),
         "door_seen": ("off", at - 202, True),
@@ -661,16 +661,6 @@ def test_a_first_floor_starts_the_spot_and_the_anchor_afresh(hass):
     assert _table("zone_state")["x"]["zone"] == "Kitchen"
     assert _table("subzone_state")["x"] == sextant._new_subzone_state("F", "Kitchen", NOW)
     assert _table("anchor_state") == {}
-
-
-def test_a_cycle_that_solves_no_floor_breaks_the_lead_that_lets_a_thing_out(hass):
-    """Two proxies place nothing: the floors' scores of this cycle are unknown."""
-    _put(0, "behind_since")
-    proxies = [{"entity_id": f"r{i}", "distance": 5.0, "cords": {"x": 600.0 * i, "y": 0.0, "r": 500.0}} for i in range(2)]
-    data = {"floor": [{"name": "F", "scale": 100.0, "receivers": proxies, "zones": [], "subzones": []}]}
-    asyncio.run(st.save_layout(hass, data))
-    asyncio.run(sextant.update_trilateration_and_zone(sextant._engine, hass, [{"entity": "x", "data": data}], "x"))
-    assert _table("behind_since") == {}
 
 
 def test_a_cycle_keeps_no_collar_frame_from_the_one_before(hass, monkeypatch):

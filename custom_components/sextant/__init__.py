@@ -4166,7 +4166,6 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
     if not solved:
         # No candidate floor has three converging receivers (historical
         # behavior: sensors keep their last value until pruned).
-        state.behind_since.pop(entity, None)  # a blind cycle, as in _floor_dark
         return
 
     c = _FloorCase(state, hass, entity, layout, candidates, solved, replay_in, incumbent,
@@ -7324,15 +7323,15 @@ def _door_let_out(state, entity, floor, scores, now):
     its own after the door shut, within DOOR_OUT_START_S, and has led every cycle since for
     DOOR_OUT_LEAD_S, at least once by DOOR_OUT_LEAD_MIN: it left as the door closed. A lead that
     began before the shutting is the floor below reading a cat on the bed, as it did with the door
-    open: that keeps it in."""
+    open: that keeps it in. A gap in the readings starts the run again."""
     mine = (scores or {}).get(floor)
     lead = 0.0 if mine is None else max((v - mine for f, v in scores.items() if f != floor), default=0.0)
     was = state.behind_since.get(entity)
     if lead <= 0:
         state.behind_since.pop(entity, None)
     else:
-        same = was is not None and was[0] == floor
-        state.behind_since[entity] = (floor, was[1] if same else now, max(lead, was[2]) if same else lead)
+        same = was is not None and was[0] == floor and now - was[3] <= max(CROSS_GAP_S, 2.0 * float(secToUpdate))
+        state.behind_since[entity] = (floor, was[1] if same else now, max(lead, was[2]) if same else lead, now)
     shut, behind = state.shut_in.get(entity), state.behind_since.get(entity)
     if (shut and len(shut) > 2 and isinstance(shut[2], (int, float)) and shut[0] == floor and behind
             and behind[0] == floor and shut[2] <= behind[1] <= shut[2] + DOOR_OUT_START_S

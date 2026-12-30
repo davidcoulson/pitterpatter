@@ -59,7 +59,7 @@ def test_a_dark_floor_freezes_everything_until_the_grace_ends(clock):
     state = engine_state.EngineState()
     state.last_floor["x"] = "F"
     state.floor_probability["x"] = {"F": 0.9, "Up": 0.1}
-    state.behind_since["x"] = ("F", 990.0, 0.2)
+    state.behind_since["x"] = ("F", 990.0, 0.2, 999.0)
     for t in (1000.0, 1000.0 + sextant.FLOOR_DARK_GRACE_S - 1):
         clock["t"] = t
         assert _elect(state, "F", Up=0.8)[0] == (None,)
@@ -84,10 +84,9 @@ def test_a_renamed_floor_is_not_held_dark(clock):
 
 def test_a_thing_let_out_as_the_door_shut_is_not_held_by_that_door(clock):
     state = _shut_in(at=1000.0)
-    clock["t"] = 1005.0   # another floor starts to lead
-    assert _elect(state, "F", F=0.4, Up=0.6)[1].shut_in is True
-    clock["t"] = 1005.0 + sextant.DOOR_OUT_LEAD_S - 1
-    assert _elect(state, "F", F=0.4, Up=0.6)[1].shut_in is True
+    for t in (1005.0, 1015.0, 1030.0, 1005.0 + sextant.DOOR_OUT_LEAD_S - 1):   # another floor starts to lead
+        clock["t"] = t
+        assert _elect(state, "F", F=0.4, Up=0.6)[1].shut_in is True
     clock["t"] = 1005.0 + sextant.DOOR_OUT_LEAD_S
     assert _elect(state, "F", F=0.4, Up=0.6)[1].shut_in is False
     assert "x" not in state.shut_in and state.let_out["x"] == ("F", "Kitchen", 1000.0)
@@ -106,10 +105,18 @@ def test_a_floor_a_hair_ahead_lets_nothing_out(clock):
 def test_a_clear_lead_early_in_the_run_counts(clock):
     """Out by the stairs, then between the floors: the floors score nearly alike by the end of the run."""
     state = _shut_in(at=1000.0)
-    for t, up in ((1005, 0.8), (1025, 0.61), (1045, 0.61)):
+    for t, up in ((1005, 0.8), (1015, 0.61), (1030, 0.61), (1045, 0.61)):
         clock["t"] = float(t)
         case = _elect(state, "F", F=0.6, Up=up)[1]
     assert case.shut_in is False
+
+
+def test_a_gap_in_the_readings_starts_the_lead_again(clock):
+    """Unheard, unsolved or Bermuda gone: no cycle says so, only the time since the last one does."""
+    state = _shut_in(at=1000.0)
+    for t, up in ((1005, 0.8), (1050, 0.61), (1060, 0.61)):
+        clock["t"] = float(t)
+        assert _elect(state, "F", F=0.6, Up=up)[1].shut_in is True
 
 
 def test_the_log_holds_the_odds_from_before_this_cycle(clock):
