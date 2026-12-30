@@ -335,6 +335,7 @@ _IDS_IN = {
     "bermuda.async_get_tracked_devices": _tracked_ids,
     "bermuda.async_get_findmy_accessories": _findmy_ids,
     "registry.device_name": _ids_in_names,
+    "store.shadow": _ids_in_names,
 }
 
 

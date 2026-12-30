@@ -4,7 +4,7 @@ from . import hooks
 # The tables forget() empties of a thing.
 RELEASE = ("last_floor", "floor_since", "floor_probability", "floor_probability_at", "floor_challenge", "floor_dark_cycles", "floor_arrived",
            "last_r_values", "kf_position_state", "subzone_state", "anchor_state", "outside_state", "nearest_proxy", "nearest_proxy_challenge",
-           "arrivals", "zone_state", "shut_in", "let_out", "away_since", "held_out", "behind_since", "door_out", "worn_read")
+           "arrivals", "zone_state", "shut_in", "let_out", "away_since", "held_out", "behind_since", "door_out", "worn_read", "shadow")
 # The tables forget_identity() empties: what a tag's own collar has said, which must not pass to a new tag under the same name.
 IDENTITY = ("minor_counts", "last_moving", "still_spot", "shown_activity", "activity_at", "still_since", "collar_run", "slot_runs")
 
@@ -14,7 +14,7 @@ class EngineState:
                  "floor_arrived", "last_r_values", "kf_position_state", "subzone_state", "anchor_state", "outside_state", "nearest_proxy",
                  "nearest_proxy_challenge", "arrivals", "released", "minor_counts", "last_moving", "still_spot", "shown_activity",
                  "activity_at", "still_since", "collar_run", "slot_runs", "tag_beacons", "tag_activity",
-                 "zone_state", "shut_in", "let_out", "away_since", "held_out", "behind_since", "door_out", "worn_read", "door_seen",
+                 "zone_state", "shut_in", "let_out", "away_since", "held_out", "behind_since", "door_out", "worn_read", "shadow", "door_seen",
                  "door_kept", "habits_last", "habits_step", "habits", "learn_habits", "hooks")
 
     def __init__(self) -> None:
@@ -72,6 +72,7 @@ class EngineState:
         self.behind_since = {}   # entity -> (floor, since, largest lead, last seen): another floor's raw score has led this one every cycle since
         self.door_out = {}   # pet -> (its shut_in entry, when first seen shut in, [(t, outside, collar moving)] over door_pet_out_secs)
         self.worn_read = {}   # watch -> (worn: True, False or None, when the person stage last read it), for _phone_with_watch_out
+        self.shadow = {}   # entity -> its shadow floor election (shadow.py), while tuning shadow_model is on
         # Kept by door or for good, so in neither RELEASE nor IDENTITY from here on.
         self.door_seen = {}   # door entity -> (state last cycle, last_changed then, close earns grace)
         # Doors the saved state had closed (a code reload or a restart): door -> [state, last_changed then,

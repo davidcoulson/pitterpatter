@@ -132,7 +132,7 @@ def test_a_changed_answer_of_each_reader_of_the_registries_is_played_back(record
     assert names == {"Zed"} and not robot and not battery
 
 
-NEW = ("registry.battery", "registry.device_name", "registry.has")
+NEW = ("registry.battery", "registry.device_name", "registry.has", "store.shadow")
 
 
 def older(recording, to):
@@ -152,7 +152,7 @@ def test_a_reader_newer_than_the_recording_is_named_once_and_is_no_miss(recorded
     unknown = [at for at, line in enumerate(out) if line["k"] == "unknown"]
     assert [(out[at]["i"], out[at]["n"]) for at in unknown] == [(None, name) for name in NEW], "after the ticks, by name"
     assert all(out[at]["asks"] > 0 for at in unknown)
-    assert unknown == list(range(unknown[0], unknown[0] + 3)) and out[unknown[0] - 1]["i"] is not None and out[unknown[-1] + 1]["k"] == "untapped"
+    assert unknown == list(range(unknown[0], unknown[0] + len(NEW))) and out[unknown[0] - 1]["i"] is not None and out[unknown[-1] + 1]["k"] == "untapped"
     assert _follows_the_registries(out) == ({"phone"}, False, False), "the defaults"
 
 

@@ -770,6 +770,17 @@ def test_thing_tune_sets_and_clears_a_battery_sensor(tmp_path):
     assert st.get_layout(hass)["thing_battery_entity"] == {}
 
 
+def test_thing_tune_sets_and_clears_a_pressure_sensor(tmp_path):
+    hass, conn = _hass_with_layout(tmp_path, _layout()), _Conn()
+    tune = lambda value: run(ws.ws_thing_tune(hass, conn, {"id": 1, "type": "sextant/thing/tune", "entity": "phone", "pressure_entity": value}))
+    tune("sensor.phone_pressure")
+    assert st.get_layout(hass)["thing_pressure_entity"] == {"phone": "sensor.phone_pressure"} and not conn.errors
+    tune("light.kitchen")
+    assert conn.errors and st.get_layout(hass)["thing_pressure_entity"] == {"phone": "sensor.phone_pressure"}
+    tune(None)
+    assert st.get_layout(hass)["thing_pressure_entity"] == {}
+
+
 def test_history_and_kpi_are_admin_only():
     """Where things have been - the scrubber, timeline, index and the
     stability KPI (room transitions from the recorder) - is for admins."""

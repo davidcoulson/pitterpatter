@@ -40,6 +40,38 @@ test("groups come in the order sent, Other last, with the server's labels and he
   assert.match(field.zone_switch_secs, /Server's own name.*from the server Default 20\./);
 });
 
+test("a list of thing classes has a switch for each class, and is sent as a list only when it differs", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const spec = { kinds: { default: ["cat", "dog"], type: "list", label: "Runs for", help: "the classes" } };
+  const drawn = (tuning) => groups(page(spec, { _tuning: tuning }).el)[0][1][0][1];
+  assert.match(drawn({}), /Default cat, dog\./);
+  assert.match(drawn({}), /Watch/);
+  assert.doesNotMatch(drawn({ kinds: ["dog", "cat"] }), /changed/, "the order says nothing");
+  assert.match(drawn({ kinds: [] }), /changed/);
+  for (const [kinds, want] of [[["dog", "cat"], {}], [["cat"], { kinds: ["cat"] }], [[], { kinds: [] }]]) {
+    const { el, sent } = page(spec, { _tuning: { kinds } });
+    await el._saveTuning();
+    assert.deepEqual(sent[0].settings, want);
+  }
+});
+
+test("a sensor setting offers the pressure sensors, and the one chosen though Home Assistant has it not", () => {
+  const spec = { house: { default: "", type: "sensor", label: "House", help: "which" } };
+  const { el } = page(spec, { _tuning: { house: "sensor.gone" } });
+  el.hass.states = { "sensor.robot": { state: "29.9", attributes: { device_class: "atmospheric_pressure", friendly_name: "Robot" } },
+    "sensor.tyre": { state: "2", attributes: { device_class: "pressure" } }, "sensor.den": { state: "20", attributes: { device_class: "temperature" } } };
+  const drawn = groups(el)[0][1][0][1];
+  for (const id of ["sensor.robot", "sensor.tyre", "sensor.gone"]) assert.match(drawn, new RegExp(id));
+  assert.doesNotMatch(drawn, /sensor\.den/);
+  assert.match(drawn, /changed/);
+  assert.match(drawn, /Default none\./);
+});
+
+test("a value a layout file has wrong does not take the page down", () => {
+  const spec = { kinds: { default: ["cat"], type: "list", label: "Runs for", help: "the classes" }, house: { default: "", type: "sensor", label: "House", help: "which" } };
+  assert.match(JSON.stringify(groups(page(spec, { _tuning: { kinds: 42, house: ["sensor.a"] } }).el)), /Runs for/);
+});
+
 test("a group may have any name", () => {
   assert.deepEqual(keys(page({ a: { ...SPEC.a_on, group: "constructor" }, b: { ...SPEC.a_on, group: "2" } }).el), [["constructor", ["a"]], ["2", ["b"]]]);
 });

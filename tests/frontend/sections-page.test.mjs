@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import * as settings from "../../custom_components/sextant/frontend/sextant-settings.js";
 import "../../custom_components/sextant/frontend/sextant-option-battery.js";
+import "../../custom_components/sextant/frontend/sextant-option-pressure.js";
 import { slot } from "../../custom_components/sextant/frontend/sextant-addons.js";
 
 const frontend = (file) => readFileSync(new URL(`../../custom_components/sextant/frontend/${file}`, import.meta.url), "utf8");
@@ -37,7 +38,7 @@ test("a new thing opens, draws the option rows and Save sends the keys it always
   await page._saveWizard();
   sent = page._pendingTrack.settings;
   assert.ok(wizard.new);
-  assert.deepEqual(Object.keys(sent).sort().join(), "always_home,battery_entity,charging_entity,color,estimator,height,home_entity,icon,locates_owner,name,owner,pronouns,ref_offset_db,thing_class");
+  assert.deepEqual(Object.keys(sent).sort().join(), "always_home,battery_entity,charging_entity,color,estimator,height,home_entity,icon,locates_owner,name,owner,pressure_entity,pronouns,ref_offset_db,thing_class");
   assert.equal(sent.battery_entity, null);
 });
 

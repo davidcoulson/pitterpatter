@@ -701,10 +701,10 @@ def test_every_event_the_engine_fires_has_a_listener():
     # A person's are Sextant: People's to fire, and written all the same.
     people = Path(__file__).parents[1] / "addons/sextant_people/custom_components/sextant_people"
     source = "".join(p.read_text() for p in (*Path(sextant.__file__).parent.glob("*.py"), *people.glob("*.py")) if p.name != "cycle_recorder.py")
-    named = set(re.findall(r'"(sextant_\w+_(?:arrived|left|changed))"', source))
+    named = set(re.findall(r'"(sextant_\w+_(?:arrived|left|changed|disagrees))"', source))
     assert named == set(cycle_recorder.EVENTS)
     # A new place that fires one must be looked at here: the names above are found by how they end.
-    assert len(re.findall(r"bus\.async_fire\(", source)) == 6
+    assert len(re.findall(r"bus\.async_fire\(", source)) == 7
 
 
 # --- it ends by itself, and an error stays inside ----------------------------- #

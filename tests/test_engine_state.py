@@ -24,6 +24,10 @@ NOW, GAP = 1_800_000_000.0, 30.0
 THINGS = ("x", "other", "back", "late", "x")   # whose the n-th values are; the last are what "x" comes to hold after the save
 
 
+def _shadow_election(floor):
+    return types.SimpleNamespace(floor=floor, room=None, answer={}, apart=None, incumbent=floor)
+
+
 def _seeds(n):
     """The n-th thing's (or door's) entry in every table, each unlike its neighbours' and unlike the other things'."""
     floor, room = ("F", "Up", "Loft", "Cellar", "Annex")[n], ("Kitchen", "Study", "Bedroom", "Dining", "Hall")[n]
@@ -72,6 +76,7 @@ def _seeds(n):
         "habits_step": (at - 26, at - 27, f"{floor}|{room}"),
         "habits": {"wd14": {"at": at - 28, "z": {f"{floor}|{room}": 100.0}}},
         "released": True,
+        "shadow": _shadow_election(floor),
     }
     beside = {   # no election state, but kept, forgotten or carried with it. These stay names of the module
         "last_seen": {"zone": room, "spot": "Couch", "floor": floor, "updated": at - 31, "cords": [100.0, 200.0]},
@@ -469,7 +474,7 @@ FIELDS = ("last_floor", "floor_since", "floor_probability", "floor_probability_a
           "last_r_values", "kf_position_state", "subzone_state", "anchor_state", "outside_state", "nearest_proxy", "nearest_proxy_challenge",
           "arrivals", "released", "minor_counts", "last_moving", "still_spot", "shown_activity", "activity_at", "still_since", "collar_run",
           "slot_runs", "tag_beacons", "tag_activity", "zone_state", "shut_in", "let_out", "away_since", "held_out", "behind_since",
-          "door_out", "worn_read", "door_seen", "door_kept", "habits_last", "habits_step", "habits")
+          "door_out", "worn_read", "shadow", "door_seen", "door_kept", "habits_last", "habits_step", "habits")
 # Who may name the live engine; every other function is handed one.
 ENTRY_POINTS = {"_cycle_once", "_sync_addons", "_start_engine", "async_unload_entry", "_save_runtime", "_restore_runtime",
                 "_forget_thing_state", "release_thing", "forget_thing_settings", "carry_renamed_thing_settings", "_switch_frames",

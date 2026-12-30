@@ -1,0 +1,262 @@
+"""The shadow floor beside real engine passes: what it adds, and that it changes nothing else. Each evening
+(cycle_house.live_evening) is lived in a process of its own: the stand-in Home Assistant takes a process over."""
+import asyncio
+import contextlib
+import copy
+import json
+import sys
+import types
+from pathlib import Path
+
+import pytest
+
+import cycle_house   # first: it puts the stubbed homeassistant in place
+from test_cycle_run import _python
+
+import cycle_standin  # test_cycle_run has put tools/ on the path
+
+import sextant
+from conftest import make_hass
+from sextant import barometer, election_log, shadow, storage, ws
+from sextant.const import SHADOW_ANSWERS_ENTITY_ID
+from test_services import _Call, _hass, run
+
+QUIETED = "No more shadow floor for"
+RAW, TIE, BAROMETER = "_sextant_raw_3d_floor", "_sextant_tie_breaker_floor", "_sextant_barometer_floor"
+
+
+class _Upstairs:
+    """A model that has everything upstairs, or raises, or (None) says nothing."""
+
+    def __init__(self, broken):
+        self.broken = broken
+
+    def solve(self, raw, *_a):
+        if self.broken:
+            raise ValueError("a broken model")
+        return {"F": (0.5, 1.0, 1.0, "Kitchen"), "Up": (0.1, 2.0, 1.0, "Bedroom")}
+
+
+def _live(tmp_path, mode):
+    folder = tmp_path / mode
+    folder.mkdir()
+    done = _python(__file__, folder, mode)
+    assert done.returncode == 0, done.stderr
+    return json.loads((folder / "evening.json").read_text())
+
+
+@pytest.fixture(scope="module")
+def evenings(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("shadow")
+    return {mode: _live(folder, mode) for mode in ("off", "3d", "upstairs", "enabled", "broken", "barometer")}
+
+
+def _published(lines):
+    """Every state written, in order and with all it said, but for the shadow's own sensors."""
+    return [line for line in lines if line.get("k") == "state" and line["e"] != SHADOW_ANSWERS_ENTITY_ID and not line["e"].endswith((RAW, TIE))]
+
+
+@pytest.mark.parametrize("mode", ["3d", "upstairs", "enabled", "broken"])
+def test_with_the_shadow_on_everything_else_is_as_it_was(evenings, mode):
+    off, on = evenings["off"], evenings[mode]
+    assert len({line["e"] for line in _published(off["lines"])}) > 20
+    assert _published(on["lines"]) == _published(off["lines"])
+    assert on["runtime"] == off["runtime"], "the elections, the filters and the rooms as they are kept for a restart"
+    assert [{k: v for k, v in row.items() if k != "shadow"} for row in on["log"]] == off["log"] != []
+    events = [line for line in on["lines"] if line.get("k") == "event" and shadow.EVENT not in json.dumps(line)]
+    assert events == [line for line in off["lines"] if line.get("k") == "event"]
+
+
+def _states(lines, entity_id):
+    return [line["state"] for line in lines if line.get("k") == "state" and line["e"] == entity_id]
+
+
+def test_off_adds_nothing(evenings):
+    off = evenings["off"]
+    assert not any("shadow" in row for row in off["log"])
+    assert not any(line.get("e", "").endswith((RAW, TIE, BAROMETER)) or line.get("e") == SHADOW_ANSWERS_ENTITY_ID for line in off["lines"])
+
+
+def test_the_barometer_is_read_logged_and_shown_with_the_shadow_off(evenings):
+    off, on = evenings["off"], evenings["barometer"]
+    rows = [row["baro"] for row in on["log"] if row["ent"] == "phone"]
+    assert rows[-1] == {"floor": "Up", "pa": pytest.approx(-11.8 * 3, abs=1), "offset": 40.0}
+    assert _states(on["lines"], f"sensor.phone{BAROMETER}") == ["unknown", "unknown", "Up"]
+    assert not any("baro" in row for row in on["log"] if row["ent"] != "phone")
+    assert [line for line in on["lines"] if line.get("k") == "state" and not line["e"].endswith(BAROMETER)] == [line for line in off["lines"] if line.get("k") == "state"]
+
+
+def test_on_each_thing_says_what_the_shadow_says(evenings):
+    on = evenings["3d"]
+    rows = [row for row in on["log"] if row["ent"] == "phone"]
+    assert rows[-1]["shadow"]["floor"] == "F" and rows[-1]["shadow"]["room"] in ("Kitchen", "Dining")
+    assert set(rows[-1]["shadow"]["costs"]) == {"F", "Up"} and len(rows[-1]["shadow"]["spot"]) == 2
+    assert _states(on["lines"], f"sensor.phone{TIE}") == ["unknown", "unknown", "F"], "made, the cycle before the model is built, and then only a change"
+
+
+def test_a_model_that_leans_a_near_tie_moves_the_shadow_alone(evenings):
+    on = evenings["upstairs"]
+    apart = [row for row in on["log"] if "shadow" in row and row["shadow"]["floor"] != row["floor"]]   # none before the model is built
+    assert apart and {row["shadow"]["floor"] for row in apart} == {"Up"}
+
+
+def test_the_raw_floor_is_written_only_once_someone_enables_its_sensor_and_logged_either_way(evenings):
+    made, enabled = evenings["upstairs"], evenings["enabled"]
+    assert {line["e"] for line in made["lines"] if line.get("k") == "entity" and line["e"].endswith(RAW)} == {f"sensor.cat{RAW}", f"sensor.phone{RAW}"}
+    assert not [line for line in made["lines"] if line.get("k") == "state" and line["e"].endswith(RAW)]
+    assert _states(made["lines"], f"sensor.phone{TIE}")[-1] == "Up"
+    assert _states(enabled["lines"], f"sensor.phone{RAW}") == ["unknown", "unknown", "Up"], "made, the cycle before the model is built, and the first floor it says"
+    assert made["log"] == enabled["log"] and {shadow.raw_floor(row["shadow"]) for row in made["log"] if "shadow" in row} == {"Up"}
+
+
+def test_a_broken_model_is_said_once_a_thing_and_that_is_all(evenings):
+    broken = evenings["broken"]
+    assert not any("shadow" in row for row in broken["log"])
+    things = {"cat", "phone"}   # the two of the evening's things with a class it runs for
+    assert len([line for line in broken["lines"] if line["k"] == "error"]) == len(things) == sum(QUIETED in str(line) for line in broken["lines"])
+
+
+# --- The service, the pin and the sensor ---
+
+@pytest.fixture
+def runner(monkeypatch):
+    now = sextant.time.time()
+    monkeypatch.setattr(sextant.time, "time", lambda: now)   # an answer is to what was said lately
+    fresh = shadow.Shadow()
+    monkeypatch.setattr(sextant, "_shadow_floor", fresh)
+    return fresh
+
+
+def _apart(runner):
+    runner.said["meg"] = {"t": sextant.time.time(), "published": {"floor": "F", "room": "Kitchen"}, "shadow": {"floor": "Up", "room": "Bedroom"}}
+
+
+def test_the_service_keeps_an_answer_or_says_there_was_no_question(tmp_path, runner):
+    hass, handlers = _hass(tmp_path)
+    with pytest.raises(Exception, match="nothing to answer") as refused:
+        run(handlers["shadow_answer"](_Call(thing="meg", answer="shadow")))
+    assert refused.value.translation_key == "no_shadow_question"
+    _apart(runner)
+    run(handlers["shadow_answer"](_Call(thing="meg", answer="shadow")))
+    assert runner.answers.counts()["shadow_right"] == 1
+    assert run(storage.load_shadow(hass))["answers"][0]["thing"] == "meg"
+
+
+def test_the_sensor_counts(runner):
+    said = {}
+    hass = make_hass()
+    hass.data["sextant_sensors"] = {SHADOW_ANSWERS_ENTITY_ID: types.SimpleNamespace(
+        hass=hass, _state=None, _attrs={}, async_write_ha_state=lambda: said.update(n=said.get("n", 0) + 1))}
+    _apart(runner)
+    run(runner.answered(hass, "meg", "neither"))
+    runner.show(hass)
+    sensor = hass.data["sextant_sensors"][SHADOW_ANSWERS_ENTITY_ID]
+    assert sensor._state == 0 and sensor._attrs == {"published_right": 0, "shadow_right": 0, "neither": 1, "both_right": 0, "barometer_published_right": 0, "barometer_shadow_right": 0}
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_saving_a_pin_is_an_answer_and_deleting_it_takes_the_answer_back(tmp_path, runner, monkeypatch, fails):
+    """Also when the pin is saved and what is worked out from the pins then fails."""
+    zone = {"entity_id": "Kitchen", "poly": True, "cords": [{"x": 0, "y": 0}, {"x": 500, "y": 0}, {"x": 500, "y": 500}, {"x": 0, "y": 500}]}
+    hass, _handlers = _hass(tmp_path)
+    run(storage.save_layout(hass, {"floor": [{"name": "Up", "scale": 100.0, "receivers": [], "subzones": [], "zones": [zone]}]}))
+    monkeypatch.setattr(ws, "_evaluate_mark", _no_rows)
+    monkeypatch.setattr(ws.truth_mod, "pin_samples", lambda *_a: ([{"t": n} for n in range(20)], None))
+
+    save_truth = ws.save_truth
+
+    async def moved_on(*a):   # a cycle ends while the pin is being saved, and the two now say otherwise
+        await save_truth(*a)
+        runner.said["meg"] = {**runner.said["meg"], "published": {"floor": "Up", "room": "Bedroom"}, "shadow": {"floor": "F", "room": "Kitchen"}}
+
+    async def worked_out(_hass, _marks):
+        if fails:
+            raise RuntimeError("no references")
+
+    monkeypatch.setattr(ws, "save_truth", moved_on)
+    monkeypatch.setattr(sextant, "_replace_truth_marks", worked_out)
+    sent = []
+    connection = types.SimpleNamespace(send_result=lambda _id, answer: sent.append(answer), send_error=lambda *a: sent.append(a))
+    _apart(runner)
+    pin = {"id": 1, "type": "sextant/truth/mark", "entity": "meg", "floor": "Up", "x": 1.0, "y": 1.0, "window_secs": 60.0}
+    with pytest.raises(RuntimeError) if fails else contextlib.nullcontext():
+        run(ws.ws_truth_mark(hass, connection, pin))
+    run(ws.ws_truth_mark(hass, connection, pin))   # sent twice: the same pin
+    assert runner.answers.counts()["shadow_right"] == 1
+    with pytest.raises(RuntimeError) if fails else contextlib.nullcontext():
+        run(ws.ws_truth_delete(hass, connection, {"id": 2, "mark_id": sent[0]["mark"]["id"]}))
+    assert runner.answers.counts()["shadow_right"] == 0
+    sextant._set_truth_marks([])
+
+
+async def _no_rows(*_a, **_kw):
+    return []
+
+
+if __name__ == "__main__":   # test_shadow_cycle.py <folder> <mode>: the evening with the shadow so; evening.json is what came of it
+    folder, mode = sys.argv[1:]
+    plan = cycle_house._evening_layout
+
+    def _plan():
+        layout = plan()
+        for floor in layout["floor"]:   # floors that can be laid over each other
+            floor["pins"] = [{"name": name, "cords": {"x": x, "y": y}} for name, x, y in (("a", 0, 0), ("b", 1000, 0), ("c", 0, 800))]
+        layout["tuning"].update(election_log_hours=24.0, **({} if mode in ("off", "barometer") else {"shadow_model": "3d"}))
+        if mode == "barometer":
+            layout["tuning"]["pressure_reference"], layout["thing_pressure_entity"] = "sensor.house", {"phone": "sensor.phone"}
+        return layout
+
+    cycle_house._evening_layout = _plan
+    if mode == "enabled":   # as Home Assistant adds a sensor someone has enabled
+        add_entities = cycle_standin._add
+
+        async def _add_enabled(hass, entities):
+            for entity in entities:
+                if entity.entity_id.endswith(RAW):
+                    entity._attr_entity_registry_enabled_default = True
+            await add_entities(hass, entities)
+
+        cycle_standin._add = _add_enabled
+    if mode in ("upstairs", "enabled", "broken"):
+        shadow.MODELS["3d"] = lambda *_a, **_kw: _Upstairs(mode == "broken")
+    if mode == "barometer":   # a phone upstairs, whatever Sextant says
+        barometer._reading = lambda _hass, entity_id: (100000.0 + (40 - 11.8 * 3 if entity_id == "sensor.phone" else 0), sextant.time.time())
+        sextant._shadow_floor.barometer.load({"phone": {"offset": 40.0, "of": ["sensor.phone", "sensor.house"]}})
+    kept, lines = [], []
+    add = election_log.ElectionLog.add
+    election_log.ElectionLog.add = lambda self, row, now: (kept.append(copy.deepcopy(election_log.slim(row, now))), add(self, row, now))[1]
+    house = cycle_house.house
+
+    async def _overheard(config_dir, patch, write, **kw):
+        return await house(config_dir, patch, lambda line: (lines.append(copy.deepcopy(line)), QUIETED in str(line) or write(line)), **kw)
+
+    cycle_house.house = _overheard
+    lived = asyncio.run(cycle_house.live_evening(folder))
+    Path(folder, "evening.json").write_text(cycle_standin.text({"runtime": lived[0], "lines": lines, "log": kept}))
+
+
+def test_the_answers_are_read_after_the_elections_are_restored(monkeypatch, runner):
+    """A slow read must not make the saved elections too old to take back."""
+    order = []
+
+    def noted(name, answer=None):
+        async def step(*_a, **_kw):
+            order.append(name)
+            return answer
+        return step
+
+    monkeypatch.setattr(sextant, "_restore_runtime", noted("runtime"))
+    monkeypatch.setattr(shadow, "load_shadow", noted("shadow", {}))
+    monkeypatch.setattr(sextant, "load_fp_refs", noted("refs", {}))
+    run(sextant._start_engine(make_hass()))
+    assert order == ["refs", "runtime", "shadow"]
+
+
+def test_the_service_answers_the_question_it_names(tmp_path, runner):
+    hass, handlers = _hass(tmp_path)
+    runner.answers.ask("meg", {"t": 100, "published": {"floor": "F"}, "shadow": {"floor": "Up"}})
+    runner.answers.ask("meg", {"t": 900, "published": {"floor": "Up"}, "shadow": {"floor": "F"}})
+    run(handlers["shadow_answer"](_Call(thing="meg", answer="shadow", question=100)))
+    assert runner.answers.answers[0]["shadow"] == {"floor": "Up"}
+    with pytest.raises(Exception, match="nothing to answer"):
+        run(handlers["shadow_answer"](_Call(thing="meg", answer="shadow", question=101)))

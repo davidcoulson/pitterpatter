@@ -129,7 +129,7 @@ def test_a_renamed_button_goes_with_its_thing(held, monkeypatch):
     from sextant import sensor
     removed = []
     entry = types.SimpleNamespace(platform="sextant", unique_id="sextant_release_willow", entity_id="button.willow_free")
-    reg = types.SimpleNamespace(entities={"button.willow_free": entry}, async_get=lambda eid: None,
+    reg = types.SimpleNamespace(entities={"button.willow_free": entry}, async_get=lambda eid: None, async_get_entity_id=lambda *_a: None,
                                 async_remove=removed.append)
     held.data["sextant_buttons"] = {"willow": object()}
     monkeypatch.setattr(sensor.er, "async_get", lambda h: reg)

@@ -55,6 +55,15 @@ class _FakeDistanceConverter:
         return value * 0.3048 if from_unit == "ft" else value
 
 
+class _FakePressureConverter:
+    _PA = {"Pa": 1.0, "hPa": 100.0, "inHg": 3386.389, "psi": 6894.757}
+    VALID_UNITS = set(_PA)
+
+    @classmethod
+    def convert(cls, value, from_unit, to_unit):
+        return value * cls._PA[from_unit] / cls._PA[to_unit]
+
+
 # --- Functional-enough aiofiles / aiohttp.web fakes -------------------------- #
 # The save/read handlers do real file I/O and build aiohttp responses; back
 # those with a tiny synchronous-under-the-hood async shim so tests can exercise
@@ -425,10 +434,10 @@ def _install_homeassistant_stubs():
     sys.modules["homeassistant.helpers.event"].async_track_time_interval = lambda *a, **k: (lambda: None)
     _module("homeassistant.const", UnitOfLength=types.SimpleNamespace(METERS="m"),
             PERCENTAGE="%", EntityCategory=types.SimpleNamespace(DIAGNOSTIC="diagnostic"),
-            EVENT_HOMEASSISTANT_STOP="homeassistant_stop",
+            UnitOfPressure=types.SimpleNamespace(PA="Pa"), EVENT_HOMEASSISTANT_STOP="homeassistant_stop",
             EVENT_HOMEASSISTANT_FINAL_WRITE="homeassistant_final_write")
     _module("homeassistant.util", slugify=lambda s: s, dt=_module("homeassistant.util.dt", now=lambda: datetime.now().astimezone()))
-    _module("homeassistant.util.unit_conversion", DistanceConverter=_FakeDistanceConverter)
+    _module("homeassistant.util.unit_conversion", DistanceConverter=_FakeDistanceConverter, PressureConverter=_FakePressureConverter)
     _module(
         "voluptuous",
         Schema=lambda *a, **k: None, Required=lambda *a, **k: None,

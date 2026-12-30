@@ -14,7 +14,8 @@ import { Sections } from "./sextant-settings.js";
 import { pointInPolygon } from "./sextant-map.js";
 import { debugInfo, reportUrl, copyText } from "./sextant-debug.js";
 import { absent, slot, tabs } from "./sextant-addons.js";
-import { sharedStyles, widgetStyles, fmtAge, fmtNum, toast, callWS, confirmAsync, uiField, uiSelect, uiSwitch, uiButton, sortFloors, thingName, proxyName, fmtLen, isImperial } from "./sextant-ui.js";
+import { sharedStyles, widgetStyles, fmtAge, fmtNum, toast, callWS, confirmAsync, uiField, uiSelect, uiSwitch, uiButton, sortFloors, thingName, proxyName, fmtLen, isImperial, THING_CLASSES } from "./sextant-ui.js";
+import { pressureSensors } from "./sextant-option-pressure.js";
 
 const QUIET_SECS = 120;   // online, but nothing heard for this long: "quiet"
 
@@ -26,6 +27,7 @@ function tuningMatches(key, label, help, q) {
 /** True when a tuning value differs from its default (an unset value is the default). */
 function tuningChanged(value, def) {
   if (value === "" || value == null) return false;
+  if (Array.isArray(def)) return !Array.isArray(value) || [...value].sort().join() !== [...def].sort().join();
   return typeof def === "number" ? Number(value) !== def : value !== def;
 }
 /** A setting's label and help as the server sends them; without a label it goes by its key. */
@@ -34,7 +36,7 @@ const tuningText = (key, s) => [s?.label || key, s?.help || ""];
 function tuningHelpLine(key, help, def, imperial) {
   const ft = (m) => `${Math.round(m * 3.28084 * 10) / 10} ft`;
   const metric = key.endsWith("_m") && typeof def === "number";
-  const d = metric && imperial ? `${def} m (${ft(def)})` : String(def);
+  const d = metric && imperial ? `${def} m (${ft(def)})` : Array.isArray(def) ? def.join(", ") || "none" : String(def) || "none";
   return `${help ? help + " " : ""}Default ${d}.`;
 }
 
@@ -139,7 +141,7 @@ class SextantHealth extends LitElement {
       if (!s) continue;   // an add-on's that is not running: the server keeps it
       if (s?.type === "map") continue;   // set by service only; the server keeps it on a save
       if (!tuningChanged(v, s?.default)) continue;   // defaults are not stored as overrides
-      settings[k] = s?.type === "bool" ? !!v : s?.type === "str" ? String(v) : Number(v);
+      settings[k] = s?.type === "bool" ? !!v : ["str", "sensor"].includes(s?.type) ? String(v) : s?.type === "list" ? v : Number(v);
     }
     const r = await callWS(this, this.hass, { type: "sextant/tuning/set", settings, reset: true, keep_maps: true, shown: Object.keys(spec) });
     if (r) { toast(this, "Tuning applied live"); this._tuning = { ...r.tuning }; this.dispatchEvent(new CustomEvent("layout-changed")); }
@@ -326,6 +328,11 @@ class SextantHealth extends LitElement {
       const changed = tuningChanged(v, s.default);
       let control;
       if (s.type === "bool") control = html`<span class="chips">${uiSwitch({ label, checked: v == null ? !!s.default : !!v, onChange: set })}</span>`;
+      else if (s.type === "list") {   // of thing classes
+        const on = Array.isArray(v) ? v : s.default;
+        control = html`<span class="chips"><b>${label}</b>${THING_CLASSES.filter(([cls]) => cls).map(([cls, name]) => uiSwitch({ label: name, checked: on.includes(cls), onChange: (yes) => set(yes ? [...on, cls] : on.filter((c) => c !== cls)) }))}</span>`;
+      }
+      else if (s.type === "sensor") control = uiSelect({ label, value: v ?? s.default, options: pressureSensors(this.hass, v), onChange: set, style: "min-width: 220px" });
       else if (s.type === "str") control = uiSelect({ label, value: v ?? s.default, options: s.choices.map((c) => ({ value: c, label: c })), onChange: set, style: "min-width: 220px" });
       else control = uiField({ label, type: "number", step: s.type === "int" ? 1 : "any", min: s.min, max: s.max, placeholder: String(s.default), value: v == null ? "" : v, onChange: (val) => set(val === "" ? null : Number(val)), style: "width: 220px" });
       const reset = () => { const t = { ...this._tuning }; delete t[key]; this._tuning = t; };

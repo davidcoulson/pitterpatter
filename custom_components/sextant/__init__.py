@@ -91,6 +91,7 @@ from .const import BERMUDA_FEATURES, BERMUDA_URL, MIN_BERMUDA_FORK, NEIGHBOUR_RE
 from .const import ACCURACY_ENTITY_ID, ADDON_CALIBRATION, ADDON_LAB, ADDON_PEOPLE, ADDON_PEOPLE_APPLE, ADDON_PETS, ADDON_RADAR, ADDON_TOYBOX, ADDON_VACUUMS, ADDON_WIFI, CAT_ACTIVITY_ENTITY_ID, HABIT_PAUSES_ENTITY_ID, HANDED_OVER, HOLIDAY_ENTITY_ID, HOUSEHOLD_FLOOR_ENTITY_ID, PEOPLE_HOME_ENTITY_ID
 from . import history as history_mod
 from . import habits as habits_mod
+from . import shadow as shadow_mod
 from . import bermuda_source
 from . import tag_battery
 from . import activity as activity_mod
@@ -1125,6 +1126,12 @@ TUNING_SPEC = {
     # with floor_switch_margin 0.10 replayed that night at 0 % wrong and
     # halved every floor change in the house; gated at any weight did not.
     "floor_proximity_blend": ("gated", str, ("gated", "geometric")),
+    # The second floor election beside the published one (shadow.py); off runs nothing.
+    "shadow_model": ("off", str, ("off", *shadow_mod.MODELS)),
+    # The thing classes it runs for; a family (Pet, Bag) stands for its members.
+    "shadow_classes": (["cat", "dog", "phone", "watch", "robot"], list),
+    # The indoor pressure sensor that never moves, which the things' own (thing_pressure_entity) are held against (barometer.py).
+    "pressure_reference": ("", "sensor"),
     # How many of a floor's nearest receivers that proximity term averages.
     # One receiver straight through a wood floor can read nearer than the
     # receivers in the room (a dog on the sun-room floor: basement 1.7 m,
@@ -1582,6 +1589,8 @@ _fp_refs_state = "unloaded"
 _pending_fp_refs = None
 # The last cycles' solver inputs per thing, for truth marks (truth.py).
 _truth_buffer = truth_mod.Buffer()
+# The second floor election beside the published one, and its answers (shadow.py).
+_shadow_floor = shadow_mod.Shadow()
 
 
 def _thing_fp_weight(layout, entity):
@@ -1781,6 +1790,21 @@ def _replay_key(receiver):
     return receiver.get("entity_id") or None
 
 
+def _raw_readings(layout):
+    """({proxy key: metres}, {proxy key: quality where under 1}): every reading of this cycle, before any correction."""
+    raw, quality = {}, {}
+    for floor in (layout or {}).get("floor") or []:
+        for receiver in floor.get("receivers") or []:
+            m, key = receiver.get("raw_distance"), _replay_key(receiver)
+            if key is None or "distance" not in receiver or not isinstance(m, (int, float)) or isinstance(m, bool):
+                continue
+            raw[key] = float(m)
+            q = receiver.get("quality")
+            if isinstance(q, (int, float)) and not isinstance(q, bool) and 0 < q < 1:
+                quality[key] = round(float(q), 6)
+    return raw, quality
+
+
 def _replay_inputs(layout, entity, jobs, fp_gain, fp_floors):
     """What the election log keeps per row so replay.resolve can redo the cycle.
 
@@ -1795,16 +1819,7 @@ def _replay_inputs(layout, entity, jobs, fp_gain, fp_floors):
     added once the election has run. The rest of a solve (positions, radii,
     bounds) follows from the readings and the logged layout.
     """
-    raw, quality = {}, {}
-    for floor in (layout or {}).get("floor") or []:
-        for receiver in floor.get("receivers") or []:
-            m, key = receiver.get("raw_distance"), _replay_key(receiver)
-            if key is None or "distance" not in receiver or not isinstance(m, (int, float)) or isinstance(m, bool):
-                continue
-            raw[key] = float(m)
-            q = receiver.get("quality")
-            if isinstance(q, (int, float)) and not isinstance(q, bool) and 0 < q < 1:
-                quality[key] = round(float(q), 6)
+    raw, quality = _raw_readings(layout)
     floors = {}
     for job in jobs:
         f = {}
@@ -2185,6 +2200,12 @@ def _coerce_tuning(key, value, fallback=None):
             if not spec[2] <= item <= spec[3]:
                 return fallback
         return {name: float(item) for name, item in value.items()}
+    if kind is list:   # of class names
+        if not isinstance(value, list) or not all(isinstance(name, str) and re.fullmatch(r"[a-z_]+", name) for name in value):
+            return fallback
+        return list(dict.fromkeys(value))
+    if kind == "sensor":   # the entity id of one, "" for none
+        return value if isinstance(value, str) and re.fullmatch(r"(sensor\.[a-z0-9_]+)?", value) else fallback
     # not-bool: isinstance(True, int) holds in Python.
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return fallback
@@ -2975,6 +2996,8 @@ async def _cycle_once(hass):
                 {item.split("_distance_to_")[0].replace("sensor.", "") for item in tracked_entities}
             )
 
+        from .sensor import drop_unset_floor_sensors, ensure_sensors_for_things  # sensor.py imports this package
+        drop_unset_floor_sensors(hass)
         if not unique_values:
             _LOGGER.info("There are no devices present to track, sleep 10 seconds")
             _update_people(hass)
@@ -2996,13 +3019,13 @@ async def _cycle_once(hass):
             await asyncio.sleep(10)
             return True  # Skip and start over
         # A thing added to Bermuda since setup has no sensors yet.
-        from .sensor import ensure_sensors_for_things  # sensor.py imports this package
         ensure_sensors_for_things(hass, unique_values)
         async with FRAME_LOCK:
             # Use a separate copy per entity to avoid cross-entity mutation side effects.
             layout, version = get_layout(hass) or {}, get_layout_version(hass)   # a list until a plan is drawn
             epochs = dict(_frame_epoch)   # the frames this layout copy is in (sextant.import_layout's transform)
             _refresh_fingerprint_references(hass, layout, now_ts)
+            _shadow_floor.refresh(hass, _engine, layout, version)
             new_global_data = [{"entity": ent, "data": _thing_layout(layout), "epochs": epochs, "version": version}
                                for ent in unique_values]
 
@@ -4133,9 +4156,13 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
         # inline, every thing's fits ran back to back on the event loop in
         # one burst per cycle. On a Pi that burst visibly stalled HA; this is
         # why the upstream interval had to go from 1 s to 15 s.
-        results = await hass.async_add_executor_job(_solve_floor_jobs, jobs)
+        asked = _shadow_floor.question(state, layout, entity, incumbent, replay_in)
+        if asked is None:
+            results, shadow_answer = await hass.async_add_executor_job(_solve_floor_jobs, jobs), None
+        else:
+            results, shadow_answer = await hass.async_add_executor_job(shadow_mod.solve_beside, _solve_floor_jobs, jobs, asked)
     else:
-        results = []
+        results, shadow_answer = [], None
     for job, outcome in zip(jobs, results, strict=False):
         if outcome is None:
             continue  # this floor's readings don't converge; not a contender
@@ -4174,6 +4201,7 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
     (lowest_floor_name,) = _run_steps(FLOOR_STEPS, c)
     if lowest_floor_name is None:
         return  # held dark, or nothing electable this cycle: keep last values
+    _shadow_floor.elect(c, shadow_answer)
     now, probs, floor_cands, came_from = c.now, c.probs, c.floor_cands, c.came_from
 
     elected = solved[lowest_floor_name]
@@ -4391,6 +4419,9 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
         }
         apitricords = update_or_add_entry(apitricords, row)
         await update_apitricords(hass, apitricords)
+        shown = (None, None) if is_outside else (lowest_floor_name, zone)
+        baro = _shadow_floor.measured(hass, layout, entity, shown[0])
+        shadow = _shadow_floor.publish(hass, state, entity, *shown, baro and baro["floor"])
         # Opt-in: keep this cycle's election for replay (election_log.py).
         if _tuning(layout, "election_log_hours") > 0:
             # With what the thing's latest iBeacon frame said: a collar's Shake or Fall slot sends its own minor.
@@ -4398,7 +4429,8 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
             if share is not None:
                 beacon = {**beacon, "share": share}
             election_log.get(hass).add({**row, **({"beacon": beacon} if beacon else {}),
-                                        **({"rp": replay_in} if replay_in is not None else {})}, row["updated"])
+                                        **({"rp": replay_in} if replay_in is not None else {}),
+                                        **({"shadow": shadow} if shadow is not None else {}), **({"baro": baro} if baro is not None else {})}, row["updated"])
         # Feed the position history. Stored in METRES in this floor's frame, so
         # a later map re-export (which changes every pixel) cannot move the
         # past; the pixel projection happens at render time. A floor with no
@@ -4435,6 +4467,10 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
         else:
             loc_attrs.pop("settled_conf", None)
         update_sextant_sensor_state(hass, f"sensor.{entity}_sextant_location", loc_state, loc_attrs)
+        # Only while the thing has them (sensor.floor_kinds).
+        update_sextant_sensor_state(hass, f"sensor.{entity}_sextant_raw_3d_floor", shadow_mod.raw_floor(shadow) or "unknown")
+        update_sextant_sensor_state(hass, f"sensor.{entity}_sextant_tie_breaker_floor", shadow["floor"] if shadow else "unknown")
+        update_sextant_sensor_state(hass, f"sensor.{entity}_sextant_barometer_floor", baro and baro["floor"] or "unknown")
 
 def room_area(layout, floor_name, room_name):
     """(area_id, floor_id): the Home Assistant area a room is linked to, and
@@ -4614,6 +4650,7 @@ def _forget_thing_state(ent, keep_sighting=False):
         for key in [k for k in _adverts_held if k[1] == ent]:
             del _adverts_held[key]
         hooks.forget(_engine.hooks, ent)
+        _shadow_floor.forget(ent)
 
 
 def release_thing(hass, ent):
@@ -4721,7 +4758,8 @@ async def prune_stale_positions(state, hass, left=()):
         update_sextant_sensor_state(hass, f"sensor.{ent}_sextant_nearest_room", "unknown", dict(gone))
         update_sextant_sensor_state(hass, f"sensor.{ent}_sextant_spot", "unknown", {"room": "unknown", **gone})
         update_sextant_sensor_state(hass, f"sensor.{ent}_sextant_location", loc_state, {**loc_attrs, **gone})
-        update_sextant_sensor_state(hass, f"sensor.{ent}_sextant_nearest_proxy", "unknown")
+        for kind in ("nearest_proxy", "raw_3d_floor", "tie_breaker_floor", "barometer_floor"):
+            update_sextant_sensor_state(hass, f"sensor.{ent}_sextant_{kind}", "unknown")
 
 # How long a slug Bermuda no longer tracks keeps its settings before the
 # sweep below forgets it: a Bermuda reload or restart, and an untrack undone
@@ -6507,6 +6545,7 @@ def _update_room_sensors(hass):
                **{k: p[k] for k in ("things", "classes") if p.get(k)}} for p in habits_mod.running_pauses(layout, time.time())]
     update_sextant_sensor_state(hass, HABIT_PAUSES_ENTITY_ID, len(pauses),
                                 {"pauses": pauses, "until": pauses[-1]["until"] if pauses else None})
+    _shadow_floor.show(hass)
 
 
 def _publish_classes(hass, keys, spots, rows, presence_of, classes, names, hold, now):
@@ -9321,6 +9360,8 @@ async def async_apply_tuning(hass, settings, reset=False, keep_maps=False, shown
             allowed = (
                 f"one of {', '.join(spec[2])}" if spec[1] is str
                 else "true or false" if spec[1] is bool
+                else "a list of thing classes" if spec[1] is list
+                else "the entity id of a sensor, or empty" if spec[1] == "sensor"
                 else f"a map of class to a number between {spec[2]} and {spec[3]}" if spec[1] is dict
                 else f"a number between {spec[2]} and {spec[3]}"
             )
@@ -9892,6 +9933,14 @@ def _register_calibration_services(hass) -> None:
             raise HomeAssistantError(f"sextant.release: Sextant does not track a thing called {call.data['thing']!r}", translation_domain=DOMAIN, translation_key="unknown_thing", translation_placeholders={"thing": repr(call.data["thing"])})
 
     async_register_admin_service(hass, DOMAIN, "release", _release, schema=vol.Schema({vol.Required("thing"): cv.string}))
+
+    async def _shadow_answer(call: ServiceCall) -> None:
+        if not await _shadow_floor.answered(hass, call.data["thing"], call.data["answer"], call.data.get("question")):
+            raise HomeAssistantError(f"sextant.shadow_answer: there is nothing to answer about {call.data['thing']!r}", translation_domain=DOMAIN, translation_key="no_shadow_question", translation_placeholders={"thing": repr(call.data["thing"])})
+
+    async_register_admin_service(hass, DOMAIN, "shadow_answer", _shadow_answer, schema=vol.Schema({
+        vol.Required("thing"): cv.string, vol.Required("answer"): vol.In(shadow_mod.ANSWERS),
+        vol.Optional("question"): vol.Coerce(int)}))
 
 
 def _addon_of(integration: str) -> str | None:
@@ -10640,6 +10689,7 @@ async def async_unload_entry(hass: HomeAssistant, entry):
     _stop_loops(hass)
     await cycle_recorder.async_close(hass)   # before anything below can return early
     await _save_runtime(hass, final=True)
+    await _shadow_floor.close(hass)
     # The cancelled loop flushes the election log only at the end of a cycle.
     try:
         layout = get_layout(hass)
@@ -10694,7 +10744,7 @@ async def async_unload_entry(hass: HomeAssistant, entry):
         for entity_id in world.entity_ids(hass, "sensor", "_sextant_")
         if entity_id.endswith(
             ("_sextant_room", "_sextant_floor", "_sextant_nearest_room", "_sextant_nearest_proxy", "_sextant_spot",
-             "_sextant_location")
+             "_sextant_location", "_sextant_raw_3d_floor", "_sextant_tie_breaker_floor", "_sextant_barometer_floor")
         )
     ]
     for entity_id in sextant_state_ids:
@@ -10724,6 +10774,7 @@ async def _start_engine(hass):
     except Exception:  # noqa: BLE001
         _local_tz = None
     await _restore_runtime(hass)
+    await _shadow_floor.load(hass)   # after it: a slow read must not make the saved elections too old to take back
 
 
 async def _check_bermuda(hass) -> None:

@@ -1557,6 +1557,10 @@ def test_class_tuning_lookup():
     assert (secs("p"), secs("c"), secs("x")) == (10.0, 40.0, 25.0)
     assert sextant._coerce_tuning("floor_switch_class_margin", {"phone": 0.6}, None) is None
     assert sextant._coerce_tuning("floor_smoothing_class", {"phone": 1.0}, None) is None
+    assert sextant._coerce_tuning("shadow_classes", ["cat", "dog", "cat"], None) == ["cat", "dog"]
+    assert sextant._coerce_tuning("shadow_classes", [], None) == []
+    for bad in ("cat", ["Cats"], [1], [""], {"cat": 1}):
+        assert sextant._coerce_tuning("shadow_classes", bad, None) is None
     assert sextant._coerce_tuning("floor_smoothing_class", {"phone": 0.5}, None) == {"phone": 0.5}
 
 
