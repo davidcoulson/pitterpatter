@@ -13,6 +13,7 @@ import * as lit from "./lit.js";
 import * as ui from "./sextant-ui.js";
 import { Sections, thingDraft, optionRows, saveSettings, personRows, hasPersonRow } from "./sextant-settings.js";
 import "./sextant-option-battery.js";
+import "./sextant-option-pressure.js";
 import { slot } from "./sextant-addons.js";
 import { pointInPolygon, thingColor } from "./sextant-map.js";
 import { PET_CLASSES } from "./sextant-groups.js";

@@ -86,6 +86,8 @@ def _tuning_spec_json(spec):
             out[key] = {"default": entry[0], "type": "str", "choices": list(entry[2])}
         elif kind is list:
             out[key] = {"default": entry[0], "type": "list"}
+        elif kind == "sensor":
+            out[key] = {"default": entry[0], "type": "sensor"}
         elif kind is dict:
             out[key] = {"default": entry[0], "type": "map", "min": entry[2], "max": entry[3]}
         else:
@@ -436,6 +438,8 @@ async def ws_tuning_set(hass, connection, msg):
     # page, and as a badge on the thing once it runs low. A pet's tag that goes
     # quiet reads exactly like a pet that has left, unless the battery says why.
     vol.Optional("battery_entity"): vol.Any(None, str),
+    # Its air pressure sensor (a phone's barometer): which floor it is on, beside the one Sextant shows (barometer.py).
+    vol.Optional("pressure_entity"): vol.Any(None, str),
     vol.Optional("estimator"): vol.Any(None, "", "geometric", "fingerprint", "fused"),
     vol.Optional("fp_weight"): vol.Any(None, vol.Coerce(float)),
     vol.Optional("color"): vol.Any(None, str),
@@ -463,6 +467,9 @@ async def ws_thing_tune(hass, connection, msg):
     battery = msg.get("battery_entity")
     if battery and not re.fullmatch(r"sensor\.[a-z0-9_]+", battery):
         return _error(connection, msg, "the battery sensor must be a sensor")
+    pressure = msg.get("pressure_entity")
+    if pressure and not re.fullmatch(r"sensor\.[a-z0-9_]+", pressure):
+        return _error(connection, msg, "the pressure sensor must be a sensor")
     async with LAYOUT_LOCK:
         data = get_layout_for_edit(hass)
         if not isinstance(data, dict):
@@ -582,7 +589,7 @@ async def ws_thing_tune(hass, connection, msg):
                 values[cls] = msg[key]
             data[key] = values
             changes[key] = msg[key]
-        for key in ("charging_entity", "battery_entity", "home_entity"):
+        for key in ("charging_entity", "battery_entity", "home_entity", "pressure_entity"):
             if key not in msg:
                 continue
             values = data.get(f"thing_{key}")

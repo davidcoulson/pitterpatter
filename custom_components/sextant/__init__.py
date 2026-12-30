@@ -1126,6 +1126,8 @@ TUNING_SPEC = {
     "shadow_model": ("off", str, ("off", *shadow_mod.MODELS)),
     # The thing classes it runs for; a family (Pet, Bag) stands for its members.
     "shadow_classes": (["cat", "dog", "phone", "watch", "robot"], list),
+    # The indoor pressure sensor that never moves, which the things' own (thing_pressure_entity) are held against (barometer.py).
+    "pressure_reference": ("", "sensor"),
     # How many of a floor's nearest receivers that proximity term averages.
     # One receiver straight through a wood floor can read nearer than the
     # receivers in the room (a dog on the sun-room floor: basement 1.7 m,
@@ -2198,6 +2200,8 @@ def _coerce_tuning(key, value, fallback=None):
         if not isinstance(value, list) or not all(isinstance(name, str) and re.fullmatch(r"[a-z_]+", name) for name in value):
             return fallback
         return list(dict.fromkeys(value))
+    if kind == "sensor":   # the entity id of one, "" for none
+        return value if isinstance(value, str) and re.fullmatch(r"(sensor\.[a-z0-9_]+)?", value) else fallback
     # not-bool: isinstance(True, int) holds in Python.
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return fallback
@@ -4410,7 +4414,9 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
         }
         apitricords = update_or_add_entry(apitricords, row)
         await update_apitricords(hass, apitricords)
-        shadow = _shadow_floor.publish(hass, state, entity, *((None, None) if is_outside else (lowest_floor_name, zone)))
+        shown = (None, None) if is_outside else (lowest_floor_name, zone)
+        baro = _shadow_floor.measured(hass, layout, entity, shown[0])
+        shadow = _shadow_floor.publish(hass, state, entity, *shown, baro and baro["floor"])
         # Opt-in: keep this cycle's election for replay (election_log.py).
         if _tuning(layout, "election_log_hours") > 0:
             # With what the thing's latest iBeacon frame said: a collar's Shake or Fall slot sends its own minor.
@@ -4419,7 +4425,7 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
                 beacon = {**beacon, "share": share}
             election_log.get(hass).add({**row, **({"beacon": beacon} if beacon else {}),
                                         **({"rp": replay_in} if replay_in is not None else {}),
-                                        **({"shadow": shadow} if shadow is not None else {})}, row["updated"])
+                                        **({"shadow": shadow} if shadow is not None else {}), **({"baro": baro} if baro is not None else {})}, row["updated"])
         # Feed the position history. Stored in METRES in this floor's frame, so
         # a later map re-export (which changes every pixel) cannot move the
         # past; the pixel projection happens at render time. A floor with no
@@ -4459,6 +4465,7 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
         # Only while the thing has them (sensor.floor_kinds).
         update_sextant_sensor_state(hass, f"sensor.{entity}_sextant_raw_3d_floor", shadow_mod.raw_floor(shadow) or "unknown")
         update_sextant_sensor_state(hass, f"sensor.{entity}_sextant_tie_breaker_floor", shadow["floor"] if shadow else "unknown")
+        update_sextant_sensor_state(hass, f"sensor.{entity}_sextant_barometer_floor", baro and baro["floor"] or "unknown")
 
 def room_area(layout, floor_name, room_name):
     """(area_id, floor_id): the Home Assistant area a room is linked to, and
@@ -4746,7 +4753,7 @@ async def prune_stale_positions(state, hass, left=()):
         update_sextant_sensor_state(hass, f"sensor.{ent}_sextant_nearest_room", "unknown", dict(gone))
         update_sextant_sensor_state(hass, f"sensor.{ent}_sextant_spot", "unknown", {"room": "unknown", **gone})
         update_sextant_sensor_state(hass, f"sensor.{ent}_sextant_location", loc_state, {**loc_attrs, **gone})
-        for kind in ("nearest_proxy", "raw_3d_floor", "tie_breaker_floor"):
+        for kind in ("nearest_proxy", "raw_3d_floor", "tie_breaker_floor", "barometer_floor"):
             update_sextant_sensor_state(hass, f"sensor.{ent}_sextant_{kind}", "unknown")
 
 # How long a slug Bermuda no longer tracks keeps its settings before the
@@ -9336,6 +9343,7 @@ async def async_apply_tuning(hass, settings, reset=False, keep_maps=False, shown
                 f"one of {', '.join(spec[2])}" if spec[1] is str
                 else "true or false" if spec[1] is bool
                 else "a list of thing classes" if spec[1] is list
+                else "the entity id of a sensor, or empty" if spec[1] == "sensor"
                 else f"a map of class to a number between {spec[2]} and {spec[3]}" if spec[1] is dict
                 else f"a number between {spec[2]} and {spec[3]}"
             )
@@ -10718,7 +10726,7 @@ async def async_unload_entry(hass: HomeAssistant, entry):
         for entity_id in world.entity_ids(hass, "sensor", "_sextant_")
         if entity_id.endswith(
             ("_sextant_room", "_sextant_floor", "_sextant_nearest_room", "_sextant_nearest_proxy", "_sextant_spot",
-             "_sextant_location", "_sextant_raw_3d_floor", "_sextant_tie_breaker_floor")
+             "_sextant_location", "_sextant_raw_3d_floor", "_sextant_tie_breaker_floor", "_sextant_barometer_floor")
         )
     ]
     for entity_id in sextant_state_ids:

@@ -10,7 +10,7 @@ from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import ACCURACY_ENTITY_ID, FIT_ATTRIBUTES, GLOBAL_ENTITY_IDS, HABIT_PAUSES_ENTITY_ID, HOUSEHOLD_FLOOR_ENTITY_ID, PEOPLE_HOME_ENTITY_ID, SHADOW_ANSWERS_ENTITY_ID, TOYBOX_ENTITY_IDS  # single source of truth (shared with __init__)
-from . import bermuda_source, robots, shadow, world
+from . import barometer, bermuda_source, robots, shadow, world
 from .storage import get_layout
 
 _LOGGER = logging.getLogger(__name__)
@@ -37,7 +37,10 @@ SENSOR_KINDS = [
 BATTERY_KIND = ("sextant_battery", "Sextant Battery")
 # Only for the things that have a shadow floor (shadow.runs_for): the floor of the 3D model alone, and the shadow election's.
 SHADOW_KINDS = [("sextant_raw_3d_floor", "Sextant Raw 3D Floor"), ("sextant_tie_breaker_floor", "Sextant Tie-Breaker Floor")]
-EVERY_KIND = (*SENSOR_KINDS, BATTERY_KIND, *SHADOW_KINDS)
+# Only for the things with a pressure sensor, while the house has one to hold it against (barometer.entities).
+BAROMETER_KIND = ("sextant_barometer_floor", "Sextant Barometer Floor")
+FLOOR_KINDS = (*SHADOW_KINDS, BAROMETER_KIND)
+EVERY_KIND = (*SENSOR_KINDS, BATTERY_KIND, *FLOOR_KINDS)
 # What a sensor's attributes read before it has ever been published, keyed by
 # kind. A thing that has never been heard still has its entities, and an
 # automation reading state_attr(..., "kind") on one should get the same shape it
@@ -100,7 +103,7 @@ def find_bermuda_via_device(hass, entity):
 
 def floor_kinds(layout, entity):
     """The sensors ``entity`` has beside SENSOR_KINDS, by what is set now."""
-    return SHADOW_KINDS if shadow.runs_for(layout, entity) else []
+    return [*(SHADOW_KINDS if shadow.runs_for(layout, entity) else []), *([BAROMETER_KIND] if barometer.entities(layout, entity) else [])]
 
 
 def ensure_sensors_for_entity(hass, entity, sensors_cache, new_sensors):
@@ -202,7 +205,7 @@ def _remove_sensor(hass, entity_id):
 def _drop_unset_floor_sensors(hass, sensors_cache):
     """Take away the floor sensors (floor_kinds) of a thing that is set to have them no more."""
     layout = get_layout(hass)
-    for suffix, _label in SHADOW_KINDS:
+    for suffix, _label in FLOOR_KINDS:
         for entity_id in [e for e in sensors_cache if e.endswith("_" + suffix)]:
             if suffix not in dict(floor_kinds(layout, entity_id[len("sensor."):-len(suffix) - 1])):
                 _remove_sensor(hass, entity_id)

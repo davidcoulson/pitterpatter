@@ -118,6 +118,18 @@ def test_the_shadows_two_floor_sensors_are_there_for_its_classes_while_it_is_on(
     assert _extra(hass) == set() and reg.async_get(RAW) is reg.async_get(TIE) is None
 
 
+def test_the_barometer_floor_sensor_needs_both_pressure_sensors_and_not_the_shadow(tmp_path, monkeypatch):
+    hass = _hass(tmp_path, tracked={"cat", "purse"})
+    _patch_bermuda(monkeypatch, hass)
+    layout = {"floor": [], "thing_pressure_entity": {"purse": "sensor.purse_pressure"}, "tuning": {"pressure_reference": "sensor.house_pressure"}}
+    monkeypatch.setattr(sn, "get_layout", lambda _hass: layout)
+    run(sn.async_setup_entry(hass, None, _added()[1]))
+    assert _extra(hass) == {"sensor.purse_sextant_barometer_floor"}
+    layout = {**layout, "tuning": {}}
+    sn.ensure_sensors_for_things(hass, [])
+    assert _extra(hass) == set()
+
+
 def test_off_at_a_restart_the_shadows_sensors_are_gone(tmp_path, monkeypatch):
     hass = _hass(tmp_path, tracked={"cat"})
     _patch_bermuda(monkeypatch, hass)

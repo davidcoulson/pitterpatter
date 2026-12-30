@@ -4,7 +4,9 @@ A pet between two floors is often scored within a hair on both. The shadow repea
 thing's floor election with one difference: in a near-tie the scores are leaned towards the
 floor whose best spot explains all the readings best (``model3d``). It publishes nothing of
 its own but two sensors for each thing of the classes it runs for (its floor, and the model's
-alone) and the election log's ``shadow`` field; when the two floors have differed for five minutes it asks (``sextant_shadow_disagrees``), and the answers are counted.
+alone) and the election log's ``shadow`` field; when the two floors have differed for five
+minutes it asks (``sextant_shadow_disagrees``), and the answers are counted. A thing whose
+barometer knows the floor (``barometer``) answers for itself, counted apart, and nobody is asked.
 
 Off by default (tuning ``shadow_model``). The model is asked in the executor, beside the
 floor solves; the second election itself is the engine's own steps and costs microseconds.
@@ -18,6 +20,7 @@ from collections import Counter, deque
 from importlib import import_module
 
 from . import model3d
+from .barometer import Barometer
 from .const import SHADOW_ANSWERS_ENTITY_ID
 from .storage import load_shadow, save_shadow
 
@@ -95,7 +98,7 @@ class _Election:
         self.answer = {}             # the model's, this cycle
         self.rooms = deque()         # (when, the room its spot was in) on this floor, over ROOM_SECS
         self.room = None
-        self.apart = None            # [since when the two floors differ, when last seen to, whether it has asked]
+        self.apart = None            # [since when the two floors differ, when last seen to, whether it has asked, whether the barometer has answered]
 
 
 class Answers:
@@ -118,8 +121,9 @@ class Answers:
         return {"asked": self.asked, "answers": list(self.answers), "questions": list(self.questions)}
 
     def counts(self):
-        said = Counter(a["answer"] for a in self.answers)
-        return {"asked": self.asked, **{name: said[answer] for answer, name in COUNTED.items()}}
+        said = Counter((a.get("source"), a["answer"]) for a in self.answers)
+        return {"asked": self.asked, **{name: said[None, answer] for answer, name in COUNTED.items()},
+                **{f"barometer_{COUNTED[answer]}": said["barometer", answer] for answer in ("published", "shadow")}}
 
     def ask(self, thing, said):
         self.asked += 1
@@ -155,6 +159,8 @@ class Shadow:
         self.model = None
         self.quiet = set()       # things it went wrong for
         self.answers = Answers()
+        self.barometer = Barometer()   # read whether or not the shadow runs; here for its offsets, stored with the answers
+        self._unmeasured = set()       # things that went wrong for
         self.said = {}           # thing -> what the two said last: {"t", "published": {floor, room}, "shadow": {floor, room}}
         self._made = None        # (setting, layout version) the model is of, or is being made for
         self._again_at = 0.0
@@ -301,14 +307,30 @@ class Shadow:
 
     # --- What it says ---
 
-    def publish(self, hass, state, entity, floor, room):
+    def measured(self, hass, layout, entity, floor):
+        """What the thing's barometer says (``Barometer.read``), None for a thing without. ``floor`` is the published one, None for
+        a thing outside: it may be level with a floor, but is on none."""
+        try:
+            said = self.barometer.read(hass, layout, entity, floor)
+        except Exception as e:  # noqa: BLE001 - a check on where the thing is, no part of it
+            if entity not in self._unmeasured:
+                self._unmeasured.add(entity)
+                _LOGGER.exception("The barometer of %s could not be read: %s", entity, type(e).__name__)
+            return None
+        if self.barometer.changed:
+            self.barometer.changed = False
+            hass.async_create_task(self._save(hass))
+        return {**said, "floor": None} if said and floor is None else said
+
+    def publish(self, hass, state, entity, floor, room, barometer=None):
         """The election log's ``shadow`` field, or None without one. ``floor`` and ``room`` are the published ones, None for a
-        thing outside: it is on neither floor, so there is nothing to ask. Asks when they have differed long enough."""
+        thing outside: it is on neither floor, so there is nothing to ask. Asks when they have differed long enough, unless ``barometer``,
+        the floor the thing's own has settled on, is one of the two."""
         own = state.shadow.get(entity)
         if own is None or own.floor is None or self.model is None:
             return None
         try:
-            self._compare(hass, own, entity, floor, room)
+            self._compare(hass, own, entity, floor, room, barometer)
             spot = own.answer.get(own.floor)
             return {"floor": own.floor, "room": own.room, "spot": None if spot is None else [round(spot[1], 2), round(spot[2], 2)],
                     "costs": {f: round(a[0], 4) for f, a in own.answer.items()}}
@@ -316,7 +338,7 @@ class Shadow:
             self._quieten(state, entity, e)
             return None
 
-    def _compare(self, hass, own, entity, floor, room):
+    def _compare(self, hass, own, entity, floor, room, barometer):
         now = time.time()
         if floor is None:
             self.said.pop(entity, None)
@@ -327,9 +349,15 @@ class Shadow:
             own.apart = None
             return
         if own.apart is None or now - own.apart[1] > self._gap(now):
-            own.apart = [now, now, False]
+            own.apart = [now, now, False, False]
         own.apart[1] = now
-        if own.apart[2] or now - own.apart[0] < ASK_SECS:
+        if now - own.apart[0] < ASK_SECS:
+            return
+        if not own.apart[3] and barometer in _floors(said):
+            own.apart[3] = True
+            self.answers.add(entity, "published" if barometer == floor else "shadow", said, source="barometer")
+            hass.async_create_task(self._save(hass))
+        if own.apart[2] or own.apart[3]:   # nobody is asked what the barometer says
             return
         own.apart[2] = True
         last, asked = self.answers.question(entity), int(now)
@@ -357,8 +385,9 @@ class Shadow:
             stored = await load_shadow(hass)
             if stored is None:
                 return
-            new = self.answers.asked or self.answers.answers or self._deleted
+            new = self.answers.asked or self.answers.answers or self._deleted or self.barometer.stored()
             self.answers.load(stored)
+            self.barometer.load(stored.get("barometer"))
             self.answers.answers = [a for a in self.answers.answers if a.get("pin") not in self._deleted]
             self._unread = False
         except Exception:  # noqa: BLE001 - Sextant starts without them
@@ -371,7 +400,7 @@ class Shadow:
         if self._unread:
             return
         try:
-            await save_shadow(hass, self.answers.stored())
+            await save_shadow(hass, {**self.answers.stored(), "barometer": self.barometer.stored()})
         except Exception as e:  # noqa: BLE001 - a pin or a question stands without it, and the next save keeps this one too
             _LOGGER.warning("Could not save the shadow floor's answers: %s", e)
 
@@ -381,7 +410,7 @@ class Shadow:
         if self._task is not None and not self._task.done():
             self._task.cancel()   # what already runs in the executor runs out, and its model goes nowhere
             self._task = self._made = None
-        if self.answers.asked or self.answers.answers:
+        if self.answers.asked or self.answers.answers or self.barometer.stored():
             await self._save(hass)
 
     @staticmethod

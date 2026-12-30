@@ -134,7 +134,7 @@ def test_the_sensor_counts(runner):
     run(runner.answered(hass, "meg", "neither"))
     runner.show(hass)
     sensor = hass.data["sextant_sensors"][SHADOW_ANSWERS_ENTITY_ID]
-    assert sensor._state == 0 and sensor._attrs == {"published_right": 0, "shadow_right": 0, "neither": 1, "both_right": 0}
+    assert sensor._state == 0 and sensor._attrs == {"published_right": 0, "shadow_right": 0, "neither": 1, "both_right": 0, "barometer_published_right": 0, "barometer_shadow_right": 0}
 
 
 @pytest.mark.parametrize("fails", [False, True])

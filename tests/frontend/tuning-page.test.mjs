@@ -55,6 +55,18 @@ test("a list of thing classes has a switch for each class, and is sent as a list
   }
 });
 
+test("a sensor setting offers the pressure sensors, and the one chosen though Home Assistant has it not", () => {
+  const spec = { house: { default: "", type: "sensor", label: "House", help: "which" } };
+  const { el } = page(spec, { _tuning: { house: "sensor.gone" } });
+  el.hass.states = { "sensor.robot": { state: "29.9", attributes: { device_class: "atmospheric_pressure", friendly_name: "Robot" } },
+    "sensor.tyre": { state: "2", attributes: { device_class: "pressure" } }, "sensor.den": { state: "20", attributes: { device_class: "temperature" } } };
+  const drawn = groups(el)[0][1][0][1];
+  for (const id of ["sensor.robot", "sensor.tyre", "sensor.gone"]) assert.match(drawn, new RegExp(id));
+  assert.doesNotMatch(drawn, /sensor\.den/);
+  assert.match(drawn, /changed/);
+  assert.match(drawn, /Default none\./);
+});
+
 test("a group may have any name", () => {
   assert.deepEqual(keys(page({ a: { ...SPEC.a_on, group: "constructor" }, b: { ...SPEC.a_on, group: "2" } }).el), [["constructor", ["a"]], ["2", ["b"]]]);
 });

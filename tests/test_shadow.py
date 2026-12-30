@@ -207,6 +207,72 @@ def test_one_event_a_spell_after_five_minutes_apart(differing, clock):
     assert len(hass.events) == 2 and hass.events[1][1]["last_asked"] == asked
 
 
+def _says(runner, state, hass, clock, secs, barometer, floor="F"):
+    for _ in range(secs // 10):
+        clock["t"] += 10
+        runner.publish(hass, state, "x", floor, "Kitchen", barometer)
+
+
+@pytest.mark.parametrize(("says", "count"), [("F", "barometer_published_right"), ("Up", "barometer_shadow_right")])
+def test_a_settled_barometer_answers_for_itself_and_nobody_is_asked(differing, clock, says, count):
+    hass, state, runner = differing
+    _says(runner, state, hass, clock, 300, says)
+    assert runner.answers.answers == []
+    _says(runner, state, hass, clock, 1800, says)
+    assert hass.events == [] and [a["source"] for a in runner.answers.answers] == ["barometer"], "once a spell"
+    counts = runner.answers.counts()
+    assert counts.pop(count) == 1 and not any(counts.values()), "apart from what people said"
+    _says(runner, state, hass, clock, 10, says, floor="Up")
+    _says(runner, state, hass, clock, 310, says)
+    assert len(runner.answers.answers) == 2
+
+
+def test_a_barometer_that_settles_after_the_question_answers_too(differing, clock):
+    hass, state, runner = differing
+    _says(runner, state, hass, clock, 310, "Attic")   # a floor neither says
+    _says(runner, state, hass, clock, 60, None)
+    assert len(hass.events) == 1 and runner.answers.answers == []
+    _says(runner, state, hass, clock, 60, "Up")
+    assert asyncio.run(runner.answered(hass, "x", "published")) is True
+    assert {k: n for k, n in runner.answers.counts().items() if n} == {"asked": 1, "published_right": 1, "barometer_shadow_right": 1}
+
+
+def test_the_barometers_offsets_are_stored_with_the_answers(monkeypatch):
+    kept = {"offset": -46.0, "of": ["sensor.a", "sensor.b"]}
+    store = {"data": {"asked": 1, "answers": [], "questions": [], "barometer": {"x": kept}}}
+
+    async def load(_hass):
+        return store["data"]
+
+    async def save(_hass, data):
+        store["data"] = data
+
+    monkeypatch.setattr(shadow, "load_shadow", load)
+    monkeypatch.setattr(shadow, "save_shadow", save)
+    runner, hass = shadow.Shadow(), make_hass()
+    asyncio.run(runner.load(hass))
+    assert runner.barometer.stored() == {"x": kept}
+    runner.barometer.things["x"].offset = -40.0
+    runner.barometer.changed = True
+    hass.async_create_task = lambda coro: asyncio.run(coro)
+    runner.measured(hass, LAYOUT, "x", "F")
+    assert store["data"]["barometer"]["x"]["offset"] == -40.0 and store["data"]["asked"] == 1
+    store["data"] = None
+    runner.measured(hass, LAYOUT, "x", "F")
+    assert store["data"] is None, "nothing new, nothing written"
+
+
+def test_the_barometer_is_read_whatever_the_shadow_does_and_never_costs_a_cycle(monkeypatch, caplog):
+    runner, hass = shadow.Shadow(), make_hass()
+    said = {"floor": "Up", "pa": -36.0, "offset": 1.0}
+    monkeypatch.setattr(runner.barometer, "read", lambda *_a: dict(said))
+    assert runner.measured(hass, LAYOUT, "x", "F") == said
+    assert runner.measured(hass, LAYOUT, "x", None) == {**said, "floor": None}, "outside: level with a floor, and on none"
+    monkeypatch.setattr(runner.barometer, "read", lambda *_a: 1 / 0)
+    assert runner.measured(hass, LAYOUT, "x", "F") is runner.measured(hass, LAYOUT, "x", "F") is None
+    assert caplog.text.count("could not be read") == 1
+
+
 def test_a_long_update_interval_is_no_gap(differing, clock, monkeypatch):
     hass, state, runner = differing
     monkeypatch.setattr(sextant, "cycle_interval", lambda _now=None: 120)
