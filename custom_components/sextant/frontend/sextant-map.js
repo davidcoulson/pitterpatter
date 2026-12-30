@@ -2113,10 +2113,11 @@ export class SextantMap {
   _drawShadow(ctx) {
     if (!this.shadow) return;
     const { ent, cords: [x, y], color, label } = this.shadow, k = this.view.k, r = THING_RADIUS / k, s = 4 / k;
-    const outline = () => { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.moveTo(x - s, y); ctx.lineTo(x + s, y); ctx.moveTo(x, y - s); ctx.lineTo(x, y + s); };
+    const ring = () => { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke(); };
+    const cross = () => { ctx.beginPath(); ctx.moveTo(x - s, y); ctx.lineTo(x + s, y); ctx.moveTo(x, y - s); ctx.lineTo(x, y + s); ctx.stroke(); };
     ctx.save();
-    outline(); ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 5 / k; ctx.stroke();   // seen on a dark plan, and over the dot
-    outline(); ctx.strokeStyle = thingColor(ent, color); ctx.lineWidth = 2.5 / k; ctx.setLineDash([5 / k, 3 / k]); ctx.stroke();
+    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 5 / k; ring(); cross();   // seen on a dark plan, and over the dot
+    ctx.strokeStyle = thingColor(ent, color); ctx.lineWidth = 2.5 / k; cross(); ctx.setLineDash([5 / k, 3 / k]); ring();
     ctx.restore();
     this._label(ctx, label, x, y + r + 9 / k, 11, 0.9, null, LABEL_PRIO.focus);
   }
