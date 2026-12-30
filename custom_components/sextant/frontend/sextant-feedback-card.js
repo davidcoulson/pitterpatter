@@ -4,12 +4,13 @@
  *   type: custom:sextant-feedback-card
  *   things: [person.alex, fry_tag]     # persons, or things as Sextant names them
  *   classes: [cat, dog]                # and every thing of these classes that has been heard
+ *   disagreeing: true                  # start with only the things whose models disagree
  *
  * No resource to add: Sextant has the frontend load it (_load_feedback_card in __init__.py). As that is on every page, this
  * file imports little, and the rest when a card is drawn. See docs/recipes.md.
  */
 import { LitElement, html, css, nothing } from "./lit.js";
-import { answers, answerMessage, noneMessage, placeText, tallyLine, ago } from "./sextant-feedback.js";
+import { answers, answerMessage, noneMessage, placeText, tallyLine, ago, shownRows, emptyText } from "./sextant-feedback.js";
 import { forwardHaContext, loadHaEditors } from "./sextant-ha-editors.js";
 import { sortFloors } from "./sextant-floors.js";
 
@@ -21,7 +22,7 @@ class SextantFeedbackCard extends LitElement {
     hass: { attribute: false }, _config: { state: true }, _data: { state: true }, _error: { state: true }, _busy: { state: true },
     _picking: { state: true },   // "None of them" was tapped: {row: as it was then, floor, room}
     _kept: { state: true },      // the last answer: {id, text}
-    _ui: { state: true },
+    _ui: { state: true }, _search: { state: true }, _disagreeing: { state: true },
   };
 
   static getConfigElement() { return document.createElement("sextant-feedback-card-editor"); }
@@ -30,6 +31,8 @@ class SextantFeedbackCard extends LitElement {
   setConfig(config) {
     this._config = { ...config, things: list(config?.things), classes: list(config?.classes) };
     this._data = this._picking = this._kept = this._error = null;
+    this._search = "";
+    this._disagreeing = !!config?.disagreeing;
     this._drop();
     if (this.hass) this._load();
   }
@@ -131,6 +134,17 @@ class SextantFeedbackCard extends LitElement {
       </div></li>`;
   }
 
+  _filters() {
+    return html`<div class="filters">
+      <input type="search" aria-label="Search by name" placeholder="Search" .value=${this._search} @input=${(e) => { this._search = e.target.value; }}>
+      <label><input type="checkbox" .checked=${this._disagreeing} @change=${(e) => { this._disagreeing = e.target.checked; }}> Disagreeing only</label></div>`;
+  }
+
+  _list(rows) {
+    const shown = shownRows(rows, { search: this._search, disagreeing: this._disagreeing, picking: this._picking?.row.thing });
+    return shown.length ? html`<ul>${shown.map((row) => this._row(row))}</ul>` : html`<p class="muted" role="status">${emptyText(this._search, this._disagreeing)}</p>`;
+  }
+
   _picker(p) {
     const floors = sortFloors(this._data.floors), rooms = floors.find((f) => f.name === p.floor)?.rooms || [];
     return html`<div class="pick">
@@ -154,7 +168,7 @@ class SextantFeedbackCard extends LitElement {
         : this._offline ? html`<p class="muted" role="alert">${this._offline}</p>`
         : !this._data ? html`<p class="muted">Loading…</p>`
         : !rows.length ? html`<p class="muted">None of these has been heard since Sextant started.</p>`
-        : html`<ul>${rows.map((row) => this._row(row))}</ul>`}
+        : html`${this._filters()}${this._list(rows)}`}
       <div role="status">${this._kept ? html`<p class="kept">Saved. ${this._kept.text}
         <button class="none" ?disabled=${this._busy} @click=${this._undo}>Undo</button></p>` : nothing}</div>
       ${this._error ? html`<p class="error" role="alert">${this._error}</p>` : nothing}
@@ -177,9 +191,16 @@ class SextantFeedbackCard extends LitElement {
     .pick { margin-top: 8px; }
     button, .said, select { font: inherit; font-size: 14px; min-height: 40px; padding: 4px 12px; border-radius: 10px; box-sizing: border-box; max-width: 100%;
       border: 1px solid var(--divider-color); background: var(--card-background-color); color: var(--primary-text-color); text-align: left; }
+    /* 16px: an iPhone zooms the page in on a smaller field. */
+    select, .filters input { font-size: 16px; }
+    .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 12px; }
+    .filters input[type=search] { flex: 1 1 140px; min-width: 0; min-height: 40px; padding: 4px 12px; border-radius: 10px; box-sizing: border-box;
+      font-family: inherit; border: 1px solid var(--divider-color); background: var(--card-background-color); color: var(--primary-text-color); }
+    .filters label { display: flex; align-items: center; gap: 8px; min-height: 40px; cursor: pointer; }
+    .filters input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(--primary-color); }
     button { cursor: pointer; }
     button:hover:not([disabled]) { border-color: var(--primary-color); }
-    button:focus-visible, select:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+    button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
     button[disabled] { opacity: 0.55; cursor: default; }
     .none { border-color: transparent; background: none; color: var(--secondary-text-color); }
     small { display: block; font-size: 12px; color: var(--secondary-text-color); }
@@ -218,6 +239,7 @@ class SextantFeedbackCardEditor extends LitElement {
     e.stopPropagation();
     const config = { ...this._config, ...e.detail.value };
     for (const k of ["things", "classes"]) if (!config[k]?.length) delete config[k];
+    if (!config.disagreeing) delete config.disagreeing;
     this._config = config;
     this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
   }
@@ -226,9 +248,9 @@ class SextantFeedbackCardEditor extends LitElement {
     if (!this.hass || !this._config) return nothing;
     if (!this._ready) return html`<div class="wait">Loading…</div>`;
     const select = (options) => ({ select: { multiple: true, mode: "dropdown", options } });
-    return html`<ha-form .hass=${this.hass} .data=${{ things: list(this._config.things), classes: list(this._config.classes) }}
-      .schema=${[{ name: "things", selector: select(this._things()) }, { name: "classes", selector: select(this._classes) }]}
-      .computeLabel=${(s) => ({ things: "People, pets and things", classes: "Every thing of these classes" })[s.name]} @value-changed=${this._changed}></ha-form>`;
+    return html`<ha-form .hass=${this.hass} .data=${{ things: list(this._config.things), classes: list(this._config.classes), disagreeing: !!this._config.disagreeing }}
+      .schema=${[{ name: "things", selector: select(this._things()) }, { name: "classes", selector: select(this._classes) }, { name: "disagreeing", selector: { boolean: {} } }]}
+      .computeLabel=${(s) => ({ things: "People, pets and things", classes: "Every thing of these classes", disagreeing: "Start with only those whose models disagree" })[s.name]} @value-changed=${this._changed}></ha-form>`;
   }
 
   static styles = css`.wait { padding: 16px; color: var(--secondary-text-color); }`;

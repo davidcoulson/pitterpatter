@@ -1,7 +1,7 @@
 // The card that asks which model is right: equal answers are one button, and a tap sends what was on screen.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { answers, answerMessage, noneMessage, placeText, tallyLine, ago } from "../../custom_components/sextant/frontend/sextant-feedback.js";
+import { answers, answerMessage, noneMessage, placeText, tallyLine, ago, shownRows, emptyText } from "../../custom_components/sextant/frontend/sextant-feedback.js";
 
 const FOYER = { floor: "Ground", room: "Foyer" }, MORNING = { floor: "Ground", room: "Morning Room" }, OFFICE = { floor: "Second", room: "Office" };
 const GROUND = { floor: "Ground", room: null }, OUTSIDE = { floor: "Outside", room: null };
@@ -64,3 +64,37 @@ test("the tally: each model's rooms and floors, and nothing for one that was nev
 });
 
 test("how long ago", () => assert.deepEqual([4, 90, 3600 * 5, null].map(ago), ["4 s", "2 min", "5 h", ""]));
+
+const DOG = { thing: "collar", name: "Primrose", via: null, said: { published: FOYER, raw: MORNING } };
+const DAVID = { thing: "watch", name: "David", via: "David's Watch", said: { published: OFFICE, shadow: OFFICE } };
+const CAT = { thing: "fry", name: "Fry", via: null, said: { published: FOYER, raw: FOYER, barometer: GROUND } };
+const named = (filter) => shownRows([DOG, DAVID, CAT], { search: "", disagreeing: false, picking: null, ...filter }).map((r) => r.name);
+
+test("the search finds a part of the name, or of the device beside it, whatever the case", () => {
+  assert.deepEqual(named({}), ["Primrose", "David", "Fry"]);
+  assert.deepEqual(named({ search: "r" }), ["Primrose", "Fry"]);
+  assert.deepEqual(named({ search: " PRIM " }), ["Primrose"]);
+  assert.deepEqual(named({ search: "watch" }), ["David"]);
+  assert.deepEqual(named({ search: "collar" }), [], "not by what is not on the card");
+});
+
+test("disagreeing only: more than one button, so a barometer on the floor of an answer is none", () => {
+  assert.deepEqual(named({ disagreeing: true }), ["Primrose"]);
+  assert.deepEqual(shownRows([{ ...CAT, said: { published: OFFICE, barometer: GROUND } }, { ...CAT, said: {} }], { search: "", disagreeing: true }).length, 1);
+});
+
+test("both together", () => {
+  assert.deepEqual(named({ search: "prim", disagreeing: true }), ["Primrose"]);
+  assert.deepEqual(named({ search: "fry", disagreeing: true }), []);
+});
+
+test("the row with an open picker stays, in its place", () => {
+  assert.deepEqual(named({ search: "prim", disagreeing: true, picking: "fry" }), ["Primrose", "Fry"]);
+  assert.deepEqual(named({ search: "nobody", picking: "watch" }), ["David"]);
+});
+
+test("why nothing is there", () => {
+  assert.equal(emptyText(" zz ", false), "Nothing here matches \u201czz\u201d.");
+  assert.equal(emptyText("", true), "Nothing here disagrees right now.");
+  assert.equal(emptyText("fry", true), "Nothing that matches \u201cfry\u201d disagrees right now.");
+});

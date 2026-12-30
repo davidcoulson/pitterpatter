@@ -508,6 +508,13 @@ second later. A thing not heard for a while shows its last answers and
 takes none. Only administrators can answer; everyone else sees the same rows
 without buttons.
 
+At the top, *Search* shows the things whose name, or the device beside it, has
+what you type in it, and *Disagreeing only* those with more than one answer. A
+barometer on the floor of an answer agrees with it. Set `disagreeing: true` (in
+the editor, *Start with only those whose models disagree*) for a card that
+starts that way. A row whose floor and room you are choosing stays until you
+save or cancel.
+
 The answers are counted per model, floors and rooms apart, in the line at the
 foot of the card and in [the counts sensor](automation.md#sensors-card-services-and-api).
 

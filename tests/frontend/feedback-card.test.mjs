@@ -144,6 +144,50 @@ test("every button and picker says whose it is", async () => {
   for (const label of ["None of them, for Primrose", "Primrose: floor", "Primrose: room"]) assert.ok(all.includes(`aria-label="${label}"`) || all.includes(`aria-label=${label}`), label);
 });
 
+const FRY = row({ thing: "fry", name: "Fry", said: { published: FOYER } });
+
+test("the search and the filter hide rows without asking for anything", async () => {
+  const { card, next, calls } = onPage();
+  await next("get", reading([row(), FRY]));
+  assert.match(drawn(card).all, /Primrose[^]*Fry/);
+  card._search = "fr";
+  assert.doesNotMatch(drawn(card).all, /Primrose/);
+  card._disagreeing = true;
+  assert.match(drawn(card).all, /Nothing that matches \u201cfr\u201d disagrees right now/);
+  card._search = "";
+  assert.match(drawn(card).all, /Primrose/);
+  assert.doesNotMatch(drawn(card).all, /Fry/);
+  assert.equal(calls.length, 0);
+});
+
+test("an open picker and the last answer stay whatever the filters say", async () => {
+  const { card, next } = onPage();
+  await next("get", reading([row(), FRY]));
+  card._picking = { row: FRY, floor: "Ground", room: "" };
+  card._kept = { id: 7, text: "Meg: Office" };
+  card._search = "nobody";
+  card._disagreeing = true;
+  const { all } = drawn(card);
+  assert.match(all, /Fry: floor[^]*Meg: Office[^]*Undo/);
+  assert.doesNotMatch(all, /Primrose|Nothing/);
+});
+
+test("the option starts the filter on, and a page can turn it off", async () => {
+  const { card, next } = onPage({ things: ["collar"], disagreeing: true });
+  await next("get", reading([FRY]));
+  assert.match(drawn(card).all, /Nothing here disagrees right now/);
+  card._disagreeing = false;
+  assert.match(drawn(card).all, /Fry/);
+  assert.equal(onPage().card._disagreeing, false);
+});
+
+test("the editor leaves the option out when it is off", () => {
+  const editor = new (elements.get("sextant-feedback-card-editor"))();
+  editor.setConfig({ type: "x", things: ["a"], disagreeing: true });
+  editor._changed({ stopPropagation() {}, detail: { value: { things: ["a"], classes: [], disagreeing: false } } });
+  assert.deepEqual(editor._config, { type: "x", things: ["a"] });
+});
+
 test("the editor opens before there is a layout", () => {
   const editor = new (elements.get("sextant-feedback-card-editor"))();
   editor.hass = { states: {} };

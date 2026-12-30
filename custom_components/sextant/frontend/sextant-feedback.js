@@ -21,6 +21,21 @@ export function answers(said) {
   return out.map(({ place, names }) => ({ place, models: names.join(", "), label: floors && place.room ? `${place.room}, ${place.floor}` : place.room || place.floor }));
 }
 
+/** The rows to draw: those whose name, or the device beside it, has the search in it, and with `disagreeing` those with more
+ *  than one distinct answer. The thing `picking`, whose place is being chosen, stays whatever the filters say. */
+export function shownRows(rows, { search, disagreeing, picking }) {
+  const text = search.trim().toLowerCase();
+  return rows.filter((row) => row.thing === picking && picking != null
+    || [row.name, row.via].some((n) => (n || "").toLowerCase().includes(text)) && (!disagreeing || answers(row.said).length > 1));
+}
+
+/** Why the filters leave no row. */
+export function emptyText(search, disagreeing) {
+  const text = search.trim();
+  if (!disagreeing) return `Nothing here matches \u201c${text}\u201d.`;
+  return text ? `Nothing that matches \u201c${text}\u201d disagrees right now.` : "Nothing here disagrees right now.";
+}
+
 /** The answer to `row` as it was drawn: the models may say something else by the time of the tap. */
 export function answerMessage(row, truth, none = false) {
   return { type: "sextant/feedback/answer", thing: row.thing, t: row.t, said: row.said, truth, none };

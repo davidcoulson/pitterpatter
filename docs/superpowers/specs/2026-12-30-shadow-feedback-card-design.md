@@ -59,6 +59,9 @@ One row a thing: picture, name, then a button for each distinct answer with the 
 - The floor is on the buttons when they are not all on one.
 - *None of them* opens a floor and a room to choose. Both may be left: that is stored as none, place unknown.
 - After an answer the card says what it kept, with *Undo*, until the next one.
+- At the top a search (a part of the name, or of the device beside it) and *Disagreeing only* (rows with more than one button).
+  Both apply together, to the rows the card already has; nothing is asked of the server. The option `disagreeing` starts the
+  second one on. A row whose place is being chosen stays, and so does the line with *Undo*.
 - Anyone who is not an administrator sees the same answers without anything to tap.
 
 It asks every five seconds while the page is in view.
