@@ -6565,6 +6565,7 @@ def _update_room_sensors(hass):
                **{k: p[k] for k in ("things", "classes") if p.get(k)}} for p in habits_mod.running_pauses(layout, time.time())]
     update_sextant_sensor_state(hass, HABIT_PAUSES_ENTITY_ID, len(pauses),
                                 {"pauses": pauses, "until": pauses[-1]["until"] if pauses else None})
+    _shadow_floor.witnessed(hass, layout, keys)
     _shadow_floor.show(hass)
 
 

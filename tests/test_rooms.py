@@ -337,7 +337,7 @@ def test_room_options_are_read_safely():
     z = {"entity_id": "X", "room_hold_secs": 45, "room_extended_secs": 5, "inputs": "binary_sensor.m, media_player.tv, junk",
          "door": "binary_sensor.d"}
     o = rooms.room_options(z)
-    none = {"keep": [], "mode_entity": None, "mode_label": None, "dark": None, "sleep_entity": None, "sleep_hold_secs": None, "extended_hold_secs": None}
+    none = {"keep": [], "witness": [], "mode_entity": None, "mode_label": None, "dark": None, "sleep_entity": None, "sleep_hold_secs": None, "extended_hold_secs": None}
     assert o == {"hold_secs": 45.0, "extended_secs": None, "inputs": ["binary_sensor.m", "media_player.tv"], "door": "binary_sensor.d", **none}
     assert rooms.room_options({"room_hold_secs": True, "inputs": 7, "door": ["x"]}) == {"hold_secs": None, "extended_secs": None, "inputs": [], "door": None, **none}
     o = rooms.room_options({"inputs": "binary_sensor.m", "keep": "media_player.tv, binary_sensor.m, sensor.w>20", "mode_entity": "input_select.scene",
