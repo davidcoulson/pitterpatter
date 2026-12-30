@@ -23,7 +23,7 @@ import { personGroups, petBattery, PET_CLASSES } from "./sextant-groups.js";
 import { batteryLevel, BATTERY_LOW, BATTERY_CRITICAL } from "./sextant-live-battery.js";
 import { spotInRoom, askStrimmer } from "./sextant-occupancy-data.js";
 import { panelTabs, allowed, shown, tabTag, said, slot, guarded, answered, drawn } from "./sextant-addons.js";
-import { otherModels } from "./sextant-feedback.js";
+import { otherModels, fittedBy } from "./sextant-feedback.js";
 import "./sextant-addon-box.js";
 
 // What this page is running: the version of the files it was loaded from
@@ -765,7 +765,7 @@ class SextantLive extends LitElement {
     const asked = this._modelsAsked = (this._modelsAsked || 0) + 1;
     let row = null;   // none, rather than old ones, when it cannot be read
     try { row = (await this.hass.callWS({ type: "sextant/feedback/get", things: [ent] })).rows[0]; } catch (_e) { /* the rows are left out */ }
-    if (this._selected === ent && asked === this._modelsAsked) this._models = row?.fresh ? { ent, said: row.said, at: row.at } : null;
+    if (this._selected === ent && asked === this._modelsAsked) this._models = row?.fresh ? { ent, said: row.said, at: row.at, model: row.model, why: row.why } : null;
   }
 
   async _loadMarks(ent) {
@@ -1284,11 +1284,11 @@ class SextantLive extends LitElement {
     return img;
   }
 
-  /** Where the tie-breaker and the raw 3D model have the open thing, each while its floor is the one shown and the map shows now. */
+  /** Where the tie-breaker (or the standard model, for a thing on the 3D one) and the raw 3D model have the open thing, each while its floor is the one shown and the map shows now. */
   _modelMarks() {
     const m = this._models, sel = this.positions?.positions?.find((p) => p.ent === this._selected);
     if (!m?.at || !sel || m.ent !== sel.ent || this._state(sel).ghost || (this._history && this._scrub != null)) return [];
-    return otherModels(m.said).filter(({ model }) => m.at[model]?.floor === this.floor)
+    return otherModels(m.said, m.model).filter(({ model }) => m.at[model]?.floor === this.floor)
       .map(({ model, label }) => ({ model, ent: sel.ent, cords: m.at[model].cords, color: this.data?.layout?.thing_colors?.[sel.ent] || null, label }));
   }
 
@@ -1948,8 +1948,8 @@ class SextantLive extends LitElement {
               <dt>Room</dt><dd>${sel.zone} ${sel.zone_locked ? html`<ha-icon icon="mdi:lock" title="stationary lock: still for a while, so the room holds"></ha-icon>` : nothing}${sel.shut_in ? html`<ha-icon icon="mdi:door-closed-lock" title=${`shut in: the door closed with ${this._label(sel.ent)} inside, so the room and floor hold until it opens`}></ha-icon>` : nothing}
                 ${this._isAdmin() && !own ? uiIconButton({ icon: "mdi:lock-open-variant-outline", title: `Release ${this._label(sel.ent)}: let go of the room and floor ${this._pn(sel.ent).subj} ${this._pn(sel.ent).is} held in (a room lock, or a door Sextant never saw open), so the next update places ${this._pn(sel.ent).obj} afresh`, onClick: () => this._release(sel.ent) }) : nothing}</dd>
               <dt>Spot</dt><dd>${sel.sub_zone && sel.sub_zone !== "unknown" ? sel.sub_zone : "—"}</dd>
-              <dt>Floor</dt><dd>${sel.floor}</dd>
-              ${this._models?.ent === sel.ent && !this._state(sel).ghost ? otherModels(this._models.said).map((m) => html`<dt>${m.label}</dt><dd class=${m.differs ? "warn" : ""} title=${m.differs ? "Not where Sextant shows it" : ""}>${m.text}${this._models.at?.[m.model] && this._models.at[m.model].floor !== this.floor ? html`<br><span class="muted small">its mark is on that floor's map</span>` : nothing}</dd>`) : nothing}
+              <dt>Floor</dt><dd>${sel.floor}${this._models?.ent === sel.ent && !this._state(sel).ghost && fittedBy(this._models) ? html`<br><span class="muted small">${fittedBy(this._models)}</span>` : nothing}</dd>
+              ${this._models?.ent === sel.ent && !this._state(sel).ghost ? otherModels(this._models.said, this._models.model).map((m) => html`<dt>${m.label}</dt><dd class=${m.differs ? "warn" : ""} title=${m.differs ? "Not where Sextant shows it" : ""}>${m.text}${this._models.at?.[m.model] && this._models.at[m.model].floor !== this.floor ? html`<br><span class="muted small">its mark is on that floor's map</span>` : nothing}</dd>`) : nothing}
               ${this._liveDetails(sel)}
               ${own ? nothing : html`<dt>Proxies</dt><dd>${sel.radii?.length ?? 0} in the solve${sel.anchor ? html`<br><span class="pill ok" title=${`one proxy reads ${this._label(sel.ent)} within arm's reach and no other comes close: placed on that proxy`}>anchored to ${proxyName(this.data, sel.anchor)}</span>` : nothing}${sel.radar ? html`<br><span class="pill ok" title=${`an mmWave sensor sees someone where Bluetooth puts ${this._label(sel.ent)}: placed on the radar's target, to a few tens of centimetres`}>placed by ${sel.radar}</span>` : nothing}</dd>`}
               ${this._renderHere(sel)}

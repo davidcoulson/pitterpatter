@@ -258,7 +258,7 @@ class SextantEdit extends LitElement {
     const rooms = (f?.zones || []).map((z, index) => ({ z, index })).filter(({ z }) => !z.no_go).sort((a, b) => String(a.z.entity_id).localeCompare(String(b.z.entity_id)));
     const count = (v) => (Array.isArray(v) ? v : String(v ?? "").split(/[,\s]+/)).filter(Boolean).length;
     const about = (z) => [this.hass?.areas?.[z.area_id]?.name ? null : "no area", count(z.inputs) + count(z.keep) ? `${count(z.inputs) + count(z.keep)} sensor${count(z.inputs) + count(z.keep) === 1 ? "" : "s"}` : null,
-      z.door ? "door" : null, z.sleep_entity ? "sleep" : null, z.mode_entity ? "mode" : null].filter(Boolean).join(" · ");
+      z.door ? "door" : null, z.sleep_entity ? "sleep" : null, z.mode_entity ? "mode" : null, count(z.witness) ? "witness" : null].filter(Boolean).join(" · ");
     return html`<div class="card">
       <h4>${f ? f.name : "No floor yet"} <span class="muted small">${rooms.length} room${rooms.length === 1 ? "" : "s"}</span></h4>
       ${rooms.map(({ z, index }) => html`<button class="roomrow" @click=${() => this._pick({ kind: "zone", index })}>

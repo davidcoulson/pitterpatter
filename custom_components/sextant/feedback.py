@@ -1,5 +1,7 @@
 """What each model says of a thing now, and which of them a person said was right on the dashboard card.
 
+A room's witness (witness.py) answers here too, under a source of its own.
+
 The shadow's own answers (shadow.py) come of the times two floors differ. These come of whenever somebody looks: the
 card shows what every model says, and the tap keeps the true place with what each model was showing.
 
@@ -12,14 +14,22 @@ from . import registration
 
 OUTSIDE = "Outside"
 MODELS = ("published", "shadow", "raw", "barometer")   # a barometer knows the floor alone
+NAMED = ("standard", "tie_breaker")   # the two of which one is "published" and the other "shadow"
 STALE_SECS = 300.0   # an answer to what was shown longer ago than this is about another moment
-# shortcut: the oldest answers fall off, and out of the counts; keep running totals once a house answers this many.
+# shortcut: the oldest answers of each source fall off, and out of the counts; keep running totals once a house answers this many.
 KEEP = 2000
-SOURCES = (None, "asked")   # a tap on the card, and an answer to a question of sextant.ask_where; each keeps its own KEEP
+SOURCES = (None, "witness", "asked")   # who answered: a person on the card, a room's witness, or a person sextant.ask_where had asked
+STORED = {"card": None, "witness": "witness", "asked_where": "asked"}   # what the store calls each source's answers
 
 
 def place(floor, room):
     return {"floor": floor, "room": room if room and room != "unknown" else None}
+
+
+def named(said_by, model):
+    """The name of the model behind "published" or "shadow", for a thing whose published ``model`` was "3d", or the standard one
+    (None, as is all that was kept before there was a choice). None for the others."""
+    return {"published": NAMED, "shadow": NAMED[::-1]}[said_by][model == "3d"] if said_by in ("published", "shadow") else None
 
 
 def is_place(value) -> bool:
@@ -64,44 +74,46 @@ def answers(said):
 
 def _tally(answers):
     out = {"answers": len(answers)}
-    for model in MODELS:
+    for model in (*MODELS, *NAMED):
         kinds = ("floor",) if model == "barometer" else ("floor", "room")
         out[model] = {f"{kind}_{mark}": 0 for kind in kinds for mark in ("right", "wrong")}
     for a in answers:
         for model, said in a["said"].items():
             for kind, right in zip(("floor", "room"), score(model, said, a["truth"])):
-                if right is not None and f"{kind}_right" in out[model]:
-                    out[model][f"{kind}_{'right' if right else 'wrong'}"] += 1
+                for name in (model, named(model, a.get("model"))):
+                    if right is not None and name and f"{kind}_right" in out[name]:
+                        out[name][f"{kind}_{'right' if right else 'wrong'}"] += 1
     return out
 
 
 def _is_answer(a) -> bool:
     truth = a.get("truth") if isinstance(a, dict) else None
-    return (isinstance(truth, dict) and a.get("source") in SOURCES and type(a.get("id")) is int and isinstance(a.get("thing"), str)
+    return (isinstance(truth, dict) and a.get("model") in (None, "3d") and a.get("source") in SOURCES
+            and type(a.get("id")) is int and isinstance(a.get("thing"), str)
             and all(type(a.get(k)) in (int, float) for k in ("t", "shown")) and is_said(a.get("said"))
             and all(truth.get(k, 0) is None or isinstance(truth.get(k, 0), str) for k in ("floor", "room")))
 
 
 def _display(a):
-    """What an answer is to; one source answers it once."""
-    return a["thing"], a["shown"], a.get("source")
+    """What an answer is to; one source answers it once, and one witness."""
+    return a["thing"], a["shown"], a.get("source"), a.get("entity")
 
 
 class Feedback:
     """The models' answers now, and the people's: {"id", "t", "thing", "shown": the ``t`` of what was on the card, "truth", "said"},
-    with a "source" for one that was asked for."""
+    with "model": "3d" when the published one was the 3D model's, and for what is no tap its "source" and, a witness's, "entity"."""
 
     def __init__(self):
-        self.now = {}        # thing -> {"t", "said": {model: place}, "at": {model: {"floor", "cords"}} of those with a position}, as the last cycle that placed it left them
+        self.now = {}        # thing -> {"t", "said": {model: place}, "at": {model: {"floor", "cords"}} of those with a position, "model": "3d" when that was published, "why" when it should have been}, as the last cycle that placed it left them
         self.answers = []    # oldest first
-        self.tally = self.asked = _tally([])   # of the card's, and of those asked for
-        self.questions = {}  # id -> {"t": when it was asked, "thing", "shown", "said"}, until it expires
+        self.tally = self.witnessed = self.asked = _tally([])   # of the card's, of the witnesses' and of those asked for
+        self.questions = {}  # id -> {"t": when it was asked, "thing", "shown", "said", "by": what its answer is kept with}, until it expires
         self._undone = set()   # taken back before the store they may be in was read
         self._last_id = 0
 
-    def heard(self, thing, t, floor, room, answer, shadow, barometer, frames=None):
+    def heard(self, thing, t, floor, room, answer, shadow, barometer, frames=None, **by):
         """One cycle's: the published floor and room (None, None outside), the model's ``answer`` {floor: (cost, x, y,
-        room)} in the house metres of ``frames``, and what ``Shadow.publish`` and ``Shadow.measured`` gave."""
+        room)} in the house metres of ``frames``, what ``Shadow.publish`` and ``Shadow.measured`` gave, and ``by`` which "model" or "why"."""
         at = {}   # on that floor's plan
         said = {"published": place(OUTSIDE, None) if floor is None else place(floor, room)}
         if shadow:
@@ -115,19 +127,20 @@ class Feedback:
                     at["raw"] = {"floor": raw, "cords": [round(spot[0], 2), round(spot[1], 2)]}
         if barometer and barometer["floor"]:
             said["barometer"] = place(barometer["floor"], None)
-        self.now[thing] = {"t": t, "said": said}
+        self.now[thing] = {"t": t, "said": said, **by}
         if at:
             self.now[thing]["at"] = at
 
-    def ask(self, thing, shown, said, t) -> int:
-        """Keep what is ``said`` of a thing as a question put at ``t``. -> its id."""
+    def ask(self, thing, shown, said, t, **by) -> int:
+        """Keep what is ``said`` of a thing as a question put at ``t``, ``by`` the "model" that is published when not the standard one. -> its id."""
         self.questions = {n: q for n, q in self.questions.items() if abs(t - q["t"]) <= STALE_SECS}
         number = max([int(t * 1000), *(n + 1 for n in self.questions)])
-        self.questions[number] = {"t": t, "thing": thing, "shown": shown, "said": said}
+        self.questions[number] = {"t": t, "thing": thing, "shown": shown, "said": said, "by": by}
         return number
 
     def add(self, thing, shown, said, truth, t, **by):
-        """Keep an answer, ``by`` its "source" if it is no tap. -> (it, the id of the one it takes the place of: another to the same display)."""
+        """Keep an answer, ``by`` the "model" that was published when not the standard one, and the "source" of what is no tap with a witness's "entity". -> (it, the id of the one it takes the place
+        of: another tap on the same display)."""
         self._last_id = max(self._last_id + 1, int(t * 1000))
         answer = {"id": self._last_id, "t": t, "thing": thing, "shown": shown, "truth": truth, "said": said, **by}
         replaced = next((a["id"] for a in self.answers if _display(a) == _display(answer)), None)
@@ -151,8 +164,8 @@ class Feedback:
         self._last_id = max([self._last_id, *(a["id"] for a in self.answers)])
 
     def stored(self):
-        """Those asked for under a name of their own: a Sextant from before them would take them for taps."""
-        return {"card": [a for a in self.answers if not a.get("source")], "asked_where": [a for a in self.answers if a.get("source")]}
+        """Each source's under a name of its own: a Sextant from before it would take them for taps."""
+        return {name: [a for a in self.answers if a.get("source") == source] for name, source in STORED.items()}
 
     def unsaved(self) -> bool:
         return bool(self.answers or self._undone)
@@ -160,7 +173,7 @@ class Feedback:
     def _keep(self, answers):
         of = {source: [a for a in answers if a.get("source") == source][-KEEP:] for source in SOURCES}
         self.answers = sorted((a for some in of.values() for a in some), key=lambda a: a["id"])
-        self.tally, self.asked = _tally(of[None]), _tally(of["asked"])
+        self.tally, self.witnessed, self.asked = (_tally(of[source]) for source in SOURCES)
 
 
 def refusal(layout, msg, now):

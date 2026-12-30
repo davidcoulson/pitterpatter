@@ -68,13 +68,18 @@ restarts it has been quiet through: a thing's last sighting stays in the
 saved state until it is heard again.
 
 **What the other floor models say.** Under *Floor*, the focused thing's panel
-has a row for each model beside the published answer that has something to say
+names the published model, *Standard (published)*, and has a row for each other model that has something to say
 about it while it is heard: *Tie-breaker* and *Raw 3D* (floor and room, with `shadow_model` on and
 the thing's class in `shadow_classes`) and *Barometer* (a floor, for a thing
 with a pressure sensor). A row that differs from the published floor or room is
 amber. The names are those of the
 [feedback card](recipes.md#which-model-is-right), where you say which is right;
 here they are only shown, to everyone who can see the page.
+
+For a thing [set to the 3D model](positioning.md#publishing-the-3d-model-for-a-thing)
+the two change places: *Tie-breaker (published)* under *Floor*, and a *Standard* row
+and mark. When the 3D model could not fit it, *Standard (published)* is followed by
+the reason.
 
 The tie-breaker has a position too: where Sextant would put the thing if the
 tie-breaker were in charge, with the same fingerprint blend, filter and room

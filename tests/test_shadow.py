@@ -354,7 +354,7 @@ def test_a_settled_barometer_answers_for_itself_and_nobody_is_asked(differing, c
     assert runner.answers.answers == []
     _says(runner, state, hass, clock, 1800, says)
     assert hass.events == [] and [a["source"] for a in runner.answers.answers] == ["barometer"], "once a spell"
-    counts = runner.answers.counts()
+    counts = {name: n for name, n in runner.answers.counts().items() if name not in BY_MODEL}
     assert counts.pop(count) == 1 and not any(counts.values()), "apart from what people said"
     _says(runner, state, hass, clock, 10, says, floor="Up")
     _says(runner, state, hass, clock, 310, says)
@@ -368,7 +368,7 @@ def test_a_barometer_that_settles_after_the_question_answers_too(differing, cloc
     assert len(hass.events) == 1 and runner.answers.answers == []
     _says(runner, state, hass, clock, 60, "Up")
     assert asyncio.run(runner.answered(hass, "x", "published")) is True
-    assert {k: n for k, n in runner.answers.counts().items() if n} == {"asked": 1, "published_right": 1, "barometer_shadow_right": 1}
+    assert _answered(runner) == {"asked": 1, "published_right": 1, "barometer_shadow_right": 1}
 
 
 def test_the_barometers_offsets_are_stored_with_the_answers(monkeypatch):
@@ -441,8 +441,11 @@ def _pin(runner, hass, number, floor, thing="x"):
     asyncio.run(runner.pinned(hass, {"id": number, "entity": thing, "floor": floor}, runner.said_now(thing)))
 
 
+BY_MODEL = ("standard_right", "tie_breaker_right", "barometer_standard_right", "barometer_tie_breaker_right")   # test_fit_model.py
+
+
 def _answered(runner):
-    return {k: v for k, v in runner.answers.counts().items() if v}
+    return {k: v for k, v in runner.answers.counts().items() if v and k not in BY_MODEL}
 
 
 def test_an_answer_goes_with_the_question_asked_not_with_what_is_said_by_then(differing, clock):
@@ -890,7 +893,7 @@ def test_a_thing_whose_class_is_taken_off_the_list_has_no_shadow_any_more(differ
 
 def test_the_raw_floor_is_the_one_of_the_lowest_cost():
     assert shadow.raw_floor({"floor": "F", "costs": {"F": 0.3, "Up": 0.1}}) == "Up"
-    state = types.SimpleNamespace(shadow={"x": types.SimpleNamespace(floor="F", room=None, at=None, apart=None, answer={"F": (0.10004, 0, 0), "Up": (0.10001, 0, 0)})})
+    state = types.SimpleNamespace(shadow={"x": types.SimpleNamespace(leads=False, floor="F", room=None, at=None, apart=None, answer={"F": (0.10004, 0, 0), "Up": (0.10001, 0, 0)})})
     runner = shadow.Shadow()
     runner.model = object()
     assert shadow.raw_floor(runner.publish(None, state, "x", "F", None)) == "Up", "a tie only once it is rounded for the log"

@@ -58,6 +58,18 @@ def test_an_answer_is_to_what_was_said_when_it_was_asked(actions):
     assert got == {"id": kept["id"]}
 
 
+def test_an_answer_about_a_thing_on_the_3d_model_counts_for_the_model_that_was_published(actions):
+    call, runner, _clock, _hass = actions
+    runner.feedback.now["collar"]["model"] = "3d"
+    asked = call("ask_where", thing="collar")
+    _hear(runner, "collar", DOG)   # back on the standard one before the answer
+    call("answer_where", question=asked["question"], answer="1")
+    (kept,) = runner.feedback.answers
+    assert kept["model"] == "3d" and kept["source"] == "asked"
+    call("answer_where", question=call("ask_where", thing="collar")["question"], answer="1")
+    assert "model" not in runner.feedback.answers[-1], "an answer about the standard one names none"
+
+
 @pytest.mark.parametrize(("late", "kept"), [(300, 1), (301, 0), (-400, 0)])
 def test_an_answer_is_taken_until_the_question_expires(actions, late, kept):
     call, runner, clock, _hass = actions

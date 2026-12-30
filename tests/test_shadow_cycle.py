@@ -50,7 +50,7 @@ def _live(tmp_path, mode):
 @pytest.fixture(scope="module")
 def evenings(tmp_path_factory):
     folder = tmp_path_factory.mktemp("shadow")
-    return {mode: _live(folder, mode) for mode in ("off", "3d", "upstairs", "enabled", "broken", "silent", "barometer")}
+    return {mode: _live(folder, mode) for mode in ("off", "3d", "upstairs", "enabled", "broken", "silent", "barometer", "upstairs-live", "broken-live", "silent-live", "off-live", "narrow", "narrow-live")}
 
 
 def _published(lines):
@@ -153,6 +153,63 @@ def test_a_broken_model_is_said_once_a_thing_and_that_is_all(evenings):
     assert len([line for line in broken["lines"] if line["k"] == "error"]) == len(things) == sum(QUIETED in str(line) for line in broken["lines"])
 
 
+# --- Things set to the 3D model ---
+
+def _alike(a, b):
+    """The same, but for where a solve started ("hint": afresh when only the 3D model's place is known) and its last digits."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() - {"hint"} == b.keys() - {"hint"} and all(_alike(a[k], b[k]) for k in a.keys() - {"hint"})
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(map(_alike, a, b))
+    return a == b or (isinstance(a, float) and isinstance(b, float) and a == pytest.approx(b, abs=1e-3))
+
+
+@pytest.mark.parametrize("mode", ["off", "broken", "silent"])
+def test_a_thing_set_to_a_model_that_has_no_answer_is_published_as_ever(evenings, mode):
+    off, live = evenings["off"], evenings[f"{mode}-live"]
+    assert _alike(_published(live["lines"]), _published(off["lines"])) and _alike(live["runtime"], off["runtime"])
+    assert _alike([{k: v for k, v in row.items() if k != "shadow"} for row in live["log"]], off["log"])
+    assert not any("shadow" in row for row in live["log"]), "there is no other to hold it against"
+    assert live["card"]["phone"]["why"] == {"off": "off", "broken": "error", "silent": "no_spot"}[mode] and "model" not in live["card"]["phone"]
+
+
+def test_a_thing_set_to_the_3d_model_is_published_where_its_shadow_was_and_the_two_change_places(evenings):
+    """The evening's things meet none of the steps the shadow never ran, so the two are each other's."""
+    shadowed = [row for row in evenings["upstairs"]["log"] if "shadow" in row]
+    live = [row for row in evenings["upstairs-live"]["log"] if "shadow" in row]
+    assert [(row["t"], row["ent"]) for row in live] == [(row["t"], row["ent"]) for row in shadowed] != []
+    assert all(row["model"] == "3d" for row in live) and {row["floor"] for row in live} == {"F", "Up"}
+    for was, now in zip(shadowed, live, strict=True):
+        assert (now["floor"], now["zone"]) == (was["shadow"]["floor"], was["shadow"]["room"])
+        assert now["cords"] == pytest.approx(was["shadow"]["cords"], abs=0.02)
+        assert (now["shadow"]["floor"], now["shadow"]["room"]) == (was["floor"], was["zone"])
+        assert now["shadow"]["cords"] == pytest.approx(was["cords"], abs=15)   # its filter started afresh, not from what was restored: a few cm apart on a walk
+
+
+def test_what_the_fits_teach_is_as_if_every_thing_were_on_standard(evenings):
+    """The fingerprint's gain is every thing's, and learned beside the range scale: the floor a thing on 3D is published on must not move the others."""
+    off, live = evenings["off"]["learned"], evenings["upstairs-live"]["learned"]
+    assert len(off) == len(live) > 20 and {"cat", "phone"} <= {what for what, *_rest in off}
+    for was, now in zip(off, live, strict=True):
+        assert was[0] == now[0] and was[1:] == pytest.approx(now[1:], abs=1e-3)
+
+
+def test_the_standard_models_floor_is_solved_though_it_is_not_among_the_nearest(evenings):
+    """The published floor and the nearest are solved; the one the standard model holds, when that is neither, has to be as well."""
+    was, now = ([row for row in evenings[mode]["log"] if "shadow" in row] for mode in ("narrow", "narrow-live"))
+    assert [(row["t"], row["ent"]) for row in now] == [(row["t"], row["ent"]) for row in was] != []
+    held = [row["shadow"]["floor"] for row in now]
+    assert held == [row["floor"] for row in was] and ("F", "Up") in {(floor, row["floor"]) for floor, row in zip(held, now, strict=True)}
+    assert [what for what, *_rest in evenings["narrow-live"]["learned"]] == [what for what, *_rest in evenings["narrow"]["learned"]]
+
+
+def test_the_tie_breakers_sensor_stays_the_tie_breakers(evenings):
+    made, live = evenings["upstairs"], evenings["upstairs-live"]
+    assert _states(live["lines"], f"sensor.phone{TIE}") == _states(made["lines"], f"sensor.phone{TIE}")
+    assert _states(live["lines"], "sensor.phone_sextant_floor")[-1] == "Up"
+    assert live["card"]["phone"]["model"] == "3d" and live["card"]["phone"]["said"]["raw"] == {"floor": "Up", "room": "Bedroom"}
+
+
 # --- The service, the pin and the sensor ---
 
 @pytest.fixture
@@ -188,8 +245,11 @@ def test_the_sensor_counts(runner):
     run(runner.answered(hass, "meg", "neither"))
     runner.show(hass)
     sensor = hass.data["sextant_sensors"][SHADOW_ANSWERS_ENTITY_ID]
-    assert sensor._attrs.pop("card")["answers"] == sensor._attrs.pop("asked_where")["answers"] == 0   # what was tapped on the dashboard card, and answered to an automation, counted apart
-    assert sensor._state == 0 and sensor._attrs == {"published_right": 0, "shadow_right": 0, "neither": 1, "both_right": 0, "barometer_published_right": 0, "barometer_shadow_right": 0}
+    assert sensor._attrs.pop("card")["answers"] == 0   # what was tapped on the dashboard card, counted apart
+    assert sensor._attrs.pop("witness")["answers"] == 0   # and what the rooms' witnesses said
+    assert sensor._attrs.pop("asked_where")["answers"] == 0   # and what was answered to an automation
+    assert sensor._state == 0 and sensor._attrs == {"published_right": 0, "shadow_right": 0, "neither": 1, "both_right": 0, "barometer_published_right": 0, "barometer_shadow_right": 0,
+                                                       "standard_right": 0, "tie_breaker_right": 0, "barometer_standard_right": 0, "barometer_tie_breaker_right": 0}
 
 
 @pytest.mark.parametrize("fails", [False, True])
@@ -233,6 +293,7 @@ async def _no_rows(*_a, **_kw):
 
 if __name__ == "__main__":   # test_shadow_cycle.py <folder> <mode>: the evening with the shadow so; evening.json is what came of it
     folder, mode = sys.argv[1:]
+    mode, live = mode.removesuffix("-live"), mode.endswith("-live")
     plan = cycle_house._evening_layout
 
     def _plan():
@@ -240,6 +301,8 @@ if __name__ == "__main__":   # test_shadow_cycle.py <folder> <mode>: the evening
         for floor in layout["floor"]:   # floors that can be laid over each other
             floor["pins"] = [{"name": name, "cords": {"x": x, "y": y}} for name, x, y in (("a", 0, 0), ("b", 1000, 0), ("c", 0, 800))]
         layout["tuning"].update(election_log_hours=24.0, **({} if mode in ("off", "barometer") else {"shadow_model": "3d"}))
+        if live:   # every thing is set to the 3D model
+            layout["thing_fit_models"] = dict.fromkeys(("cat", "phone", *layout.get("thing_classes", {})), "3d")
         if mode == "barometer":
             layout["tuning"]["pressure_reference"], layout["thing_pressure_entity"] = "sensor.house", {"phone": "sensor.phone"}
         return layout
@@ -255,13 +318,23 @@ if __name__ == "__main__":   # test_shadow_cycle.py <folder> <mode>: the evening
             await add_entities(hass, entities)
 
         cycle_standin._add = _add_enabled
-    if mode in ("upstairs", "enabled", "broken", "silent"):
+    if mode == "narrow":   # one floor is solved beside the incumbent's: F at first, then Up
+        sextant.FLOOR_CANDIDATES, ranked, asked = 1, sextant.extract_candidate_floors, []
+
+        def _ranked(*a):
+            asked.append(a)
+            return sorted(ranked(*a), key=lambda c: (c["name"] == "F") == (len(asked) > 10))
+
+        sextant.extract_candidate_floors = _ranked
+    if mode in ("upstairs", "narrow", "enabled", "broken", "silent"):
         shadow.MODELS["3d"] = lambda *_a, **_kw: _Upstairs(mode)
     if mode == "barometer":   # a phone upstairs, whatever Sextant says
         barometer._reading = lambda _hass, entity_id: (100000.0 + (40 - 11.8 * 3 if entity_id == "sensor.phone" else 0), sextant.time.time())
         sextant._shadow_floor.barometer.load({"phone": {"offset": 40.0, "of": ["sensor.phone", "sensor.house"]}})
     kept, lines, order = [], [], []
     elect_zone, place = sextant._elect_zone, shadow.Shadow.place
+    learned, learn = [], sextant._learn_range_scale
+    sextant._learn_range_scale = lambda *a: (learned.append(a), learn(*a))
 
     def _elected(state, entity, *a, **kw):
         order.append(["live" if state is sextant._engine else "shadow", entity, True])
@@ -282,7 +355,7 @@ if __name__ == "__main__":   # test_shadow_cycle.py <folder> <mode>: the evening
 
     cycle_house.house = _overheard
     lived = asyncio.run(cycle_house.live_evening(folder))
-    Path(folder, "evening.json").write_text(cycle_standin.text({"runtime": lived[0], "lines": lines, "log": kept, "card": sextant._shadow_floor.feedback.now, "order": order,
+    Path(folder, "evening.json").write_text(cycle_standin.text({"runtime": lived[0], "lines": lines, "log": kept, "card": sextant._shadow_floor.feedback.now, "order": order, "learned": learned,
         "shut_in": [state.shut_in for state in (sextant._engine, sextant._shadow_floor.beside)]}))
 
 

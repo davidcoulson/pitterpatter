@@ -2,42 +2,42 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { answers, answerMessage, noneMessage, placeText, tallyLine, ago, shownGroups, emptyText, deviceName, who, otherModels } from "../../custom_components/sextant/frontend/sextant-feedback.js";
+import { answers, answerMessage, noneMessage, placeText, tallyLine, ago, shownGroups, emptyText, deviceName, who, otherModels, fittedBy } from "../../custom_components/sextant/frontend/sextant-feedback.js";
 
 const FOYER = { floor: "Ground", room: "Foyer" }, MORNING = { floor: "Ground", room: "Morning Room" }, OFFICE = { floor: "Second", room: "Office" };
 const GROUND = { floor: "Ground", room: null }, OUTSIDE = { floor: "Outside", room: null };
 const seen = (said) => answers(said).map((a) => [a.label, a.models]);
 
 test("each distinct answer is one button, with the models that give it", () => {
-  assert.deepEqual(seen({ published: FOYER, shadow: MORNING, raw: MORNING }), [["Foyer", "published"], ["Morning Room", "tie-breaker, raw 3D"]]);
+  assert.deepEqual(seen({ published: FOYER, shadow: MORNING, raw: MORNING }), [["Foyer", "standard (published)"], ["Morning Room", "tie-breaker, raw 3D"]]);
 });
 
 test("all agreeing is still one button", () => {
-  assert.deepEqual(seen({ published: FOYER, shadow: FOYER, raw: FOYER }), [["Foyer", "published, tie-breaker, raw 3D"]]);
-  assert.deepEqual(seen({ published: FOYER }), [["Foyer", "published"]]);
+  assert.deepEqual(seen({ published: FOYER, shadow: FOYER, raw: FOYER }), [["Foyer", "standard (published), tie-breaker, raw 3D"]]);
+  assert.deepEqual(seen({ published: FOYER }), [["Foyer", "standard (published)"]]);
 });
 
 test("the floor is named only when the answers are on different ones", () => {
-  assert.deepEqual(seen({ published: FOYER, raw: OFFICE }), [["Foyer, Ground", "published"], ["Office, Second", "raw 3D"]]);
-  assert.deepEqual(seen({ published: OUTSIDE, raw: OFFICE }), [["Outside", "published"], ["Office, Second", "raw 3D"]]);
+  assert.deepEqual(seen({ published: FOYER, raw: OFFICE }), [["Foyer, Ground", "standard (published)"], ["Office, Second", "raw 3D"]]);
+  assert.deepEqual(seen({ published: OUTSIDE, raw: OFFICE }), [["Outside", "standard (published)"], ["Office, Second", "raw 3D"]]);
 });
 
 test("the barometer joins every answer on its floor, and has a button of its own on another", () => {
-  assert.deepEqual(seen({ published: FOYER, raw: MORNING, barometer: GROUND }), [["Foyer", "published, barometer"], ["Morning Room", "raw 3D, barometer"]]);
-  assert.deepEqual(seen({ published: OFFICE, barometer: GROUND }), [["Office, Second", "published"], ["Ground", "barometer"]]);
+  assert.deepEqual(seen({ published: FOYER, raw: MORNING, barometer: GROUND }), [["Foyer", "standard (published), barometer"], ["Morning Room", "raw 3D, barometer"]]);
+  assert.deepEqual(seen({ published: OFFICE, barometer: GROUND }), [["Office, Second", "standard (published)"], ["Ground", "barometer"]]);
 });
 
 test("a model that names no room does not pass for one that does", () => {
-  assert.deepEqual(seen({ published: GROUND, raw: MORNING }), [["Ground", "published"], ["Morning Room", "raw 3D"]]);
+  assert.deepEqual(seen({ published: GROUND, raw: MORNING }), [["Ground", "standard (published)"], ["Morning Room", "raw 3D"]]);
 });
 
 test("rooms of one name on two floors are two answers", () => {
-  assert.deepEqual(seen({ published: { floor: "Ground", room: "Hall" }, raw: { floor: "Second", room: "Hall" } }), [["Hall, Ground", "published"], ["Hall, Second", "raw 3D"]]);
+  assert.deepEqual(seen({ published: { floor: "Ground", room: "Hall" }, raw: { floor: "Second", room: "Hall" } }), [["Hall, Ground", "standard (published)"], ["Hall, Second", "raw 3D"]]);
 });
 
 // The action sextant.ask_where groups them in Python (test_ask_where.py), from the same table.
 for (const { case: name, said, answers: want } of JSON.parse(readFileSync(new URL("../feedback_answers.json", import.meta.url)))) test(`as the action groups them: ${name}`, () => {
-  const place = ([floor, room]) => ({ floor, room }), names = { published: "published", shadow: "tie-breaker", raw: "raw 3D", barometer: "barometer" };
+  const place = ([floor, room]) => ({ floor, room }), names = { published: "standard (published)", shadow: "tie-breaker", raw: "raw 3D", barometer: "barometer" };
   assert.deepEqual(answers(Object.fromEntries(Object.entries(said).map(([model, at]) => [model, place(at)]))),
     want.map(([label, at, models]) => ({ place: place(at), models: models.map((m) => names[m]).join(", "), label })));
 });
@@ -64,11 +64,11 @@ test("what was kept, in words", () => {
 
 test("the tally: each model's rooms and floors, and nothing for one that was never judged", () => {
   const none = { floor_right: 0, floor_wrong: 0, room_right: 0, room_wrong: 0 };
-  assert.equal(tallyLine({ answers: 0, published: none, shadow: none, raw: none, barometer: { floor_right: 0, floor_wrong: 0 } }), "");
-  assert.equal(tallyLine({ answers: 1, published: { ...none, room_wrong: 1 }, shadow: none, raw: none, barometer: { floor_right: 0, floor_wrong: 0 } }), "1 answer. Right so far: published 0 of 1 rooms");
-  assert.equal(tallyLine({ answers: 12, published: { floor_right: 11, floor_wrong: 1, room_right: 7, room_wrong: 3 }, shadow: none,
+  assert.equal(tallyLine({ answers: 0, standard: none, tie_breaker: none, raw: none, barometer: { floor_right: 0, floor_wrong: 0 } }), "");
+  assert.equal(tallyLine({ answers: 1, standard: { ...none, room_wrong: 1 }, tie_breaker: none, raw: none, barometer: { floor_right: 0, floor_wrong: 0 } }), "1 answer. Right so far: standard 0 of 1 rooms");
+  assert.equal(tallyLine({ answers: 12, standard: { floor_right: 11, floor_wrong: 1, room_right: 7, room_wrong: 3 }, tie_breaker: none,
     raw: { ...none, room_right: 9, room_wrong: 1 }, barometer: { floor_right: 5, floor_wrong: 0 } }),
-  "12 answers. Right so far: published 7 of 10 rooms, 11 of 12 floors; raw 3D 9 of 10 rooms; barometer 5 of 5 floors");
+  "12 answers. Right so far: standard 7 of 10 rooms, 11 of 12 floors; raw 3D 9 of 10 rooms; barometer 5 of 5 floors");
 });
 
 test("how long ago", () => assert.deepEqual([4, 90, 3600 * 5, null].map(ago), ["4 s", "2 min", "5 h", ""]));
@@ -138,4 +138,22 @@ test("a model differs by its floor, or by a room when it has one", () => {
   assert.equal(differs(FOYERS, { floor: "Outside", room: null }), true);
   assert.deepEqual(otherModels({ published: FOYERS, barometer: { floor: "Ground", room: null }, shadow: FOYERS }).map((m) => [m.label, m.text]), [["Tie-breaker", "Ground \u00b7 Foyer"], ["Barometer", "Ground"]]);
   assert.deepEqual([otherModels(undefined), otherModels({})], [[], []]);
+});
+
+test("for a thing on the 3D model the two change places, and each keeps its name", () => {
+  const said = { published: MORNING, shadow: FOYER, raw: MORNING };
+  assert.deepEqual(answers(said, "3d").map((a) => [a.label, a.models]), [["Foyer", "standard"], ["Morning Room", "tie-breaker (published), raw 3D"]]);
+  assert.deepEqual(otherModels(said, "3d").map((m) => [m.model, m.label, m.differs]), [["shadow", "Standard", true], ["raw", "Raw 3D", false]]);
+  const row = { thing: "collar", t: 5, said, model: "3d" };
+  assert.equal(answerMessage(row, FOYER).model, "3d");
+  assert.equal(answerMessage({ ...row, model: null }, FOYER).model, null, "the standard one, said outright: a page that does not know the field leaves it out");
+  assert.equal("model" in answerMessage({ ...row, model: undefined }, FOYER), false, "a Sextant that does not know the field would refuse it");
+});
+
+test("which model is published, and why not the one that was asked for", () => {
+  const said = { published: FOYER, shadow: FOYER };
+  assert.equal(fittedBy({ said }), "Standard (published)");
+  assert.equal(fittedBy({ said, model: "3d" }), "Tie-breaker (published)");
+  assert.equal(fittedBy({ said: { published: FOYER } }), "", "with no other model there is nothing to tell apart");
+  for (const why of ["off", "class", "building", "error", "no_spot"]) assert.match(fittedBy({ said: { published: FOYER }, why }), /^Standard \(published\): .*3D model/, why);
 });
