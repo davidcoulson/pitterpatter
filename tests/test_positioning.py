@@ -4298,6 +4298,20 @@ def test_a_still_watch_keeps_the_floor_its_owners_phone_is_on(monkeypatch):
     assert not holds()
 
 
+def test_a_still_collar_keeps_its_floor_at_the_panels_slowest_refresh(monkeypatch):
+    monkeypatch.setattr(sextant._engine, "collar_run", {})
+    sextant.set_interval_override(60)
+    try:
+        now, held = sextant.time.time(), []
+        for t in (0, 62, 124, 186):   # a cycle's own work puts them over 60 s apart
+            sextant._collar_seen(sextant._engine, "cat", "still", now + t, age=2.0)
+            held.append(sextant._collar_holds_floor(sextant._engine, {"tuning": {}}, "cat", now + t))
+        assert held == [False, False, True, True]
+        assert not sextant._collar_holds_floor(sextant._engine, {"tuning": {}}, "cat", now + 186 + 121)   # two cycles unheard
+    finally:
+        sextant.set_interval_override(None)
+
+
 def test_a_pet_whose_collar_says_still_keeps_its_floor(monkeypatch):
     # Meg on the Gingerbread House bed (Catwalk, Second Floor), 2026-12-19 03:14: his collar said still
     # throughout, and a Ground Floor lead of 0.03 held five minutes put him in the Foyer for 14 minutes.

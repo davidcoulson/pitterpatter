@@ -740,7 +740,7 @@ HABIT_CONFIDENT_SHARE = 0.8         # an election counts toward the habits only 
 MINOR_COUNTS_CAP = 2000   # about three hours of cycles; past it every count halves
 ACTIVITY_KEEP_S = 120.0     # how long the last activity stays shown with no frame; then the collar is not being heard
 STILL_SHOW_S = 300.0        # still is shown once it has lasted this long; nothing before (David, 2026-11-29)
-COLLAR_QUIET_S = 60.0       # a collar unheard this long says nothing: its still run starts again (_collar_holds_floor)
+COLLAR_QUIET_S = 60.0       # a collar unheard this long (or two cycles) says nothing: its still run starts again (_collar_holds_floor)
 SHARE_WINDOW_S = 120.0
 _cat_activity: dict = {}  # slug -> {hour start: points} (activity.py), which Sextant: Pets Toybox reads (api.pet_activity)
 SHARE_MOVING = 0.25   # Willow 2026-12-01: 0 on the couch, 0.5-0.9 at dinner
@@ -844,7 +844,7 @@ def _collar_seen(state, entity, activity, now, age=None):
         return
     heard = now - (age if isinstance(age, (int, float)) and age > 0 else 0.0)
     run = state.collar_run.get(entity)
-    if run is None or heard - run[1] > COLLAR_QUIET_S:
+    if run is None or heard - run[1] > max(COLLAR_QUIET_S, 2.0 * cycle_interval(now)):
         run = state.collar_run[entity] = [None, heard]
     run[1] = max(run[1], heard)
     if activity != "still":
@@ -862,13 +862,14 @@ def _collar_holds_floor(state, layout, entity, now):
     243 floor changes that day came while their collars said still. From the run _collar_seen keeps,
     fed at the start of every cycle, fix or none, so no shake is missed: one shake ends the hold until the
     collar has been still that long again, and a collar
-    not heard for COLLAR_QUIET_S, or never heard, does not hold. Only the collar's motion slots count as moving:
+    not heard for COLLAR_QUIET_S (or two cycles), or never heard, does not hold. Only the collar's motion slots count as moving:
     a soft walk under their threshold holds against a small lead, never against one over the margin.
     The cost: a pet put on the wrong floor while it moved is held there against a small lead too, until the
     collar moves again or the right floor leads by the margin (Meg, 03:15, grooming on the Catwalk)."""
     secs = _tuning(layout, "floor_collar_still_secs")
     run = state.collar_run.get(entity)
-    return bool(secs > 0 and run is not None and run[0] is not None and now - run[1] <= COLLAR_QUIET_S and now - run[0] >= secs)
+    return bool(secs > 0 and run is not None and run[0] is not None and now - run[0] >= secs
+                and now - run[1] <= max(COLLAR_QUIET_S, 2.0 * cycle_interval(now)))
 
 
 def _still_hold(state, entity, activity, now, layout, point=None, scale=None, floor=None, cycle=None):
