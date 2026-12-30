@@ -665,6 +665,9 @@ DOOR_LET_IN_GAP_S = 60.0
 # longest such run for a thing that stayed inside was 23 s (Michelle's phone, Willow).
 DOOR_OUT_START_S = 60.0
 DOOR_OUT_LEAD_S = 40.0
+# ...and by this much at least once in that run. Of 13 let-outs in the logs of 2026-12-16 to 30 two never led by
+# more than 0.09, and both things were still in the room; the next smallest peak is 0.21, a real departure's 0.23.
+DOOR_OUT_LEAD_MIN = 0.15
 # The share of a shut-in pet's cycles over door_pet_out_secs that must put it outside (see _pet_door_out).
 # shortcut: fixed, not a tuning value; make it one if a house needs another share.
 DOOR_PET_OUT_SHARE = 0.8
@@ -7318,17 +7321,21 @@ def _release_shut_in(state, entity):
 def _door_let_out(state, entity, floor, scores, now):
     """Let a thing out of the room it was shut in when another floor's raw score began leading
     its own after the door shut, within DOOR_OUT_START_S, and has led every cycle since for
-    DOOR_OUT_LEAD_S: it left as the door closed. A lead that began before the shutting is the
-    floor below reading a cat on the bed, as it did with the door open: that keeps it in."""
+    DOOR_OUT_LEAD_S, at least once by DOOR_OUT_LEAD_MIN: it left as the door closed. A lead that
+    began before the shutting is the floor below reading a cat on the bed, as it did with the door
+    open: that keeps it in. A gap in the readings starts the run again."""
     mine = (scores or {}).get(floor)
-    if mine is None or not any(v > mine for f, v in scores.items() if f != floor):
+    lead = 0.0 if mine is None else max((v - mine for f, v in scores.items() if f != floor), default=0.0)
+    was = state.behind_since.get(entity)
+    if lead <= 0:
         state.behind_since.pop(entity, None)
-    elif (state.behind_since.get(entity) or (None,))[0] != floor:
-        state.behind_since[entity] = (floor, now)
+    else:
+        same = was is not None and was[0] == floor and 0 <= now - was[3] <= max(CROSS_GAP_S, 2.0 * cycle_interval(now))
+        state.behind_since[entity] = (floor, was[1] if same else now, max(lead, was[2]) if same else lead, now)
     shut, behind = state.shut_in.get(entity), state.behind_since.get(entity)
     if (shut and len(shut) > 2 and isinstance(shut[2], (int, float)) and shut[0] == floor and behind
             and behind[0] == floor and shut[2] <= behind[1] <= shut[2] + DOOR_OUT_START_S
-            and now - behind[1] >= DOOR_OUT_LEAD_S):
+            and now - behind[1] >= DOOR_OUT_LEAD_S and behind[2] >= DOOR_OUT_LEAD_MIN):
         _release_shut_in(state, entity)
 
 
@@ -7942,7 +7949,9 @@ def _room_let_in(c):
     """Into a shut room it has sat in long enough. May decide."""
     # Kept out of a shut room the fix has sat in for door_let_in_secs: it is in there (see the tuning).
     # Strictly inside (a point on the wall is not), no anchor on a proxy outside, the same shutting
-    # throughout, and not a room this shutting already let it out of.
+    # throughout, and not a room this shutting already let it out of - unless it has no other room: then
+    # it never went out. A phone the floor below led by a hair as the door shut was let out, and back from a
+    # floor blip it was "unknown" for 9 h with its fix in the room (2026-12-29).
     let_in_secs = _tuning(c.layout, "door_let_in_secs")
     inside = None
     if (let_in_secs > 0 and not c.hold   # no incumbent too: just up from another floor, it waits at "unknown"
@@ -7951,7 +7960,7 @@ def _room_let_in(c):
         for zid, p, _b, no_go in c.zone_polys:
             if zid in c.barred and zid != c.incumbent and not no_go and p.contains(here):
                 shutting = (c.floor_name, zid, _at_of(c.doors_shut.get(zid)) if isinstance(c.doors_shut, dict) else None)
-                if c.state.let_out.get(c.entity) != shutting and (c.anchor_point is None or p.contains(c.anchor_point)):
+                if (c.incumbent is None or c.state.let_out.get(c.entity) != shutting) and (c.anchor_point is None or p.contains(c.anchor_point)):
                     inside = shutting
                 break
     was = c.st.get("let_in")
@@ -7962,6 +7971,8 @@ def _room_let_in(c):
         was = (inside, was[1] if was else c.now, c.now)
     c.st["let_in"] = was
     if inside is not None and c.now - was[1] >= let_in_secs:
+        if c.state.let_out.get(c.entity) == inside:
+            del c.state.let_out[c.entity]   # so this shutting holds it again
         return _take_room(c, inside[1], let_in=None, entering=False)
 
 

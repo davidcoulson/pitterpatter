@@ -59,7 +59,7 @@ def test_a_dark_floor_freezes_everything_until_the_grace_ends(clock):
     state = engine_state.EngineState()
     state.last_floor["x"] = "F"
     state.floor_probability["x"] = {"F": 0.9, "Up": 0.1}
-    state.behind_since["x"] = ("F", 990.0)
+    state.behind_since["x"] = ("F", 990.0, 0.2, 999.0)
     for t in (1000.0, 1000.0 + sextant.FLOOR_DARK_GRACE_S - 1):
         clock["t"] = t
         assert _elect(state, "F", Up=0.8)[0] == (None,)
@@ -84,13 +84,56 @@ def test_a_renamed_floor_is_not_held_dark(clock):
 
 def test_a_thing_let_out_as_the_door_shut_is_not_held_by_that_door(clock):
     state = _shut_in(at=1000.0)
-    clock["t"] = 1005.0   # another floor starts to lead
-    assert _elect(state, "F", F=0.4, Up=0.5)[1].shut_in is True
-    clock["t"] = 1005.0 + sextant.DOOR_OUT_LEAD_S - 1
-    assert _elect(state, "F", F=0.4, Up=0.5)[1].shut_in is True
+    for t in (1005.0, 1015.0, 1030.0, 1005.0 + sextant.DOOR_OUT_LEAD_S - 1):   # another floor starts to lead
+        clock["t"] = t
+        assert _elect(state, "F", F=0.4, Up=0.6)[1].shut_in is True
     clock["t"] = 1005.0 + sextant.DOOR_OUT_LEAD_S
-    assert _elect(state, "F", F=0.4, Up=0.5)[1].shut_in is False
+    assert _elect(state, "F", F=0.4, Up=0.6)[1].shut_in is False
     assert "x" not in state.shut_in and state.let_out["x"] == ("F", "Kitchen", 1000.0)
+
+
+def test_a_floor_a_hair_ahead_lets_nothing_out(clock):
+    """A phone, 2026-12-29: the floor below up to 0.09 ahead for 40 s as the door shut, and it never left."""
+    state = _shut_in(at=1000.0)
+    for t in range(1005, 1105, 5):
+        clock["t"] = float(t)
+        assert _elect(state, "F", F=0.80, Up=0.89)[1].shut_in is True
+    clock["t"] = 1105.0   # once clearly ahead in the same unbroken run, it is out
+    assert _elect(state, "F", F=0.6, Up=0.8)[1].shut_in is False
+
+
+def test_a_clear_lead_early_in_the_run_counts(clock):
+    """Out by the stairs, then between the floors: the floors score nearly alike by the end of the run."""
+    state = _shut_in(at=1000.0)
+    for t, up in ((1005, 0.8), (1015, 0.61), (1030, 0.61), (1045, 0.61)):
+        clock["t"] = float(t)
+        case = _elect(state, "F", F=0.6, Up=up)[1]
+    assert case.shut_in is False
+
+
+@pytest.mark.parametrize("after", [0.61, 0.8])   # the largest lead starts again, and so does the time
+def test_a_gap_in_the_readings_starts_the_lead_again(clock, after):
+    """Unheard, unsolved or Bermuda gone: no cycle says so, only the time since the last one does."""
+    state = _shut_in(at=1000.0)
+    for t, up in ((1005, 0.8), (1050, after), (1060, after)):
+        clock["t"] = float(t)
+        assert _elect(state, "F", F=0.6, Up=up)[1].shut_in is True
+
+
+def test_a_clock_set_back_starts_the_lead_again(clock):
+    state = _shut_in(at=1000.0)
+    for t, up in ((1005, 0.8), (1003, 0.61), (1015, 0.61), (1030, 0.61), (1045, 0.61)):
+        clock["t"] = float(t)
+        assert _elect(state, "F", F=0.6, Up=up)[1].shut_in is True
+
+
+def test_a_slower_refresh_set_in_the_panel_is_no_gap(clock, monkeypatch):
+    monkeypatch.setattr(sextant, "_interval_override", {"secs": 60.0, "until": 2000.0})
+    state = _shut_in(at=1000.0)
+    for t in (1030, 1090):
+        clock["t"] = float(t)
+        case = _elect(state, "F", F=0.6, Up=0.8)[1]
+    assert case.shut_in is False
 
 
 def test_the_log_holds_the_odds_from_before_this_cycle(clock):
