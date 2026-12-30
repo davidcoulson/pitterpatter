@@ -2109,11 +2109,11 @@ export class SextantMap {
   }
 
   /** The tie-breaker: a dashed ring round a small cross, empty so that the plan shows through: no dot, which is what Sextant says.
-   * Raw 3D: a cross alone, smaller and fainter, under it. Not in `things`, so neither can be clicked. */
+   * Raw 3D: a cross alone, smaller and fainter. Not in `things`, so neither can be clicked. */
   _drawModelMarks(ctx) {
-    const k = this.view.k, r = THING_RADIUS / k;
-    for (const { model, ent, cords: [x, y], color } of [...this.modelMarks].reverse()) {
-      const raw = model === "raw", s = (raw ? 5 : 4) / k;
+    const k = this.view.k;
+    for (const { model, ent, cords: [x, y], color, label } of this.modelMarks) {
+      const raw = model === "raw", s = (raw ? 5 : 4) / k, r = raw ? s : THING_RADIUS / k;
       const ring = () => { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke(); };
       const cross = () => { ctx.beginPath(); ctx.moveTo(x - s, y); ctx.lineTo(x + s, y); ctx.moveTo(x, y - s); ctx.lineTo(x, y + s); ctx.stroke(); };
       ctx.save();
@@ -2122,10 +2122,7 @@ export class SextantMap {
       ctx.strokeStyle = thingColor(ent, color); ctx.lineWidth = (raw ? 2 : 2.5) / k; cross();
       if (!raw) { ctx.setLineDash([5 / k, 3 / k]); ring(); }
       ctx.restore();
-    }
-    for (const { model, cords: [x, y], label } of this.modelMarks) {   // the tie-breaker's first, so that it is the one to keep its place
-      const raw = model === "raw";
-      this._label(ctx, label, x, y + (raw ? 5 / k : r) + 9 / k, raw ? 10 : 11, raw ? 0.7 : 0.9, null, LABEL_PRIO.focus);
+      this._label(ctx, label, x, y + r + 9 / k, raw ? 10 : 11, raw ? 0.7 : 0.9, null, LABEL_PRIO.focus);
     }
   }
 
