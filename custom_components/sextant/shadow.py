@@ -19,9 +19,10 @@ import time
 from collections import Counter, deque
 from importlib import import_module
 
-from . import model3d
+from . import election_log, model3d
 from .barometer import Barometer
 from .const import SHADOW_ANSWERS_ENTITY_ID
+from .feedback import Feedback
 from .storage import load_shadow, save_shadow
 
 _LOGGER = logging.getLogger(__name__)
@@ -165,6 +166,7 @@ class Shadow:
         self.answers = Answers()
         self.barometer = Barometer()   # read whether or not the shadow runs; here for its offsets, stored with the answers
         self._unmeasured = set()       # things that went wrong for
+        self.feedback = Feedback()     # what each model says, for the dashboard card, and what was tapped there; also with the shadow off
         self.said = {}           # thing -> what the two said last: {"t", "published": {floor, room}, "shadow": {floor, room}}
         self._made = None        # (setting, layout version) the model is of, or is being made for
         self._again_at = 0.0
@@ -246,6 +248,7 @@ class Shadow:
     def forget(self, entity):
         """The thing is gone, or goes by another name now: what was said and asked of it is not the next one's of that name."""
         self.said.pop(entity, None)
+        self.feedback.now.pop(entity, None)
         self.quiet.discard(entity)
         self.answers.questions = [q for q in self.answers.questions if q.get("thing") != entity]
 
@@ -372,9 +375,14 @@ class Shadow:
                                     "last_asked": last["t"] if last else None})   # for whoever limits how often a person is asked
         hass.async_create_task(self._save(hass))
 
+    def show_card(self, state, entity, t, floor, room, shadow, barometer):
+        """Keep what each model says for the dashboard card: the published floor and room, and what ``publish`` and ``measured`` gave."""
+        own = state.shadow.get(entity)
+        self.feedback.heard(entity, t, floor, room, own.answer if own else {}, shadow, barometer)
+
     def show(self, hass):
         """The counts, on their sensor."""
-        counts = self.answers.counts()
+        counts = {**self.answers.counts(), "card": self.feedback.tally}
         _core().update_sextant_sensor_state(hass, SHADOW_ANSWERS_ENTITY_ID, counts.pop("asked"), counts)
 
     # --- What people say ---
@@ -389,9 +397,10 @@ class Shadow:
             stored = await load_shadow(hass)
             if stored is None:
                 return
-            new = self.answers.asked or self.answers.answers or self._deleted or self.barometer.stored()
+            new = self.answers.asked or self.answers.answers or self._deleted or self.barometer.stored() or self.feedback.unsaved()
             self.answers.load(stored)
             self.barometer.load(stored.get("barometer"))
+            self.feedback.load(stored.get("card"))
             self.answers.answers = [a for a in self.answers.answers if a.get("pin") not in self._deleted]
             self._unread = False
         except Exception:  # noqa: BLE001 - Sextant starts without them
@@ -404,7 +413,7 @@ class Shadow:
         if self._unread:
             return
         try:
-            await save_shadow(hass, {**self.answers.stored(), "barometer": self.barometer.stored()})
+            await save_shadow(hass, {**self.answers.stored(), "barometer": self.barometer.stored(), "card": self.feedback.answers})
         except Exception as e:  # noqa: BLE001 - a pin or a question stands without it, and the next save keeps this one too
             _LOGGER.warning("Could not save the shadow floor's answers: %s", e)
 
@@ -414,7 +423,7 @@ class Shadow:
         if self._task is not None and not self._task.done():
             self._task.cancel()   # what already runs in the executor runs out, and its model goes nowhere
             self._task = self._made = None
-        if self.answers.asked or self.answers.answers or self.barometer.stored():
+        if self.answers.asked or self.answers.answers or self.barometer.stored() or self.feedback.unsaved():
             await self._save(hass)
 
     @staticmethod
@@ -462,3 +471,21 @@ class Shadow:
         if len(kept) < len(self.answers.answers):
             self.answers.answers = kept
             await self._save(hass)
+
+    async def tapped(self, hass, thing, shown, said, truth):
+        """Keep an answer from the dashboard card (feedback.py). -> its id."""
+        answer, replaced = self.feedback.add(thing, shown, said, truth, time.time())
+        log = election_log.get(hass)
+        if replaced is not None:
+            log.note({"undo": replaced}, answer["t"])
+        log.note({k: v for k, v in answer.items() if k != "t"}, answer["t"])
+        await self._save(hass)
+        return answer["id"]
+
+    async def untapped(self, hass, number) -> bool:
+        """Take one back: a slip of the finger is no answer. False for one that is not kept."""
+        if not self.feedback.undo(number, unread=self._unread is not False):
+            return False
+        election_log.get(hass).note({"undo": number}, time.time())
+        await self._save(hass)
+        return True

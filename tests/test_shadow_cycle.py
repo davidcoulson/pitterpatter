@@ -77,6 +77,16 @@ def test_off_adds_nothing(evenings):
     assert not any(line.get("e", "").endswith((RAW, TIE, BAROMETER)) or line.get("e") == SHADOW_ANSWERS_ENTITY_ID for line in off["lines"])
 
 
+@pytest.mark.parametrize(("mode", "models"), [("off", {"published"}), ("barometer", {"published", "barometer"}), ("upstairs", {"published", "shadow", "raw"})])
+def test_the_dashboard_card_has_what_was_published_and_what_the_models_said_in_the_same_cycle(evenings, mode, models):
+    last = [row for row in evenings[mode]["log"] if row["ent"] == "phone"][-1]
+    kept = evenings[mode]["card"]["phone"]
+    assert set(kept["said"]) == models and kept["t"] == pytest.approx(last["t"], abs=0.001)
+    assert kept["said"]["published"] == {"floor": last["floor"], "room": last["zone"]}
+    if mode == "upstairs":
+        assert kept["said"]["raw"] == {"floor": "Up", "room": "Bedroom"} and kept["said"]["shadow"]["floor"] == last["shadow"]["floor"]
+
+
 def test_the_barometer_is_read_logged_and_shown_with_the_shadow_off(evenings):
     off, on = evenings["off"], evenings["barometer"]
     rows = [row["baro"] for row in on["log"] if row["ent"] == "phone"]
@@ -151,6 +161,7 @@ def test_the_sensor_counts(runner):
     run(runner.answered(hass, "meg", "neither"))
     runner.show(hass)
     sensor = hass.data["sextant_sensors"][SHADOW_ANSWERS_ENTITY_ID]
+    assert sensor._attrs.pop("card")["answers"] == 0   # what was tapped on the dashboard card, counted apart
     assert sensor._state == 0 and sensor._attrs == {"published_right": 0, "shadow_right": 0, "neither": 1, "both_right": 0, "barometer_published_right": 0, "barometer_shadow_right": 0}
 
 
@@ -232,7 +243,7 @@ if __name__ == "__main__":   # test_shadow_cycle.py <folder> <mode>: the evening
 
     cycle_house.house = _overheard
     lived = asyncio.run(cycle_house.live_evening(folder))
-    Path(folder, "evening.json").write_text(cycle_standin.text({"runtime": lived[0], "lines": lines, "log": kept}))
+    Path(folder, "evening.json").write_text(cycle_standin.text({"runtime": lived[0], "lines": lines, "log": kept, "card": sextant._shadow_floor.feedback.now}))
 
 
 def test_the_answers_are_read_after_the_elections_are_restored(monkeypatch, runner):

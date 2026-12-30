@@ -477,6 +477,40 @@ ignored. The distance for someone away and the GPS badge need GPS, from the
 add-on [Sextant: People](https://github.com/davidcoulson/sextant-people); their town can also come from the
 entry's `place` sensor without it.
 
+### Which model is right
+
+With the [shadow floor](positioning.md#the-shadow-floor) on, the feedback card
+shows what each floor model says of a person, a pet or a thing at this moment,
+and takes your word for which is right:
+
+```yaml
+type: custom:sextant-feedback-card
+things:
+  - person.alex
+  - fry_tag
+classes:
+  - dog
+```
+
+It is in the card picker as *Sextant Feedback*, with an editor, and needs no
+resource: Sextant has the page load it. After the update that brings it, reload
+the dashboard once. `things` takes persons and things as Sextant names them,
+`classes` every thing of a class that has been heard since Sextant started.
+
+Each row has the distinct answers as buttons, with the models that give them:
+*published* (what every sensor and card shows), *tie-breaker* (the shadow's
+floor, and its room), *3D* (the 3D model alone) and *barometer* (a floor only).
+Models that agree share a button, and there is one to confirm when all agree.
+Tap the right one. *None of them* opens a floor and a room to choose; leave them
+as they are when you do not know. The card then says what it saved, with *Undo*.
+What counts is what the card showed when you tapped, whatever the models say a
+second later. A thing not heard for a while shows its last answers and
+takes none. Only administrators can answer; everyone else sees the same rows
+without buttons.
+
+The answers are counted per model, floors and rooms apart, in the line at the
+foot of the card and in [the counts sensor](automation.md#sensors-card-services-and-api).
+
 ### A room at a glance
 
 Three ways to show who is in a room and what it is doing, for a room's own

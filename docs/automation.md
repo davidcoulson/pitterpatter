@@ -247,7 +247,12 @@ as attributes: `published_right`, `shadow_right`, `neither`, and
 `both_right` for truth pins on the floor both had chosen. What a thing's
 [barometer](positioning.md#the-barometer-floor) answered is apart from what
 people said: `barometer_published_right` and `barometer_shadow_right`. The newest 2,000
-answers are counted.
+answers are counted. What people tapped on the
+[feedback card](recipes.md#which-model-is-right) is apart from all of these, in
+the attribute `card`: `answers`, and for `published`, `shadow` (the tie-breaker),
+`raw` (the 3D model alone) and `barometer` how often each was right and wrong,
+as `floor_right`, `floor_wrong`, `room_right` and `room_wrong` (the barometer
+has floors only).
 
 Where a thing usually is at this hour (its routine, the same counts the
 habit pulls use) is on its floor, room and spot sensors: `usual_floor` on

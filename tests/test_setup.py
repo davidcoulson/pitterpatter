@@ -96,6 +96,9 @@ def test_setup_and_unload_round_trip(tmp_path, monkeypatch):
         captured.update(kw)
 
     monkeypatch.setattr(sextant.panel_custom, "async_register_panel", register_panel)
+    loaded = []   # what every page of the frontend loads
+    monkeypatch.setattr(sextant, "add_extra_js_url", lambda _hass, url: loaded.append(url))
+    monkeypatch.setattr(sextant, "remove_extra_js_url", lambda _hass, url: loaded.remove(url))
     # A layout saved before start must be what the loop sees after it.
     hass.data["sextant"] = {}
     run(st.save_layout(hass, {"floor": [{"name": "F", "scale": 100.0, "receivers": [], "zones": [], "subzones": []}], "tuning": {}}))
@@ -114,6 +117,8 @@ def test_setup_and_unload_round_trip(tmp_path, monkeypatch):
     # The version on disk, not the one Home Assistant cached at start (the stub says 9.9.9-test).
     assert captured["module_url"] == f"/sextant/v/{sextant._CODE_VERSION}/sextant-panel.js"
     assert ws.RUNNING_VERSION == sextant._CODE_VERSION
+    assert loaded == [f"/sextant/v/{sextant._CODE_VERSION}/sextant-feedback-card.js"], "the feedback card needs no dashboard resource"
+    assert (sextant.FRONTEND_PATH / loaded[0].rsplit("/", 1)[1]).is_file()
     assert st.get_layout(hass)["floor"][0]["name"] == "F"
     assert hass.data["sextant_update_task"] is hass.tasks[-1] and not hass.tasks[-1].cancelled
     assert "homeassistant_stop" in hass.bus.listeners
@@ -126,8 +131,11 @@ def test_setup_and_unload_round_trip(tmp_path, monkeypatch):
 
     hass.data["sextant_trackers"], hass.data["sextant_tracker_add"] = {"jack": object()}, object()   # as the tracker platform leaves them
     assert run(sextant.async_unload_entry(hass, entry)) is True
-    assert entry.unloaded == [["sensor", "binary_sensor", "switch", "device_tracker", "button"]] and len(entry.on_unload) == 5   # options, config entry changes, Bermuda reload, Home Assistant started and Marketplace repair listeners
+    assert entry.unloaded == [["sensor", "binary_sensor", "switch", "device_tracker", "button"]] and len(entry.on_unload) == 6   # the feedback card's module, options, config entry changes, Bermuda reload, Home Assistant started and Marketplace repair listeners
     assert hass.tasks[-1].cancelled
+    for undo in entry.on_unload[:1]:
+        undo()
+    assert loaded == []
     for key in ("sextant_initialized", "sextant_sensors", "sextant_add_entities", "sextant_update_task",
                 "sextant_trackers", "sextant_tracker_add"):
         assert key not in hass.data

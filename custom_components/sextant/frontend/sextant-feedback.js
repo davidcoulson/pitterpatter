@@ -1,0 +1,45 @@
+/** What the feedback card makes of the models' answers. No Lit, so it loads in node tests. */
+
+// In the order of the buttons. A barometer knows a floor and never a room.
+const MODELS = [["published", "published"], ["shadow", "tie-breaker"], ["raw", "3D"], ["barometer", "barometer"]];
+const OUTSIDE = "Outside";
+
+/** The distinct answers in `said` {model: {floor, room}}: [{place, label, models}], each with the models that give it. */
+export function answers(said) {
+  const out = [];
+  const add = (place, name) => {
+    const same = out.find((a) => a.place.floor === place.floor && a.place.room === place.room);
+    if (same) same.names.push(name); else out.push({ place, names: [name] });
+  };
+  for (const [model, name] of MODELS) {
+    const place = said?.[model];
+    if (!place) continue;
+    const onFloor = model === "barometer" ? out.filter((a) => a.place.floor === place.floor) : [];
+    if (onFloor.length) onFloor.forEach((a) => a.names.push(name)); else add(place, name);
+  }
+  const floors = new Set(out.map((a) => a.place.floor)).size > 1;
+  return out.map(({ place, names }) => ({ place, models: names.join(", "), label: floors && place.room ? `${place.room}, ${place.floor}` : place.room || place.floor }));
+}
+
+/** The answer to `row` as it was drawn: the models may say something else by the time of the tap. */
+export function answerMessage(row, truth, none = false) {
+  return { type: "sextant/feedback/answer", thing: row.thing, t: row.t, said: row.said, truth, none };
+}
+
+/** None of the answers was right; the floor and the room are what was chosen, "" for not known. */
+export function noneMessage(row, floor, room) { return answerMessage(row, { floor: floor || null, room: (floor && floor !== OUTSIDE && room) || null }, true); }
+
+export function placeText(place) { return place.room || place.floor || "none of them, place unknown"; }
+
+/** One line of the counts, for the models that have been judged at all. */
+export function tallyLine(tally) {
+  if (!tally?.answers) return "";
+  const of = (n, kind) => { const all = n[`${kind}_right`] + n[`${kind}_wrong`]; return all ? `${n[`${kind}_right`]} of ${all} ${kind}s` : ""; };
+  const each = MODELS.map(([model, name]) => [name, ["room", "floor"].map((kind) => of(tally[model] || {}, kind)).filter(Boolean).join(", ")]).filter(([, t]) => t);
+  return `${tally.answers} answer${tally.answers === 1 ? "" : "s"}${each.length ? `. Right so far: ${each.map((e) => e.join(" ")).join("; ")}` : ""}`;
+}
+
+export function ago(secs) {
+  if (secs == null) return "";
+  return secs < 60 ? `${Math.round(secs)} s` : secs < 5400 ? `${Math.round(secs / 60)} min` : `${Math.round(secs / 3600)} h`;
+}
