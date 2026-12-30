@@ -21,12 +21,12 @@ export function answers(said) {
   return out.map(({ place, names }) => ({ place, models: names.join(", "), label: floors && place.room ? `${place.room}, ${place.floor}` : place.room || place.floor }));
 }
 
-/** What the other models say beside the published answer, for the Live page: [{label, text, differs}], none for a model with nothing to
+/** What the other models say beside the published answer, for the Live page: [{model, label, text, differs}], none for a model with nothing to
  *  say. One that knows the floor and no room differs by the floor alone. */
 export function otherModels(said) {
   return MODELS.filter(([model]) => model !== "published" && said?.[model]).map(([model, name]) => {
     const { floor, room } = said[model], published = said.published;
-    return { label: name[0].toUpperCase() + name.slice(1), text: room ? `${floor} \u00b7 ${room}` : floor,
+    return { model, label: name[0].toUpperCase() + name.slice(1), text: room ? `${floor} \u00b7 ${room}` : floor,
              differs: !!published && (floor !== published.floor || (!!room && room !== published.room)) };
   });
 }

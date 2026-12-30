@@ -746,7 +746,8 @@ async def ws_feedback_get(hass, connection, msg):
             "speaks": thing is not None and person in words and words[person][0] == thing, "word": word,   # why there is nothing to tap, for `age` seconds
             "picture": (state.attributes.get("entity_picture") if state else None) or (icon and (icon if icon.startswith("/") else f"/sextant/{icon}")) or None,
             "class": classes.get(thing) or "", "t": at["t"], "age": None if since is None else round(now - since, 1), "fresh": fresh,
-            "said": {model: p for model, p in at["said"].items() if shadowed or model not in ("shadow", "raw")}})
+            "said": {model: p for model, p in at["said"].items() if shadowed or model not in ("shadow", "raw")},
+            "at": at.get("at") if shadowed else None})
     connection.send_result(msg["id"], {"rows": list(rows.values()), "floors": feedback_mod.plan(layout), "tally": core._shadow_floor.feedback.tally})
 
 

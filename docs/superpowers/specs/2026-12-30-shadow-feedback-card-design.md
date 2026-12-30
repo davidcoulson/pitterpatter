@@ -24,7 +24,7 @@ A dashboard card shows what each model says of a person, a pet or a thing, and a
 | Model | On the card | Floor | Room |
 | --- | --- | --- | --- |
 | `published` | published | the sensors' | the sensors' |
-| `shadow` | tie-breaker | the shadow election's | the shadow's room |
+| `shadow` | tie-breaker | the shadow election's | the shadow's room ([elected](2026-12-30-shadow-placement-design.md)) |
 | `raw` | raw 3D | the lowest cost | its spot's room on that floor |
 | `barometer` | barometer | the settled one | never |
 

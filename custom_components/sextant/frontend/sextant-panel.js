@@ -642,7 +642,7 @@ class SextantLive extends LitElement {
     this._history = null; // {ent, from, to, points:[{t,x,y,f}] }
     this._timeline = null; // {ent, at, stays:[{start,end,floor,room,spot,unheard?,partial?}], last_heard}
     this._timelineAll = false;
-    this._models = null;   // {ent, said}: what each floor model says of the selected thing
+    this._models = null;   // {ent, said, at}: what each floor model says of the selected thing, and where the tie-breaker has it
     this._scrub = null;   // seconds, absolute
     this._icons = new Map();
     this._optionsOpen = false; // the map-options sheet, phone-width only
@@ -678,10 +678,12 @@ class SextantLive extends LitElement {
       this._tornDown = false;
       this._setup();
       // A rebuilt map starts blank: replay what updated() only pushes on a
-      // change - areas, the selection's marks and heatmap, and the overlays.
+      // change - areas, the selection's marks and heatmap, and the overlays -
+      // or at its next update, as the other models' marks.
       this._map.setOptions({ ...this._options, focus: this._selected });
       this._map.setAreas(this.hass?.areas);
       this._pushMarks();
+      this._map.setModelMarks(this._modelMarks());
       this._pushHeat();
       this._syncOverlays();
       this._pushFocusRoom();
@@ -763,7 +765,7 @@ class SextantLive extends LitElement {
     const asked = this._modelsAsked = (this._modelsAsked || 0) + 1;
     let row = null;   // none, rather than old ones, when it cannot be read
     try { row = (await this.hass.callWS({ type: "sextant/feedback/get", things: [ent] })).rows[0]; } catch (_e) { /* the rows are left out */ }
-    if (this._selected === ent && asked === this._modelsAsked) this._models = row?.fresh ? { ent, said: row.said } : null;
+    if (this._selected === ent && asked === this._modelsAsked) this._models = row?.fresh ? { ent, said: row.said, at: row.at } : null;
   }
 
   async _loadMarks(ent) {
@@ -1238,6 +1240,7 @@ class SextantLive extends LitElement {
       this._pin = null;
       this._map?.clearTrails();
     }
+    if (changed.has("data") && this._models) this._models = { ...this._models, at: null };   // on the old plan, for all we know; read again in updated()
     // The map step takes the whole screen: the stage goes fixed and the
     // rest of the page hides under it (see :host(.pinning) in the styles).
     if (changed.has("_pin")) this.classList.toggle("pinning", this._pin?.step === "where");
@@ -1248,6 +1251,7 @@ class SextantLive extends LitElement {
     if (changed.has("_mapOpen")) this._restoreDetailHeight();
     if (changed.has("data") || changed.has("floor")) this._pushFloor();
     if (changed.has("positions") || changed.has("floor") || changed.has("data") || changed.has("_scrub") || changed.has("_history")) this._pushThings();
+    this._map.setModelMarks(this._modelMarks());   // each time, as the rows: they go when the thing is not heard any more, which no property tells
     if (changed.has("hass") && changed.get("hass")?.areas !== this.hass?.areas) this._map.setAreas(this.hass?.areas);
     if (changed.has("hass") && this._map.isAdmin !== this._isAdmin()) { this._map.isAdmin = this._isAdmin(); this._pushLayers(); this._map.invalidate(); }
     if (changed.has("floor") || changed.has("_marks") || changed.has("_options")) this._pushMarks();
@@ -1257,7 +1261,7 @@ class SextantLive extends LitElement {
     if (changed.has("data")) this._map.setOptions({ staleAfter: this._staleAfter() });
     if (["_options", "floor", "data", "hass"].some((k) => changed.has(k))) this._syncOverlays();
     // A radar's push between two cycles carries the last cycle's rows: nothing new to read.
-    if (changed.has("positions") && this._selected && changed.get("positions")?.positions !== this.positions?.positions) this._loadModels(this._selected);
+    if (this._selected && (changed.has("data") || (changed.has("positions") && changed.get("positions")?.positions !== this.positions?.positions))) this._loadModels(this._selected);
     // A stay grows every cycle; re-read the timeline once a minute while a thing is focused.
     if (changed.has("positions") && this._selected && (!this._timeline || Date.now() - this._timeline.at > 60000)) this._loadTimeline(this._selected);
   }
@@ -1278,6 +1282,14 @@ class SextantLive extends LitElement {
     let img = this._icons.get(src);
     if (!img) { img = new Image(); img.src = src.startsWith("/") ? src : `/sextant/${src}`; img.onload = () => this._map?.invalidate(); this._icons.set(src, img); }
     return img;
+  }
+
+  /** Where the tie-breaker and the raw 3D model have the open thing, each while its floor is the one shown and the map shows now. */
+  _modelMarks() {
+    const m = this._models, sel = this.positions?.positions?.find((p) => p.ent === this._selected);
+    if (!m?.at || !sel || m.ent !== sel.ent || this._state(sel).ghost || (this._history && this._scrub != null)) return [];
+    return otherModels(m.said).filter(({ model }) => m.at[model]?.floor === this.floor)
+      .map(({ model, label }) => ({ model, ent: sel.ent, cords: m.at[model].cords, color: this.data?.layout?.thing_colors?.[sel.ent] || null, label }));
   }
 
   _pushThings() {
@@ -1937,7 +1949,7 @@ class SextantLive extends LitElement {
                 ${this._isAdmin() && !own ? uiIconButton({ icon: "mdi:lock-open-variant-outline", title: `Release ${this._label(sel.ent)}: let go of the room and floor ${this._pn(sel.ent).subj} ${this._pn(sel.ent).is} held in (a room lock, or a door Sextant never saw open), so the next update places ${this._pn(sel.ent).obj} afresh`, onClick: () => this._release(sel.ent) }) : nothing}</dd>
               <dt>Spot</dt><dd>${sel.sub_zone && sel.sub_zone !== "unknown" ? sel.sub_zone : "—"}</dd>
               <dt>Floor</dt><dd>${sel.floor}</dd>
-              ${this._models?.ent === sel.ent && !this._state(sel).ghost ? otherModels(this._models.said).map((m) => html`<dt>${m.label}</dt><dd class=${m.differs ? "warn" : ""} title=${m.differs ? "Not where Sextant shows it" : ""}>${m.text}</dd>`) : nothing}
+              ${this._models?.ent === sel.ent && !this._state(sel).ghost ? otherModels(this._models.said).map((m) => html`<dt>${m.label}</dt><dd class=${m.differs ? "warn" : ""} title=${m.differs ? "Not where Sextant shows it" : ""}>${m.text}${this._models.at?.[m.model] && this._models.at[m.model].floor !== this.floor ? html`<br><span class="muted small">its mark is on that floor's map</span>` : nothing}</dd>`) : nothing}
               ${this._liveDetails(sel)}
               ${own ? nothing : html`<dt>Proxies</dt><dd>${sel.radii?.length ?? 0} in the solve${sel.anchor ? html`<br><span class="pill ok" title=${`one proxy reads ${this._label(sel.ent)} within arm's reach and no other comes close: placed on that proxy`}>anchored to ${proxyName(this.data, sel.anchor)}</span>` : nothing}${sel.radar ? html`<br><span class="pill ok" title=${`an mmWave sensor sees someone where Bluetooth puts ${this._label(sel.ent)}: placed on the radar's target, to a few tens of centimetres`}>placed by ${sel.radar}</span>` : nothing}</dd>`}
               ${this._renderHere(sel)}

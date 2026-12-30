@@ -26,14 +26,16 @@ RAW, TIE, BAROMETER = "_sextant_raw_3d_floor", "_sextant_tie_breaker_floor", "_s
 
 
 class _Upstairs:
-    """A model that has everything upstairs, or raises, or (None) says nothing."""
+    """A model that has everything upstairs, or raises, or knows no floor."""
 
-    def __init__(self, broken):
-        self.broken = broken
+    def __init__(self, mode):
+        self.mode = mode
 
     def solve(self, raw, *_a):
-        if self.broken:
+        if self.mode == "broken":
             raise ValueError("a broken model")
+        if self.mode == "silent":
+            return {}
         return {"F": (0.5, 1.0, 1.0, "Kitchen"), "Up": (0.1, 2.0, 1.0, "Bedroom")}
 
 
@@ -48,7 +50,7 @@ def _live(tmp_path, mode):
 @pytest.fixture(scope="module")
 def evenings(tmp_path_factory):
     folder = tmp_path_factory.mktemp("shadow")
-    return {mode: _live(folder, mode) for mode in ("off", "3d", "upstairs", "enabled", "broken", "barometer")}
+    return {mode: _live(folder, mode) for mode in ("off", "3d", "upstairs", "enabled", "broken", "silent", "barometer")}
 
 
 def _published(lines):
@@ -56,7 +58,7 @@ def _published(lines):
     return [line for line in lines if line.get("k") == "state" and line["e"] != SHADOW_ANSWERS_ENTITY_ID and not line["e"].endswith((RAW, TIE))]
 
 
-@pytest.mark.parametrize("mode", ["3d", "upstairs", "enabled", "broken"])
+@pytest.mark.parametrize("mode", ["3d", "upstairs", "enabled", "broken", "silent"])
 def test_with_the_shadow_on_everything_else_is_as_it_was(evenings, mode):
     off, on = evenings["off"], evenings[mode]
     assert len({line["e"] for line in _published(off["lines"])}) > 20
@@ -108,6 +110,31 @@ def test_a_model_that_leans_a_near_tie_moves_the_shadow_alone(evenings):
     on = evenings["upstairs"]
     apart = [row for row in on["log"] if "shadow" in row and row["shadow"]["floor"] != row["floor"]]   # none before the model is built
     assert apart and {row["shadow"]["floor"] for row in apart} == {"Up"}
+
+
+def test_without_a_spot_of_its_own_the_shadow_is_placed_as_the_thing_is(evenings):
+    """The same fix through the same blend, filter, snap and room rules, a shut door among them: only the state is another."""
+    log = evenings["silent"]["log"]
+    rows = [row for row in log if "shadow" in row]
+    assert {row["ent"] for row in rows} == {"cat", "phone"} and len({row["zone"] for row in rows}) > 1
+    assert evenings["silent"]["shut_in"][0] == evenings["silent"]["shut_in"][1] != {}, "the door shut behind the phone"
+    for row in rows:
+        assert row["shadow"]["floor"] == row["floor"]
+        assert row["shadow"]["cords"] == pytest.approx(row["cords"], abs=0.01) and row["shadow"]["room"] == row["zone"]
+
+
+def test_the_shadow_places_a_thing_after_the_live_cycle_has(evenings):
+    """Its work is not in the live filter's elapsed time, and the rules that look at other things see this cycle's rooms."""
+    order = evenings["silent"]["order"]
+    assert {who for who, _ent, _same in order} == {"live", "shadow", "without"}
+    for before, (who, ent, same) in zip([None, *order], order, strict=False):
+        assert who == "live" or (before[:2] == ["live", ent] and same), (before, who, ent)
+
+
+def test_the_models_spot_is_where_the_shadow_is_drawn_to(evenings):
+    """Up is a floor it was not on before: the filter starts there, and the room is the engine's election's."""
+    rows = [row["shadow"] for row in evenings["upstairs"]["log"] if row["ent"] == "phone" and "shadow" in row and row["shadow"]["floor"] == "Up"]
+    assert rows[-1]["cords"] == pytest.approx([200, 100], abs=60) and rows[-1]["room"] == "Bedroom"
 
 
 def test_the_raw_floor_is_written_only_once_someone_enables_its_sensor_and_logged_either_way(evenings):
@@ -228,12 +255,24 @@ if __name__ == "__main__":   # test_shadow_cycle.py <folder> <mode>: the evening
             await add_entities(hass, entities)
 
         cycle_standin._add = _add_enabled
-    if mode in ("upstairs", "enabled", "broken"):
-        shadow.MODELS["3d"] = lambda *_a, **_kw: _Upstairs(mode == "broken")
+    if mode in ("upstairs", "enabled", "broken", "silent"):
+        shadow.MODELS["3d"] = lambda *_a, **_kw: _Upstairs(mode)
     if mode == "barometer":   # a phone upstairs, whatever Sextant says
         barometer._reading = lambda _hass, entity_id: (100000.0 + (40 - 11.8 * 3 if entity_id == "sensor.phone" else 0), sextant.time.time())
         sextant._shadow_floor.barometer.load({"phone": {"offset": 40.0, "of": ["sensor.phone", "sensor.house"]}})
-    kept, lines = [], []
+    kept, lines, order = [], [], []
+    elect_zone, place = sextant._elect_zone, shadow.Shadow.place
+
+    def _elected(state, entity, *a, **kw):
+        order.append(["live" if state is sextant._engine else "shadow", entity, True])
+        return elect_zone(state, entity, *a, **kw)
+
+    def _place(self, case, *a):
+        place(self, case, *a)
+        if self.model is not None and case.entity not in case.state.shadow:
+            order.append(["without", case.entity, self.beside.zone_state.get(case.entity) is case.state.zone_state.get(case.entity)])
+
+    sextant._elect_zone, shadow.Shadow.place = _elected, _place
     add = election_log.ElectionLog.add
     election_log.ElectionLog.add = lambda self, row, now: (kept.append(copy.deepcopy(election_log.slim(row, now))), add(self, row, now))[1]
     house = cycle_house.house
@@ -243,7 +282,8 @@ if __name__ == "__main__":   # test_shadow_cycle.py <folder> <mode>: the evening
 
     cycle_house.house = _overheard
     lived = asyncio.run(cycle_house.live_evening(folder))
-    Path(folder, "evening.json").write_text(cycle_standin.text({"runtime": lived[0], "lines": lines, "log": kept, "card": sextant._shadow_floor.feedback.now}))
+    Path(folder, "evening.json").write_text(cycle_standin.text({"runtime": lived[0], "lines": lines, "log": kept, "card": sextant._shadow_floor.feedback.now, "order": order,
+        "shut_in": [state.shut_in for state in (sextant._engine, sextant._shadow_floor.beside)]}))
 
 
 def test_the_answers_are_read_after_the_elections_are_restored(monkeypatch, runner):

@@ -8,6 +8,8 @@ may leave the floor None too, and has "none": True when the person said that no 
 """
 import time
 
+from . import registration
+
 OUTSIDE = "Outside"
 MODELS = ("published", "shadow", "raw", "barometer")   # a barometer knows the floor alone
 STALE_SECS = 300.0   # an answer to what was shown longer ago than this is about another moment
@@ -68,24 +70,31 @@ class Feedback:
     """The models' answers now, and the people's: {"id", "t", "thing", "shown": the ``t`` of what was on the card, "truth", "said"}."""
 
     def __init__(self):
-        self.now = {}        # thing -> {"t", "said": {model: place}}, as the last cycle that placed it left them
+        self.now = {}        # thing -> {"t", "said": {model: place}, "at": {model: {"floor", "cords"}} of those with a position}, as the last cycle that placed it left them
         self.answers = []    # oldest first
         self.tally = _tally([])
         self._undone = set()   # taken back before the store they may be in was read
         self._last_id = 0
 
-    def heard(self, thing, t, floor, room, answer, shadow, barometer):
+    def heard(self, thing, t, floor, room, answer, shadow, barometer, frames=None):
         """One cycle's: the published floor and room (None, None outside), the model's ``answer`` {floor: (cost, x, y,
-        room)}, and what ``Shadow.publish`` and ``Shadow.measured`` gave."""
+        room)} in the house metres of ``frames``, and what ``Shadow.publish`` and ``Shadow.measured`` gave."""
+        at = {}   # on that floor's plan
         said = {"published": place(OUTSIDE, None) if floor is None else place(floor, room)}
         if shadow:
             said["shadow"] = place(shadow["floor"], shadow["room"])
+            if shadow["cords"]:
+                at["shadow"] = {"floor": shadow["floor"], "cords": shadow["cords"]}
             if answer:
                 raw = min(answer, key=lambda f: answer[f][0])
                 said["raw"] = place(raw, answer[raw][3])
+                if spot := registration.from_house((frames or {}).get(raw), *answer[raw][1:3]):
+                    at["raw"] = {"floor": raw, "cords": [round(spot[0], 2), round(spot[1], 2)]}
         if barometer and barometer["floor"]:
             said["barometer"] = place(barometer["floor"], None)
         self.now[thing] = {"t": t, "said": said}
+        if at:
+            self.now[thing]["at"] = at
 
     def add(self, thing, shown, said, truth, t):
         """Keep an answer. -> (it, the id of the one it takes the place of: another tap on the same display)."""

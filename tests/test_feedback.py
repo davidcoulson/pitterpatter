@@ -32,7 +32,7 @@ def run(coro):
 def test_each_models_place_is_kept_as_the_cycle_left_it():
     kept = feedback.Feedback()
     answer = {"Ground": (0.1, 1.0, 1.0, "Morning Room"), "Second": (0.3, 1.0, 1.0, "Office")}
-    kept.heard("collar", NOW, "Ground", "Foyer", answer, {"floor": "Second", "room": "Office", "costs": {"Ground": 0.1, "Second": 0.3}}, {"floor": "Ground"})
+    kept.heard("collar", NOW, "Ground", "Foyer", answer, {"floor": "Second", "room": "Office", "cords": None, "costs": {"Ground": 0.1, "Second": 0.3}}, {"floor": "Ground"})
     assert kept.now["collar"] == {"t": NOW, "said": {"published": FOYER, "shadow": OFFICE, "raw": MORNING, "barometer": GROUND}}
 
 
@@ -43,9 +43,20 @@ def test_a_place_without_a_room_has_none_and_a_model_that_says_nothing_is_not_th
     assert kept.now["collar"]["said"] == {"published": GROUND}
 
 
+def test_where_each_model_has_it_is_kept_beside_what_an_answer_is_stored_with():
+    kept = feedback.Feedback()
+    answer = {"Ground": (0.1, 1.004, 2.0, "Morning Room"), "Second": (0.3, 5.0, 5.0, "Office")}
+    shadow = {"floor": "Second", "room": "Office", "cords": [3.0, 4.0], "costs": {}}
+    kept.heard("collar", NOW, "Ground", "Foyer", answer, shadow, None, {"Ground": {"ok": True, "theta": 0.0, "tx": 0.0, "ty": 0.0, "scale": 50.0}})
+    assert kept.now["collar"] == {"t": NOW, "said": {"published": FOYER, "shadow": OFFICE, "raw": MORNING}, "at": {
+        "shadow": {"floor": "Second", "cords": [3.0, 4.0]}, "raw": {"floor": "Ground", "cords": [50.2, 100.0]}}}
+    kept.heard("collar", NOW, "Ground", "Foyer", answer, {**shadow, "cords": None}, None, {})   # a floor without a frame has no plan to be on
+    assert "at" not in kept.now["collar"]
+
+
 def test_a_thing_outside_is_published_as_outside_and_the_models_still_say_theirs():
     kept = feedback.Feedback()
-    kept.heard("collar", NOW, None, None, {"Ground": (0.1, 1.0, 1.0, "Morning Room")}, {"floor": "Ground", "room": "Morning Room", "costs": {"Ground": 0.1}}, None)
+    kept.heard("collar", NOW, None, None, {"Ground": (0.1, 1.0, 1.0, "Morning Room")}, {"floor": "Ground", "room": "Morning Room", "cords": None, "costs": {"Ground": 0.1}}, None)
     assert kept.now["collar"]["said"] == {"published": OUTSIDE, "shadow": MORNING, "raw": MORNING}
 
 
@@ -178,7 +189,7 @@ def test_the_card_reads_what_each_model_says_with_the_pets_name_and_picture(hous
     clock["t"] += 4
     got = _get(hass, admin=False, things=["collar"])
     assert got["rows"] == [{"thing": "collar", "name": "Primrose", "via": None, "person": None, "speaks": False, "word": None, "picture": "/api/image/p", "class": "dog",
-                            "t": NOW, "age": 4.0, "fresh": True, "said": DOG}]
+                            "t": NOW, "age": 4.0, "fresh": True, "said": DOG, "at": None}]
     assert got["floors"] == [{"name": "Ground", "level": 0, "rooms": ["Foyer", "Morning Room"]}, {"name": "Second", "level": 1, "rooms": ["Office"]}]
     assert got["tally"]["answers"] == 0
 

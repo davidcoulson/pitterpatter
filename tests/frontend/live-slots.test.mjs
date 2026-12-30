@@ -51,6 +51,7 @@ function text(t) {
 const flat = (t) => text(t).replace(/\s+/g, " ").replace(/> </g, "><");
 
 const hass = (over = {}) => ({ states: {}, areas: {}, user: { is_admin: true }, config: { unit_system: { length: "m" } }, ...over });
+const NOW_MS = 1_800_000_000_000;   // a clock that stands still, for t.mock.method(Date, "now", ...)
 function live({ row = {}, states = {}, layout = {}, selected = null, admin = true } = {}) {
   const el = new (elements.get("sextant-live"))();
   el.performUpdate = () => {};
@@ -217,7 +218,7 @@ test("the row is copied once, however many badges a thing or a card picture has"
 test("Live's map follows a change of admin at once", () => {
   const el = live();
   let drawn = 0;
-  el._map = { isAdmin: true, invalidate: () => drawn++, setAreas() {}, setOverlays() {}, setLayerData() {} };
+  el._map = { isAdmin: true, invalidate: () => drawn++, setAreas() {}, setModelMarks() {}, setOverlays() {}, setLayerData() {} };
   const old = el.hass;
   el.hass = hass({ user: { is_admin: false }, areas: old.areas });
   el.updated(new Map([["hass", old]]));
@@ -415,7 +416,7 @@ test("a layer that arrives late, or that a new administrator may see, has its da
 test("a Live overlay is made while its switch is on, and stopped when it goes off, the user loses admin or the page goes", () => {
   const el = live(), told = [];
   let shown = null;
-  el._map = { isAdmin: true, invalidate() {}, setAreas() {}, setLayerData() {}, setOptions() {}, setMarks() {}, destroy() {}, setOverlays: (l) => { shown = l.map((o) => o.reg.id); } };
+  el._map = { isAdmin: true, invalidate() {}, setAreas() {}, setModelMarks() {}, setLayerData() {}, setOptions() {}, setMarks() {}, destroy() {}, setOverlays: (l) => { shown = l.map((o) => o.reg.id); } };
   register("liveOverlays", { id: "mine", admin: true, toggle: { option: "mine", label: "My map", tip: "", icon: "mdi:map" },
     create: ({ host }) => { told.push("create"); return { update: ({ options, name }) => told.push(`update ${name} ${options.mine}`), render: () => `legend of ${host.options.mine}`, stop: () => told.push("stop") }; } });
   const turn = (options) => { el._options = { ...el._options, ...options }; el._syncOverlays(); };
@@ -514,14 +515,14 @@ test("the models are read again with every update while a thing is open, and a l
   const row = (raw, o) => ({ rows: [{ fresh: true, said: { raw }, ...o }] });
   answer[1].yes(row(UP)); await settle();
   answer[0].yes(row(GROUND)); await settle();
-  assert.deepEqual(el._models, { ent: "phone", said: { raw: UP } }, "the last asked counts, whichever comes last");
+  assert.deepEqual(el._models, { ent: "phone", said: { raw: UP }, at: undefined }, "the last asked counts, whichever comes last");
   el._select("keys");
   assert.equal(el._models, null);
   el._select("phone");
   assert.equal(el._models, null, "not what was said before it was closed");
   answer[3].yes(row(UP)); await settle();
   answer[2].yes(row(GROUND)); await settle();
-  assert.deepEqual(el._models, { ent: "phone", said: { raw: UP } });
+  assert.deepEqual(el._models, { ent: "phone", said: { raw: UP }, at: undefined });
   el.updated(new Map([["positions", null]]));
   answer[4].yes(row(UP, { fresh: false })); await settle();
   assert.equal(el._models, null, "of a thing not heard no model says anything now");
@@ -530,4 +531,72 @@ test("the models are read again with every update while a thing is open, and a l
   el.updated(new Map([["positions", null]]));
   answer[6].no(new Error("gone")); await settle();
   assert.equal(el._models, null, "none rather than old ones");
+});
+
+test("the open thing's tie-breaker and raw 3D are marks of their own on the map, each on its own floor", (t) => {
+  t.mock.method(Date, "now", () => NOW_MS);
+  const el = live({ selected: "phone", layout: { thing_colors: { phone: "#123456" } } });
+  const at = { raw: { floor: "Ground", cords: [50, 60] }, shadow: { floor: "Ground", cords: [30, 40] } };
+  el._models = { ent: "phone", said: { published: GROUND, shadow: GROUND, raw: GROUND }, at };
+  const shadow = { model: "shadow", ent: "phone", cords: [30, 40], color: "#123456", label: "Tie-breaker" };
+  const raw = { ...shadow, model: "raw", cords: [50, 60], label: "Raw 3D" };
+  assert.deepEqual(el._modelMarks(), [shadow, raw]);
+  assert.doesNotMatch(flat(el.render()), /floor.s map/);
+  el._history = { ent: "phone", points: [] }; el._scrub = 5;
+  assert.deepEqual(el._modelMarks(), [], "the past is on the map, and this is now");
+  el._history = el._scrub = null;
+  el._models = { ...el._models, at: { ...at, raw: { floor: "Second", cords: [50, 60] } } };
+  assert.deepEqual(el._modelMarks(), [shadow]);
+  assert.match(flat(el.render()), /Raw 3D<\/dt>.*?its mark is on that floor's map/);
+  assert.doesNotMatch(flat(el.render()), /Tie-breaker<\/dt>.*?floor.s map.*?Raw 3D/);
+  el._models = { ...el._models, at: { ...at, shadow: { floor: "Second", cords: [30, 40] } } };
+  assert.deepEqual(el._modelMarks(), [raw]);
+  assert.match(flat(el.render()), /Tie-breaker<\/dt>.*?its mark is on that floor's map.*?Raw 3D/);
+  el._models = { ...el._models, at: null };   // the shadow is off
+  assert.deepEqual(el._modelMarks(), []);
+  assert.doesNotMatch(flat(el.render()), /floor.s map/);
+  el._models = { ent: "keys", said: { shadow: GROUND, raw: GROUND }, at };
+  assert.deepEqual(el._modelMarks(), [], "of another thing");
+});
+
+test("a thing that is not heard any more has no marks of the models", (t) => {
+  t.mock.method(Date, "now", () => NOW_MS);
+  const el = live({ selected: "phone", row: { updated: Date.now() / 1000 - 4000 } });
+  el._models = { ent: "phone", said: { published: GROUND, shadow: GROUND }, at: { shadow: { floor: "Ground", cords: [30, 40] } } };
+  assert.deepEqual(el._modelMarks(), []);
+});
+
+test("a new layout takes the marks on the old plan away until the models are read again", async (t) => {
+  t.mock.method(Date, "now", () => NOW_MS);
+  const el = live({ selected: "phone" }), answer = [], pushed = [];
+  const said = { published: GROUND, shadow: GROUND }, at = { shadow: { floor: "Ground", cords: [30, 40] } };
+  el.hass = hass({ callWS: (m) => (m.type === "sextant/feedback/get" ? new Promise((yes) => answer.push(yes)) : Promise.resolve({})) });
+  el._map = new Proxy({}, { get: (_t, k) => (k === "setModelMarks" ? (list) => pushed.push(list.length) : () => {}) });
+  el._pushFloor = el._pushThings = el._pushHeat = el._syncOverlays = () => {};
+  const settle = () => new Promise((r) => setTimeout(r));
+  const update = (key) => { const changed = new Map([[key, null]]); el.willUpdate(changed); el.updated(changed); };
+  update("positions");   // asked of the old plan
+  el._models = { ent: "phone", said, at };
+  update("data");
+  assert.deepEqual([el._models.said, el._modelMarks(), pushed.at(-1)], [said, [], 0], "the rows stay");
+  answer[0]({ rows: [{ fresh: true, said, at }] }); await settle();
+  assert.deepEqual(el._modelMarks(), [], "an answer from before the new layout is dropped");
+  answer[1]({ rows: [{ fresh: true, said, at }] }); await settle();
+  assert.equal(el._modelMarks().length, 1);
+  el.positions.positions[0].updated -= 4000;   // no positions come any more, and Home Assistant's own states go on
+  update("hass");
+  assert.equal(pushed.at(-1), 0, "gone with the rows");
+});
+
+test("a map built again when the page is attached a second time gets the marks back", (t) => {
+  t.mock.method(Date, "now", () => NOW_MS);
+  const el = live({ selected: "phone" }), pushed = [];
+  el._models = { ent: "phone", said: { published: GROUND, shadow: GROUND }, at: { shadow: { floor: "Ground", cords: [30, 40] } } };
+  el._setup = () => { el._map = new Proxy({}, { get: (_t, k) => (k === "setModelMarks" ? (list) => pushed.push(list.length) : () => {}) }); };
+  el._pushMarks = el._pushHeat = el._syncOverlays = el._pushFocusRoom = () => {};
+  el.hasUpdated = el._tornDown = true;
+  el.connectedCallback();
+  assert.deepEqual(pushed, [1]);
+  el._map = null;
+  el.disconnectedCallback();
 });

@@ -25,7 +25,7 @@ THINGS = ("x", "other", "back", "late", "x")   # whose the n-th values are; the 
 
 
 def _shadow_election(floor):
-    return types.SimpleNamespace(floor=floor, room=None, answer={}, apart=None, incumbent=floor)
+    return types.SimpleNamespace(floor=floor, room=None, answer={}, frames={}, apart=None, incumbent=floor)
 
 
 def _seeds(n):

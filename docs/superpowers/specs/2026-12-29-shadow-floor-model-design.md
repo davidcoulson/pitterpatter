@@ -45,12 +45,12 @@ So the thing to build is a way to run a second model beside the live one for eve
 - A thing's overall signal level is left free (within a factor of 2.5).
 - Per floor: the cost of its best spot, and that spot. All proxies count, floor-vote off or not.
 
-**The shadow election** (`shadow.py`). The live election's own functions, run a second time per thing on a second state. Its scores are the live scores, multiplied by the model's factor only when the runner-up is within 0.8 of the best (the "tie" rule replayed as `tie .8/2`). Holds follow the live ones while both are on the same floor; the collar hold always applies. Its room is the room that held the model's spot most over the last 30 seconds.
+**The shadow election** (`shadow.py`). The live election's own functions, run a second time per thing on a second state. Its scores are the live scores, multiplied by the model's factor only when the runner-up is within 0.8 of the best (the "tie" rule replayed as `tie .8/2`). Holds follow the live ones while both are on the same floor; the collar hold always applies. Its room was the room that held the model's spot most over the last 30 seconds; since [the shadow's position](2026-12-30-shadow-placement-design.md) it is elected, as the published one is.
 
 **The slot.** `shadow.py` asks one function for `{floor: (cost, x, y, room)}`, where the room is the one the spot is in, or the nearest when it is in none. `model3d` is the only one registered.
 
 **What it gives out.**
-- Election log: a `shadow` field per row (floor, room, spot, costs), so the day can still be replayed and checked.
+- Election log: a `shadow` field per row (floor, room, cords, spot, costs), so the day can still be replayed and checked.
 - Two sensors for each thing of the chosen classes (`shadow_classes`: cat, dog, phone, watch and robot by default): the raw 3D floor (lowest cost this cycle) and the tie-breaker floor (the shadow's elected one), written when they change. The raw one is made disabled in the entity registry (up to 2,800 writes a day for a thing) and is enabled by hand for the things to watch; its floor is in the election log either way. A thing of another class has no shadow at all. The shadow's room is in the election log only. (First built as attributes of the location sensor; they doubled its writes.)
 - An event, `sextant_shadow_disagrees`, once per spell when the two floors have differed for five minutes: thing, both floors, both rooms.
 - A service, `sextant.shadow_answer` (thing, `published` / `shadow` / `neither`), which stores the answer with what both said at the time.

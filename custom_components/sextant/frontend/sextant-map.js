@@ -30,6 +30,7 @@ const THING_RADIUS = 12;
 const HUES = [205, 25, 140, 95, 320, 45, 260, 180, 0, 60];
 // Who wins a crowded patch of plan when labels are laid out (see _flushLabels).
 // The thing you picked out first, then the things, then the plan they sit on.
+const RAW_MARK = 5;              // half the raw 3D model's cross, in screen pixels
 const LABEL_PRIO = { focus: 4, thing: 3, place: 2, other: 2, proxy: 1 };
 // The kinds the map handles itself, with the floor list of those that are one point. Any other kind is a layer's.
 const CORE_KINDS = { thing: null, receiver: "receivers", pin: "pins", remark: "remarks", zone: null, subzone: null };
@@ -81,10 +82,11 @@ const LABEL_TRIES = 7;           // how far a label may step from its marker bef
  * Each label carries `x`, `y` (the anchor), `w`, `h` (its plate), `gap` (the
  * breathing room between stacked labels), `prio` (who gets first refusal) and
  * `order` (the tiebreak, so a frame draws the same way twice running).
- * Returns `{label, y}` for the ones that found room, in paint order. */
-export function placeLabels(labels, tries = LABEL_TRIES) {
+ * `clear` holds boxes no label may cover. Returns `{label, y}` for the ones
+ * that found room, in paint order. */
+export function placeLabels(labels, tries = LABEL_TRIES, clear = []) {
   const clash = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
-  const taken = [], out = [];
+  const taken = [...clear], out = [];
   for (const L of [...labels].sort((a, b) => b.prio - a.prio || a.order - b.order)) {
     const halfW = L.w / 2, halfH = L.h / 2, step = L.h + (L.gap || 0);
     let at = null;
@@ -666,6 +668,7 @@ export class SextantMap {
     this.trails = new Map();
     this.offline = new Set();
     this.marks = [];   // location pins of the focused thing on this floor: [{x, y, label}]
+    this.modelMarks = [];   // see setModelMarks
     this.heat = null;  // where the focused thing has been: {size, max, cells: [{x, y, secs}]} in map px
     this.dark = false;      // set from the page's own background before each draw
     this.areaIcons = {};  // Home Assistant area id -> its mdi icon, for rooms linked to an area
@@ -743,6 +746,11 @@ export class SextantMap {
   clearTrails() { this.trails.clear(); this.invalidate(); }
   setOffline(slugs) { this.offline = new Set(slugs || []); this.invalidate(); }
   setMarks(list) { this.marks = list || []; this.invalidate(); }
+  /** Where the other models have the thing that is open: [{model, ent, cords, color, label}]. */
+  setModelMarks(list) {
+    if (!list.length && !this.modelMarks.length) return;
+    this.modelMarks = list; this.invalidate();
+  }
   setHeat(heat) { this.heat = heat?.cells?.length ? heat : null; this._heatImg = null; this.invalidate(); }
   /** hass.areas ({area_id: {icon}}): a room linked to an area shows that area's icon in its label. */
   setAreas(areas) {
@@ -1411,7 +1419,7 @@ export class SextantMap {
       ctx.restore();
       this._drawSuggestions(ctx);
     }
-    if (this.mode !== "edit") { this._drawThings(ctx); this._drawMarks(ctx); }
+    if (this.mode !== "edit") { this._drawThings(ctx); this._drawModelMarks(ctx); this._drawMarks(ctx); }
     this._drawProxyPeeks(ctx);
     this._flushLabels(ctx);
     // Live only zooms to the room: its lines, pins and heat reach into other rooms.
@@ -1712,7 +1720,11 @@ export class SextantMap {
       return { ...L, m: { size, pad, total, gs, gap },
                w: total + pad * 2, h: size + pad, gap: 2 / k };
     });
-    for (const { label, y } of placeLabels(measured)) this._paintLabel(ctx, label, y, label.m);
+    const marks = this.mode === "edit" ? [] : this.modelMarks.map(({ model, cords: [x, y] }) => {
+      const r = (model === "raw" ? RAW_MARK : THING_RADIUS) / k;
+      return { x0: x - r, x1: x + r, y0: y - r, y1: y + r };
+    });
+    for (const { label, y } of placeLabels(measured, undefined, marks)) this._paintLabel(ctx, label, y, label.m);
   }
 
   _paintLabel(ctx, L, y, m) {
@@ -2102,6 +2114,24 @@ export class SextantMap {
       ctx.fillStyle = "#ffd166"; ctx.fill(); ctx.strokeStyle = "#5a4400"; ctx.lineWidth = 1 / k; ctx.stroke();
       ctx.beginPath(); ctx.arc(m.x, m.y, 2.5 / k, 0, Math.PI * 2); ctx.fillStyle = "#5a4400"; ctx.fill();
       if (m.label) this._label(ctx, m.label, m.x, m.y - 24 / k, 10, 0.8);
+    }
+  }
+
+  /** The tie-breaker: a dashed ring round a small cross, empty so that the plan shows through: no dot, which is what Sextant says.
+   * Raw 3D: a cross alone, smaller and fainter. Not in `things`, so neither can be clicked. */
+  _drawModelMarks(ctx) {
+    const k = this.view.k;
+    for (const { model, ent, cords: [x, y], color, label } of this.modelMarks) {
+      const raw = model === "raw", s = (raw ? RAW_MARK : 4) / k, r = raw ? s : THING_RADIUS / k;
+      const ring = () => { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke(); };
+      const cross = () => { ctx.beginPath(); ctx.moveTo(x - s, y); ctx.lineTo(x + s, y); ctx.moveTo(x, y - s); ctx.lineTo(x, y + s); ctx.stroke(); };
+      ctx.save();
+      if (raw) ctx.globalAlpha *= 0.6;
+      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = (raw ? 4 : 5) / k; cross(); if (!raw) ring();   // seen on a dark plan, and over the dot
+      ctx.strokeStyle = thingColor(ent, color); ctx.lineWidth = (raw ? 2 : 2.5) / k; cross();
+      if (!raw) { ctx.setLineDash([5 / k, 3 / k]); ring(); }
+      ctx.restore();
+      this._label(ctx, label, x, y + r + 9 / k, raw ? 10 : 11, raw ? 0.7 : 0.9, null, LABEL_PRIO.focus);
     }
   }
 
