@@ -162,7 +162,7 @@ class Shadow:
         core = _core()
         kind = core._tuning(layout, "shadow_model")
         if kind == "off":
-            if self._made is not None:
+            if self._made is not None or self.model is not None:
                 self.model = self._made = None
                 self.quiet.clear()
                 self.said.clear()

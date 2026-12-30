@@ -507,6 +507,12 @@ def test_what_keeps_a_model_from_being_ordered_costs_the_cycle_nothing_and_is_tr
     runner.refresh(house.hass, state, _on(), 1)
     house.run()
     assert runner.model is not None
+    with monkeypatch.context() as patch:
+        patch.setattr(sextant._fingerprint_db, "vectors", broken)
+        runner.refresh(house.hass, state, _on(), 2)
+    runner.enter(state, "x", "F")
+    runner.refresh(house.hass, state, LAYOUT, 2)
+    assert runner.model is None and state.shadow == {}, "off is off, whatever went wrong before"
 
 
 def test_an_error_quiets_the_shadow_of_that_thing_alone_and_is_said_once(clock, caplog):
