@@ -340,6 +340,20 @@
           "description": "The thing's name as Sextant knows it, the part before _sextant_room in its sensors (for example willow for sensor.willow_sextant_room)."
         }
       }
+    },
+    "shadow_answer": {
+      "name": "Answer the shadow floor",
+      "description": "Say which floor a thing was really on, after a sextant_shadow_disagrees event: the published one, the shadow's, or neither. The answer goes with the last question asked about the thing, or with what the two floors say now when none was. The counts are on sensor.sextant_shadow_answers.",
+      "fields": {
+        "thing": {
+          "name": "Thing",
+          "description": "The thing's name as Sextant knows it, as the event gives it in thing."
+        },
+        "answer": {
+          "name": "Answer",
+          "description": "published: the floor Sextant shows is right. shadow: the shadow's floor is right. neither: it was somewhere else."
+        }
+      }
     }
   },
   "exceptions": {
@@ -405,6 +419,9 @@
     },
     "get_map_error": {
       "message": "sextant.get_map: {error}"
+    },
+    "no_shadow_question": {
+      "message": "sextant.shadow_answer: there is nothing to answer about {thing}"
     },
     "unknown_thing": {
       "message": "sextant.release: Sextant does not track a thing called {thing}"

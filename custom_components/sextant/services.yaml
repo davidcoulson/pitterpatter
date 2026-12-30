@@ -497,3 +497,33 @@ release:
       example: willow
       selector:
         text:
+
+shadow_answer:
+  name: Answer the shadow floor
+  description: >-
+    Say which floor a thing was really on, after a sextant_shadow_disagrees
+    event: the published one, the shadow's, or neither. The answer goes with
+    the last question asked about the thing, or with what the two floors say
+    now when none was. The counts are on sensor.sextant_shadow_answers.
+  fields:
+    thing:
+      name: Thing
+      description: >-
+        The thing's name as Sextant knows it, as the event gives it in thing.
+      required: true
+      example: willow
+      selector:
+        text:
+    answer:
+      name: Answer
+      description: >-
+        published: the floor Sextant shows is right. shadow: the shadow's floor
+        is right. neither: it was somewhere else.
+      required: true
+      example: shadow
+      selector:
+        select:
+          options:
+            - published
+            - shadow
+            - neither

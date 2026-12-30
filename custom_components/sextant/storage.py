@@ -39,6 +39,7 @@ STORAGE_KEY_FP_GAINS = "sextant_fingerprint_gains"   # -> the learned reference 
 STORAGE_KEY_FP_REFS = "sextant_fingerprint_refs"     # -> the proxy-to-proxy reference ranges (probes are forwarded only while calibrating)
 STORAGE_KEY_WIFI_HEAT = "sextant_wifi_heat"          # -> the Wi-Fi signal map's samples (Sextant: Wi-Fi's)
 STORAGE_KEY_HABITS = "sextant_habits"              # -> where each thing usually is by hour (habits.py)
+STORAGE_KEY_SHADOW = "sextant_shadow"                # -> what people said when the shadow floor differed (shadow.py)
 STORAGE_KEY_RUNTIME = "sextant_runtime"              # -> each thing's elections and filter, to survive a restart
 
 # Serializes read-modify-write sequences on the layout across every writer
@@ -527,6 +528,28 @@ async def load_habits(hass):
 
 async def save_habits(hass, data) -> None:
     await _habits_store(hass).async_save(data)
+
+
+def _shadow_store(hass) -> Store:
+    bucket = _bucket(hass)
+    store = bucket.get("_shadow_store")
+    if store is None:
+        store = bucket["_shadow_store"] = Store(hass, STORAGE_VERSION, STORAGE_KEY_SHADOW)
+    return store
+
+
+@world.reads("store.shadow")
+async def load_shadow(hass):
+    """The stored shadow answers, or None (shadow.Answers.load makes it safe)."""
+    try:
+        return await _shadow_store(hass).async_load()
+    except Exception as e:
+        _LOGGER.warning("Could not load the shadow floor's answers; starting empty: %s", e)
+        return None
+
+
+async def save_shadow(hass, data) -> None:
+    await _shadow_store(hass).async_save(data)
 
 
 # --- Runtime state (see runtime.py) -----------------------------------------

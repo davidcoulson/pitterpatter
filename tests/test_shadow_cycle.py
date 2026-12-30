@@ -1,0 +1,191 @@
+"""The shadow floor beside real engine passes: what it adds, and that it changes nothing else. Each evening
+(cycle_house.live_evening) is lived in a process of its own: the stand-in Home Assistant takes a process over."""
+import asyncio
+import copy
+import json
+import sys
+import types
+from pathlib import Path
+
+import pytest
+
+import cycle_house   # first: it puts the stubbed homeassistant in place
+from test_cycle_run import _python
+
+import cycle_standin  # test_cycle_run has put tools/ on the path
+
+import sextant
+from conftest import make_hass
+from sextant import election_log, shadow, storage, ws
+from sextant.const import SHADOW_ANSWERS_ENTITY_ID
+from test_services import _Call, _hass, run
+
+QUIETED = "No more shadow floor for"
+ADDED = {"shadow_floor", "shadow_room"}
+
+
+class _Upstairs:
+    """A model that has everything upstairs, or raises, or (None) says nothing."""
+
+    def __init__(self, broken):
+        self.broken = broken
+
+    def solve(self, raw, *_a):
+        if self.broken:
+            raise ValueError("a broken model")
+        return {"F": (0.5, 1.0, 1.0, "Kitchen"), "Up": (0.1, 2.0, 1.0, "Bedroom")}
+
+
+def _live(tmp_path, mode):
+    folder = tmp_path / mode
+    folder.mkdir()
+    done = _python(__file__, folder, mode)
+    assert done.returncode == 0, done.stderr
+    return json.loads((folder / "evening.json").read_text())
+
+
+@pytest.fixture(scope="module")
+def evenings(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("shadow")
+    return {mode: _live(folder, mode) for mode in ("off", "3d", "upstairs", "broken")}
+
+
+def _published(lines):
+    """Per entity, what it said in turn: without the shadow's own, and without the attributes that ride along with any other write."""
+    said = {}
+    for line in lines:
+        if line.get("k") != "state" or line["e"] == SHADOW_ANSWERS_ENTITY_ID:
+            continue
+        attrs = {k: v for k, v in (line.get("extra_state_attributes") or {}).items()
+                 if k not in ADDED and k not in sextant.FIT_ATTRIBUTES and k != "last_heard"}
+        now, seen = (line.get("state"), attrs), said.setdefault(line["e"], [])
+        if not seen or seen[-1] != now:
+            seen.append(now)
+    return said
+
+
+@pytest.mark.parametrize("mode", ["3d", "upstairs", "broken"])
+def test_with_the_shadow_on_everything_else_is_as_it_was(evenings, mode):
+    off, on = evenings["off"], evenings[mode]
+    assert len(_published(off["lines"])) > 20
+    assert _published(on["lines"]) == _published(off["lines"])
+    assert on["runtime"] == off["runtime"], "the elections, the filters and the rooms as they are kept for a restart"
+    assert [{k: v for k, v in row.items() if k != "shadow"} for row in on["log"]] == off["log"] != []
+    events = [line for line in on["lines"] if line.get("k") == "event" and shadow.EVENT not in json.dumps(line)]
+    assert events == [line for line in off["lines"] if line.get("k") == "event"]
+
+
+def _attributes(lines, entity):
+    return [line["extra_state_attributes"] for line in lines if line["k"] == "state" and line["e"] == f"sensor.{entity}_sextant_location"]
+
+
+def test_off_adds_nothing(evenings):
+    off = evenings["off"]
+    assert not any("shadow" in row for row in off["log"])
+    assert not any(ADDED & attrs.keys() for attrs in _attributes(off["lines"], "phone"))
+
+
+def test_on_each_thing_says_what_the_shadow_says(evenings):
+    on = evenings["3d"]
+    rows = [row for row in on["log"] if row["ent"] == "phone"]
+    assert rows[-1]["shadow"]["floor"] == "F" and rows[-1]["shadow"]["room"] in ("Kitchen", "Dining")
+    assert set(rows[-1]["shadow"]["costs"]) == {"F", "Up"} and len(rows[-1]["shadow"]["spot"]) == 2
+    assert _attributes(on["lines"], "phone")[-1]["shadow_floor"] == "F"
+
+
+def test_a_model_that_leans_a_near_tie_moves_the_shadow_alone(evenings):
+    on = evenings["upstairs"]
+    apart = [row for row in on["log"] if "shadow" in row and row["shadow"]["floor"] != row["floor"]]   # none before the model is built
+    assert apart and {row["shadow"]["floor"] for row in apart} == {"Up"}
+
+
+def test_a_broken_model_is_said_once_a_thing_and_that_is_all(evenings):
+    broken = evenings["broken"]
+    assert not any("shadow" in row for row in broken["log"])
+    things = {row["ent"] for row in broken["log"]}
+    assert len([line for line in broken["lines"] if line["k"] == "error"]) == len(things) == sum(QUIETED in str(line) for line in broken["lines"])
+
+
+# --- The service, the pin and the sensor ---
+
+@pytest.fixture
+def runner(monkeypatch):
+    fresh = shadow.Shadow()
+    monkeypatch.setattr(sextant, "_shadow_floor", fresh)
+    return fresh
+
+
+def _apart(runner):
+    runner.said["meg"] = {"t": sextant.time.time(), "published": {"floor": "F", "room": "Kitchen"}, "shadow": {"floor": "Up", "room": "Bedroom"}}
+
+
+def test_the_service_keeps_an_answer_or_says_there_was_no_question(tmp_path, runner):
+    hass, handlers = _hass(tmp_path)
+    with pytest.raises(Exception, match="nothing to answer") as refused:
+        run(handlers["shadow_answer"](_Call(thing="meg", answer="shadow")))
+    assert refused.value.translation_key == "no_shadow_question"
+    _apart(runner)
+    run(handlers["shadow_answer"](_Call(thing="meg", answer="shadow")))
+    assert runner.answers.counts()["shadow_right"] == 1
+    assert run(storage.load_shadow(hass))["answers"][0]["thing"] == "meg"
+
+
+def test_the_sensor_counts(runner):
+    said = {}
+    hass = make_hass()
+    hass.data["sextant_sensors"] = {SHADOW_ANSWERS_ENTITY_ID: types.SimpleNamespace(
+        hass=hass, _state=None, _attrs={}, async_write_ha_state=lambda: said.update(n=said.get("n", 0) + 1))}
+    _apart(runner)
+    run(runner.answered(hass, "meg", "neither"))
+    runner.show(hass)
+    sensor = hass.data["sextant_sensors"][SHADOW_ANSWERS_ENTITY_ID]
+    assert sensor._state == 0 and sensor._attrs == {"published_right": 0, "shadow_right": 0, "neither": 1, "both_right": 0}
+
+
+def test_saving_a_pin_is_an_answer_and_deleting_it_takes_the_answer_back(tmp_path, runner, monkeypatch):
+    zone = {"entity_id": "Kitchen", "poly": True, "cords": [{"x": 0, "y": 0}, {"x": 500, "y": 0}, {"x": 500, "y": 500}, {"x": 0, "y": 500}]}
+    hass, _handlers = _hass(tmp_path)
+    run(storage.save_layout(hass, {"floor": [{"name": "Up", "scale": 100.0, "receivers": [], "subzones": [], "zones": [zone]}]}))
+    monkeypatch.setattr(ws, "_evaluate_mark", _no_rows)
+    monkeypatch.setattr(ws.truth_mod, "pin_samples", lambda *_a: ([{"t": n} for n in range(20)], None))
+    sent = []
+    connection = types.SimpleNamespace(send_result=lambda _id, answer: sent.append(answer), send_error=lambda *a: sent.append(a))
+    _apart(runner)
+    pin = {"id": 1, "type": "sextant/truth/mark", "entity": "meg", "floor": "Up", "x": 1.0, "y": 1.0, "window_secs": 60.0}
+    run(ws.ws_truth_mark(hass, connection, pin))
+    run(ws.ws_truth_mark(hass, connection, pin))   # sent twice: the same pin
+    assert runner.answers.counts()["shadow_right"] == 1
+    run(ws.ws_truth_delete(hass, connection, {"id": 2, "mark_id": sent[0]["mark"]["id"]}))
+    assert runner.answers.counts()["shadow_right"] == 0
+    sextant._set_truth_marks([])
+
+
+async def _no_rows(*_a, **_kw):
+    return []
+
+
+if __name__ == "__main__":   # test_shadow_cycle.py <folder> <mode>: the evening with the shadow so; evening.json is what came of it
+    folder, mode = sys.argv[1:]
+    plan = cycle_house._evening_layout
+
+    def _plan():
+        layout = plan()
+        for floor in layout["floor"]:   # floors that can be laid over each other
+            floor["pins"] = [{"name": name, "cords": {"x": x, "y": y}} for name, x, y in (("a", 0, 0), ("b", 1000, 0), ("c", 0, 800))]
+        layout["tuning"].update(election_log_hours=24.0, **({} if mode == "off" else {"shadow_model": "3d"}))
+        return layout
+
+    cycle_house._evening_layout = _plan
+    if mode in ("upstairs", "broken"):
+        shadow.MODELS["3d"] = lambda *_a, **_kw: _Upstairs(mode == "broken")
+    kept, lines = [], []
+    add = election_log.ElectionLog.add
+    election_log.ElectionLog.add = lambda self, row, now: (kept.append(copy.deepcopy(election_log.slim(row, now))), add(self, row, now))[1]
+    house = cycle_house.house
+
+    async def _overheard(config_dir, patch, write, **kw):
+        return await house(config_dir, patch, lambda line: (lines.append(copy.deepcopy(line)), QUIETED in str(line) or write(line)), **kw)
+
+    cycle_house.house = _overheard
+    lived = asyncio.run(cycle_house.live_evening(folder))
+    Path(folder, "evening.json").write_text(cycle_standin.text({"runtime": lived[0], "lines": lines, "log": kept}))

@@ -469,7 +469,7 @@ FIELDS = ("last_floor", "floor_since", "floor_probability", "floor_probability_a
           "last_r_values", "kf_position_state", "subzone_state", "anchor_state", "outside_state", "nearest_proxy", "nearest_proxy_challenge",
           "arrivals", "released", "minor_counts", "last_moving", "still_spot", "shown_activity", "activity_at", "still_since", "collar_run",
           "slot_runs", "tag_beacons", "tag_activity", "zone_state", "shut_in", "let_out", "away_since", "held_out", "behind_since",
-          "door_out", "worn_read", "door_seen", "door_kept", "habits_last", "habits_step", "habits")
+          "door_out", "worn_read", "shadow", "door_seen", "door_kept", "habits_last", "habits_step", "habits")
 # Who may name the live engine; every other function is handed one.
 ENTRY_POINTS = {"_cycle_once", "_sync_addons", "_start_engine", "async_unload_entry", "_save_runtime", "_restore_runtime",
                 "_forget_thing_state", "release_thing", "forget_thing_settings", "carry_renamed_thing_settings", "_switch_frames",

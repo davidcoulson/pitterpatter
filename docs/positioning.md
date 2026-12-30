@@ -307,3 +307,19 @@ actions:
     data:
       until: "{{ trigger.calendar_event.end }}"
 ```
+
+## The shadow floor
+
+When a room is wrong for a long time, the floor is usually what is wrong, and the floors of a thing lying near a stairwell are often scored within a hair of each other. `shadow_model` on the Tuning page (`off` by default) runs a second floor election beside the published one, to find out whether another way of breaking such ties is right more often. It changes no floor, room or position.
+
+With `3d`, a model of the house asks of every floor: from its best spot, how well are all the proxies' readings explained at once? It places every proxy at its height in one frame, expects a longer reading through a slab, and allows for what each proxy reads differently, learned every hour from the proxies hearing each other. Only when the second-best floor scores at least 0.8 of the best does the model lean the scores; otherwise the shadow elects on the live scores. The margins, dwells and holds are the live election's. The shadow's room is the one the model's spot was in most over the last 30 seconds.
+
+What it gives:
+
+- `shadow_floor` and `shadow_room` on each thing's `sensor.<device>_sextant_location`, and a `shadow` field in the [election log](tuning.md#tuning-reference).
+- The event `sextant_shadow_disagrees`, once each time the two floors have differed for five minutes. A thing that is outside is not asked about.
+- The action `sextant.shadow_answer`, which keeps what you say, and `sensor.sextant_shadow_answers`, which counts it. [Automation](automation.md#asking-which-floor-is-right) has a notification to copy.
+
+An answer goes with the last question about the thing, and a second answer to the same question replaces the first. Saving a truth pin is an answer too, when the shadow has placed the thing in the last minute; a pin on the floor both chose counts apart, as `both_right`. Deleting the pin takes its answer back.
+
+What to know before reading the counts: they come from the times the two disagree, so they say which is better at a tie, not how often either is right. The curve of reading against distance and the strength of the lean were measured in one house. The floors have to be [lined up](edit.md#lining-the-floors-up) with each other for the model to compare them; a floor that is not gets no say, and a tie with it is left as it is. In a house where nothing uses the proxies' own readings of each other, the model runs without the per-proxy allowance. It costs about a millisecond per thing per update, away from Home Assistant's event loop. If the model fails for a thing, that is logged once and its shadow stops until Sextant restarts.

@@ -1,0 +1,417 @@
+"""shadow: a second floor election beside the published one, and what people answered when the two differed."""
+import asyncio
+import math
+import random
+
+import pytest
+
+import sextant
+import sextant.shadow as shadow
+from conftest import make_hass
+from sextant import engine_state
+from sextant.storage import load_shadow, save_shadow
+
+LAYOUT = {"floor": [{"name": name, "scale": 100.0, "receivers": [], "zones": []} for name in ("F", "Up")]}
+EVEN = {"F": (0.1, 1.0, 1.0, "Kitchen"), "Up": (0.1, 1.0, 1.0, "Office")}      # the model says nothing of the floor
+UP = {"F": (0.3, 1.0, 1.0, "Kitchen"), "Up": (0.1, 2.0, 1.0, "Office")}        # the model is sure of Up
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    clock = {"t": 1000.0}
+    monkeypatch.setattr(sextant.time, "time", lambda: clock["t"])
+    return clock
+
+
+def _cycle(runner, state, answer, clock, step=10.0, layout=LAYOUT, **scores):
+    """One cycle of "x": the live election and the shadow's, as update_trilateration_and_zone runs them. -> the live floor."""
+    clock["t"] += step
+    incumbent = state.last_floor.get("x")
+    runner.enter(state, "x", incumbent)
+    solved = {f: {"fix": (100.0, 100.0), "conf": conf} for f, conf in scores.items()}
+    case = sextant._FloorCase(state, make_hass(), "x", layout, [{"name": f, "nearest_m": 3.0} for f in scores], solved, None, incumbent)
+    (floor,) = sextant._run_steps(sextant.FLOOR_STEPS, case)
+    if floor is not None:
+        runner.elect(case, answer)
+    return floor
+
+
+# --- The tie rule ---
+
+def test_a_clear_lead_is_left_as_it_is():
+    scores = {"F": 0.5, "Up": 0.39}
+    assert shadow.lean(scores, UP) == scores
+
+
+def test_a_near_tie_is_leaned_to_the_floor_that_explains_the_readings():
+    leaned = shadow.lean({"F": 0.5, "Up": 0.4}, UP)
+    assert leaned["Up"] == 0.4 and leaned["F"] == pytest.approx(0.5 * math.exp(-0.2 / 0.078))
+
+
+def test_a_floor_the_model_does_not_know_leaves_the_scores_alone():
+    for answer in ({}, {"F": UP["F"]}):
+        assert shadow.lean({"F": 0.5, "Up": 0.45}, answer) == {"F": 0.5, "Up": 0.45}
+    assert shadow.lean({"F": 0.5}, UP) == {"F": 0.5}
+    assert shadow.lean({"F": 0.0, "Up": 0.0}, UP) == {"F": 0.0, "Up": 0.0}
+
+
+# --- The second election ---
+
+@pytest.mark.parametrize("seed", range(6))
+def test_the_shadow_is_the_live_election_when_the_model_says_nothing(clock, seed):
+    draw, state, runner = random.Random(seed), engine_state.EngineState(), shadow.Shadow()
+    floors, lead = set(), 0.0
+    for n in range(600):
+        if n % 25 == 0:
+            lead = draw.uniform(-0.3, 0.3)
+        up = 0.5 + lead + draw.uniform(-0.05, 0.05)
+        scores = {"F": 1.0 - up, "Up": up}
+        if draw.random() < 0.15:   # a floor goes unsolved, now and then for longer than the grace
+            scores.pop(draw.choice(("F", "Up")))
+        if n % 100 == 50:
+            state.collar_run["x"] = [clock["t"] - 9000, clock["t"] + 200]
+        live = _cycle(runner, state, EVEN, clock, step=draw.choice((2.0, 10.0, 40.0)), **scores)
+        own = state.shadow["x"]
+        assert own.floor == state.last_floor.get("x"), n
+        assert own.floor_probability.get("x") == state.floor_probability.get("x"), n
+        assert own.since == state.floor_since.get("x") and own.challenge == state.floor_challenge.get("x"), n
+        floors.add(live)
+    assert floors >= {"F", "Up"}
+
+
+def test_the_shadow_moves_on_its_own_and_the_live_election_does_not_notice(clock):
+    alone, both, runner = engine_state.EngineState(), engine_state.EngineState(), shadow.Shadow()
+    start = clock["t"]
+    lived = [_cycle(shadow.Shadow(), alone, EVEN, clock, F=0.5, Up=0.45) for _ in range(40)]
+    clock["t"] = start
+    assert [_cycle(runner, both, UP, clock, F=0.5, Up=0.45) for _ in range(40)] == lived == ["F"] * 40
+    assert both.shadow["x"].floor == "Up"
+    assert both.floor_probability == alone.floor_probability and both.last_floor == alone.last_floor
+
+
+def test_it_starts_where_the_live_election_stands(clock):
+    state = engine_state.EngineState()
+    for _ in range(5):
+        _cycle(shadow.Shadow(), state, EVEN, clock, F=0.9, Up=0.1)
+    state.shadow.clear()
+    shadow.Shadow().enter(state, "x", "F")
+    own = state.shadow["x"]
+    assert own.floor == "F" and own.since == state.floor_since["x"]
+    assert own.floor_probability["x"] == state.floor_probability["x"] and own.floor_probability["x"] is not state.floor_probability["x"]
+
+
+def test_a_floor_gone_from_the_plan_starts_it_afresh(clock):
+    state, runner = engine_state.EngineState(), shadow.Shadow()
+    for _ in range(40):
+        _cycle(runner, state, UP, clock, F=0.5, Up=0.45)
+    assert state.shadow["x"].floor == "Up"
+    renamed = {"floor": [{**f, "name": {"Up": "Loft"}.get(f["name"], f["name"])} for f in LAYOUT["floor"]]}
+    _cycle(runner, state, {}, clock, layout=renamed, F=0.5, Loft=0.1)
+    assert state.shadow["x"].floor == "F" and "Up" not in state.shadow["x"].floor_probability["x"]
+
+
+def test_a_hold_of_the_live_floor_holds_the_shadow_only_while_it_is_there(clock, monkeypatch):
+    seen = []
+    elect = sextant._elect_floor
+    monkeypatch.setattr(sextant, "_elect_floor", lambda *a, **kw: seen.append((a[1], kw["held"], kw["shut_in"], kw["parked"])) or elect(*a, **kw))
+    monkeypatch.setattr(sextant, "_floor_held", lambda *_a: True)
+    monkeypatch.setattr(sextant, "_companion_holds_floor", lambda *_a: True)
+    state, runner = engine_state.EngineState(), shadow.Shadow()
+    _cycle(runner, state, EVEN, clock, F=0.9, Up=0.1)
+    _cycle(runner, state, EVEN, clock, F=0.9, Up=0.1)
+    assert seen[-1] == seen[-2] == ("F", True, True, False)
+    state.shadow["x"].floor = "Up"
+    _cycle(runner, state, EVEN, clock, F=0.9, Up=0.1)
+    assert seen[-2:] == [("F", True, True, False), ("Up", False, False, False)]
+    monkeypatch.setattr(sextant, "_collar_holds_floor", lambda *_a: True)
+    state.shadow["x"].floor = "Up"
+    _cycle(runner, state, EVEN, clock, F=0.9, Up=0.1)
+    assert seen[-1] == ("Up", False, True, False)
+
+
+def test_the_room_is_the_one_the_spot_was_in_most_of_the_last_half_minute(clock):
+    state, runner = engine_state.EngineState(), shadow.Shadow()
+
+    def room(name, step=8.0):
+        _cycle(runner, state, {"F": (0.1, 1.0, 1.0, name), "Up": (0.1, 1.0, 1.0, "Office")}, clock, step=step, F=0.9, Up=0.1)
+        return state.shadow["x"].room
+
+    assert [room(r) for r in ("Kitchen", "Kitchen", "Hall", "Hall", "Hall")] == ["Kitchen", "Kitchen", "Kitchen", "Hall", "Hall"]
+    assert room("Kitchen", step=60.0) == "Kitchen"
+
+
+# --- What it says, and when it asks ---
+
+def _apart(runner, state, hass, clock, secs, step=10.0, floor="F", room="Kitchen"):
+    for _ in range(int(secs / step)):
+        clock["t"] += step
+        runner.publish(hass, state, "x", floor, room)
+
+
+@pytest.fixture
+def differing(clock):
+    """A runner whose shadow has "x" on Up in the Office."""
+    hass, state, runner = make_hass(), engine_state.EngineState(), shadow.Shadow()
+    runner.model = object()
+    hass.async_create_task = lambda coro: asyncio.run(coro)
+    runner.enter(state, "x", "Up")
+    own = state.shadow["x"]
+    own.room, own.answer = "Office", UP
+    return hass, state, runner
+
+
+def test_what_goes_in_the_log_and_on_the_sensor(differing):
+    hass, state, runner = differing
+    assert runner.publish(hass, state, "x", "F", "Kitchen") == {
+        "floor": "Up", "room": "Office", "spot": [2.0, 1.0], "costs": {"F": 0.3, "Up": 0.1}}
+    state.shadow["x"].answer = {}
+    assert runner.publish(hass, state, "x", "F", "Kitchen") == {"floor": "Up", "room": "Office", "spot": None, "costs": {}}
+
+
+def test_one_event_a_spell_after_five_minutes_apart(differing, clock):
+    hass, state, runner = differing
+    _apart(runner, state, hass, clock, 300)
+    assert hass.events == []
+    _apart(runner, state, hass, clock, 10)
+    assert hass.events == [("sextant_shadow_disagrees", {"thing": "x", "published_floor": "F", "published_room": "Kitchen",
+                                                         "shadow_floor": "Up", "shadow_room": "Office", "last_asked": None})]
+    asked = runner.answers.questions["x"]["t"]
+    _apart(runner, state, hass, clock, 3600)
+    assert len(hass.events) == 1 and runner.answers.counts()["asked"] == 1
+    _apart(runner, state, hass, clock, 10, floor="Up", room="Office")   # they agree: the spell is over
+    _apart(runner, state, hass, clock, 400)
+    assert len(hass.events) == 2 and hass.events[1][1]["last_asked"] == asked
+
+
+def test_a_thing_outside_is_on_neither_floor(differing, clock):
+    hass, state, runner = differing
+    _apart(runner, state, hass, clock, 290)
+    assert runner.publish(hass, state, "x", None, None)["floor"] == "Up"
+    _apart(runner, state, hass, clock, 290)
+    assert hass.events == []
+    runner.publish(hass, state, "x", None, None)
+    assert asyncio.run(runner.answered(hass, "x", "shadow")) is False
+
+
+def test_a_thing_not_placed_for_a_while_starts_its_five_minutes_again(differing, clock):
+    hass, state, runner = differing
+    _apart(runner, state, hass, clock, 290)
+    clock["t"] += 120
+    _apart(runner, state, hass, clock, 290)
+    assert hass.events == []
+
+
+# --- Answers ---
+
+def _answered(runner):
+    return {k: v for k, v in runner.answers.counts().items() if v}
+
+
+def test_an_answer_goes_with_the_question_asked_not_with_what_is_said_by_then(differing, clock):
+    hass, state, runner = differing
+    _apart(runner, state, hass, clock, 320)
+    own = state.shadow["x"]
+    own.floor, own.room = "F", "Hall"
+    _apart(runner, state, hass, clock, 600)
+    assert asyncio.run(runner.answered(hass, "x", "shadow")) is True
+    (kept,) = runner.answers.answers
+    assert kept["published"] == {"floor": "F", "room": "Kitchen"} and kept["shadow"] == {"floor": "Up", "room": "Office"}
+    assert _answered(runner) == {"asked": 1, "shadow_right": 1}
+
+
+def test_two_people_answering_one_question_are_one_answer_the_last(differing, clock):
+    hass, state, runner = differing
+    _apart(runner, state, hass, clock, 320)
+    for answer in ("shadow", "neither"):
+        asyncio.run(runner.answered(hass, "x", answer))
+    assert _answered(runner) == {"asked": 1, "neither": 1}
+
+
+def test_an_answer_nobody_was_asked_for_needs_two_floors_that_differ(differing, clock):
+    hass, state, runner = differing
+    assert asyncio.run(runner.answered(hass, "y", "shadow")) is False
+    _apart(runner, state, hass, clock, 20, floor="Up", room="Office")
+    assert asyncio.run(runner.answered(hass, "x", "shadow")) is False
+    _apart(runner, state, hass, clock, 20)
+    assert asyncio.run(runner.answered(hass, "x", "published")) is True
+    assert _answered(runner) == {"published_right": 1}
+
+
+@pytest.mark.parametrize("floor,count", [("F", "published_right"), ("Up", "shadow_right"), ("Attic", "neither")])
+def test_a_pin_is_an_answer(differing, clock, floor, count):
+    hass, state, runner = differing
+    _apart(runner, state, hass, clock, 20)
+    asyncio.run(runner.pinned(hass, {"id": 7, "entity": "x", "floor": floor}))
+    assert _answered(runner) == {count: 1}
+    asyncio.run(runner.unpinned(hass, 7))
+    assert _answered(runner) == {}
+
+
+def test_a_pin_both_have_right_is_counted_apart(differing, clock):
+    hass, state, runner = differing
+    _apart(runner, state, hass, clock, 20, floor="Up", room="Office")
+    asyncio.run(runner.pinned(hass, {"id": 7, "entity": "x", "floor": "Up"}))
+    assert _answered(runner) == {"both_right": 1}
+
+
+def test_a_pin_of_a_thing_the_shadow_has_not_placed_lately_is_no_answer(differing, clock):
+    hass, state, runner = differing
+    asyncio.run(runner.pinned(hass, {"id": 1, "entity": "x", "floor": "F"}))
+    _apart(runner, state, hass, clock, 20)
+    clock["t"] += 300
+    asyncio.run(runner.pinned(hass, {"id": 2, "entity": "x", "floor": "F"}))
+    asyncio.run(runner.pinned(hass, {"id": 3, "entity": "y", "floor": "F"}))
+    assert _answered(runner) == {}
+
+
+def test_answers_and_the_open_question_survive_a_restart(differing, clock):
+    hass, state, runner = differing
+    _apart(runner, state, hass, clock, 320)
+    asyncio.run(runner.pinned(hass, {"id": 7, "entity": "x", "floor": "Up"}))
+    again = shadow.Shadow()
+    again.answers.load(asyncio.run(load_shadow(hass)))
+    assert again.answers.counts() == runner.answers.counts() and _answered(again) == {"asked": 1, "shadow_right": 1}
+    assert asyncio.run(again.answered(hass, "x", "published")) is True
+    assert _answered(again) == {"asked": 1, "shadow_right": 1, "published_right": 1}
+
+
+@pytest.mark.parametrize("stored", [None, [], {"asked": "3", "answers": {}, "questions": []}, {"answers": [1, {"answer": "maybe"}]}])
+def test_a_damaged_store_starts_empty(stored):
+    runner = shadow.Shadow()
+    runner.answers.load(stored)
+    assert _answered(runner) == {}
+
+
+def test_only_the_newest_answers_are_kept(differing):
+    hass, state, runner = differing
+    runner.answers.load({"asked": 5000, "answers": [{"t": n, "thing": "x", "answer": "shadow"} for n in range(shadow.KEEP_ANSWERS + 5)]})
+    assert len(runner.answers.answers) == shadow.KEEP_ANSWERS and runner.answers.answers[0]["t"] == 5
+    asyncio.run(save_shadow(hass, runner.answers.stored()))
+    assert asyncio.run(load_shadow(hass))["asked"] == 5000
+
+
+# --- The model behind it, and what goes wrong ---
+
+class _House:
+    """Home Assistant with an executor and tasks that run when they are told to."""
+
+    def __init__(self):
+        self.hass, self.tasks = make_hass(), []
+        self.hass.async_create_background_task = self._task
+
+    def _task(self, coro, _name):
+        self.tasks.append(coro)
+        self.done = False
+        return type("Task", (), {"done": lambda _self: self.done})()
+
+    def run(self):
+        for coro in self.tasks:
+            asyncio.run(coro)
+        self.tasks, self.done = [], True
+
+
+def _on(**more):
+    return {**LAYOUT, "tuning": {"shadow_model": "3d"}, **more}
+
+
+@pytest.fixture
+def models(monkeypatch):
+    built = []
+
+    def model(layout, vectors, **_kw):
+        built.append(layout)
+        return types_model(len(built))
+
+    def types_model(n):
+        return type("Model", (), {"n": n, "solve": lambda self, *a, **kw: UP})()
+
+    monkeypatch.setitem(shadow.MODELS, "3d", model)
+    monkeypatch.setattr(sextant._fingerprint_db, "vectors", lambda: {"a": {"b": 1.0}})
+    return built
+
+
+def test_off_builds_nothing_and_asks_nothing(models):
+    house, state, runner = _House(), engine_state.EngineState(), shadow.Shadow()
+    runner.refresh(house.hass, state, LAYOUT, 1)
+    assert house.tasks == [] and runner.question(state, LAYOUT, "x", None, None) is None and state.shadow == {}
+
+
+def test_the_model_is_made_again_for_another_plan_and_every_hour(models, clock):
+    house, state, runner, layout = _House(), engine_state.EngineState(), shadow.Shadow(), _on()
+
+    def refresh(version):
+        runner.refresh(house.hass, state, layout, version)
+        house.run()
+        return runner.model.n
+
+    assert [refresh(1), refresh(1), refresh(2), refresh(2)] == [1, 1, 2, 2]
+    clock["t"] += 3599
+    assert refresh(2) == 2
+    clock["t"] += 1
+    assert refresh(2) == 3
+    runner.refresh(house.hass, state, layout, 3)
+    runner.refresh(house.hass, state, layout, 4)      # one at a time
+    assert len(house.tasks) == 1 and runner.model.n == 3
+    house.run()
+    assert refresh(4) == 5
+
+
+def test_nothing_to_learn_from_yet_is_looked_at_again_soon(models, clock, monkeypatch):
+    monkeypatch.setattr(sextant._fingerprint_db, "vectors", dict)
+    house, state, runner = _House(), engine_state.EngineState(), shadow.Shadow()
+    for _ in range(2):
+        runner.refresh(house.hass, state, _on(), 1)
+        house.run()
+        clock["t"] += 300
+    assert len(models) == 2
+
+
+def test_turned_off_it_forgets_everything_but_the_answers(models, clock):
+    house, state, runner = _House(), engine_state.EngineState(), shadow.Shadow()
+    runner.refresh(house.hass, state, _on(), 1)
+    house.run()
+    runner.enter(state, "x", "F")
+    runner.quiet.add("y")
+    runner.refresh(house.hass, state, LAYOUT, 1)
+    assert runner.model is None and state.shadow == {} and runner.quiet == set()
+    runner.refresh(house.hass, state, _on(), 1)
+    runner.refresh(house.hass, state, LAYOUT, 1)
+    house.run()                                       # built after it was turned off again
+    assert runner.model is None
+
+
+def test_a_model_that_cannot_be_built_is_said_once(models, clock, monkeypatch, caplog):
+    monkeypatch.setitem(shadow.MODELS, "3d", lambda *_a, **_kw: 1 / 0)
+    house, state, runner = _House(), engine_state.EngineState(), shadow.Shadow()
+    for version in (1, 1, 2):
+        runner.refresh(house.hass, state, _on(), version)
+        house.run()
+    assert runner.model is None and caplog.text.count("could not be built") == 1
+
+
+def test_an_error_quiets_the_shadow_of_that_thing_alone_and_is_said_once(clock, caplog):
+    state, runner = engine_state.EngineState(), shadow.Shadow()
+    runner.model = object()
+    assert _cycle(runner, state, ZeroDivisionError("no"), clock, F=0.9, Up=0.1) == "F"
+    assert "x" not in state.shadow and runner.quiet == {"x"}
+    assert runner.question(state, _on(), "x", "F", None) is None
+    assert runner.question(state, _on(), "z", "F", None) is not None
+    assert caplog.text.count("ZeroDivisionError") == 1
+
+
+def test_an_error_of_the_model_costs_the_solves_nothing():
+    results, answer = shadow.solve_beside(lambda jobs: [j * 2 for j in jobs], [1, 2], lambda: 1 / 0)
+    assert results == [2, 4] and isinstance(answer, ZeroDivisionError)
+
+
+def test_the_question_is_this_cycles_readings_and_the_things_own_height_and_level():
+    asked = []
+    state, runner = engine_state.EngineState(), shadow.Shadow()
+    runner.model = type("Model", (), {"solve": lambda self, *a, **kw: asked.append((a, kw))})()
+    layout = _on(thing_heights={"x": 0.3})
+    layout["floor"] = [{"name": "F", "scale": 100.0, "receivers": [
+        {"entity_id": "p1", "address": "AA:01", "distance": 1.0, "raw_distance": 2.5, "quality": 0.5},
+        {"entity_id": "p2", "address": "AA:02", "raw_distance": 2.5}]}]      # not heard now, or dropped
+    runner.question(state, layout, "x", None, None)()
+    runner.question(state, layout, "x", None, {"raw": {"aa:09": 1.0}})()
+    assert asked == [(({"aa:01": 2.5}, {"aa:01": 0.5}, 1.0, 0.3), {}), (({"aa:09": 1.0}, None, 1.0, 0.3), {})]

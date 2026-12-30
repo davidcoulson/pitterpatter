@@ -9,7 +9,7 @@ import logging
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.restore_state import RestoreEntity
 
-from .const import ACCURACY_ENTITY_ID, FIT_ATTRIBUTES, GLOBAL_ENTITY_IDS, HABIT_PAUSES_ENTITY_ID, HOUSEHOLD_FLOOR_ENTITY_ID, PEOPLE_HOME_ENTITY_ID, TOYBOX_ENTITY_IDS  # single source of truth (shared with __init__)
+from .const import ACCURACY_ENTITY_ID, FIT_ATTRIBUTES, GLOBAL_ENTITY_IDS, HABIT_PAUSES_ENTITY_ID, HOUSEHOLD_FLOOR_ENTITY_ID, PEOPLE_HOME_ENTITY_ID, SHADOW_ANSWERS_ENTITY_ID, TOYBOX_ENTITY_IDS  # single source of truth (shared with __init__)
 from . import bermuda_source, robots, world
 from .storage import get_layout
 
@@ -491,6 +491,19 @@ class SextantHabitPausesSensor(SextantPeopleHomeSensor):
         self._attrs = {"pauses": [], "until": None}
 
 
+class SextantShadowAnswersSensor(SextantPeopleHomeSensor):
+    """How often the shadow floor asked (sextant_shadow_disagrees); the attributes count the answers by who was right."""
+
+    _attr_icon = "mdi:scale-balance"
+
+    def __init__(self):
+        super().__init__()
+        self._attr_name = "Shadow Answers"
+        self._attr_unique_id = "sextant_shadow_answers"
+        self.entity_id = SHADOW_ANSWERS_ENTITY_ID
+        self._attrs = {}
+
+
 class SextantAccuracySensor(SensorEntity):
     # Pushed by the positioning cycle; there is nothing for Home Assistant to poll.
     _attr_should_poll = False
@@ -816,6 +829,10 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
         pauses = SextantHabitPausesSensor()
         hass.data["sextant_sensors"][HABIT_PAUSES_ENTITY_ID] = pauses
         new_sensors.append(pauses)
+    if SHADOW_ANSWERS_ENTITY_ID not in hass.data["sextant_sensors"]:
+        answers = SextantShadowAnswersSensor()
+        hass.data["sextant_sensors"][SHADOW_ANSWERS_ENTITY_ID] = answers
+        new_sensors.append(answers)
     for entity in entities:
         ensure_sensors_for_entity(hass, entity, hass.data["sextant_sensors"], new_sensors)
     # A battery sensor already made comes back now, with its last level, not at the tag's next advert:

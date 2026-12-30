@@ -1,0 +1,338 @@
+"""The shadow floor election: a second one beside the published one, scored against what people say.
+
+A pet between two floors is often scored within a hair on both. The shadow repeats each
+thing's floor election with one difference: in a near-tie the scores are leaned towards the
+floor whose best spot explains all the readings best (``model3d``). It publishes nothing of
+its own but two attributes and the election log's ``shadow`` field; when the two floors have
+differed for five minutes it asks (``sextant_shadow_disagrees``), and the answers are counted.
+
+Off by default (tuning ``shadow_model``). The model is asked in the executor, beside the
+floor solves; the second election itself is the engine's own steps and costs microseconds.
+Whatever goes wrong in here is said once and quiets the thing it went wrong for: the
+published election never waits for this one and never reads it.
+"""
+import logging
+import math
+import time
+from collections import Counter, deque
+from importlib import import_module
+
+from . import model3d
+from .const import SHADOW_ANSWERS_ENTITY_ID
+from .storage import save_shadow
+
+_LOGGER = logging.getLogger(__name__)
+
+EVENT = "sextant_shadow_disagrees"
+# The models to choose from: name (the tuning's value) -> made with (layout, vectors, heights=, fade=), and asked with
+# solve(raw, quality, factor, height) -> {floor: (cost, x, y, room)}, in the house's metres. Another goes here.
+MODELS = {"3d": model3d.Model}
+# The runner-up's share of the best score from which the model has a say, and the cost that shrinks a floor's score
+# by e: twice the usual gap between the best floor's cost and the next one's, both measured in one house over 42 hours.
+TIE_RATIO = 0.8
+COST_SCALE = 0.078
+ROOM_SECS = 30.0        # the room is the one the model's spot was in most over this long
+ASK_SECS = 300.0        # apart this long before it asks, once until they agree again
+GAP_SECS = 60.0         # a thing not placed for this long starts its five minutes again
+RELEARN_SECS = 3600.0
+EMPTY_SECS = 300.0      # with no proxy-to-proxy readings to learn from yet, look again this soon
+# shortcut: the oldest answers fall off, and out of the counts; keep running totals once a house answers this many.
+KEEP_ANSWERS = 2000
+ANSWERS = ("published", "shadow", "neither")        # what a person may say
+COUNTED = {"published": "published_right", "shadow": "shadow_right", "neither": "neither", "both": "both_right"}   # a pin may say both
+
+
+def _core():
+    return import_module(__package__)   # the engine, which imports this module
+
+
+def lean(scores, answer):
+    """The live scores, or in a near-tie each times how well its floor explains the readings.
+
+    Left alone when a floor in the running has no answer: the model cannot compare it."""
+    best = sorted(scores.values(), reverse=True)[:2]
+    if len(best) < 2 or best[0] <= 0 or best[1] / best[0] < TIE_RATIO or not all(f in answer for f in scores):
+        return dict(scores)
+    lowest = min(a[0] for a in answer.values())
+    return {f: s * math.exp(-(answer[f][0] - lowest) / COST_SCALE) for f, s in scores.items()}
+
+
+def solve_beside(solve, jobs, question):
+    """(the live solves, the model's answer or what it raised): one trip to the executor for both."""
+    results = solve(jobs)
+    try:
+        return results, question()
+    except Exception as e:  # noqa: BLE001 - the shadow must never cost the thing its position
+        return results, e
+
+
+class _Election:
+    """One thing's shadow election. Its odds are kept by thing name, as the engine's own steps read them off a state."""
+    __slots__ = ("floor_probability", "floor_probability_at", "floor", "since", "challenge", "dark_since", "incumbent",
+                 "answer", "rooms", "room", "apart")
+
+    def __init__(self, state, entity, incumbent):
+        self.floor_probability = {entity: dict(state.floor_probability.get(entity) or {})}
+        self.floor_probability_at = {entity: at} if (at := state.floor_probability_at.get(entity)) is not None else {}
+        self.floor, self.since = incumbent, state.floor_since.get(entity)
+        self.challenge = dict(state.floor_challenge.get(entity) or {}) or None
+        self.dark_since = None
+        self.incumbent = incumbent   # the live floor going into this cycle
+        self.answer = {}             # the model's, this cycle
+        self.rooms = deque()         # (when, the room its spot was in) on this floor, over ROOM_SECS
+        self.room = None
+        self.apart = None            # [since when the two floors differ, when last seen to, whether it has asked]
+
+
+class Answers:
+    """What was asked, and what people said."""
+
+    def __init__(self):
+        self.asked, self.answers, self.questions = 0, [], {}
+
+    def load(self, stored):
+        """What was stored; whatever is not as this module writes it is left out."""
+        stored = stored if isinstance(stored, dict) else {}
+        asked, answers, questions = stored.get("asked"), stored.get("answers"), stored.get("questions")
+        self.asked = asked if isinstance(asked, int) and not isinstance(asked, bool) else 0
+        self.answers = [a for a in answers if isinstance(a, dict) and a.get("answer") in COUNTED][-KEEP_ANSWERS:] if isinstance(answers, list) else []
+        self.questions = {k: q for k, q in questions.items() if isinstance(q, dict) and _both(q) and "t" in q} if isinstance(questions, dict) else {}
+
+    def stored(self):
+        return {"asked": self.asked, "answers": list(self.answers), "questions": dict(self.questions)}
+
+    def counts(self):
+        said = Counter(a["answer"] for a in self.answers)
+        return {"asked": self.asked, **{name: said[answer] for answer, name in COUNTED.items()}}
+
+    def ask(self, thing, said):
+        self.asked += 1
+        self.questions[thing] = said
+
+    def add(self, thing, answer, said, **where):
+        self.answers = [*self.answers, {"t": time.time(), "thing": thing, "answer": answer,
+                                        "published": said["published"], "shadow": said["shadow"], **where}][-KEEP_ANSWERS:]
+
+
+def _both(said):
+    return isinstance(said.get("published"), dict) and isinstance(said.get("shadow"), dict)
+
+
+def _floors(said):
+    return said["published"].get("floor"), said["shadow"].get("floor")
+
+
+class Shadow:
+    """The model, who it is quiet for, and the answers. Each thing's election is in the engine's state (``state.shadow``)."""
+
+    def __init__(self):
+        self.model = None
+        self.quiet = set()       # things it went wrong for
+        self.answers = Answers()
+        self.said = {}           # thing -> what the two said last: {"t", "published": {floor, room}, "shadow": {floor, room}}
+        self._made = None        # (setting, layout version) the model is of, or is being made for
+        self._again_at = 0.0
+        self._task = None
+        self._failed = False
+
+    # --- The model ---
+
+    def refresh(self, hass, state, layout, version):
+        """Once a cycle: make the model again for another plan and every hour, off the loop. The old one serves meanwhile."""
+        core = _core()
+        kind = core._tuning(layout, "shadow_model")
+        if kind == "off":
+            if self._made is not None:
+                self.model = self._made = None
+                self.quiet.clear()
+                self.said.clear()
+                state.shadow.clear()
+            return
+        now = time.time()
+        if (self._task is not None and not self._task.done()) or (self._made == (kind, version) and now < self._again_at):
+            return
+        vectors = core._fingerprint_db.vectors()
+        self._made, self._again_at = (kind, version), now + (RELEARN_SECS if vectors else EMPTY_SECS)
+        self._task = hass.async_create_background_task(self._make(hass, self._made, layout, vectors), "sextant shadow model")
+
+    async def _make(self, hass, made, layout, vectors):
+        core = _core()
+        heights = {core._thing_height(layout, e) for e in {*(layout.get("thing_heights") or {}), *(layout.get("thing_classes") or {}), None}}
+        try:
+            model = await hass.async_add_executor_job(
+                lambda: MODELS[made[0]](layout, vectors, heights=tuple(heights), fade=core._close_fade_params(layout)))
+            self._failed = False
+        except Exception:  # noqa: BLE001 - no model, no shadow
+            model = None
+            if not self._failed:
+                self._failed = True
+                _LOGGER.exception("The shadow floor model could not be built")
+        if self._made == made:
+            self.model = model
+
+    def question(self, state, layout, entity, incumbent, replay_in):
+        """What to ask the model about ``entity`` this cycle, for the executor; None when it has no shadow."""
+        core = _core()
+        if self.model is None or entity in self.quiet or core._tuning(layout, "shadow_model") == "off":
+            return None
+        try:
+            raw, quality = (replay_in["raw"], replay_in.get("q")) if replay_in is not None else core._raw_readings(layout)
+            factor = core._thing_distance_factor(layout, entity) * core._applied_range_scale(layout, entity)
+            height, model = core._thing_height(layout, entity), self.model
+            self.enter(state, entity, incumbent)
+        except Exception as e:  # noqa: BLE001
+            self._quieten(state, entity, e)
+            return None
+        return lambda: model.solve(raw, quality or None, factor, height)
+
+    def _quieten(self, state, entity, error):
+        self.quiet.add(entity)
+        self.said.pop(entity, None)
+        state.shadow.pop(entity, None)
+        _LOGGER.error("No more shadow floor for %s until Sextant restarts", entity, exc_info=error)
+
+    # --- The election ---
+
+    def enter(self, state, entity, incumbent):
+        """Before the live election: a thing seen for the first time starts where the live one stands."""
+        own = state.shadow.get(entity)
+        if own is None:
+            own = state.shadow[entity] = _Election(state, entity, incumbent)
+        own.incumbent = incumbent
+
+    def elect(self, case, answer):
+        """After the live election ``case``: the same on the leaned scores, for ``question``'s answer (or its error)."""
+        own = case.state.shadow.get(case.entity)
+        if answer is None or own is None:
+            return
+        try:
+            if isinstance(answer, Exception):
+                raise answer
+            self._elect(own, case, answer)
+        except Exception as e:  # noqa: BLE001
+            self._quieten(case.state, case.entity, e)
+
+    def _elect(self, own, c, answer):
+        core, entity = _core(), c.entity
+        own.answer = answer
+        # The holds that come of the live floor's room hold the shadow while it is on that floor; the collar's always does.
+        same = own.floor == own.incumbent
+        incumbent = c.incumbent if same else own.floor
+        if own.floor is not None and own.floor not in c.valid_floors:
+            own.floor_probability.clear()
+            own.floor_probability_at.clear()
+            own.floor = own.since = own.challenge = own.dark_since = incumbent = None
+        if not same and incumbent not in c.scores and incumbent in own.floor_probability.get(entity, {}):
+            own.dark_since = own.dark_since or c.now
+            if c.now - own.dark_since < core.FLOOR_DARK_GRACE_S:
+                return
+            incumbent = None
+        own.dark_since = None
+        scores = lean(c.scores, answer)
+        probs = core._update_floor_probabilities(
+            own, entity, scores, c.valid_floors, now=c.now,
+            smoothing=core._class_tuning(c.layout, entity, "floor_smoothing_class", core.FLOOR_PROB_SMOOTHING))
+        shut_in = same and c.shut_in
+        collar = not shut_in and core._collar_holds_floor(c.state, c.layout, entity, c.now)
+        tenure = max(0.0, c.now - (c.now if own.since is None else own.since))
+        margin, switch_secs = core._floor_margin(c.layout, entity, tenure, shut_in)
+        floor, own.challenge = core._elect_floor(
+            probs, incumbent, scores, own.challenge, now=c.now, switch_secs=switch_secs, margin=margin, scores=scores,
+            held=same and c.held, shut_in=bool(shut_in or (same and c.companion) or collar), parked=same and c.parked)
+        if floor is None:
+            return
+        if floor != own.floor:
+            own.floor, own.since, own.room = floor, c.now, None
+            own.rooms.clear()
+        if floor in answer:
+            own.rooms.append((c.now, answer[floor][3]))
+        while own.rooms and c.now - own.rooms[0][0] > ROOM_SECS:
+            own.rooms.popleft()
+        if own.rooms:
+            own.room = Counter(room for _t, room in reversed(own.rooms)).most_common(1)[0][0]   # the later of two level ones
+
+    # --- What it says ---
+
+    def publish(self, hass, state, entity, floor, room):
+        """The election log's ``shadow`` field, or None without one. ``floor`` and ``room`` are the published ones, None for a
+        thing outside: it is on neither floor, so there is nothing to ask. Asks when they have differed long enough."""
+        own = state.shadow.get(entity)
+        if own is None or own.floor is None or self.model is None:
+            return None
+        try:
+            self._compare(hass, own, entity, floor, room)
+            spot = own.answer.get(own.floor)
+            return {"floor": own.floor, "room": own.room, "spot": None if spot is None else [round(spot[1], 2), round(spot[2], 2)],
+                    "costs": {f: round(a[0], 4) for f, a in own.answer.items()}}
+        except Exception as e:  # noqa: BLE001
+            self._quieten(state, entity, e)
+            return None
+
+    def _compare(self, hass, own, entity, floor, room):
+        now = time.time()
+        if floor is None:
+            self.said.pop(entity, None)
+            own.apart = None
+            return
+        said = self.said[entity] = {"t": now, "published": {"floor": floor, "room": room}, "shadow": {"floor": own.floor, "room": own.room}}
+        if floor == own.floor:
+            own.apart = None
+            return
+        if own.apart is None or now - own.apart[1] > GAP_SECS:
+            own.apart = [now, now, False]
+        own.apart[1] = now
+        if own.apart[2] or now - own.apart[0] < ASK_SECS:
+            return
+        own.apart[2] = True
+        last = self.answers.questions.get(entity)
+        self.answers.ask(entity, said)
+        hass.bus.async_fire(EVENT, {"thing": entity, "published_floor": floor, "published_room": room,
+                                    "shadow_floor": own.floor, "shadow_room": own.room,
+                                    "last_asked": last["t"] if last else None})   # for whoever limits how often a person is asked
+        hass.async_create_task(save_shadow(hass, self.answers.stored()))
+
+    def show(self, hass):
+        """The counts, on their sensor."""
+        counts = self.answers.counts()
+        _core().update_sextant_sensor_state(hass, SHADOW_ANSWERS_ENTITY_ID, counts.pop("asked"), counts)
+
+    # --- What people say ---
+
+    def _said_now(self, thing):
+        said = self.said.get(thing)
+        return said if said is not None and time.time() - said["t"] <= GAP_SECS else None
+
+    async def answered(self, hass, thing, answer) -> bool:
+        """Keep a person's answer about ``thing``: to the last question asked, else to what the two say now. False with neither.
+
+        A second answer to one question takes the place of the first."""
+        question, now = self.answers.questions.get(thing), self._said_now(thing)
+        if now is not None and _floors(now)[0] == _floors(now)[1]:
+            now = None
+        done = question is not None and any(a.get("question") == question["t"] and a.get("thing") == thing for a in self.answers.answers)
+        if question is None or (done and now is not None and _floors(now) != _floors(question)):
+            if now is None:
+                return False
+            self.answers.add(thing, answer, now)
+        else:
+            self.answers.answers = [a for a in self.answers.answers if a.get("question") != question["t"] or a.get("thing") != thing]
+            self.answers.add(thing, answer, question, question=question["t"])
+        await save_shadow(hass, self.answers.stored())
+        return True
+
+    async def pinned(self, hass, mark):
+        """A pin saved by hand says where the thing is: an answer, if the shadow has placed it just now."""
+        said = self._said_now(mark["entity"])
+        if said is None:
+            return
+        published, shadow = (floor == mark["floor"] for floor in _floors(said))
+        self.answers.add(mark["entity"], "both" if published and shadow else "published" if published else "shadow" if shadow else "neither",
+                         said, pin=mark["id"])
+        await save_shadow(hass, self.answers.stored())
+
+    async def unpinned(self, hass, mark_id):
+        """The pin was deleted: a slip of the finger is no answer."""
+        kept = [a for a in self.answers.answers if a.get("pin") != mark_id]
+        if len(kept) < len(self.answers.answers):
+            self.answers.answers = kept
+            await save_shadow(hass, self.answers.stored())

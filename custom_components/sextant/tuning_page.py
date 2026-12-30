@@ -77,6 +77,7 @@ PAGE = {
         "floor_proximity_near_m": ("Nearest proxy alone under (m)", "a floor whose nearest proxy reads under this, and at most half the nearest reading on any other floor, is scored on that proxy alone, not the average; 0 = off"),
         "habit_floor_weight": ("Floor routine", "how much the floor a thing is usually on at this hour counts in its floor election (per class on the Things page); 0 = off"),
         "habit_floor_min_share": ("Floor routine gate", "the floor routine applies only at an hour when one floor has at least this share of the thing's time; 0 = always"),
+        "shadow_model": ("Shadow floor", "a second floor election beside the published one, which changes nothing but says where it differs and asks who is right: 3d leans a near-tie to the floor whose best spot explains every proxy's reading best; off = nothing runs"),
     },
     "People": {
         "exit_quiet_secs": ("Gone out after (s)", "a person last heard in a room with an outside door reads Outside once quiet this long; 0 = off"),

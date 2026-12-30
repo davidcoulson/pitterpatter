@@ -125,6 +125,7 @@ needs no state to compare. Those of people come with the add-on
 |---|---|---|
 | `sextant_room_occupancy_changed` | a room's occupancy `state` changes between `clear`, `occupied` and `extended` (not in the first five minutes after a restart, nor for a room's first reading) | `entity_id`, `room`, `floor`, `area_id`, `state`, `previous`, `people`, `pets`, `sources`, `mode`, `dark`, `asleep` |
 | `sextant_layout_changed` | a save changes how a floor is drawn (the editor, `update_layout`, `import_layout`, a snapshot restore); calibration writing corrections does not count | `floors` (names of the floors added, removed or changed), `version` (the layout version to fetch with `sextant/layout/get`), `source` (`sextant`, or the `source` an import named) |
+| `sextant_shadow_disagrees` | with `shadow_model` on, the published floor of a thing and the [shadow's](positioning.md#the-shadow-floor) have differed for five minutes; once until they agree again | `thing` (the slug before `_sextant_room`), `published_floor`, `published_room`, `shadow_floor`, `shadow_room` (a room can be null), `last_asked` (when it last asked about this thing, in Unix seconds, or null) |
 
 ## Rooms
 
@@ -238,6 +239,11 @@ them.
 with `pauses` listing each one's end and what it covers and `until` the
 last end; 0 means the routines are in use.
 
+`sensor.sextant_shadow_answers` counts how often the
+[shadow floor](positioning.md#the-shadow-floor) has asked, with the answers
+as attributes: `published_right`, `shadow_right`, `neither`, and
+`both_right` for truth pins on the floor both had chosen.
+
 Where a thing usually is at this hour (its routine, the same counts the
 habit pulls use) is on its floor, room and spot sensors: `usual_floor` on
 `_sextant_floor`; `usual_floor` and `usual_room` on `_sextant_room`;
@@ -325,6 +331,7 @@ adds the calibration services, `sextant.start_calibration` and the rest.
 | `sextant.set_floor_bias_field` | `floor`, `action` (`flat` / `paint` / `clear`), `value`, `area` or `points`, `mode`, `cell_m` | shape a floor's election bias by place; see [bias fields](positioning.md). Returns the field's shape |
 | `sextant.set_tuning` | `settings`, `reset` | any [tuning key](tuning.md#tuning-reference); an unknown key or out-of-range value is refused with the allowed range |
 | `sextant.release` | `thing` (the slug before `_sextant_room`) | let a thing go from a room or floor it is wrongly held in (a stationary lock, or shut in behind a door Sextant never saw open); the next update places it afresh. Each thing's device has a **Release** button (`button.<thing>_sextant_release`) that does the same |
+| `sextant.shadow_answer` | `thing` (as the event gives it), `answer` (`published`, `shadow` or `neither`) | say which floor a thing was really on, after `sextant_shadow_disagrees`; the answer is kept with what both said. Refused when there is nothing to answer |
 | `sextant.record_cycles` | `hours` (24), `max_mb` (4096), `stop` | write down what the positioning reads, for a set time; see [recording cycles](tuning.md#recording-cycles) |
 | `sextant.get_map` | `floor` (optional) | returns the plan in metres (rooms with outlines, areas, neighbours, spots and proxies; no-go areas; access points; mmWave) and who and what is where now: every person and pet, and every thing with its room, spot, position and confidence. A floor with no scale yet comes back in pixels. For scripts, templates and an LLM that wants the house as data |
 
@@ -345,4 +352,57 @@ data:
 # Believe an upstairs fix that lands on the catwalk; doubt one out in the void.
 action: sextant.set_floor_bias_field
 data: {floor: Second Floor, action: paint, area: Catwalk, value: 1.4}
+```
+
+## Asking which floor is right
+
+With `shadow_model` on, the first of these automations asks a phone where a thing is once the [two floors](positioning.md#the-shadow-floor) have differed for five minutes: at most once an hour for each thing, and not at night. The second hands the button pressed to `sextant.shadow_answer`, however late it comes. Put in your own notify action and hours.
+
+```yaml
+alias: Ask which floor is right
+mode: queued
+max: 20
+triggers:
+  - trigger: event
+    event_type: sextant_shadow_disagrees
+conditions:
+  - condition: time
+    after: "08:00:00"
+    before: "22:00:00"
+  - condition: template
+    value_template: "{{ now().timestamp() - (trigger.event.data.last_asked or 0) >= 3600 }}"
+actions:
+  - variables:
+      asked: "{{ trigger.event.data }}"
+      published: "{{ asked.published_room or 'somewhere' }} ({{ asked.published_floor }})"
+      shadow: "{{ asked.shadow_room or 'somewhere' }} ({{ asked.shadow_floor }})"
+  - action: notify.mobile_app_phone
+    data:
+      title: "Where is {{ asked.thing }}?"
+      message: "{{ published }} or {{ shadow }}?"
+      data:
+        tag: "sextant-shadow-{{ asked.thing }}"
+        actions:
+          - action: "SEXTANT_SHADOW|published|{{ asked.thing }}"
+            title: "{{ published }}"
+          - action: "SEXTANT_SHADOW|shadow|{{ asked.thing }}"
+            title: "{{ shadow }}"
+          - action: "SEXTANT_SHADOW|neither|{{ asked.thing }}"
+            title: Neither
+```
+
+```yaml
+alias: Keep the answer about a floor
+mode: queued
+triggers:
+  - trigger: event
+    event_type: mobile_app_notification_action
+conditions:
+  - condition: template
+    value_template: "{{ trigger.event.data.action.startswith('SEXTANT_SHADOW|') }}"
+actions:
+  - action: sextant.shadow_answer
+    data:
+      answer: "{{ trigger.event.data.action.split('|')[1] }}"
+      thing: "{{ trigger.event.data.action.split('|')[2] }}"
 ```

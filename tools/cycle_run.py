@@ -97,7 +97,7 @@ NOT_PLAYED = {
 STORES = {
     "store.layout": "sextant", "store.truth": "sextant_truth", "store.fp_gains": "sextant_fingerprint_gains",
     "store.fp_refs": "sextant_fingerprint_refs", "store.wifi_heat": "sextant_wifi_heat", "store.habits": "sextant_habits",
-    "store.runtime": "sextant_runtime",
+    "store.runtime": "sextant_runtime", "store.shadow": "sextant_shadow",
 }
 
 
