@@ -825,16 +825,17 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
     # A vacuum lined up with a floor that Home Assistant does not have now gets no sensors, but keeps their
     # registry entries, renamed or not, with what the user set on them. Not one whose lining up has no fit now.
     away = set(robots.robot_things(get_layout(hass))) - set(entities)
+    kept = _KEPT_ENTITY_IDS if shadow.is_on(get_layout(hass)) else _KEPT_ENTITY_IDS - {SHADOW_ANSWERS_ENTITY_ID}
     # Bermuda's own answer: it reports nothing for a moment while it reloads, and None when it could not load.
     if known:
         stale_sextant_ids = [
             entry.entity_id
             for entry in entity_registry.entities.values()
             if entry.platform == "sextant" and entry.entity_id not in expected_entity_ids
-            and entry.entity_id not in _KEPT_ENTITY_IDS  # keep the global sensors
+            and entry.entity_id not in kept  # keep the global sensors
             and not (away and thing_of_unique_id(entry.unique_id) in away)
             # One the user renamed: a global one gets its fixed id back below, with everything set on its registry entry.
-            and not (entry.entity_id.startswith("sensor.") and f"sensor.{entry.unique_id}" in _KEPT_ENTITY_IDS)
+            and not (entry.entity_id.startswith("sensor.") and f"sensor.{entry.unique_id}" in kept)
             and not (isinstance(entry.unique_id, str) and (
                 entry.unique_id.startswith(person_prefixes)
                 or (entry.unique_id.startswith(room_prefixes) and entry.entity_id.startswith("binary_sensor."))
@@ -873,8 +874,6 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
         hass.data["sextant_sensors"][HABIT_PAUSES_ENTITY_ID] = pauses
         new_sensors.append(pauses)
     _ensure_shadow_answers(hass, hass.data["sextant_sensors"], new_sensors)
-    if not shadow.is_on(get_layout(hass)) and entity_registry.async_get_entity_id("sensor", "sextant", "sextant_shadow_answers"):
-        _remove_sensor(hass, SHADOW_ANSWERS_ENTITY_ID, "sextant_shadow_answers")   # turned off while Sextant was not running
     for entity in entities:
         ensure_sensors_for_entity(hass, entity, hass.data["sextant_sensors"], new_sensors)
     # A battery sensor already made comes back now, with its last level, not at the tag's next advert:
