@@ -148,6 +148,7 @@ class Shadow:
         self._task = None
         self._failed = False
         self._unread = None      # True: the store has not been read, and is not written over; None: not tried yet
+        self._deleted = []       # the pins deleted before it was: their answers may be in it
 
     # --- The model ---
 
@@ -339,8 +340,9 @@ class Shadow:
             stored = await load_shadow(hass)
             if stored is None:
                 return
-            new = self.answers.asked or self.answers.answers
+            new = self.answers.asked or self.answers.answers or self._deleted
             self.answers.load(stored)
+            self.answers.answers = [a for a in self.answers.answers if a.get("pin") not in self._deleted]
             self._unread = False
         except Exception:  # noqa: BLE001 - Sextant starts without them
             _LOGGER.exception("The shadow floor's answers could not be read")
@@ -404,6 +406,8 @@ class Shadow:
 
     async def unpinned(self, hass, mark_id):
         """The pin was deleted: a slip of the finger is no answer."""
+        if self._unread is not False:
+            self._deleted.append(mark_id)
         kept = [a for a in self.answers.answers if a.get("pin") != mark_id]
         if len(kept) < len(self.answers.answers):
             self.answers.answers = kept

@@ -430,6 +430,34 @@ def test_what_is_said_before_the_store_is_read_is_added_to_it(differing, clock, 
     assert _answered(asyncio.run(setup())) == _answered(runner) == {"asked": 9, "shadow_right": 1}
 
 
+@pytest.mark.parametrize("failed", [False, True])
+def test_a_pin_deleted_before_the_store_is_read_takes_its_answer_with_it(differing, monkeypatch, failed):
+    """During the first read, or after one that failed. The other pin's answer stays."""
+    hass, _state, runner = differing
+    said = {"published": {"floor": "F"}, "shadow": {"floor": "Up"}, "thing": "x", "t": 1.0}
+    before = {"asked": 0, "answers": [{**said, "answer": "shadow", "pin": 1}, {**said, "answer": "published", "pin": 2}], "questions": []}
+    asyncio.run(save_shadow(hass, before))
+
+    async def setup():
+        if failed:
+            hass._store_raise_on_load = {storage.STORAGE_KEY_SHADOW}
+            await runner.load(hass)
+            hass._store_raise_on_load = set()
+            await runner.unpinned(hass, 1)
+            return await runner.load(hass)
+
+        async def reading():
+            await runner.unpinned(hass, 1)
+            return before
+
+        monkeypatch.setattr(storage._shadow_store(hass), "async_load", reading)
+        await runner.load(hass)
+
+    asyncio.run(setup())
+    assert [a["pin"] for a in runner.answers.answers] == [2]
+    assert [a["pin"] for a in hass._store_backing[storage.STORAGE_KEY_SHADOW]["answers"]] == [2]
+
+
 def test_a_house_that_never_asked_has_no_store_made_for_it(differing):
     hass, _state, _runner = differing
     asyncio.run(shadow.Shadow().close(hass))
