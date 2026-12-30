@@ -195,6 +195,7 @@ def room_options(zone) -> dict:
             "inputs": inputs, "door": door[0] if door else None,
             # Sensors that keep an occupied room on but never turn an empty one on (a TV, a flappy tracker).
             "keep": [e for e in specs(zone.get("keep")) if e not in inputs],
+            "witness": _entity_ids(zone.get("witness")),   # entities that name the thing that is there (witness.py)
             # The room's mode (mode_of), whether it is dark (is_dark) and whether someone sleeps there, each from one entity.
             "mode_entity": mode[0] if mode else None,
             "mode_label": label.strip()[:40] if isinstance(label, str) and label.strip() else None,

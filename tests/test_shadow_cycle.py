@@ -246,6 +246,7 @@ def test_the_sensor_counts(runner):
     runner.show(hass)
     sensor = hass.data["sextant_sensors"][SHADOW_ANSWERS_ENTITY_ID]
     assert sensor._attrs.pop("card")["answers"] == 0   # what was tapped on the dashboard card, counted apart
+    assert sensor._attrs.pop("witness")["answers"] == 0   # and what the rooms' witnesses said
     assert sensor._state == 0 and sensor._attrs == {"published_right": 0, "shadow_right": 0, "neither": 1, "both_right": 0, "barometer_published_right": 0, "barometer_shadow_right": 0,
                                                        "standard_right": 0, "tie_breaker_right": 0, "barometer_standard_right": 0, "barometer_tie_breaker_right": 0}
 

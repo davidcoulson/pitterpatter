@@ -256,7 +256,8 @@ answers are counted. What people tapped on the
 the attribute `card`: `answers`, and for `published`, `shadow` (the other of the two),
 `standard`, `tie_breaker`, `raw` (the 3D model alone) and `barometer` how often each was right and wrong,
 as `floor_right`, `floor_wrong`, `room_right` and `room_wrong` (the barometer
-has floors only).
+has floors only). The attribute `witness` has the same for the visits named by
+a [room's witness](voice.md#per-room-timing-other-sensors-a-door).
 
 Where a thing usually is at this hour (its routine, the same counts the
 habit pulls use) is on its floor, room and spot sensors: `usual_floor` on

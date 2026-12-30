@@ -1,5 +1,7 @@
 """What each model says of a thing now, and which of them a person said was right on the dashboard card.
 
+A room's witness (witness.py) answers here too, under a source of its own.
+
 The shadow's own answers (shadow.py) come of the times two floors differ. These come of whenever somebody looks: the
 card shows what every model says, and the tap keeps the true place with what each model was showing.
 
@@ -14,8 +16,9 @@ OUTSIDE = "Outside"
 MODELS = ("published", "shadow", "raw", "barometer")   # a barometer knows the floor alone
 NAMED = ("standard", "tie_breaker")   # the two of which one is "published" and the other "shadow"
 STALE_SECS = 300.0   # an answer to what was shown longer ago than this is about another moment
-# shortcut: the oldest answers fall off, and out of the counts; keep running totals once a house answers this many.
+# shortcut: the oldest answers of each source fall off, and out of the counts; keep running totals once a house answers this many.
 KEEP = 2000
+SOURCES = (None, "witness")   # who answered: a person on the card, or a room's witness
 
 
 def place(floor, room):
@@ -69,19 +72,25 @@ def _tally(answers):
 
 def _is_answer(a) -> bool:
     truth = a.get("truth") if isinstance(a, dict) else None
-    return (isinstance(truth, dict) and a.get("model") in (None, "3d") and type(a.get("id")) is int and isinstance(a.get("thing"), str)
+    return (isinstance(truth, dict) and a.get("model") in (None, "3d") and a.get("source") in SOURCES
+            and type(a.get("id")) is int and isinstance(a.get("thing"), str)
             and all(type(a.get(k)) in (int, float) for k in ("t", "shown")) and is_said(a.get("said"))
             and all(truth.get(k, 0) is None or isinstance(truth.get(k, 0), str) for k in ("floor", "room")))
 
 
+def _display(a):
+    """What an answer is to; one source answers it once, and one witness."""
+    return a["thing"], a["shown"], a.get("source"), a.get("entity")
+
+
 class Feedback:
     """The models' answers now, and the people's: {"id", "t", "thing", "shown": the ``t`` of what was on the card, "truth", "said"},
-    with "model": "3d" when the published one was the 3D model's."""
+    with "model": "3d" when the published one was the 3D model's, and a witness's with its "source" and "entity"."""
 
     def __init__(self):
         self.now = {}        # thing -> {"t", "said": {model: place}, "at": {model: {"floor", "cords"}} of those with a position, "model": "3d" when that was published, "why" when it should have been}, as the last cycle that placed it left them
         self.answers = []    # oldest first
-        self.tally = _tally([])
+        self.tally = self.witnessed = _tally([])   # of the card's, and of the witnesses'
         self._undone = set()   # taken back before the store they may be in was read
         self._last_id = 0
 
@@ -106,10 +115,11 @@ class Feedback:
             self.now[thing]["at"] = at
 
     def add(self, thing, shown, said, truth, t, **by):
-        """Keep an answer. -> (it, the id of the one it takes the place of: another tap on the same display)."""
-        replaced = next((a["id"] for a in self.answers if (a["thing"], a["shown"]) == (thing, shown)), None)
+        """Keep an answer, ``by`` the "model" that was published when not the standard one, and the "source" and "entity" of a witness's. -> (it, the id of the one it takes the place
+        of: another tap on the same display)."""
         self._last_id = max(self._last_id + 1, int(t * 1000))
         answer = {"id": self._last_id, "t": t, "thing": thing, "shown": shown, "truth": truth, "said": said, **by}
+        replaced = next((a["id"] for a in self.answers if _display(a) == _display(answer)), None)
         self._keep([a for a in self.answers if a["id"] != replaced] + [answer])
         return answer, replaced
 
@@ -126,15 +136,20 @@ class Feedback:
     def load(self, stored):
         """What was stored, before what was said since; whatever is not as this module writes it is left out."""
         stored = [a for a in stored if _is_answer(a) and a["id"] not in self._undone] if isinstance(stored, list) else []
-        self._keep(list({(a["thing"], a["shown"]): a for a in [*stored, *self.answers]}.values()))
+        self._keep(list({_display(a): a for a in [*stored, *self.answers]}.values()))
         self._last_id = max([self._last_id, *(a["id"] for a in self.answers)])
+
+    def stored(self):
+        """The witnesses' under a name of their own: a Sextant from before them would take them for taps."""
+        return {"card": [a for a in self.answers if not a.get("source")], "witness": [a for a in self.answers if a.get("source")]}
 
     def unsaved(self) -> bool:
         return bool(self.answers or self._undone)
 
     def _keep(self, answers):
-        self.answers = answers[-KEEP:]
-        self.tally = _tally(self.answers)
+        of = {source: [a for a in answers if a.get("source") == source][-KEEP:] for source in SOURCES}
+        self.answers = sorted((a for some in of.values() for a in some), key=lambda a: a["id"])
+        self.tally, self.witnessed = _tally(of[None]), _tally(of["witness"])
 
 
 def refusal(layout, msg, now):
