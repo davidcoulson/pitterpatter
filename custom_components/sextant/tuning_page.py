@@ -78,6 +78,7 @@ PAGE = {
         "habit_floor_weight": ("Floor routine", "how much the floor a thing is usually on at this hour counts in its floor election (per class on the Things page); 0 = off"),
         "habit_floor_min_share": ("Floor routine gate", "the floor routine applies only at an hour when one floor has at least this share of the thing's time; 0 = always"),
         "shadow_model": ("Shadow floor", "a second floor election beside the published one, which changes nothing but says where it differs and asks who is right: 3d leans a near-tie to the floor whose best spot explains every proxy's reading best; off = nothing runs"),
+        "shadow_classes": ("Shadow floor for", "the classes of thing it runs for and gives its two floor sensors, the raw 3D floor and the tie-breaker's; Pet and Bag stand for every kind of them"),
     },
     "People": {
         "exit_quiet_secs": ("Gone out after (s)", "a person last heard in a room with an outside door reads Outside once quiet this long; 0 = off"),

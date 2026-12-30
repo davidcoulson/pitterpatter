@@ -86,6 +86,46 @@ def test_setup_creates_sensors_and_the_accuracy_diagnostic(tmp_path, monkeypatch
     assert len(added) == 2 * len(sn.SENSOR_KINDS) + len(MADE) and "state_changed" in hass.bus.listeners
 
 
+SHADOWED = {"floor": [], "thing_classes": {"cat": "cat", "purse": "purse"}, "tuning": {"shadow_model": "3d"}}
+RAW, TIE = "sensor.cat_sextant_raw_3d_floor", "sensor.cat_sextant_tie_breaker_floor"
+
+
+def _extra(hass):
+    return {e for e in hass.data["sextant_sensors"] if e not in GLOBAL_ENTITY_IDS and not e.endswith(tuple(k for k, _ in sn.SENSOR_KINDS))}
+
+
+def test_the_shadows_two_floor_sensors_are_there_for_its_classes_while_it_is_on(tmp_path, monkeypatch):
+    hass = _hass(tmp_path, tracked={"cat", "purse"})
+    _patch_bermuda(monkeypatch, hass)
+    layout = {**SHADOWED, "tuning": {}}
+    monkeypatch.setattr(sn, "get_layout", lambda _hass: layout)
+    reg = er.async_get(hass)
+    _made, add = _added()
+    run(sn.async_setup_entry(hass, None, add))
+    assert _extra(hass) == set()
+    layout = SHADOWED   # turned on while it runs
+    sn.ensure_sensors_for_things(hass, ["cat", "purse"])
+    assert _extra(hass) == {RAW, TIE}
+    assert hass.data["sextant_sensors"][RAW].name == "cat Sextant Raw 3D Floor" and hass.data["sextant_sensors"][TIE].unique_id == "sextant_tie_breaker_floor_cat"
+    for entity_id, kind in ((RAW, "raw_3d_floor"), (TIE, "tie_breaker_floor")):
+        reg.add(entity_id, unique_id=f"sextant_{kind}_cat")
+        assert sn.thing_of_unique_id(f"sextant_{kind}_cat") == "cat"
+    hass.data["sextant_sensors"].clear()   # a restart: they are made at once, heard or not
+    run(sn.async_setup_entry(hass, None, add))
+    assert _extra(hass) == {RAW, TIE} and reg.async_get(RAW) is not None
+    layout = {**SHADOWED, "tuning": {"shadow_model": "3d", "shadow_classes": ["dog"]}}
+    sn.ensure_sensors_for_things(hass, [])
+    assert _extra(hass) == set() and reg.async_get(RAW) is reg.async_get(TIE) is None
+
+
+def test_off_at_a_restart_the_shadows_sensors_are_gone(tmp_path, monkeypatch):
+    hass = _hass(tmp_path, tracked={"cat"})
+    _patch_bermuda(monkeypatch, hass)
+    er.async_get(hass).add(RAW, unique_id="sextant_raw_3d_floor_cat")
+    run(sn.async_setup_entry(hass, None, _added()[1]))
+    assert er.async_get(hass).async_get(RAW) is None and _extra(hass) == set()
+
+
 def test_setup_nests_under_the_bermuda_device_when_it_can_find_one(tmp_path, monkeypatch):
     hass = _hass(tmp_path, tracked={"cat"})
     _patch_bermuda(monkeypatch, hass)

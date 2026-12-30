@@ -40,6 +40,21 @@ test("groups come in the order sent, Other last, with the server's labels and he
   assert.match(field.zone_switch_secs, /Server's own name.*from the server Default 20\./);
 });
 
+test("a list of thing classes has a switch for each class, and is sent as a list only when it differs", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const spec = { kinds: { default: ["cat", "dog"], type: "list", label: "Runs for", help: "the classes" } };
+  const drawn = (tuning) => groups(page(spec, { _tuning: tuning }).el)[0][1][0][1];
+  assert.match(drawn({}), /Default cat, dog\./);
+  assert.match(drawn({}), /Watch/);
+  assert.doesNotMatch(drawn({ kinds: ["dog", "cat"] }), /changed/, "the order says nothing");
+  assert.match(drawn({ kinds: [] }), /changed/);
+  for (const [kinds, want] of [[["dog", "cat"], {}], [["cat"], { kinds: ["cat"] }], [[], { kinds: [] }]]) {
+    const { el, sent } = page(spec, { _tuning: { kinds } });
+    await el._saveTuning();
+    assert.deepEqual(sent[0].settings, want);
+  }
+});
+
 test("a group may have any name", () => {
   assert.deepEqual(keys(page({ a: { ...SPEC.a_on, group: "constructor" }, b: { ...SPEC.a_on, group: "2" } }).el), [["constructor", ["a"]], ["2", ["b"]]]);
 });

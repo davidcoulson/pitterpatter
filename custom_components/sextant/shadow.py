@@ -3,8 +3,8 @@
 A pet between two floors is often scored within a hair on both. The shadow repeats each
 thing's floor election with one difference: in a near-tie the scores are leaned towards the
 floor whose best spot explains all the readings best (``model3d``). It publishes nothing of
-its own but two attributes and the election log's ``shadow`` field; when the two floors have
-differed for five minutes it asks (``sextant_shadow_disagrees``), and the answers are counted.
+its own but two sensors for each thing of the classes it runs for (its floor, and the model's
+alone) and the election log's ``shadow`` field; when the two floors have differed for five minutes it asks (``sextant_shadow_disagrees``), and the answers are counted.
 
 Off by default (tuning ``shadow_model``). The model is asked in the executor, beside the
 floor solves; the second election itself is the engine's own steps and costs microseconds.
@@ -45,6 +45,19 @@ COUNTED = {"published": "published_right", "shadow": "shadow_right", "neither": 
 
 def _core():
     return import_module(__package__)   # the engine, which imports this module
+
+
+def runs_for(layout, entity):
+    """Whether ``entity`` has a shadow: it is on, and for things of this class (``shadow_classes``)."""
+    core = _core()
+    classes = core._tuning(layout, "shadow_classes")
+    return core._tuning(layout, "shadow_model") != "off" and bool(classes) and core.spot_accepts(classes, core.thing_class(layout, entity))
+
+
+def raw_floor(said):
+    """The floor the model alone says: the one of the lowest cost in what ``Shadow.publish`` gave; None without."""
+    costs = said["costs"] if said else {}
+    return min(costs, key=costs.get) if costs else None
 
 
 def lean(scores, answer):
@@ -198,7 +211,11 @@ class Shadow:
     def question(self, state, layout, entity, incumbent, replay_in):
         """What to ask the model about ``entity`` this cycle, for the executor; None when it has no shadow."""
         core = _core()
-        if self.model is None or entity in self.quiet or core._tuning(layout, "shadow_model") == "off":
+        if self.model is None or entity in self.quiet:
+            return None
+        if not runs_for(layout, entity):
+            state.shadow.pop(entity, None)
+            self.said.pop(entity, None)
             return None
         try:
             raw, quality = (replay_in["raw"], replay_in.get("q")) if replay_in is not None else core._raw_readings(layout)

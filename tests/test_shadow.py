@@ -12,7 +12,8 @@ from conftest import make_hass
 from sextant import engine_state, storage
 from sextant.storage import load_shadow, save_shadow
 
-LAYOUT = {"floor": [{"name": name, "scale": 100.0, "receivers": [], "zones": []} for name in ("F", "Up")]}
+LAYOUT = {"floor": [{"name": name, "scale": 100.0, "receivers": [], "zones": []} for name in ("F", "Up")],
+          "thing_classes": {"x": "cat", "z": "phone", "purse": "purse"}}
 EVEN = {"F": (0.1, 1.0, 1.0, "Kitchen"), "Up": (0.1, 1.0, 1.0, "Office")}      # the model says nothing of the floor
 UP = {"F": (0.3, 1.0, 1.0, "Kitchen"), "Up": (0.1, 2.0, 1.0, "Office")}        # the model is sure of Up
 
@@ -667,6 +668,29 @@ def test_a_model_still_being_built_at_an_unload_is_dropped_and_the_next_setup_bu
         assert runner.model is not None
 
     asyncio.run(reload())
+
+
+@pytest.mark.parametrize(("classes", "runs"), [
+    (None, {"x", "z"}), (["purse"], {"purse"}), (["paw"], {"x"}), ([], set()), ("cat", {"x", "z"})])   # the last: not a list, so the default
+def test_it_runs_for_the_classes_chosen_and_no_other_thing(classes, runs):
+    state, runner = engine_state.EngineState(), shadow.Shadow()
+    runner.model = object()
+    layout = _on(tuning={"shadow_model": "3d", **({} if classes is None else {"shadow_classes": classes})})
+    assert {thing for thing in ("x", "z", "purse", "unclassed") if runner.question(state, layout, thing, "F", {"raw": {}}) is not None} == runs
+    assert state.shadow.keys() == runs == {thing for thing in ("x", "z", "purse", "unclassed") if shadow.runs_for(layout, thing)}
+    assert not shadow.runs_for({**layout, "tuning": {**layout["tuning"], "shadow_model": "off"}}, "x")
+
+
+def test_a_thing_whose_class_is_taken_off_the_list_has_no_shadow_any_more(differing):
+    hass, state, runner = differing
+    assert runner.publish(hass, state, "x", "F", "Kitchen") is not None
+    assert runner.question(state, _on(tuning={"shadow_model": "3d", "shadow_classes": ["dog"]}), "x", "F", {"raw": {}}) is None
+    assert runner.publish(hass, state, "x", "F", "Kitchen") is None and runner.said_now("x") is None
+
+
+def test_the_raw_floor_is_the_one_of_the_lowest_cost():
+    assert shadow.raw_floor({"floor": "F", "costs": {"F": 0.3, "Up": 0.1}}) == "Up"
+    assert shadow.raw_floor({"floor": "F", "costs": {}}) is None and shadow.raw_floor(None) is None
 
 
 def test_an_error_quiets_the_shadow_of_that_thing_alone_and_is_said_once(clock, caplog):

@@ -36,6 +36,11 @@ def test_texts_are_sent_only_where_there_are_any():
     assert not {"group", "label", "help"} & set(sent["door_let_in_secs"])
 
 
+def test_a_list_of_classes_is_sent_as_one():
+    sent = ws._tuning_spec_json(sextant.TUNING_SPEC)["shadow_classes"]
+    assert sent["type"] == "list" and sent["default"] == ["cat", "dog", "phone", "watch", "robot"] and not {"min", "choices"} & set(sent)
+
+
 def test_only_these_settings_have_no_text_yet():
     # A second row for a key in one group wins unseen: with None it would take the text away.
     assert {key for rows in PAGE.values() for key, text in rows.items() if text is None} == set("""

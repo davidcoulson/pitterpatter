@@ -1124,6 +1124,8 @@ TUNING_SPEC = {
     "floor_proximity_blend": ("gated", str, ("gated", "geometric")),
     # The second floor election beside the published one (shadow.py); off runs nothing.
     "shadow_model": ("off", str, ("off", *shadow_mod.MODELS)),
+    # The thing classes it runs for; a family (Pet, Bag) stands for its members.
+    "shadow_classes": (["cat", "dog", "phone", "watch", "robot"], list),
     # How many of a floor's nearest receivers that proximity term averages.
     # One receiver straight through a wood floor can read nearer than the
     # receivers in the room (a dog on the sun-room floor: basement 1.7 m,
@@ -2192,6 +2194,10 @@ def _coerce_tuning(key, value, fallback=None):
             if not spec[2] <= item <= spec[3]:
                 return fallback
         return {name: float(item) for name, item in value.items()}
+    if kind is list:   # of class names
+        if not isinstance(value, list) or not all(isinstance(name, str) and re.fullmatch(r"[a-z_]+", name) for name in value):
+            return fallback
+        return list(dict.fromkeys(value))
     # not-bool: isinstance(True, int) holds in Python.
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return fallback
@@ -4449,9 +4455,10 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
             loc_attrs["settled_conf"] = settled
         else:
             loc_attrs.pop("settled_conf", None)
-        if shadow is not None:
-            loc_attrs.update(shadow_floor=shadow["floor"], shadow_room=shadow["room"])
         update_sextant_sensor_state(hass, f"sensor.{entity}_sextant_location", loc_state, loc_attrs)
+        # Only while the thing has them (sensor.floor_kinds).
+        update_sextant_sensor_state(hass, f"sensor.{entity}_sextant_raw_3d_floor", shadow_mod.raw_floor(shadow) or "unknown")
+        update_sextant_sensor_state(hass, f"sensor.{entity}_sextant_tie_breaker_floor", shadow["floor"] if shadow else "unknown")
 
 def room_area(layout, floor_name, room_name):
     """(area_id, floor_id): the Home Assistant area a room is linked to, and
@@ -4739,7 +4746,8 @@ async def prune_stale_positions(state, hass, left=()):
         update_sextant_sensor_state(hass, f"sensor.{ent}_sextant_nearest_room", "unknown", dict(gone))
         update_sextant_sensor_state(hass, f"sensor.{ent}_sextant_spot", "unknown", {"room": "unknown", **gone})
         update_sextant_sensor_state(hass, f"sensor.{ent}_sextant_location", loc_state, {**loc_attrs, **gone})
-        update_sextant_sensor_state(hass, f"sensor.{ent}_sextant_nearest_proxy", "unknown")
+        for kind in ("nearest_proxy", "raw_3d_floor", "tie_breaker_floor"):
+            update_sextant_sensor_state(hass, f"sensor.{ent}_sextant_{kind}", "unknown")
 
 # How long a slug Bermuda no longer tracks keeps its settings before the
 # sweep below forgets it: a Bermuda reload or restart, and an untrack undone
@@ -5053,9 +5061,7 @@ def _sensor_is_live(hass, entity_id):
 # on the location sensors in 2026.10.20.6 it undid the saving - 33 sensors
 # rewritten every cycle, 190k recorder rows a day - so it rides with
 # last_heard: written at once when anything else changes, otherwise topped
-# up with it every LAST_HEARD_WRITE_S. The shadow's floor and room (shadow.py)
-# are not of that kind: a change of either is written at once, though its room
-# moves often (about 600 more writes a day for a cat, up to 1,700 for a thing).
+# up with it every LAST_HEARD_WRITE_S.
 LAST_HEARD_WRITE_S = 300.0
 LAST_HEARD_SENSOR_SUFFIX = "_sextant_location"
 NOISY_ATTRIBUTES = frozenset({"last_heard", *FIT_ATTRIBUTES})
@@ -9329,6 +9335,7 @@ async def async_apply_tuning(hass, settings, reset=False, keep_maps=False, shown
             allowed = (
                 f"one of {', '.join(spec[2])}" if spec[1] is str
                 else "true or false" if spec[1] is bool
+                else "a list of thing classes" if spec[1] is list
                 else f"a map of class to a number between {spec[2]} and {spec[3]}" if spec[1] is dict
                 else f"a number between {spec[2]} and {spec[3]}"
             )
@@ -10711,7 +10718,7 @@ async def async_unload_entry(hass: HomeAssistant, entry):
         for entity_id in world.entity_ids(hass, "sensor", "_sextant_")
         if entity_id.endswith(
             ("_sextant_room", "_sextant_floor", "_sextant_nearest_room", "_sextant_nearest_proxy", "_sextant_spot",
-             "_sextant_location")
+             "_sextant_location", "_sextant_raw_3d_floor", "_sextant_tie_breaker_floor")
         )
     ]
     for entity_id in sextant_state_ids:

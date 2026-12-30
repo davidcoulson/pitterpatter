@@ -10,7 +10,7 @@ from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import ACCURACY_ENTITY_ID, FIT_ATTRIBUTES, GLOBAL_ENTITY_IDS, HABIT_PAUSES_ENTITY_ID, HOUSEHOLD_FLOOR_ENTITY_ID, PEOPLE_HOME_ENTITY_ID, SHADOW_ANSWERS_ENTITY_ID, TOYBOX_ENTITY_IDS  # single source of truth (shared with __init__)
-from . import bermuda_source, robots, world
+from . import bermuda_source, robots, shadow, world
 from .storage import get_layout
 
 _LOGGER = logging.getLogger(__name__)
@@ -35,6 +35,9 @@ SENSOR_KINDS = [
 # Only for a thing whose adverts carry its battery level (tag_battery): made the
 # first cycle one is read, so a phone or a watch never gets an empty one.
 BATTERY_KIND = ("sextant_battery", "Sextant Battery")
+# Only for the things that have a shadow floor (shadow.runs_for): the floor of the 3D model alone, and the shadow election's.
+SHADOW_KINDS = [("sextant_raw_3d_floor", "Sextant Raw 3D Floor"), ("sextant_tie_breaker_floor", "Sextant Tie-Breaker Floor")]
+EVERY_KIND = (*SENSOR_KINDS, BATTERY_KIND, *SHADOW_KINDS)
 # What a sensor's attributes read before it has ever been published, keyed by
 # kind. A thing that has never been heard still has its entities, and an
 # automation reading state_attr(..., "kind") on one should get the same shape it
@@ -95,6 +98,11 @@ def find_bermuda_via_device(hass, entity):
     return None
 
 
+def floor_kinds(layout, entity):
+    """The sensors ``entity`` has beside SENSOR_KINDS, by what is set now."""
+    return SHADOW_KINDS if shadow.runs_for(layout, entity) else []
+
+
 def ensure_sensors_for_entity(hass, entity, sensors_cache, new_sensors):
     """Create any missing Sextant sensors for a tracked device.
 
@@ -110,7 +118,7 @@ def ensure_sensors_for_entity(hass, entity, sensors_cache, new_sensors):
     # cached, so this returns before touching the registry — the old
     # unconditional scan here ran on every state_changed event and stalled HA
     # (issue #51).
-    missing = [(suffix, label) for suffix, label in SENSOR_KINDS
+    missing = [(suffix, label) for suffix, label in (*SENSOR_KINDS, *floor_kinds(get_layout(hass), entity))
                if f"sensor.{entity}_{suffix}" not in sensors_cache]
     if not missing:
         return
@@ -142,7 +150,7 @@ def thing_of_unique_id(unique_id):
         return None
     if unique_id.startswith("sextant_release_"):    # its Release button (button.py)
         return unique_id[len("sextant_release_"):] or None
-    for suffix, _label in (*SENSOR_KINDS, BATTERY_KIND):
+    for suffix, _label in EVERY_KIND:
         if unique_id.startswith(suffix + "_"):
             return unique_id[len(suffix) + 1:]
     return None
@@ -179,6 +187,27 @@ def _remove_sextant_device(hass, thing):
     return True
 
 
+def _remove_sensor(hass, entity_id):
+    """Its cache object, registry entry and state. -> whether it had an entry"""
+    (hass.data.get("sextant_sensors") or {}).pop(entity_id, None)
+    ent_reg, states = er.async_get(hass), getattr(hass, "states", None)
+    registered = ent_reg.async_get(entity_id) is not None
+    if registered:
+        ent_reg.async_remove(entity_id)
+    if getattr(states, "get", None) is not None and world.state(hass, entity_id) is not None:
+        states.async_remove(entity_id)
+    return registered
+
+
+def _drop_unset_floor_sensors(hass, sensors_cache):
+    """Take away the floor sensors (floor_kinds) of a thing that is set to have them no more."""
+    layout = get_layout(hass)
+    for suffix, _label in SHADOW_KINDS:
+        for entity_id in [e for e in sensors_cache if e.endswith("_" + suffix)]:
+            if suffix not in dict(floor_kinds(layout, entity_id[len("sensor."):-len(suffix) - 1])):
+                _remove_sensor(hass, entity_id)
+
+
 @callback
 def remove_sensors_for_things(hass, things, reason="untracked"):
     """Remove the Sextant sensors and device of each thing in ``things``.
@@ -192,19 +221,10 @@ def remove_sensors_for_things(hass, things, reason="untracked"):
     things = [t for t in things if t]
     if not things:
         return 0
-    sensors_cache = hass.data.get("sextant_sensors") or {}
     ent_reg = er.async_get(hass)
-    states = getattr(hass, "states", None)
     removed = 0
     for thing in things:
-        for suffix, _label in (*SENSOR_KINDS, BATTERY_KIND):
-            entity_id = f"sensor.{thing}_{suffix}"
-            sensors_cache.pop(entity_id, None)
-            if ent_reg.async_get(entity_id) is not None:
-                ent_reg.async_remove(entity_id)
-                removed += 1
-            if getattr(states, "get", None) is not None and world.state(hass, entity_id) is not None:
-                states.async_remove(entity_id)
+        removed += sum(_remove_sensor(hass, f"sensor.{thing}_{suffix}") for suffix, _label in EVERY_KIND)
         # Its Release button (button.py) goes with it, found by unique_id: it may have been renamed.
         (hass.data.get("sextant_buttons") or {}).pop(thing, None)
         for entry in [e for e in ent_reg.entities.values()
@@ -554,6 +574,7 @@ def ensure_sensors_for_things(hass, things):
     add_entities = hass.data.get("sextant_add_entities")
     if sensors_cache is None or add_entities is None:
         return
+    _drop_unset_floor_sensors(hass, sensors_cache)
     new_sensors = []
     for entity in things:
         ensure_sensors_for_entity(hass, entity, sensors_cache, new_sensors)
@@ -764,7 +785,7 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
 
     expected_entity_ids = set()
     for entity in entities:
-        for suffix, _label in (*SENSOR_KINDS, BATTERY_KIND):
+        for suffix, _label in (*SENSOR_KINDS, BATTERY_KIND, *floor_kinds(get_layout(hass), entity)):
             expected_entity_ids.add(f"sensor.{entity}_{suffix}")
 
     # Remove stale Sextant registry entries that are no longer expected.

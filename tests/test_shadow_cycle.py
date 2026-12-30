@@ -22,7 +22,7 @@ from sextant.const import SHADOW_ANSWERS_ENTITY_ID
 from test_services import _Call, _hass, run
 
 QUIETED = "No more shadow floor for"
-ADDED = {"shadow_floor", "shadow_room"}
+RAW, TIE = "_sextant_raw_3d_floor", "_sextant_tie_breaker_floor"
 
 
 class _Upstairs:
@@ -52,21 +52,8 @@ def evenings(tmp_path_factory):
 
 
 def _published(lines):
-    """Every state written, in order and with all it said, but for the shadow's own. The location sensor is also written when
-    only the shadow's floor or room changed, and its five minutes then start again: of its writes, each that says something new."""
-    out, said = [], {}
-    for line in lines:
-        if line.get("k") != "state" or line["e"] == SHADOW_ANSWERS_ENTITY_ID:
-            continue
-        attrs = {k: v for k, v in (line.get("extra_state_attributes") or {}).items() if k not in ADDED}
-        line = {**line, "extra_state_attributes": attrs}
-        if line["e"].endswith(sextant.LAST_HEARD_SENSOR_SUFFIX):
-            new = {**line, "i": None, "extra_state_attributes": sextant._steady(attrs)}   # i: the moment
-            if said.get(line["e"]) == new:
-                continue
-            said[line["e"]] = new
-        out.append(line)
-    return out
+    """Every state written, in order and with all it said, but for the shadow's own sensors."""
+    return [line for line in lines if line.get("k") == "state" and line["e"] != SHADOW_ANSWERS_ENTITY_ID and not line["e"].endswith((RAW, TIE))]
 
 
 @pytest.mark.parametrize("mode", ["3d", "upstairs", "broken"])
@@ -80,14 +67,14 @@ def test_with_the_shadow_on_everything_else_is_as_it_was(evenings, mode):
     assert events == [line for line in off["lines"] if line.get("k") == "event"]
 
 
-def _attributes(lines, entity):
-    return [line["extra_state_attributes"] for line in lines if line["k"] == "state" and line["e"] == f"sensor.{entity}_sextant_location"]
+def _states(lines, entity_id):
+    return [line["state"] for line in lines if line.get("k") == "state" and line["e"] == entity_id]
 
 
 def test_off_adds_nothing(evenings):
     off = evenings["off"]
     assert not any("shadow" in row for row in off["log"])
-    assert not any(ADDED & attrs.keys() for attrs in _attributes(off["lines"], "phone"))
+    assert not any(line.get("e", "").endswith((RAW, TIE)) for line in off["lines"])
 
 
 def test_on_each_thing_says_what_the_shadow_says(evenings):
@@ -95,19 +82,20 @@ def test_on_each_thing_says_what_the_shadow_says(evenings):
     rows = [row for row in on["log"] if row["ent"] == "phone"]
     assert rows[-1]["shadow"]["floor"] == "F" and rows[-1]["shadow"]["room"] in ("Kitchen", "Dining")
     assert set(rows[-1]["shadow"]["costs"]) == {"F", "Up"} and len(rows[-1]["shadow"]["spot"]) == 2
-    assert _attributes(on["lines"], "phone")[-1]["shadow_floor"] == "F"
+    assert _states(on["lines"], f"sensor.phone{TIE}") == ["unknown", "unknown", "F"], "made, the cycle before the model is built, and then only a change"
 
 
 def test_a_model_that_leans_a_near_tie_moves_the_shadow_alone(evenings):
     on = evenings["upstairs"]
     apart = [row for row in on["log"] if "shadow" in row and row["shadow"]["floor"] != row["floor"]]   # none before the model is built
     assert apart and {row["shadow"]["floor"] for row in apart} == {"Up"}
+    assert _states(on["lines"], f"sensor.phone{RAW}")[-1] == "Up"
 
 
 def test_a_broken_model_is_said_once_a_thing_and_that_is_all(evenings):
     broken = evenings["broken"]
     assert not any("shadow" in row for row in broken["log"])
-    things = {row["ent"] for row in broken["log"]}
+    things = {"cat", "phone"}   # the two of the evening's things with a class it runs for
     assert len([line for line in broken["lines"] if line["k"] == "error"]) == len(things) == sum(QUIETED in str(line) for line in broken["lines"])
 
 
