@@ -36,13 +36,9 @@ test("rooms of one name on two floors are two answers", () => {
 
 test("nothing said is no button", () => assert.deepEqual(answers({}), []));
 
-test("a tap sends the row as it was drawn, whatever has come since", () => {
-  const row = { thing: "collar", t: 1000.5, said: { published: FOYER, raw: MORNING } };
-  const drawn = answers(row.said)[1];
-  const msg = answerMessage(row, drawn.place);
-  const next = { ...row, t: 1010.5, said: { published: OFFICE } };   // what the next reading brings
-  assert.ok(next);
-  assert.deepEqual(msg, { type: "sextant/feedback/answer", thing: "collar", t: 1000.5, said: { published: FOYER, raw: MORNING }, truth: MORNING, none: false });
+test("an answer is the row as it was read, with the true place", () => {
+  const row = { thing: "collar", t: 1000.5, said: { published: FOYER, raw: MORNING }, name: "Primrose" };
+  assert.deepEqual(answerMessage(row, answers(row.said)[1].place), { type: "sextant/feedback/answer", thing: "collar", t: 1000.5, said: { published: FOYER, raw: MORNING }, truth: MORNING, none: false });
 });
 
 test("none of them, with a place or without", () => {

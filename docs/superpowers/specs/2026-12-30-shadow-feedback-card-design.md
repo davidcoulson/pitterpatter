@@ -76,7 +76,7 @@ newest 2,000. `sensor.sextant_shadow_answers` has a `card` attribute: `answers`,
 A model is counted only on what it said and what the answer settles:
 
 - a model that names no room is not counted on the room;
-- *none, place unknown* says every room shown was wrong, and nothing of the floors;
+- *none, place unknown* says every room shown was wrong, and nothing of the floors, but for *Outside*: that was an answer, and wrong;
 - *none* with a floor alone counts the floors, and every room as wrong;
 - a tap on an answer with a floor alone settles the rooms on other floors (wrong) and leaves those on it;
 - when the thing was really outside, only `published` is counted: no other model can say so.

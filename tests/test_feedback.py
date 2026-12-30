@@ -16,7 +16,7 @@ LAYOUT = {
               {"name": "Second", "level": 1, "scale": 100.0, "receivers": [], "zones": [{"entity_id": "Office"}]}],
     "thing_classes": {"collar": "dog", "phone": "phone", "watch": "watch"},
     "thing_owners": {"collar": "person.primrose", "phone": "person.david", "watch": "person.david"},
-    "thing_icons": {"phone": "phone.png"}}
+    "thing_icons": {"phone": "phone.png"}, "tuning": {"shadow_model": "3d"}}
 FOYER, MORNING, OFFICE = ({"floor": "Ground", "room": "Foyer"}, {"floor": "Ground", "room": "Morning Room"}, {"floor": "Second", "room": "Office"})
 GROUND, OUTSIDE = {"floor": "Ground", "room": None}, {"floor": "Outside", "room": None}
 NOWHERE = {"floor": None, "room": None}
@@ -226,11 +226,12 @@ def test_the_answer_holds_what_was_on_screen_when_a_model_changes_before_the_tap
 def test_an_answer_is_stored_counted_apart_and_survives_a_restart(house):
     hass, runner, _clock = house
     (row,) = _get(hass, things=["collar"])["rows"]
-    _tap(hass, row, MORNING)
+    number = _tap(hass, row, MORNING)["id"]
     counts = runner.answers.counts()
     assert not any(counts.values()), "no answer to a disagreement, no barometer's and no pin"
     again = shadow.Shadow()
     run(again.load(hass))
+    assert [a["id"] for a in again.feedback.answers] == [number]
     assert again.feedback.answers == runner.feedback.answers and again.feedback.tally == runner.feedback.tally
 
 
@@ -253,13 +254,57 @@ def test_undo_takes_it_back_from_the_store_too(house):
 
 def test_an_undo_before_the_store_is_read_reaches_what_is_in_it(house, monkeypatch):
     """The page outlives a restart of Home Assistant."""
-    hass, _runner, _clock = house
+    hass, runner, _clock = house
     got = _tap(hass, _get(hass, things=["collar"])["rows"][0], MORNING)
+    _hear(runner, "phone", {"published": OFFICE})
+    other = _tap(hass, _get(hass, things=["phone"])["rows"][0], OFFICE)
+    run(runner.answered(hass, "collar", "neither"))
     fresh = shadow.Shadow()
     monkeypatch.setattr(sextant, "_shadow_floor", fresh)
     assert _ask(hass, ws.ws_feedback_undo, answer=got["id"])["tally"]["answers"] == 0
     run(fresh.load(hass))
-    assert fresh.feedback.answers == [] and run(storage.load_shadow(hass))["card"] == []
+    stored = run(storage.load_shadow(hass))
+    assert [a["id"] for a in fresh.feedback.answers] == [a["id"] for a in stored["card"]] == [other["id"]]
+    assert stored["answers"] == runner.answers.stored()["answers"], "the undo did not write over what was not read"
+
+
+def test_an_undo_that_could_not_be_saved_is_saved_at_the_unload(house, monkeypatch):
+    """Also when it was the only thing there was to keep."""
+    hass, runner, _clock = house
+    got = _tap(hass, _get(hass, things=["collar"])["rows"][0], MORNING)
+
+    async def full(_hass, _data):
+        raise OSError("no space left")
+    with monkeypatch.context() as m:
+        m.setattr(shadow, "save_shadow", full)
+        _ask(hass, ws.ws_feedback_undo, answer=got["id"])
+    assert len(run(storage.load_shadow(hass))["card"]) == 1
+    run(runner.close(hass))
+    assert run(storage.load_shadow(hass))["card"] == []
+
+
+@pytest.mark.parametrize("change", [{"tuning": {}}, {"thing_classes": {"collar": "keys"}}])
+def test_a_shadow_no_longer_there_says_nothing_on_the_card(house, change):
+    """Also for a thing that no cycle has placed since the setting changed."""
+    hass, _runner, _clock = house
+    run(storage.save_layout(hass, json.loads(json.dumps({**LAYOUT, **change}))))
+    assert _get(hass, things=["collar"])["rows"][0]["said"] == {"published": FOYER, "barometer": GROUND}
+
+
+def test_before_there_is_a_plan_the_card_is_empty(house, monkeypatch):
+    hass, runner, _clock = house
+    runner.forget("collar")
+    monkeypatch.setattr(ws, "get_layout", lambda _hass: [])
+    got = _get(hass, things=["collar"], classes=["dog"])
+    assert got["floors"] == [] and got["rows"][0]["said"] == {}
+
+
+def test_a_stored_place_without_its_room_is_left_out():
+    """What the store has is not all this module's: a damaged answer must not take the others with it."""
+    good = {"id": 1, "t": NOW, "thing": "collar", "shown": NOW, "truth": {**FOYER, "none": False}, "said": {"published": FOYER}}
+    kept = feedback.Feedback()
+    kept.load([{**good, "id": 2, "shown": 5.0, "said": {"published": {"floor": "Ground"}}}, good])
+    assert kept.answers == [good] and kept.tally["published"]["room_right"] == 1
 
 
 @pytest.mark.parametrize("command", [ws.ws_feedback_answer, ws.ws_feedback_undo])

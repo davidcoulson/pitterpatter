@@ -21,7 +21,7 @@ def place(floor, room):
 
 def is_place(value) -> bool:
     return (isinstance(value, dict) and isinstance(value.get("floor"), str)
-            and (value.get("room") is None or isinstance(value["room"], str)))
+            and "room" in value and (value["room"] is None or isinstance(value["room"], str)))
 
 
 def is_said(said) -> bool:
@@ -131,7 +131,7 @@ def refusal(layout, msg, now):
     if not (isinstance(truth, dict) and all(truth.get(k, 0) is None or isinstance(truth.get(k, 0), str) for k in ("floor", "room"))):
         return "That is not a place"
     true = place(truth["floor"], truth["room"])
-    if any(true == place(p["floor"], p.get("room")) for p in said.values()):
+    if any(true == place(p["floor"], p["room"]) for p in said.values()):
         return None
     if true["room"] is not None and true["room"] not in rooms.get(true["floor"], ()):
         return "That room is not on that floor of the plan"

@@ -173,6 +173,7 @@ class Shadow:
         self._task = None
         self._failed = False
         self._unread = None      # True: the store has not been read, and is not written over; None: not tried yet
+        self._unsaved = False    # the last save failed: what it had is only in memory
         self._deleted = []       # the pins deleted before it was: their answers may be in it
 
     # --- The model ---
@@ -413,7 +414,9 @@ class Shadow:
         if self._unread:
             return
         try:
+            self._unsaved = True
             await save_shadow(hass, {**self.answers.stored(), "barometer": self.barometer.stored(), "card": self.feedback.answers})
+            self._unsaved = False
         except Exception as e:  # noqa: BLE001 - a pin or a question stands without it, and the next save keeps this one too
             _LOGGER.warning("Could not save the shadow floor's answers: %s", e)
 
@@ -423,7 +426,7 @@ class Shadow:
         if self._task is not None and not self._task.done():
             self._task.cancel()   # what already runs in the executor runs out, and its model goes nowhere
             self._task = self._made = None
-        if self.answers.asked or self.answers.answers or self.barometer.stored() or self.feedback.unsaved():
+        if self._unsaved or self.answers.asked or self.answers.answers or self.barometer.stored() or self.feedback.unsaved():
             await self._save(hass)
 
     @staticmethod
@@ -484,7 +487,8 @@ class Shadow:
 
     async def untapped(self, hass, number) -> bool:
         """Take one back: a slip of the finger is no answer. False for one that is not kept."""
-        if not self.feedback.undo(number, unread=self._unread is not False):
+        self._unread = self._unread is not False   # a page can ask before the first load: then nothing may be written yet
+        if not self.feedback.undo(number, unread=self._unread):
             return False
         election_log.get(hass).note({"undo": number}, time.time())
         await self._save(hass)

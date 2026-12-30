@@ -29,9 +29,13 @@ class SextantFeedbackCard extends LitElement {
 
   setConfig(config) {
     this._config = { ...config, things: list(config?.things), classes: list(config?.classes) };
-    this._asked = (this._asked || 0) + 1;   // an answer to the old question is not drawn
+    this._data = this._picking = this._kept = this._error = null;
+    this._drop();
     if (this.hass) this._load();
   }
+
+  /** A reading under way is not drawn when it comes: it is about something else, or from before what was just said. */
+  _drop() { this._asked = (this._asked || 0) + 1; }
 
   getCardSize() { return 1 + (this._data?.rows.length || 1); }
 
@@ -41,7 +45,7 @@ class SextantFeedbackCard extends LitElement {
     if (this.hass) this._load();
     import("./sextant-ui.js").then((ui) => { this._ui = ui; }, () => {});   // the classes' icons
   }
-  disconnectedCallback() { super.disconnectedCallback(); clearInterval(this._tick); }
+  disconnectedCallback() { super.disconnectedCallback(); clearInterval(this._tick); this._drop(); }
 
   // hass changes many times a second and nothing drawn here is a state.
   shouldUpdate(changed) {
@@ -58,7 +62,10 @@ class SextantFeedbackCard extends LitElement {
     this._loading = asked;
     try {
       const data = await this.hass.callWS({ type: "sextant/feedback/get", things, classes });
-      if (asked === this._asked) { this._data = data; this._offline = false; }
+      if (asked !== this._asked) return;
+      this._data = data;
+      this._offline = false;
+      if (this._picking && !data.rows.some((r) => r.thing === this._picking.row.thing)) this._picking = null;
     } catch (e) {
       if (asked === this._asked) { this._offline = e?.message || String(e); this.requestUpdate(); }
     } finally {
@@ -68,14 +75,20 @@ class SextantFeedbackCard extends LitElement {
 
   async _send(message, then) {
     if (this._busy) return;
+    const config = this._config;
     this._busy = true;
     this._error = null;
     try {
       const got = await this.hass.callWS(message);
+      if (config !== this._config) return;
       if (this._data) this._data = { ...this._data, tally: got.tally };
       then(got);
+      this._drop();
+      this._load();
     } catch (e) {
+      if (config !== this._config) return;
       this._error = e?.message || String(e);
+      if (e?.code === "not_kept") this._kept = null;   // taken back, or answered again, on another page
     } finally {
       this._busy = false;
     }
@@ -111,7 +124,7 @@ class SextantFeedbackCard extends LitElement {
           ${said.map((a) => (can
             ? html`<button ?disabled=${this._busy || !!picking} @click=${() => this._answer(row, answerMessage(row, a.place))} aria-label="${row.name} is in ${a.label}, as ${a.models} says">${a.label}<small>${a.models}</small></button>`
             : html`<span class="said">${a.label}<small>${a.models}</small></span>`))}
-          ${can && said.length ? html`<button class="none" aria-expanded=${picking ? "true" : "false"} ?disabled=${this._busy}
+          ${can && said.length ? html`<button class="none" aria-label="None of them, for ${row.name}" aria-expanded=${picking ? "true" : "false"} ?disabled=${this._busy}
             @click=${() => { this._picking = picking ? null : { row, floor: "", room: "" }; }}>None of them</button>` : nothing}
         </div>
         ${picking ? this._picker(picking) : nothing}
@@ -121,11 +134,11 @@ class SextantFeedbackCard extends LitElement {
   _picker(p) {
     const floors = sortFloors(this._data.floors), rooms = floors.find((f) => f.name === p.floor)?.rooms || [];
     return html`<div class="pick">
-      <select aria-label="Floor" @change=${(e) => { this._picking = { ...p, floor: e.target.value, room: "" }; }}>
+      <select aria-label="${p.row.name}: floor" @change=${(e) => { this._picking = { ...p, floor: e.target.value, room: "" }; }}>
         <option value="" .selected=${!p.floor}>I don't know where</option>
         ${floors.map((f) => html`<option value=${f.name} .selected=${p.floor === f.name}>${f.name}</option>`)}
         <option value="Outside" .selected=${p.floor === "Outside"}>Outside</option></select>
-      ${rooms.length ? html`<select aria-label="Room" @change=${(e) => { this._picking = { ...p, room: e.target.value }; }}>
+      ${rooms.length ? html`<select aria-label="${p.row.name}: room" @change=${(e) => { this._picking = { ...p, room: e.target.value }; }}>
         <option value="" .selected=${!p.room}>I don't know which room</option>
         ${rooms.map((r) => html`<option value=${r} .selected=${p.room === r}>${r}</option>`)}</select>` : nothing}
       <button ?disabled=${this._busy} @click=${() => this._answer(p.row, noneMessage(p.row, p.floor, p.room))}>Save</button>
@@ -194,7 +207,7 @@ class SextantFeedbackCardEditor extends LitElement {
   }
 
   _things() {
-    const { entities = [], names = {}, layout = {} } = this._layout || {}, chosen = list(this._config.things);
+    const { entities = [], names = {} } = this._layout || {}, layout = this._layout?.layout || {}, chosen = list(this._config.things);
     const label = (id) => (id.startsWith("person.") ? this.hass.states[id]?.attributes.friendly_name : names[id]) || id;
     const persons = [...new Set(Object.values(layout.thing_owners || {}).filter((p) => String(p).startsWith("person.")))].sort((a, b) => label(a).localeCompare(label(b)));
     const things = [...new Set([...entities, ...chosen.filter((id) => !persons.includes(id))])].sort((a, b) => label(a).localeCompare(label(b)));

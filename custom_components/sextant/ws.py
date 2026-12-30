@@ -34,6 +34,7 @@ from . import fingerprint as fingerprint_mod
 from . import persons as persons_mod
 from . import truth as truth_mod
 from . import robots as robots_mod
+from . import shadow as shadow_mod
 from .storage import (
     maps_dir,
     LAYOUT_LOCK, TRUTH_LOCK, get_layout, get_layout_for_edit, get_layout_version,
@@ -698,6 +699,7 @@ def _current_weight(core, layout, entity):
 async def ws_feedback_get(hass, connection, msg):
     """What each model says of these things, persons (person.*) and classes of things, from memory."""
     core, layout, now = _core(), get_layout(hass), time.time()
+    layout = layout if isinstance(layout, dict) else {}   # none is saved yet
     heard, owned, classes = core._shadow_floor.feedback.now, persons_mod.owners(layout), layout.get("thing_classes") or {}
     pets, asked = persons_mod.pet_persons(owned, classes), []   # [(thing or None, person or None)]
     for key in msg["things"]:
@@ -716,13 +718,15 @@ async def ws_feedback_get(hass, connection, msg):
         state = world.state(hass, shown_as) if shown_as else None
         icon = (layout.get("thing_icons") or {}).get(thing)
         at = heard.get(thing) or {"t": None, "said": {}}
+        shadowed = shadow_mod.runs_for(layout, thing)   # a thing not placed since the setting changed still has the shadow's last word
         name = names.get(thing) or thing
         rows.setdefault(thing or person, {
             "thing": thing, "name": (state.attributes.get("friendly_name") if state else None) or shown_as or name,
             "via": name if person and thing else None,   # which of a person's things it is
             "picture": (state.attributes.get("entity_picture") if state else None) or (icon and (icon if icon.startswith("/") else f"/sextant/{icon}")) or None,
             "class": classes.get(thing) or "", "t": at["t"], "age": None if at["t"] is None else round(now - at["t"], 1),
-            "fresh": at["t"] is not None and now - at["t"] <= stale, "said": at["said"]})
+            "fresh": at["t"] is not None and now - at["t"] <= stale,
+            "said": {model: p for model, p in at["said"].items() if shadowed or model not in ("shadow", "raw")}})
     connection.send_result(msg["id"], {"rows": list(rows.values()), "floors": feedback_mod.plan(layout), "tally": core._shadow_floor.feedback.tally})
 
 
@@ -743,7 +747,7 @@ async def ws_feedback_answer(hass, connection, msg):
         return _error(connection, msg, f"Sextant does not track a thing called {msg['thing']!r}")
     if why := feedback_mod.refusal(get_layout(hass), msg, time.time()):
         return _error(connection, msg, why)
-    said = {model: feedback_mod.place(p["floor"], p.get("room")) for model, p in msg["said"].items()}
+    said = {model: feedback_mod.place(p["floor"], p["room"]) for model, p in msg["said"].items()}
     truth = {**feedback_mod.place(msg["truth"]["floor"], msg["truth"]["room"]), "none": msg["none"]}
     number = await shadow.tapped(hass, msg["thing"], msg["t"], said, truth)
     connection.send_result(msg["id"], {"id": number, "tally": shadow.feedback.tally})
@@ -755,7 +759,7 @@ async def ws_feedback_answer(hass, connection, msg):
 async def ws_feedback_undo(hass, connection, msg):
     shadow = _core()._shadow_floor
     if not await shadow.untapped(hass, msg["answer"]):
-        return _error(connection, msg, "That answer is not kept any more")
+        return _error(connection, msg, "That answer is not kept any more", code="not_kept")
     connection.send_result(msg["id"], {"tally": shadow.feedback.tally})
 
 
