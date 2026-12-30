@@ -497,6 +497,15 @@ resource: Sextant has the page load it. After the update that brings it, reload
 the dashboard once. `things` takes persons and things as Sextant names them,
 `classes` every thing of a class that has been heard since Sextant started.
 
+A person has a line for each of their things that can stand for them, their
+phone and their watch, with the one that speaks for them now marked. Answer each
+for itself: a phone on its charger and a watch on a wrist can rightly be in two
+places. What they merely own, like a suitcase, is not read for them; the
+*Gives the owner's location* setting of a thing decides, as it does for the
+person's sensors. With none of those things heard the person has one line, *away*
+or *not heard*. One that is heard by too few proxies to be placed keeps its line,
+which says *not placed*. A thing under its person is not shown again by its class.
+
 Each row has the distinct answers as buttons, with the models that give them:
 *published* (what every sensor and card shows), *tie-breaker* (the shadow's
 floor, and its room), *3D* (the 3D model alone) and *barometer* (a floor only).
@@ -508,12 +517,13 @@ second later. A thing not heard for a while shows its last answers and
 takes none. Only administrators can answer; everyone else sees the same rows
 without buttons.
 
-At the top, *Search* shows the things whose name, or the device beside it, has
-what you type in it, and *Disagreeing only* those with more than one answer. A
-barometer on the floor of an answer agrees with it. Set `disagreeing: true` (in
-the editor, *Start with only those whose models disagree*) for a card that
-starts that way. A row whose floor and room you are choosing stays until you
-save or cancel.
+At the top, *Search* shows the persons and things with what you type in their
+name, or in that of one of a person's things, and *Disagreeing only* those where
+the models give more than one answer for a thing. A person's row stays whole:
+where the watch is helps to judge the phone. A barometer on the floor of an
+answer agrees with it. Set `disagreeing: true` (in the editor, *Start with only
+those whose models disagree*) for a card that starts that way. The filters never
+hide a row whose floor and room you are choosing.
 
 The answers are counted per model, floors and rooms apart, in the line at the
 foot of the card and in [the counts sensor](automation.md#sensors-card-services-and-api).

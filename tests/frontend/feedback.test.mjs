@@ -1,7 +1,7 @@
 // The card that asks which model is right: equal answers are one button, and a tap sends what was on screen.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { answers, answerMessage, noneMessage, placeText, tallyLine, ago, shownRows, emptyText } from "../../custom_components/sextant/frontend/sextant-feedback.js";
+import { answers, answerMessage, noneMessage, placeText, tallyLine, ago, shownGroups, emptyText, deviceName, who } from "../../custom_components/sextant/frontend/sextant-feedback.js";
 
 const FOYER = { floor: "Ground", room: "Foyer" }, MORNING = { floor: "Ground", room: "Morning Room" }, OFFICE = { floor: "Second", room: "Office" };
 const GROUND = { floor: "Ground", room: null }, OUTSIDE = { floor: "Outside", room: null };
@@ -66,9 +66,33 @@ test("the tally: each model's rooms and floors, and nothing for one that was nev
 test("how long ago", () => assert.deepEqual([4, 90, 3600 * 5, null].map(ago), ["4 s", "2 min", "5 h", ""]));
 
 const DOG = { thing: "collar", name: "Primrose", via: null, said: { published: FOYER, raw: MORNING } };
-const DAVID = { thing: "watch", name: "David", via: "David's Watch", said: { published: OFFICE, shadow: OFFICE } };
+const DAVID = { thing: "watch", person: "person.david", name: "David", via: "David's Watch", said: { published: OFFICE, shadow: OFFICE } };
+const PHONE = { ...DAVID, thing: "phone", via: "iPhone of David" };
 const CAT = { thing: "fry", name: "Fry", via: null, said: { published: FOYER, raw: FOYER, barometer: GROUND } };
-const named = (filter) => shownRows([DOG, DAVID, CAT], { search: "", disagreeing: false, picking: null, ...filter }).map((r) => r.name);
+const shown = (rows, filter) => shownGroups(rows, { search: "", disagreeing: false, picking: null, ...filter });
+const named = (filter) => shown([DOG, DAVID, CAT], filter).map((g) => g.lines[0].name);
+
+test("the lines of one person are one row, where the first of them is", () => {
+  const rows = [PHONE, DAVID, DOG, { thing: null, person: "person.eve", name: "Eve", said: {} }];
+  assert.deepEqual(shown(rows).map((g) => [g.key, g.lines.map((r) => r.thing)]), [["person.david", ["phone", "watch"]], ["collar", ["collar"]], ["person.eve", [null]]]);
+});
+
+test("a person's row is found by any of their things, and stays whole", () => {
+  const all = (filter) => shown([PHONE, DAVID, DOG], filter).map((g) => g.lines.map((r) => r.thing));
+  assert.deepEqual(all({ search: "watch" }), [["phone", "watch"]]);
+  assert.deepEqual(all({ search: "iphone" }), [["phone", "watch"]]);
+  const apart = { ...PHONE, said: { published: FOYER, raw: OFFICE } };
+  assert.deepEqual(shown([apart, DAVID, CAT], { disagreeing: true }).map((g) => g.lines.map((r) => r.thing)), [["phone", "watch"]]);
+  assert.deepEqual(shown([PHONE, DAVID], { disagreeing: true }), [], "two things in two places are no disagreement of the models");
+  assert.equal(shown([PHONE, DAVID], { search: "nobody", picking: "watch" })[0].lines.length, 2);
+});
+
+test("a thing under its person goes without the person's name", () => {
+  const short = (via, name = "David Smith") => deviceName({ name, via });
+  assert.deepEqual([short("David's Watch"), short("david smith\u2019s iPhone"), short("iPhone"), short("Davida's Watch")], ["Watch", "iPhone", "iPhone", "Davida's Watch"]);
+  assert.equal(who(DAVID), "David, Watch");
+  assert.equal(who(DOG), "Primrose");
+});
 
 test("the search finds a part of the name, or of the device beside it, whatever the case", () => {
   assert.deepEqual(named({}), ["Primrose", "David", "Fry"]);
@@ -80,7 +104,7 @@ test("the search finds a part of the name, or of the device beside it, whatever 
 
 test("disagreeing only: more than one button, so a barometer on the floor of an answer is none", () => {
   assert.deepEqual(named({ disagreeing: true }), ["Primrose"]);
-  assert.deepEqual(shownRows([{ ...CAT, said: { published: OFFICE, barometer: GROUND } }, { ...CAT, said: {} }], { search: "", disagreeing: true }).length, 1);
+  assert.equal(shown([{ ...CAT, said: { published: OFFICE, barometer: GROUND } }, { ...DOG, said: {} }], { disagreeing: true }).length, 1);
 });
 
 test("both together", () => {

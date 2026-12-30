@@ -21,12 +21,26 @@ export function answers(said) {
   return out.map(({ place, names }) => ({ place, models: names.join(", "), label: floors && place.room ? `${place.room}, ${place.floor}` : place.room || place.floor }));
 }
 
-/** The rows to draw: those whose name, or the device beside it, has the search in it, and with `disagreeing` those with more
- *  than one distinct answer. The thing `picking`, whose place is being chosen, stays whatever the filters say. */
-export function shownRows(rows, { search, disagreeing, picking }) {
-  const text = search.trim().toLowerCase();
-  return rows.filter((row) => row.thing === picking && picking != null
-    || [row.name, row.via].some((n) => (n || "").toLowerCase().includes(text)) && (!disagreeing || answers(row.said).length > 1));
+/** What a person's thing is called under their name: "Watch" for "David's Watch". */
+export function deviceName({ name, via }) {
+  const own = [name, name.split(" ")[0]].find((n) => ["'s ", "\u2019s "].some((s) => via.toLowerCase().startsWith(n.toLowerCase() + s)));
+  return own ? via.slice(own.length + 3) : via;
+}
+
+/** Whose answer it is, in words. */
+export function who(row) { return row.via ? `${row.name}, ${deviceName(row)}` : row.name; }
+
+/** The rows to draw, [{key, lines}]: a person's things are the lines of one. With a search, those with it in the name or in that of
+ *  one of the lines; with `disagreeing`, those where the models give one line more than one distinct answer. A row is kept whole: where
+ *  the watch is helps to judge the phone. The one with the thing `picking`, whose place is being chosen, stays whatever the filters say. */
+export function shownGroups(rows, { search, disagreeing, picking }) {
+  const text = search.trim().toLowerCase(), groups = new Map();
+  for (const row of rows) {
+    const key = row.person || row.thing;
+    if (groups.has(key)) groups.get(key).push(row); else groups.set(key, [row]);
+  }
+  return [...groups].map(([key, lines]) => ({ key, lines })).filter(({ lines }) => picking != null && lines.some((r) => r.thing === picking)
+    || lines.some((r) => [r.name, r.via].some((n) => (n || "").toLowerCase().includes(text))) && (!disagreeing || lines.some((r) => answers(r.said).length > 1)));
 }
 
 /** Why the filters leave no row. */
