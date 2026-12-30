@@ -111,7 +111,9 @@ With the add-on [Sextant: Apple Devices](https://github.com/davidcoulson/sextant
 a watch that says it is worn speaks for its owner ahead of any phone, a locked
 watch takes no part, and an iPhone in use comes next; without it the rules above
 and the charger sensor below decide. A locked watch that is all that could place
-its owner still keeps them home.
+its owner still keeps them home. The add-on also gives each such device a
+binary sensor for automations: `binary_sensor.<thing>_sextant_in_use` for an
+iPhone, iPad or Mac, `binary_sensor.<thing>_sextant_unlocked` for a watch.
 
 A thing can also name an **On-charger sensor** - its battery state from
 iCloud3, the companion app, or any `binary_sensor` that is on while it

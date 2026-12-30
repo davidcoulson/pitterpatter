@@ -527,6 +527,8 @@ hide a row whose floor and room you are choosing.
 
 The answers are counted per model, floors and rooms apart, in the line at the
 foot of the card and in [the counts sensor](automation.md#sensors-card-services-and-api).
+To be asked on your phone instead, see
+[Asking whether a phone is in the right room](automation.md#asking-whether-a-phone-is-in-the-right-room).
 
 ### A room at a glance
 
