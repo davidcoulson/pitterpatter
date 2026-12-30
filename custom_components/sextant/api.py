@@ -442,9 +442,9 @@ class SextantApi:
 
     def log_rows(self, since: float) -> Iterable[dict]:
         """The election log's rows from this time on, one at a time; call it in the event loop, and read them in the
-        executor. Never the lines of settings between them, which hold the layout with the things' ids."""
+        executor. Never the lines between them: the settings, which hold the layout with the things' ids, and people's answers."""
         rows = election_log.iter_rows(election_log.get(self._hass).dirpath, since)
-        return (row for row in rows if not any(head in row for head in election_log._HEADS))
+        return (row for row in rows if not any(head in row for head in (*election_log._HEADS, "answer")))
 
     async def placement_evidence(self) -> dict:
         """What says how well the proxies are placed. ValueError without a floor plan.

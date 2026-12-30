@@ -118,7 +118,8 @@ def test_no_command_open_to_every_user_sends_a_device_id(tmp_path):
     hass = _hass_with_layout(tmp_path, _layout_with_ids())
     hass.config.components = set()   # the property view looks for the map_tiles integration
     hass.states.get = lambda entity_id: None
-    fields = {"ws_thing_readings": {"entity": "davids_iphone"}, "ws_proxy_info": {"proxy": "r0"}}
+    fields = {"ws_thing_readings": {"entity": "davids_iphone"}, "ws_feedback_get": {"things": ["davids_iphone"], "classes": []},
+              "ws_proxy_info": {"proxy": "r0"}}
     open_ = [f for f in ws.COMMANDS if not getattr(f, "_ws_admin", False)]
     assert len(open_) >= 5
     for handler in open_:

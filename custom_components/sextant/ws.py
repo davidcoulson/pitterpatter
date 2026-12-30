@@ -29,9 +29,12 @@ from homeassistant.components import websocket_api
 from . import api, bermuda_source, layout_check, world
 from . import history as history_mod
 from .const import ADDON_COMMANDS, ADDON_NAMES, ADDON_WIFI, PROBE_BEACON_UUID
+from . import feedback as feedback_mod
 from . import fingerprint as fingerprint_mod
+from . import persons as persons_mod
 from . import truth as truth_mod
 from . import robots as robots_mod
+from . import shadow as shadow_mod
 from .storage import (
     maps_dir,
     LAYOUT_LOCK, TRUTH_LOCK, get_layout, get_layout_for_edit, get_layout_version,
@@ -682,6 +685,84 @@ def _current_weight(core, layout, entity):
         return w
     est = core._thing_estimator(layout, entity)
     return 0.0 if est == "geometric" else 1.0 if est == "fingerprint" else core._tuning(layout, "fingerprint_weight")
+
+
+# --- the dashboard card that asks which model is right (feedback.py) -------------
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "sextant/feedback/get",
+    vol.Optional("things", default=list): [str],
+    vol.Optional("classes", default=list): [str],
+})
+@websocket_api.async_response
+async def ws_feedback_get(hass, connection, msg):
+    """What each model says of these things, persons (person.*) and classes of things, from memory."""
+    core, layout, now = _core(), get_layout(hass), time.time()
+    layout = layout if isinstance(layout, dict) else {}   # none is saved yet
+    heard, owned, classes = core._shadow_floor.feedback.now, persons_mod.owners(layout), layout.get("thing_classes") or {}
+    pets, asked = persons_mod.pet_persons(owned, classes), []   # [(thing or None, person or None)]
+    for key in msg["things"]:
+        if key.startswith("person."):
+            speaking, theirs = (core._person_last.get(key) or ({},))[0].get("ent"), owned.get(key, ())
+            if speaking not in theirs:   # it was, until somebody gave it to another person
+                speaking = max((t for t in theirs if t in heard), key=lambda t: heard[t]["t"], default=None)
+            asked.append((speaking, key))
+        else:
+            asked.append((key, None))
+    of_class = [t for t in heard if core.spot_accepts(msg["classes"], classes.get(t) or "")] if msg["classes"] else []
+    names = _thing_names(hass, {t for t, _p in asked if t} | set(of_class), layout)
+    asked += [(t, None) for t in sorted(of_class, key=lambda t: names.get(t, t).lower())]
+    stale, rows = min(core._tuning(layout, "stale_after_secs"), feedback_mod.STALE_SECS), {}   # no button for an answer that refusal() turns down
+    for thing, person in asked:
+        owner = (layout.get("thing_owners") or {}).get(thing)
+        shown_as = person or (owner if owner in pets else None)   # a collar is the pet
+        state = world.state(hass, shown_as) if shown_as else None
+        icon = (layout.get("thing_icons") or {}).get(thing)
+        at = heard.get(thing) or {"t": None, "said": {}}
+        shadowed = shadow_mod.runs_for(layout, thing)   # a thing not placed since the setting changed still has the shadow's last word
+        name = names.get(thing) or thing
+        rows.setdefault(thing or person, {
+            "thing": thing, "name": (state.attributes.get("friendly_name") if state else None) or shown_as or name,
+            "via": name if person and thing else None,   # which of a person's things it is
+            "picture": (state.attributes.get("entity_picture") if state else None) or (icon and (icon if icon.startswith("/") else f"/sextant/{icon}")) or None,
+            "class": classes.get(thing) or "", "t": at["t"], "age": None if at["t"] is None else round(now - at["t"], 1),
+            "fresh": at["t"] is not None and now - at["t"] <= stale,
+            "said": {model: p for model, p in at["said"].items() if shadowed or model not in ("shadow", "raw")}})
+    connection.send_result(msg["id"], {"rows": list(rows.values()), "floors": feedback_mod.plan(layout), "tally": core._shadow_floor.feedback.tally})
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "sextant/feedback/answer",
+    vol.Required("thing"): str,
+    vol.Required("t"): vol.Coerce(float),
+    vol.Required("said"): dict,
+    vol.Required("truth"): dict,
+    vol.Optional("none", default=False): bool,
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_feedback_answer(hass, connection, msg):
+    """Where the thing really is, with what each model said on the card: ``t`` and ``said`` as sextant/feedback/get gave them."""
+    shadow = _core()._shadow_floor
+    if msg["thing"] not in shadow.feedback.now:
+        return _error(connection, msg, f"Sextant does not track a thing called {msg['thing']!r}")
+    if why := feedback_mod.refusal(get_layout(hass), msg, time.time()):
+        return _error(connection, msg, why)
+    said = {model: feedback_mod.place(p["floor"], p["room"]) for model, p in msg["said"].items()}
+    truth = {**feedback_mod.place(msg["truth"]["floor"], msg["truth"]["room"]), "none": msg["none"]}
+    number = await shadow.tapped(hass, msg["thing"], msg["t"], said, truth)
+    connection.send_result(msg["id"], {"id": number, "tally": shadow.feedback.tally})
+
+
+@websocket_api.websocket_command({vol.Required("type"): "sextant/feedback/undo", vol.Required("answer"): vol.Coerce(int)})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_feedback_undo(hass, connection, msg):
+    shadow = _core()._shadow_floor
+    if not await shadow.untapped(hass, msg["answer"]):
+        return _error(connection, msg, "That answer is not kept any more", code="not_kept")
+    connection.send_result(msg["id"], {"tally": shadow.feedback.tally})
 
 
 @websocket_api.websocket_command({
@@ -2108,6 +2189,7 @@ COMMANDS = (
     ws_calibration_status, ws_calibration_action, ws_selftest, ws_replay, ws_scanner_linking, ws_receivers, ws_beacon_links,
     ws_proxy_info,
     ws_adjust_zones, ws_registration, ws_scanner_ignore, ws_kpi, ws_kpi_baselines, ws_kpi_baseline_save, ws_kpi_baseline_delete,
+    ws_feedback_get, ws_feedback_answer, ws_feedback_undo,
     ws_truth_mark, ws_truth_list, ws_truth_delete, ws_truth_keep, ws_truth_evaluate, ws_truth_health, ws_truth_apply,
     ws_bermuda_candidates, ws_bermuda_tracked, ws_bermuda_track, ws_bermuda_findmy, ws_bermuda_findmy_add,
     ws_bermuda_findmy_remove, ws_bermuda_options, ws_bermuda_options_set, ws_bermuda_scanners, ws_bermuda_tiles,

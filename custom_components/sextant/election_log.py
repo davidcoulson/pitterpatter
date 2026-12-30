@@ -25,6 +25,9 @@ marks' references) and an ``fp`` line (the probe vectors) are written at the
 top of every hour's file and again when they change, so each file replays on
 its own.
 
+An ``answer`` line (no ``ent`` either) is what somebody tapped on the dashboard
+card that asks which model is right (feedback.py), or took back.
+
 This module imports nothing from the rest of the package.
 """
 import asyncio
@@ -214,6 +217,10 @@ class ElectionLog:
     def add(self, row: dict, stamp: float | None = None):
         if isinstance(row, dict) and row.get("floor_cands"):
             self._buffer.append(slim(row, time.time() if stamp is None else stamp))
+
+    def note(self, answer: dict, stamp: float):
+        """A line of its own for an answer from the dashboard card (feedback.py), or for one taken back ({"undo": its id})."""
+        self._buffer.append({"t": round(stamp, 3), "answer": answer})
 
     async def flush(self, hours: float, now: float | None = None, settings=None):
         """Write what the cycle recorded, and drop files past the window.

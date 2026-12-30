@@ -13,7 +13,7 @@ import types
 from pathlib import Path
 from aiohttp import web
 from homeassistant.components.http import HomeAssistantView
-from homeassistant.components.frontend import async_remove_panel
+from homeassistant.components.frontend import add_extra_js_url, async_remove_panel, remove_extra_js_url
 from homeassistant.components import panel_custom
 from homeassistant.components import persistent_notification
 from homeassistant.helpers.service import async_register_admin_service
@@ -4422,6 +4422,7 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
         shown = (None, None) if is_outside else (lowest_floor_name, zone)
         baro = _shadow_floor.measured(hass, layout, entity, shown[0])
         shadow = _shadow_floor.publish(hass, state, entity, *shown, baro and baro["floor"])
+        _shadow_floor.show_card(state, entity, row["updated"], *shown, shadow, baro)
         # Opt-in: keep this cycle's election for replay (election_log.py).
         if _tuning(layout, "election_log_hours") > 0:
             # With what the thing's latest iBeacon frame said: a collar's Shake or Fall slot sends its own minor.
@@ -10821,6 +10822,14 @@ async def _check_addon(hass, addon: str, started: bool = False) -> None:
         _LOGGER.exception("Could not check whether %s is running", addon)
 
 
+def _load_feedback_card(hass, entry) -> None:
+    """Have the frontend load the feedback card with every page, as the add-ons do theirs: a dashboard then needs no
+    resource for it, in YAML either. An open page has it from its next load on."""
+    module = f"/sextant/v/{_CODE_VERSION}/sextant-feedback-card.js"
+    add_extra_js_url(hass, module)
+    entry.async_on_unload(lambda: remove_extra_js_url(hass, module))
+
+
 async def async_setup_entry(hass, entry):
     """Set the integration from a configuration entry"""
     try:
@@ -10876,6 +10885,7 @@ async def _set_up_entry(hass, entry):
             else:
                 hass.config_entries.async_schedule_reload(entry.entry_id)
 
+    _load_feedback_card(hass, entry)
     # Before the platforms: the sensor platform asks what the add-ons own, and must hear of one removed after that.
     entry.async_on_unload(async_dispatcher_connect(hass, config_entries.SIGNAL_CONFIG_ENTRY_CHANGED, _on_entry_change))
     # (the sensor platform removes legacy duplicated-name entities as it sets up)
