@@ -782,6 +782,17 @@ def test_thing_tune_sets_and_clears_a_pressure_sensor(tmp_path):
     assert st.get_layout(hass)["thing_pressure_entity"] == {}
 
 
+def test_thing_tune_sets_and_clears_the_fit_model(tmp_path):
+    hass, conn = _hass_with_layout(tmp_path, _layout()), _Conn()
+    tune = lambda value: run(ws.ws_thing_tune(hass, conn, {"id": 1, "type": "sextant/thing/tune", "entity": "phone", "fit_model": value}))
+    tune("3d")
+    assert st.get_layout(hass)["thing_fit_models"] == {"phone": "3d"} and not conn.errors
+    for standard in ("standard", None):
+        tune("3d")
+        tune(standard)
+        assert st.get_layout(hass)["thing_fit_models"] == {}
+
+
 def test_history_and_kpi_are_admin_only():
     """Where things have been - the scrubber, timeline, index and the
     stability KPI (room transitions from the recorder) - is for admins."""

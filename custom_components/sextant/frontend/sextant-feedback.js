@@ -1,17 +1,36 @@
 /** What the feedback card and the Live page make of the models' answers. No Lit, so it loads in node tests. */
 
-// In the order of the buttons. A barometer knows a floor and never a room.
-const MODELS = [["published", "published"], ["shadow", "tie-breaker"], ["raw", "raw 3D"], ["barometer", "barometer"]];
+// In the order of the buttons: the name of each, and what it is in the counts. A barometer knows a floor and never a room.
+const NAMES = [["standard", "standard"], ["tie-breaker", "tie_breaker"], ["raw 3D", "raw"], ["barometer", "barometer"]];
 const OUTSIDE = "Outside";
+// Why a thing set to the 3D model was not fitted by it (shadow.fit).
+const WHY = { off: "the 3D model is switched off", class: "the 3D model does not run for this class", building: "the 3D model is still being built",
+  error: "the 3D model failed on this thing, and is tried again after a restart", no_spot: "the 3D model had no spot on this floor just now" };
 
-/** The distinct answers in `said` {model: {floor, room}}: [{place, label, models}], each with the models that give it. */
-export function answers(said) {
+/** [[what `said` has it under, its name]] in that order: of the first two one is published, the tie-breaker when `model` is "3d". */
+function models(model) {
+  const keys = [...(model === "3d" ? ["shadow", "published"] : ["published", "shadow"]), "raw", "barometer"];
+  return NAMES.map(([name], i) => [keys[i], keys[i] === "published" ? `${name} (published)` : name]);
+}
+
+const capital = (name) => name[0].toUpperCase() + name.slice(1);
+
+/** Which model is published for a row of sextant/feedback/get, and why it is not the 3D one the thing is set to; "" with nothing to tell apart. */
+export function fittedBy({ said, model, why }) {
+  if (!why && !otherModels(said, model).length) return "";
+  const name = capital(models(model).find(([key]) => key === "published")[1]);
+  return why ? `${name}: ${WHY[why] || "the 3D model gave no answer"}` : name;
+}
+
+/** The distinct answers in `said` {model: {floor, room}}: [{place, label, models}], each with the models that give it; the published `model` is
+ *  "3d" or the standard one. */
+export function answers(said, by) {
   const out = [];
   const add = (place, name) => {
     const same = out.find((a) => a.place.floor === place.floor && a.place.room === place.room);
     if (same) same.names.push(name); else out.push({ place, names: [name] });
   };
-  for (const [model, name] of MODELS) {
+  for (const [model, name] of models(by)) {
     const place = said?.[model];
     if (!place) continue;
     const onFloor = model === "barometer" ? out.filter((a) => a.place.floor === place.floor) : [];
@@ -21,12 +40,12 @@ export function answers(said) {
   return out.map(({ place, names }) => ({ place, models: names.join(", "), label: floors && place.room ? `${place.room}, ${place.floor}` : place.room || place.floor }));
 }
 
-/** What the other models say beside the published answer, for the Live page: [{model, label, text, differs}], none for a model with nothing to
+/** What the other models (`by`: the published one, as above) say beside the published answer, for the Live page: [{model, label, text, differs}], none for a model with nothing to
  *  say. One that knows the floor and no room differs by the floor alone. */
-export function otherModels(said) {
-  return MODELS.filter(([model]) => model !== "published" && said?.[model]).map(([model, name]) => {
+export function otherModels(said, by) {
+  return models(by).filter(([model]) => model !== "published" && said?.[model]).map(([model, name]) => {
     const { floor, room } = said[model], published = said.published;
-    return { model, label: name[0].toUpperCase() + name.slice(1), text: room ? `${floor} \u00b7 ${room}` : floor,
+    return { model, label: capital(name), text: room ? `${floor} \u00b7 ${room}` : floor,
              differs: !!published && (floor !== published.floor || (!!room && room !== published.room)) };
   });
 }
@@ -62,7 +81,7 @@ export function emptyText(search, disagreeing) {
 
 /** The answer to `row` as it was drawn: the models may say something else by the time of the tap. */
 export function answerMessage(row, truth, none = false) {
-  return { type: "sextant/feedback/answer", thing: row.thing, t: row.t, said: row.said, truth, none };
+  return { type: "sextant/feedback/answer", thing: row.thing, t: row.t, said: row.said, truth, none, ...(row.model ? { model: row.model } : {}) };
 }
 
 /** None of the answers was right; the floor and the room are what was chosen, "" for not known. */
@@ -74,7 +93,7 @@ export function placeText(place) { return place.room || place.floor || "none of 
 export function tallyLine(tally) {
   if (!tally?.answers) return "";
   const of = (n, kind) => { const all = n[`${kind}_right`] + n[`${kind}_wrong`]; return all ? `${n[`${kind}_right`]} of ${all} ${kind}s` : ""; };
-  const each = MODELS.map(([model, name]) => [name, ["room", "floor"].map((kind) => of(tally[model] || {}, kind)).filter(Boolean).join(", ")]).filter(([, t]) => t);
+  const each = NAMES.map(([name, model]) => [name, ["room", "floor"].map((kind) => of(tally[model] || {}, kind)).filter(Boolean).join(", ")]).filter(([, t]) => t);
   return `${tally.answers} answer${tally.answers === 1 ? "" : "s"}${each.length ? `. Right so far: ${each.map((e) => e.join(" ")).join("; ")}` : ""}`;
 }
 

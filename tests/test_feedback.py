@@ -91,7 +91,8 @@ def test_the_tally_counts_floors_and_rooms_apart_for_each_model():
     assert kept.tally == {
         "answers": 2, "published": {**none, "floor_right": 2, "room_right": 1, "room_wrong": 1},
         "shadow": {**none, "floor_right": 1, "room_wrong": 1}, "raw": {**none, "floor_right": 1, "room_right": 1},
-        "barometer": {"floor_right": 1, "floor_wrong": 0}}
+        "barometer": {"floor_right": 1, "floor_wrong": 0},
+        "standard": kept.tally["published"], "tie_breaker": kept.tally["shadow"]}
 
 
 # --- Keeping them ---
@@ -189,7 +190,7 @@ def test_the_card_reads_what_each_model_says_with_the_pets_name_and_picture(hous
     clock["t"] += 4
     got = _get(hass, admin=False, things=["collar"])
     assert got["rows"] == [{"thing": "collar", "name": "Primrose", "via": None, "person": None, "speaks": False, "word": None, "picture": "/api/image/p", "class": "dog",
-                            "t": NOW, "age": 4.0, "fresh": True, "said": DOG, "at": None}]
+                            "t": NOW, "age": 4.0, "fresh": True, "said": DOG, "at": None, "model": None, "why": None}]
     assert got["floors"] == [{"name": "Ground", "level": 0, "rooms": ["Foyer", "Morning Room"]}, {"name": "Second", "level": 1, "rooms": ["Office"]}]
     assert got["tally"]["answers"] == 0
 

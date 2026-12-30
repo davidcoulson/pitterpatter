@@ -310,7 +310,7 @@ actions:
 
 ## The shadow floor
 
-When a room is wrong for a long time, the floor is usually what is wrong, and the floors of a thing lying near a stairwell are often scored within a hair of each other. `shadow_model` on the Tuning page (`off` by default) runs a second floor election beside the published one, to find out whether another way of breaking such ties is right more often. It changes no floor, room or position.
+When a room is wrong for a long time, the floor is usually what is wrong, and the floors of a thing lying near a stairwell are often scored within a hair of each other. `shadow_model` on the Tuning page (`off` by default) runs a second floor election beside the published one, to find out whether another way of breaking such ties is right more often. It changes no floor, room or position, except for a thing you [set to the 3D model](#publishing-the-3d-model-for-a-thing).
 
 With `3d`, a model of the house asks of every floor: from its best spot, how well are all the proxies' readings explained at once? It places every proxy at its height in one frame, expects a longer reading through a slab, and allows for what each proxy reads differently, learned every hour from the proxies hearing each other. Only when the second-best floor scores at least 0.8 of the best does the model lean the scores; otherwise the shadow elects on the live scores. The margins, dwells and holds are the live election's. The shadow's room is the one the model's spot was in most over the last 30 seconds.
 
@@ -325,6 +325,16 @@ What it gives:
 An answer goes with the question it names, or else with the last one about the thing; a second answer to the same question replaces the first, unless it names none and the two floors now say something else, which it then answers. Saving a truth pin is an answer too, when the shadow has placed the thing within the last minute and an update interval; a pin on the floor both chose counts apart, as `both_right`. Deleting the pin takes its answer back.
 
 What to know before reading the counts: they come from the times the two disagree, so they say which is better at a tie, not how often either is right. The curve of reading against distance and the strength of the lean were measured in one house. The floors have to be [lined up](edit.md#lining-the-floors-up) with each other for the model to compare them; a floor that is not gets no say, and a tie with it is left as it is. In a house where nothing uses the proxies' own readings of each other, the model runs without the per-proxy allowance. It costs about a millisecond per thing per update, away from Home Assistant's event loop. If the model fails for a thing, that is logged once and its shadow stops until Sextant restarts.
+
+### Publishing the 3D model for a thing
+
+Once the counts say the tie-breaker is right more often for, say, one cat, it can be published for that cat: Things → the thing → *Fit model* → *3D (the tie-breaker)*. The choice is there while `shadow_model` is on. Everything else stays on *Standard*.
+
+For such a thing the floor election runs on the leaned scores, and the position comes from the 3D model's best spot on that floor, blended with the fingerprint match like any other. The rest is as for every thing: the filter, the room rules, shut doors, holds, radars, spots, Outside, and which device speaks for a person. The confidence and the residual shown are still those of the standard fit. Switching either way starts nothing again; the thing walks from where it was to where the other model has it.
+
+The two change places: now the *standard* model runs beside it, so the Live page, its map, the feedback card and the election log go on showing both, each under its own name and the published one marked *(published)*.
+
+When the 3D model has nothing to say, the thing is fitted the standard way for that update, never left without a position, and the thing's panel says why: the model is off, does not run for the thing's class, is still being built (for the first updates after a start), failed on this thing (until a restart), or had no spot on that floor (one that is not lined up with the others).
 
 ## The barometer floor
 

@@ -4,7 +4,9 @@ A pet between two floors is often scored within a hair on both. The shadow repea
 thing's floor election with one difference: in a near-tie the scores are leaned towards the
 floor whose best spot explains all the readings best (``model3d``). It publishes nothing of
 its own but two sensors for each thing of the classes it runs for (its floor, and the model's
-alone) and the election log's ``shadow`` field. On its floor it also places the thing, from the
+alone) and the election log's ``shadow`` field, unless a thing is set to it (``thing_fit_models``):
+then ``fit`` gives the live election the leaned scores and the model's fix, and the shadow is the
+standard model's. On its floor it also places the thing, from the
 model's spot there, and elects its room, with the engine's own blend, filter and room rules on a
 state of its own (``Shadow.beside``): what Sextant would publish were the shadow in charge. When the two floors have differed for five
 minutes it asks (``sextant_shadow_disagrees``), and the answers are counted. A thing whose
@@ -13,7 +15,7 @@ barometer knows the floor (``barometer``) answers for itself, counted apart, and
 Off by default (tuning ``shadow_model``). The model is asked in the executor, beside the
 floor solves; the rest is the engine's own steps, on the event loop as the live ones are.
 Whatever goes wrong in here is said once and quiets the thing it went wrong for: the
-published election never waits for this one and never reads it.
+published election never waits for this one, and reads it only for a thing that is set to it.
 """
 import asyncio
 import copy
@@ -29,7 +31,7 @@ from . import election_log, model3d, registration
 from .barometer import Barometer
 from .const import SHADOW_ANSWERS_ENTITY_ID
 from .engine_state import EngineState
-from .feedback import Feedback
+from .feedback import Feedback, named
 from .storage import load_shadow, save_shadow
 
 _LOGGER = logging.getLogger(__name__)
@@ -73,6 +75,11 @@ def runs_for(layout, entity):
     return is_on(layout) and bool(classes) and core.spot_accepts(classes, core.thing_class(layout, entity))
 
 
+def leads(layout, entity):
+    """Whether ``entity`` is set to the 3D model: that is published for it, and its shadow is the standard one."""
+    return (layout.get("thing_fit_models") or {}).get(entity) == "3d"
+
+
 def raw_floor(said):
     """The floor the model alone says: the one of the lowest cost in what ``Shadow.publish`` gave; None without."""
     costs = said["costs"] if said else {}
@@ -90,6 +97,15 @@ def lean(scores, answer):
     return {f: s * math.exp(-(answer[f][0] - lowest) / COST_SCALE) for f, s in scores.items()}
 
 
+def _fix(solved, frame, spot):
+    """The model's ``spot`` (cost, x, y, room) on the floor's plan, blended with the fingerprint match as the floor's own fix
+    is; None without a spot or a frame."""
+    fix = spot and registration.from_house(frame, spot[1], spot[2])
+    if not fix or solved["fp"] is None:
+        return fix or None
+    return _core()._fuse_fingerprint({**solved["fp_spec"], "match": solved["fp_spec"]["matched"]}, fix, solved["conf"])[0]
+
+
 def solve_beside(solve, jobs, question):
     """(the live solves, the model's answer or what it raised): one trip to the executor for both."""
     results = solve(jobs)
@@ -102,9 +118,10 @@ def solve_beside(solve, jobs, question):
 class _Election:
     """One thing's shadow election. Its odds are kept by thing name, as the engine's own steps read them off a state."""
     __slots__ = ("floor_probability", "floor_probability_at", "floor", "since", "challenge", "dark_since", "incumbent",
-                 "answer", "frames", "at", "room", "apart")
+                 "answer", "frames", "at", "room", "apart", "leads")
 
-    def __init__(self, state, entity, incumbent):
+    def __init__(self, state, entity, incumbent, leads=False):
+        self.leads = leads           # the 3D model is the published one, and this election the standard model's
         self.floor_probability = {entity: dict(state.floor_probability.get(entity) or {})}
         self.floor_probability_at = {entity: at} if (at := state.floor_probability_at.get(entity)) is not None else {}
         self.floor, self.since = incumbent, state.floor_since.get(entity)
@@ -139,8 +156,10 @@ class Answers:
 
     def counts(self):
         said = Counter((a.get("source"), a["answer"]) for a in self.answers)
+        models = Counter((a.get("source"), named(a["answer"], a.get("model"))) for a in self.answers)
         return {"asked": self.asked, **{name: said[None, answer] for answer, name in COUNTED.items()},
-                **{f"barometer_{COUNTED[answer]}": said["barometer", answer] for answer in ("published", "shadow")}}
+                **{f"barometer_{COUNTED[answer]}": said["barometer", answer] for answer in ("published", "shadow")},
+                **{f"{by}{name}_right": models[source, name] for source, by in ((None, ""), ("barometer", "barometer_")) for name in ("standard", "tie_breaker")}}
 
     def ask(self, thing, said):
         self.asked += 1
@@ -152,7 +171,8 @@ class Answers:
 
     def add(self, thing, answer, said, **where):
         self.answers = [*self.answers, {"t": time.time(), "thing": thing, "answer": answer,
-                                        "published": said["published"], "shadow": said["shadow"], **where}][-KEEP_ANSWERS:]
+                                        "published": said["published"], "shadow": said["shadow"],
+                                        **({"model": said["model"]} if said.get("model") else {}), **where}][-KEEP_ANSWERS:]
 
 
 def _both(said):
@@ -252,7 +272,7 @@ class Shadow:
             raw, quality = (replay_in["raw"], replay_in.get("q")) if replay_in is not None else core._raw_readings(layout)
             factor = core._thing_distance_factor(layout, entity) * core._applied_range_scale(layout, entity)
             height, model = core._thing_height(layout, entity), self.model
-            self.enter(state, entity, incumbent)
+            self.enter(state, entity, incumbent, leads(layout, entity))
             state.shadow[entity].frames = self.frames
         except Exception as e:  # noqa: BLE001
             self._quieten(state, entity, e)
@@ -290,9 +310,12 @@ class Shadow:
 
     # --- The election ---
 
-    def enter(self, state, entity, incumbent):
-        """Before the live election: a thing seen for the first time starts where the live one stands."""
+    def enter(self, state, entity, incumbent, leads=False):
+        """Before the live election: a thing seen for the first time, or since it was set to another model, starts where the live one stands."""
         own = state.shadow.get(entity)
+        if own is not None and own.leads != leads:
+            del state.shadow[entity]
+            own = None
         if own is None:
             if not state.shadow:
                 self.beside.door_seen, self.beside.door_kept = dict(state.door_seen), copy.deepcopy(state.door_kept)
@@ -300,7 +323,7 @@ class Shadow:
                     getattr(self.beside, table).update(getattr(state, table))
             for table in OWN:
                 self._follow(state, entity, table, copy.deepcopy)
-            own = state.shadow[entity] = _Election(state, entity, incumbent)
+            own = state.shadow[entity] = _Election(state, entity, incumbent, leads)
         own.incumbent = incumbent
 
     def _follow(self, state, entity, table, take=lambda kept: kept):
@@ -309,6 +332,51 @@ class Shadow:
             mine[entity] = take(live[entity])
         else:
             mine.pop(entity, None)
+
+    def started(self, state, entity):
+        """The filter whose last position the standard solve may start from: the standard model's, published or not."""
+        own = state.shadow.get(entity)
+        beside = own is not None and own.leads and self.model is not None
+        return (self.beside if beside else state).kf_position_state.get(entity)
+
+    def fit(self, case, answer):
+        """Before the live election: for a thing set to the 3D model, what that model says of the floors (``case.answer``) and its
+        fix on each it can place the thing on (``case.fixes``), or ``case.why`` it has none and the cycle is fitted the standard way."""
+        try:
+            if leads(case.layout, case.entity):
+                self._fit(case, answer)
+        except Exception as e:  # noqa: BLE001 - never no position
+            case.answer, case.fixes, case.why = None, {}, "error"
+            self._quieten(case.state, case.entity, e)
+
+    def _fit(self, c, answer):
+        if not runs_for(c.layout, c.entity):
+            c.why = "class" if is_on(c.layout) else "off"
+        elif c.entity in self.quiet:
+            c.why = "error"
+        elif answer is None:
+            c.why = "building"
+        elif isinstance(answer, Exception):
+            raise answer
+        else:
+            if not all(math.isfinite(a[0]) for a in answer.values()):
+                raise ValueError("the model's cost of a floor is no number")
+            frames = c.state.shadow[c.entity].frames
+            fixes = {f: _fix(solved, frames.get(f), answer.get(f)) for f, solved in c.solved.items()}
+            c.fixes = {f: fix for f, fix in fixes.items() if fix and _core()._finite_xy(fix)}
+            # A floor it cannot place the thing on is one it says nothing of: the scores are left alone when that one is in the running.
+            c.answer = {f: a for f, a in answer.items() if f in c.fixes or f not in c.solved} if c.fixes else None
+            c.why = None if c.fixes else "no_spot"
+
+    @staticmethod
+    def spot(case, floor):
+        """Once the live election has chosen ``floor``: the 3D model's fix there, None to publish the standard one."""
+        fix = case.fixes.get(floor)
+        if fix:
+            case.model = "3d"
+        elif case.answer is not None:
+            case.why = "no_spot"
+        return fix
 
     def elect(self, case, answer):
         """After the live election ``case``: the same on the leaned scores, for ``question``'s answer (or its error)."""
@@ -341,7 +409,7 @@ class Shadow:
                 return
             incumbent = None
         own.dark_since = None
-        scores = lean(c.scores, answer)
+        scores = dict(c.standard) if own.leads else lean(c.scores, answer)
         probs = core._update_floor_probabilities(
             own, entity, scores, c.valid_floors, now=c.now,
             smoothing=core._class_tuning(c.layout, entity, "floor_smoothing_class", core.FLOOR_PROB_SMOOTHING))
@@ -384,13 +452,9 @@ class Shadow:
         core, beside, entity, layout, floor, now = _core(), self.beside, c.entity, c.layout, own.floor, c.now
         for table in READ:
             setattr(beside, table, getattr(c.state, table))
-        solved, spot = c.solved[floor], own.answer.get(floor)
+        solved = c.solved[floor]
         scale, polys = solved["scale"], solved["zone_polys"]
-        fix = spot and registration.from_house(own.frames.get(floor), spot[1], spot[2])
-        if not fix:
-            fix = solved["fix"]
-        elif solved["fp"] is not None:
-            fix = core._fuse_fingerprint({**solved["fp_spec"], "match": solved["fp_spec"]["matched"]}, fix, solved["conf"])[0]
+        fix = not own.leads and _fix(solved, own.frames.get(floor), own.answer.get(floor)) or solved["fix"]
         anchor = core._elect_anchor(beside, entity, floor, core._floor_receivers(layout, floor), layout, now=now)
         if anchor is not None:
             fix = (anchor["x"], anchor["y"])
@@ -421,15 +485,18 @@ class Shadow:
             hass.async_create_task(self._save(hass))
         return {**said, "floor": None} if said and floor is None else said
 
-    def publish(self, hass, state, entity, floor, room, barometer=None):
+    def publish(self, hass, state, entity, floor, room, barometer=None, model=None):
         """The election log's ``shadow`` field, or None without one. ``floor`` and ``room`` are the published ones, None for a
         thing outside: it is on neither floor, so there is nothing to ask. Asks when they have differed long enough, unless ``barometer``,
-        the floor the thing's own has settled on, is one of the two."""
+        the floor the thing's own has settled on, is one of the two. ``model`` is "3d" when that is the published one."""
         own = state.shadow.get(entity)
         if own is None or own.floor is None or self.model is None:
             return None
+        if own.leads and not model:   # the standard fit was published this cycle: there is no other to hold it against
+            self.said.pop(entity, None)
+            return None
         try:
-            self._compare(hass, own, entity, floor, room, barometer)
+            self._compare(hass, own, entity, floor, room, barometer, {"model": model} if model else {})
             spot, at = own.answer.get(own.floor), own.at if own.at and own.at[0] == own.floor else None
             return {"floor": own.floor, "room": own.room, "cords": at and [round(at[1], 2), round(at[2], 2)],
                     "spot": None if spot is None else [round(spot[1], 2), round(spot[2], 2)],
@@ -438,13 +505,13 @@ class Shadow:
             self._quieten(state, entity, e)
             return None
 
-    def _compare(self, hass, own, entity, floor, room, barometer):
+    def _compare(self, hass, own, entity, floor, room, barometer, by):
         now = time.time()
         if floor is None:
             self.said.pop(entity, None)
             own.apart = None
             return
-        said = self.said[entity] = {"t": now, "published": {"floor": floor, "room": room}, "shadow": {"floor": own.floor, "room": own.room}}
+        said = self.said[entity] = {"t": now, "published": {"floor": floor, "room": room}, "shadow": {"floor": own.floor, "room": own.room}, **by}
         if floor == own.floor:
             own.apart = None
             return
@@ -463,15 +530,17 @@ class Shadow:
         last, asked = self.answers.question(entity), int(now)
         self.answers.ask(entity, {**said, "t": asked})
         hass.bus.async_fire(EVENT, {"thing": entity, "published_floor": floor, "published_room": room,
-                                    "shadow_floor": own.floor, "shadow_room": own.room,
+                                    "shadow_floor": own.floor, "shadow_room": own.room, **by,
                                     "question": asked,                              # which one it is, for the answer
                                     "last_asked": last["t"] if last else None})   # for whoever limits how often a person is asked
         hass.async_create_task(self._save(hass))
 
-    def show_card(self, state, entity, t, floor, room, shadow, barometer):
-        """Keep what each model says for the dashboard card: the published floor and room, and what ``publish`` and ``measured`` gave."""
+    def show_card(self, state, entity, t, floor, room, shadow, barometer, model=None, why=None):
+        """Keep what each model says for the dashboard card: the published floor and room, what ``publish`` and ``measured`` gave, and
+        the published ``model`` or ``why`` it is not the one the thing is set to."""
         own = state.shadow.get(entity)
-        self.feedback.heard(entity, t, floor, room, own.answer if own else {}, shadow, barometer, own.frames if own else None)
+        self.feedback.heard(entity, t, floor, room, own.answer if own else {}, shadow, barometer, own.frames if own else None,
+                            **({"model": model} if model else {}), **({"why": why} if why else {}))
 
     def show(self, hass):
         """The counts, on their sensor."""
@@ -569,9 +638,9 @@ class Shadow:
             self.answers.answers = kept
             await self._save(hass)
 
-    async def tapped(self, hass, thing, shown, said, truth):
-        """Keep an answer from the dashboard card (feedback.py). -> its id."""
-        answer, replaced = self.feedback.add(thing, shown, said, truth, time.time())
+    async def tapped(self, hass, thing, shown, said, truth, **by):
+        """Keep an answer from the dashboard card (feedback.py), ``by`` the "model" that was published when not the standard one. -> its id."""
+        answer, replaced = self.feedback.add(thing, shown, said, truth, time.time(), **by)
         log = election_log.get(hass)
         if replaced is not None:
             log.note({"undo": replaced}, answer["t"])

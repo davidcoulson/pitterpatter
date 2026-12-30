@@ -473,8 +473,17 @@ const panel = (said, admin = true) => { const el = live({ selected: "phone", adm
 
 test("the other models are under Floor, and the ones that differ from what is published stand out", () => {
   const page = panel({ published: GROUND, shadow: GROUND, raw: UP, barometer: { floor: "Second", room: null } });
-  assert.match(page, /<dt>Floor<\/dt><dd>Ground<\/dd><dt>Tie-breaker<\/dt><dd class= title=>Ground · Sewing Room<\/dd><dt>Raw 3D<\/dt><dd class=warn title=[^>]+>Second · Landing<\/dd><dt>Barometer<\/dt><dd class=warn title=[^>]+>Second<\/dd><dt>Proxies/);
+  assert.match(page, /<dt>Floor<\/dt><dd>Ground<br><span class="muted small">Standard \(published\)<\/span><\/dd><dt>Tie-breaker<\/dt><dd class= title=>Ground · Sewing Room<\/dd><dt>Raw 3D<\/dt><dd class=warn title=[^>]+>Second · Landing<\/dd><dt>Barometer<\/dt><dd class=warn title=[^>]+>Second<\/dd><dt>Proxies/);
   assert.match(panel({ published: GROUND, raw: UP }, false), /<dt>Raw 3D<\/dt>/, "for whoever sees the page");
+});
+
+test("a thing on the 3D model has the standard one beside it, or the reason that it was published after all", () => {
+  const el = live({ selected: "phone" });
+  el._models = { ent: "phone", said: { published: GROUND, shadow: UP, raw: GROUND }, model: "3d", at: { shadow: { floor: "Ground", cords: [30, 40] } } };
+  assert.match(flat(el.render()), /<dt>Floor<\/dt><dd>Ground<br><span[^>]*>Tie-breaker \(published\)<\/span><\/dd><dt>Standard<\/dt><dd class=warn/);
+  assert.deepEqual(el._modelMarks().map((m) => m.label), ["Standard"]);
+  el._models = { ent: "phone", said: { published: GROUND }, why: "building" };
+  assert.match(flat(el.render()), /<dt>Floor<\/dt><dd>Ground<br><span[^>]*>Standard \(published\): [^<]*built/);
 });
 
 test("no row for a model with nothing to say, nor for another thing's answers", () => {
@@ -515,14 +524,14 @@ test("the models are read again with every update while a thing is open, and a l
   const row = (raw, o) => ({ rows: [{ fresh: true, said: { raw }, ...o }] });
   answer[1].yes(row(UP)); await settle();
   answer[0].yes(row(GROUND)); await settle();
-  assert.deepEqual(el._models, { ent: "phone", said: { raw: UP }, at: undefined }, "the last asked counts, whichever comes last");
+  assert.deepEqual(el._models, { ent: "phone", said: { raw: UP }, at: undefined, model: undefined, why: undefined }, "the last asked counts, whichever comes last");
   el._select("keys");
   assert.equal(el._models, null);
   el._select("phone");
   assert.equal(el._models, null, "not what was said before it was closed");
   answer[3].yes(row(UP)); await settle();
   answer[2].yes(row(GROUND)); await settle();
-  assert.deepEqual(el._models, { ent: "phone", said: { raw: UP }, at: undefined });
+  assert.deepEqual(el._models, { ent: "phone", said: { raw: UP }, at: undefined, model: undefined, why: undefined });
   el.updated(new Map([["positions", null]]));
   answer[4].yes(row(UP, { fresh: false })); await settle();
   assert.equal(el._models, null, "of a thing not heard no model says anything now");
@@ -579,9 +588,10 @@ test("a new layout takes the marks on the old plan away until the models are rea
   el._models = { ent: "phone", said, at };
   update("data");
   assert.deepEqual([el._models.said, el._modelMarks(), pushed.at(-1)], [said, [], 0], "the rows stay");
-  answer[0]({ rows: [{ fresh: true, said, at }] }); await settle();
+  answer[0]({ rows: [{ fresh: true, said, at }] }); await settle();   // and which model is published is kept with the rest, below
   assert.deepEqual(el._modelMarks(), [], "an answer from before the new layout is dropped");
-  answer[1]({ rows: [{ fresh: true, said, at }] }); await settle();
+  answer[1]({ rows: [{ fresh: true, said, at, model: "3d", why: null }] }); await settle();
+  assert.deepEqual(el._models, { ent: "phone", said, at, model: "3d", why: null });
   assert.equal(el._modelMarks().length, 1);
   el.positions.positions[0].updated -= 4000;   // no positions come any more, and Home Assistant's own states go on
   update("hass");

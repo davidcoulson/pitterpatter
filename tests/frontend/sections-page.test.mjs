@@ -38,8 +38,23 @@ test("a new thing opens, draws the option rows and Save sends the keys it always
   await page._saveWizard();
   sent = page._pendingTrack.settings;
   assert.ok(wizard.new);
-  assert.deepEqual(Object.keys(sent).sort().join(), "always_home,battery_entity,charging_entity,color,estimator,height,home_entity,icon,locates_owner,name,owner,pressure_entity,pronouns,ref_offset_db,thing_class");
+  assert.deepEqual(Object.keys(sent).sort().join(), "always_home,battery_entity,charging_entity,color,estimator,fit_model,height,home_entity,icon,locates_owner,name,owner,pressure_entity,pronouns,ref_offset_db,thing_class");
   assert.equal(sent.battery_entity, null);
+});
+
+test("the fit model is offered once the 3D model is on, or the thing is set to it, and Save sends it", async () => {
+  const page = Object.assign(new Page(), { hass: { user: { is_admin: true }, states: {} }, data: { layout: {} }, requestUpdate() {} });
+  page._track = async () => true;
+  const open = (layout) => { page.data = { layout }; page._startTrack({ config_value: "AA", address: "AA", kind: "tile", name: "T" }); };
+  open({ tuning: {} });
+  assert.doesNotMatch(said(page._renderWizard()), /Fit model/);
+  page._wizard.fitModel = "3d";
+  assert.match(said(page._renderWizard()), /Fit model/, "or it could not be taken off once the model is switched off");
+  open({ tuning: { shadow_model: "3d" } });
+  assert.match(said(page._renderWizard()), /Fit model/);
+  page._wizard.fitModel = "3d";
+  await page._saveWizard();
+  assert.equal(page._pendingTrack.settings.fit_model, "3d");
 });
 
 test("a house with a vacuum and no Sextant: Vacuums is told what places it, where its section would be", () => {

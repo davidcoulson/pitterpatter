@@ -335,9 +335,10 @@ def resolve(core, layout, row, tuning=None, refs=None):
         {c["name"]: c.get("near_k_any_m") for c in cands.values()},
     )
     logged_cands = row.get("floor_cands") or {}
-    # Wi-Fi and habit factors are as logged: neither is in the row's inputs.
+    # Wi-Fi and habit factors, and the 3D model's lean, are as logged: none is in the row's inputs.
     scores = {f: s * core._floor_bias(lay, f, solved[f]["fix"]) * (logged_cands.get(f) or {}).get("wifi", 1.0)
-              * (logged_cands.get(f) or {}).get("habit", 1.0) for f, s in prox.items()}
+              * (logged_cands.get(f) or {}).get("habit", 1.0)
+              * (logged_cands.get(f) or {}).get("lean", 1.0) for f, s in prox.items()}
     out = {"floors": {f: {"fix": [float(s["fix"][0]), float(s["fix"][1])], "conf": s["conf"], "rms_m": s["rms_m"],
                           "prox": prox[f], "score": scores[f]} for f, s in solved.items()},
            "probs": {}, "pick": None, "floor": None, "xo": (rp.get("el") or {}).get("xo"),
