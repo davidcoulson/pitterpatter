@@ -51,11 +51,13 @@ So the thing to build is a way to run a second model beside the live one for eve
 
 **What it gives out.**
 - Election log: a `shadow` field per row (floor, room, spot, costs), so the day can still be replayed and checked.
-- Each thing's sensor: `shadow_floor` and `shadow_room` attributes, written the moment either changes.
+- Two sensors for each thing of the chosen classes (`shadow_classes`: cat, dog, phone, watch and robot by default): the raw 3D floor (lowest cost this cycle) and the tie-breaker floor (the shadow's elected one), written when they change. A thing of another class has no shadow at all. The shadow's room is in the election log only. (First built as attributes of the location sensor; they doubled its writes.)
 - An event, `sextant_shadow_disagrees`, once per spell when the two floors have differed for five minutes: thing, both floors, both rooms.
 - A service, `sextant.shadow_answer` (thing, `published` / `shadow` / `neither`), which stores the answer with what both said at the time.
 - Saving a truth pin stores an answer by itself: the pin's floor against both.
-- A diagnostic sensor with the counts: asked, published right, shadow right, neither.
+- A diagnostic sensor with the counts: asked, published right, shadow right, neither; what barometers answered apart.
+
+**The barometer** (`barometer.py`, added 30 December). A phone's pressure sensor (`thing_pressure_entity`) less one indoor sensor that never moves (tuning `pressure_reference`) less a learned offset is level with a floor, or with none. Rules measured in `sextant-lagstudy/fresh-look/baro_score.py`: 11.8 Pa a metre, readings at most 180 s old, within 10 Pa, settled 30 s. The offset is named once by the published floors (an hour of samples, two floors, 80 % agreeing) and follows the clusters after that; it is stored with the answers. It gives a third sensor and a `baro` field in the election log, and runs without the shadow, as it needs none of it. When the two floors have differed for five minutes and the barometer is settled on one of them, it answers (source `barometer`) and nobody is asked.
 
 **Asking.** The question itself is a Home Assistant automation, not Sextant: on the event, an actionable notification to whoever is home ("Fry: Foyer or Catwalk?"), at most one per thing per hour and none at night. The buttons call the service. Set up on the box after install.
 

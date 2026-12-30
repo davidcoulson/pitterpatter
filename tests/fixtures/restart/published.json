@@ -88,7 +88,7 @@
 {"e": "sensor.sextant_people_home", "extra_state_attributes": {"away": [], "home": [], "pets_home": []}, "i": 8, "icon": "mdi:home-account", "k": "state", "name": "People Home", "native_value": 0},
 {"e": "sensor.sextant_household_floor", "extra_state_attributes": {"floors": {}, "unplaced": []}, "i": 8, "icon": "mdi:home-floor-a", "k": "state", "name": "Household Floor", "native_value": "away"},
 {"e": "sensor.sextant_habit_pauses", "extra_state_attributes": {"pauses": [], "until": null}, "i": 8, "icon": "mdi:calendar-remove", "k": "state", "name": "Habit Pauses", "native_value": 0},
-{"e": "sensor.sextant_shadow_answers", "extra_state_attributes": {"both_right": 0, "neither": 0, "published_right": 0, "shadow_right": 0}, "i": 8, "icon": "mdi:scale-balance", "k": "state", "name": "Shadow Answers", "native_value": 0},
+{"e": "sensor.sextant_shadow_answers", "extra_state_attributes": {"barometer_published_right": 0, "barometer_shadow_right": 0, "both_right": 0, "neither": 0, "published_right": 0, "shadow_right": 0}, "i": 8, "icon": "mdi:scale-balance", "k": "state", "name": "Shadow Answers", "native_value": 0},
 {"e": "sensor.vacuum_robo_sextant_room", "extra_state_attributes": {"area_id": null, "presence": "away"}, "i": 8, "k": "state", "name": "vacuum_robo Sextant Room", "state": "unknown"},
 {"e": "sensor.vacuum_robo_sextant_floor", "extra_state_attributes": {"presence": "away"}, "i": 8, "k": "state", "name": "vacuum_robo Sextant Floor", "state": "unknown"},
 {"e": "sensor.vacuum_robo_sextant_nearest_room", "extra_state_attributes": {"presence": "away"}, "i": 8, "k": "state", "name": "vacuum_robo Sextant Nearest Room", "state": "unknown"},
