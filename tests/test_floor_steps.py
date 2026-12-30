@@ -103,6 +103,15 @@ def test_a_floor_a_hair_ahead_lets_nothing_out(clock):
     assert _elect(state, "F", F=0.6, Up=0.8)[1].shut_in is False
 
 
+def test_a_clear_lead_early_in_the_run_counts(clock):
+    """Out by the stairs, then between the floors: the floors score nearly alike by the end of the run."""
+    state = _shut_in(at=1000.0)
+    for t, up in ((1005, 0.8), (1025, 0.61), (1045, 0.61)):
+        clock["t"] = float(t)
+        case = _elect(state, "F", F=0.6, Up=up)[1]
+    assert case.shut_in is False
+
+
 def test_the_log_holds_the_odds_from_before_this_cycle(clock):
     state, replay_in = engine_state.EngineState(), {}
     state.last_floor["x"] = "F"

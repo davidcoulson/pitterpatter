@@ -4166,6 +4166,7 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
     if not solved:
         # No candidate floor has three converging receivers (historical
         # behavior: sensors keep their last value until pruned).
+        state.behind_since.pop(entity, None)  # a blind cycle, as in _floor_dark
         return
 
     c = _FloorCase(state, hass, entity, layout, candidates, solved, replay_in, incumbent,
