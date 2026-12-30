@@ -49,7 +49,7 @@ LAST_SECS = 10    # how long a stop, an unload and Home Assistant's own stop wai
 TEACHES = "bermuda.async_get_tracked_devices"
 # What the engine fires. Not hot_reload: that is reload_code's, and other integrations fire it too.
 EVENTS = ("sextant_layout_changed", "sextant_person_arrived", "sextant_person_left", "sextant_first_arrived",
-          "sextant_everyone_left", "sextant_person_room_changed", "sextant_room_occupancy_changed")
+          "sextant_everyone_left", "sextant_person_room_changed", "sextant_room_occupancy_changed", "sextant_shadow_disagrees")
 _WHY = {"time": "the set time is over", "size": "it reached its size limit",
         "overload": "the disk could not keep up, or Bermuda did not answer", "error": "it failed (see the log)"}
 
