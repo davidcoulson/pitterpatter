@@ -63,6 +63,6 @@ one function for the snap and one for the room election with its door rules, so 
 ## Cost and safety
 
 The blend, the filter and the room election run on the event loop, as the live ones do: the filter and the room
-election need the floor first. Measured over 42 logged hours of one tag: about 0.36 ms a thing a cycle there, beside
+election need the floor first. Measured over 42 logged hours of one tag: about 0.4 ms a thing a cycle there, beside
 0.8 ms for the model in the executor. An error quiets the shadow of that thing, as
 before. Nothing published reads any of it, and with the shadow off none of it runs.
