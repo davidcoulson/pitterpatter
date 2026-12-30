@@ -5053,11 +5053,12 @@ def _sensor_is_live(hass, entity_id):
 # on the location sensors in 2026.10.20.6 it undid the saving - 33 sensors
 # rewritten every cycle, 190k recorder rows a day - so it rides with
 # last_heard: written at once when anything else changes, otherwise topped
-# up with it every LAST_HEARD_WRITE_S. So do the shadow's floor and room
-# (shadow.py), which must cost no write the published ones would not make.
+# up with it every LAST_HEARD_WRITE_S. The shadow's floor and room (shadow.py)
+# are not of that kind: a change of either is written at once, though its room
+# moves often (about 600 more writes a day for a cat, up to 1,700 for a thing).
 LAST_HEARD_WRITE_S = 300.0
 LAST_HEARD_SENSOR_SUFFIX = "_sextant_location"
-NOISY_ATTRIBUTES = frozenset({"last_heard", *FIT_ATTRIBUTES, "shadow_floor", "shadow_room"})
+NOISY_ATTRIBUTES = frozenset({"last_heard", *FIT_ATTRIBUTES})
 _NOT_WRITTEN = object()
 
 

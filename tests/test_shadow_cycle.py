@@ -52,9 +52,21 @@ def evenings(tmp_path_factory):
 
 
 def _published(lines):
-    """Every state written, when and with all it said, but for the shadow's own."""
-    return [{**line, "extra_state_attributes": {k: v for k, v in (line.get("extra_state_attributes") or {}).items() if k not in ADDED}}
-            for line in lines if line.get("k") == "state" and line["e"] != SHADOW_ANSWERS_ENTITY_ID]
+    """Every state written, in order and with all it said, but for the shadow's own. The location sensor is also written when
+    only the shadow's floor or room changed, and its five minutes then start again: of its writes, each that says something new."""
+    out, said = [], {}
+    for line in lines:
+        if line.get("k") != "state" or line["e"] == SHADOW_ANSWERS_ENTITY_ID:
+            continue
+        attrs = {k: v for k, v in (line.get("extra_state_attributes") or {}).items() if k not in ADDED}
+        line = {**line, "extra_state_attributes": attrs}
+        if line["e"].endswith(sextant.LAST_HEARD_SENSOR_SUFFIX):
+            new = {**line, "i": None, "extra_state_attributes": sextant._steady(attrs)}   # i: the moment
+            if said.get(line["e"]) == new:
+                continue
+            said[line["e"]] = new
+        out.append(line)
+    return out
 
 
 @pytest.mark.parametrize("mode", ["3d", "upstairs", "broken"])

@@ -316,7 +316,7 @@ With `3d`, a model of the house asks of every floor: from its best spot, how wel
 
 What it gives:
 
-- `shadow_floor` and `shadow_room` on each thing's `sensor.<device>_sextant_location`, written along with its next update, usually within five minutes, and a `shadow` field in the [election log](tuning.md#tuning-reference).
+- `shadow_floor` and `shadow_room` on each thing's `sensor.<device>_sextant_location`, written the moment either changes, and a `shadow` field in the [election log](tuning.md#tuning-reference).
 - The event `sextant_shadow_disagrees`, once each time the two floors have differed for five minutes. A thing that is outside is not asked about.
 - The action `sextant.shadow_answer`, which keeps what you say, and `sensor.sextant_shadow_answers`, which counts it. [Automation](automation.md#asking-which-floor-is-right) has a notification to copy.
 

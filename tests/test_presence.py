@@ -190,6 +190,15 @@ def test_anything_else_changing_is_written_at_once_with_the_exact_last_heard():
         ("Kitchen", "a"), ("Dining", "b"), ("Dining", "c"), ("Dining", "d")]
 
 
+def test_the_shadows_floor_or_room_changing_is_written_at_once():
+    hass = make_hass()
+    s = _CountingSensor()
+    hass.data["sextant_sensors"] = {LOC: s}
+    for k, (floor, room) in enumerate([("F", "Kitchen"), ("F", "Kitchen"), ("F", "Dining"), ("Up", "Office"), ("Up", "Office")]):
+        _write(hass, "Kitchen", f"heard+{k}", 1_000_000.0 + 10 * k, shadow_floor=floor, shadow_room=room)
+    assert [(w[1]["shadow_floor"], w[1]["shadow_room"]) for w in s.writes] == [("F", "Kitchen"), ("F", "Dining"), ("Up", "Office")]
+
+
 def test_fit_quality_moving_alone_waits_like_last_heard():
     """rms, confidence and the nearest proxy wobble with BLE noise every cycle.
     On their own they are topped up with last_heard every five minutes; with

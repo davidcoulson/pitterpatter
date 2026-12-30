@@ -51,7 +51,7 @@ So the thing to build is a way to run a second model beside the live one for eve
 
 **What it gives out.**
 - Election log: a `shadow` field per row (floor, room, spot, costs), so the day can still be replayed and checked.
-- Each thing's sensor: `shadow_floor` and `shadow_room` attributes.
+- Each thing's sensor: `shadow_floor` and `shadow_room` attributes, written the moment either changes.
 - An event, `sextant_shadow_disagrees`, once per spell when the two floors have differed for five minutes: thing, both floors, both rooms.
 - A service, `sextant.shadow_answer` (thing, `published` / `shadow` / `neither`), which stores the answer with what both said at the time.
 - Saving a truth pin stores an answer by itself: the pin's floor against both.
