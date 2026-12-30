@@ -26,6 +26,9 @@ export const ROOM_STEPS = [
     help: "What the room is being used for, as the sensor's \"mode\" attribute: a dropdown's selected option (\"Movie\"), or the label below while an on/off entity is on. With none here, the room takes its floor's mode (set under the floor's options).",
     fields: [{ key: "mode_entity", label: "Mode from (entity id)", placeholder: "input_select.theater_mode" },
              { key: "mode_label", label: "Label while an on/off entity is on", placeholder: "Guests" }] },
+  { key: "witness", title: "Witness", pick: "witness", many: true,
+    help: "Something here that names its visitor: a litter box, a feeder or a pet door whose state is the pet's name while it is there. Each visit is kept as an answer to which of Sextant's models had the right floor and room. It changes no position.",
+    fields: [{ key: "witness", label: "Names who is here (entity ids)", placeholder: "sensor.feeder_pet_inside" }] },
   { key: "timing", title: "Timing",
     help: "How long the room stays on after the last sign of someone, when a stay counts as extended, and a different clear time once it is. Blank uses the Tuning page's.",
     fields: [SECS("room_hold_secs", "Clears after (s)", 0, 3600, "room_hold_secs"), SECS("room_extended_secs", "Extended after (s)", 30, 86400, "room_extended_secs"),
@@ -48,6 +51,7 @@ const WANT = {
   door: (s) => (s.entity_id.startsWith("binary_sensor.") && ["door", "garage_door", "opening"].includes(CLASS(s))) || (s.entity_id.startsWith("cover.") && ["door", "garage"].includes(CLASS(s))),
   dark: (s) => s.entity_id.startsWith("sensor.") && CLASS(s) === "illuminance",
   sleep: (s) => /^(input_boolean|binary_sensor|switch)\./.test(s.entity_id) && /sleep|asleep|bed/.test(s.entity_id) && !WANT.inputs(s),
+  witness: (s) => s.entity_id.startsWith("sensor.") && !CLASS(s) && !s.attributes?.unit_of_measurement && !s.attributes?.state_class,
   mode: (s) => /^(input_select|select|input_boolean)\./.test(s.entity_id),
 };
 // A number needs a test to mean anything: a starting threshold the user can change.

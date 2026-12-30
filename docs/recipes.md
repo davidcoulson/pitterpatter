@@ -527,6 +527,9 @@ hide a row whose floor and room you are choosing.
 
 The answers are counted per model, floors and rooms apart, in the line at the
 foot of the card and in [the counts sensor](automation.md#sensors-card-services-and-api).
+A litter box or a feeder that names its visitor can answer too: set it as the
+room's witness on the [Edit page](voice.md#per-room-timing-other-sensors-a-door). Those are counted apart, in the
+sensor only.
 
 ### A room at a glance
 

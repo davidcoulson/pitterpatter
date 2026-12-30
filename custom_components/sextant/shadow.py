@@ -25,12 +25,13 @@ from importlib import import_module
 
 from shapely.geometry import Point
 
-from . import election_log, model3d, registration
+from . import election_log, model3d, registration, world
 from .barometer import Barometer
 from .const import SHADOW_ANSWERS_ENTITY_ID
 from .engine_state import EngineState
-from .feedback import Feedback
+from .feedback import Feedback, place
 from .storage import load_shadow, save_shadow
+from .witness import Witnesses, who
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -182,6 +183,7 @@ class Shadow:
         self.barometer = Barometer()   # read whether or not the shadow runs; here for its offsets, stored with the answers
         self._unmeasured = set()       # things that went wrong for
         self.feedback = Feedback()     # what each model says, for the dashboard card, and what was tapped there; also with the shadow off
+        self.witnesses, self._unwitnessed = Witnesses(), False   # the rooms' (witness.py); whether that has gone wrong
         self.said = {}           # thing -> what the two said last: {"t", "published": {floor, room}, "shadow": {floor, room}}
         self._made = None        # (setting, layout version) the model is of, or is being made for
         self._again_at = 0.0
@@ -475,7 +477,7 @@ class Shadow:
 
     def show(self, hass):
         """The counts, on their sensor."""
-        counts = {**self.answers.counts(), "card": self.feedback.tally}
+        counts = {**self.answers.counts(), "card": self.feedback.tally, "witness": self.feedback.witnessed}
         _core().update_sextant_sensor_state(hass, SHADOW_ANSWERS_ENTITY_ID, counts.pop("asked"), counts)
 
     # --- What people say ---
@@ -569,9 +571,31 @@ class Shadow:
             self.answers.answers = kept
             await self._save(hass)
 
-    async def tapped(self, hass, thing, shown, said, truth):
-        """Keep an answer from the dashboard card (feedback.py). -> its id."""
-        answer, replaced = self.feedback.add(thing, shown, said, truth, time.time())
+    def witnessed(self, hass, layout, keys):
+        """Once a cycle, after the things: keep what the rooms' witnesses (``rooms.room_keys``) said."""
+        rooms, now, heard = {}, time.time(), self.feedback.now
+        for key in keys:
+            for entity in key["witness"]:
+                rooms.setdefault(entity, set()).add((key["floor"], key["room"]))
+        rooms = {entity: at.pop() for entity, at in rooms.items() if len(at) == 1}   # nothing is in two rooms
+
+        def state_of(entity):
+            state = world.state(hass, entity)
+            return state.state if state is not None else None
+
+        def said_of(thing):
+            return heard[thing] if thing in heard and now - heard[thing]["t"] <= self._gap(now) else None
+        try:
+            for entity, (floor, room), thing, was in self.witnesses.read(now, rooms, state_of, lambda name: who(hass, layout, name, list(heard)), said_of):
+                hass.async_create_task(self.tapped(hass, thing, was["t"], was["said"], {**place(floor, room), "none": False}, source="witness", entity=entity))
+        except Exception:  # noqa: BLE001 - an answer is not worth a cycle
+            if not self._unwitnessed:
+                self._unwitnessed = True
+                _LOGGER.exception("The rooms' witnesses could not be read")
+
+    async def tapped(self, hass, thing, shown, said, truth, **by):
+        """Keep an answer from the dashboard card (feedback.py), or ``by`` a room's witness. -> its id."""
+        answer, replaced = self.feedback.add(thing, shown, said, truth, time.time(), **by)
         log = election_log.get(hass)
         if replaced is not None:
             log.note({"undo": replaced}, answer["t"])
