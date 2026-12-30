@@ -107,6 +107,8 @@ def test_the_shadows_two_floor_sensors_are_there_for_its_classes_while_it_is_on(
     sn.ensure_sensors_for_things(hass, ["cat", "purse"])
     assert _extra(hass) == {RAW, TIE}
     assert hass.data["sextant_sensors"][RAW].name == "cat Sextant Raw 3D Floor" and hass.data["sextant_sensors"][TIE].unique_id == "sextant_tie_breaker_floor_cat"
+    made = hass.data["sextant_sensors"]
+    assert [e for e, s in made.items() if getattr(s, "_attr_entity_registry_enabled_default", True) is False] == [RAW], "only the raw floor waits to be enabled"
     for entity_id, kind in ((RAW, "raw_3d_floor"), (TIE, "tie_breaker_floor")):
         reg.add(entity_id, unique_id=f"sextant_{kind}_cat")
         assert sn.thing_of_unique_id(f"sextant_{kind}_cat") == "cat"

@@ -51,7 +51,7 @@ So the thing to build is a way to run a second model beside the live one for eve
 
 **What it gives out.**
 - Election log: a `shadow` field per row (floor, room, spot, costs), so the day can still be replayed and checked.
-- Two sensors for each thing of the chosen classes (`shadow_classes`: cat, dog, phone, watch and robot by default): the raw 3D floor (lowest cost this cycle) and the tie-breaker floor (the shadow's elected one), written when they change. A thing of another class has no shadow at all. The shadow's room is in the election log only. (First built as attributes of the location sensor; they doubled its writes.)
+- Two sensors for each thing of the chosen classes (`shadow_classes`: cat, dog, phone, watch and robot by default): the raw 3D floor (lowest cost this cycle) and the tie-breaker floor (the shadow's elected one), written when they change. The raw one is made disabled in the entity registry (up to 2,800 writes a day for a thing) and is enabled by hand for the things to watch; its floor is in the election log either way. A thing of another class has no shadow at all. The shadow's room is in the election log only. (First built as attributes of the location sensor; they doubled its writes.)
 - An event, `sextant_shadow_disagrees`, once per spell when the two floors have differed for five minutes: thing, both floors, both rooms.
 - A service, `sextant.shadow_answer` (thing, `published` / `shadow` / `neither`), which stores the answer with what both said at the time.
 - Saving a truth pin stores an answer by itself: the pin's floor against both.

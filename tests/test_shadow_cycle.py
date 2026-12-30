@@ -48,7 +48,7 @@ def _live(tmp_path, mode):
 @pytest.fixture(scope="module")
 def evenings(tmp_path_factory):
     folder = tmp_path_factory.mktemp("shadow")
-    return {mode: _live(folder, mode) for mode in ("off", "3d", "upstairs", "broken", "barometer")}
+    return {mode: _live(folder, mode) for mode in ("off", "3d", "upstairs", "enabled", "broken", "barometer")}
 
 
 def _published(lines):
@@ -56,7 +56,7 @@ def _published(lines):
     return [line for line in lines if line.get("k") == "state" and line["e"] != SHADOW_ANSWERS_ENTITY_ID and not line["e"].endswith((RAW, TIE))]
 
 
-@pytest.mark.parametrize("mode", ["3d", "upstairs", "broken"])
+@pytest.mark.parametrize("mode", ["3d", "upstairs", "enabled", "broken"])
 def test_with_the_shadow_on_everything_else_is_as_it_was(evenings, mode):
     off, on = evenings["off"], evenings[mode]
     assert len({line["e"] for line in _published(off["lines"])}) > 20
@@ -98,7 +98,15 @@ def test_a_model_that_leans_a_near_tie_moves_the_shadow_alone(evenings):
     on = evenings["upstairs"]
     apart = [row for row in on["log"] if "shadow" in row and row["shadow"]["floor"] != row["floor"]]   # none before the model is built
     assert apart and {row["shadow"]["floor"] for row in apart} == {"Up"}
-    assert _states(on["lines"], f"sensor.phone{RAW}")[-1] == "Up"
+
+
+def test_the_raw_floor_is_written_only_once_someone_enables_its_sensor_and_logged_either_way(evenings):
+    made, enabled = evenings["upstairs"], evenings["enabled"]
+    assert {line["e"] for line in made["lines"] if line.get("k") == "entity" and line["e"].endswith(RAW)} == {f"sensor.cat{RAW}", f"sensor.phone{RAW}"}
+    assert not [line for line in made["lines"] if line.get("k") == "state" and line["e"].endswith(RAW)]
+    assert _states(made["lines"], f"sensor.phone{TIE}")[-1] == "Up"
+    assert _states(enabled["lines"], f"sensor.phone{RAW}") == ["unknown", "unknown", "Up"], "made, the cycle before the model is built, and the first floor it says"
+    assert made["log"] == enabled["log"] and {shadow.raw_floor(row["shadow"]) for row in made["log"] if "shadow" in row} == {"Up"}
 
 
 def test_a_broken_model_is_said_once_a_thing_and_that_is_all(evenings):
@@ -199,7 +207,17 @@ if __name__ == "__main__":   # test_shadow_cycle.py <folder> <mode>: the evening
         return layout
 
     cycle_house._evening_layout = _plan
-    if mode in ("upstairs", "broken"):
+    if mode == "enabled":   # as Home Assistant adds a sensor someone has enabled
+        add_entities = cycle_standin._add
+
+        async def _add_enabled(hass, entities):
+            for entity in entities:
+                if entity.entity_id.endswith(RAW):
+                    entity._attr_entity_registry_enabled_default = True
+            await add_entities(hass, entities)
+
+        cycle_standin._add = _add_enabled
+    if mode in ("upstairs", "enabled", "broken"):
         shadow.MODELS["3d"] = lambda *_a, **_kw: _Upstairs(mode == "broken")
     if mode == "barometer":   # a phone upstairs, whatever Sextant says
         barometer._reading = lambda _hass, entity_id: (100000.0 + (40 - 11.8 * 3 if entity_id == "sensor.phone" else 0), sextant.time.time())

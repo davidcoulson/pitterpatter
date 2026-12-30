@@ -36,7 +36,8 @@ SENSOR_KINDS = [
 # first cycle one is read, so a phone or a watch never gets an empty one.
 BATTERY_KIND = ("sextant_battery", "Sextant Battery")
 # Only for the things that have a shadow floor (shadow.runs_for): the floor of the 3D model alone, and the shadow election's.
-SHADOW_KINDS = [("sextant_raw_3d_floor", "Sextant Raw 3D Floor"), ("sextant_tie_breaker_floor", "Sextant Tie-Breaker Floor")]
+RAW_FLOOR = "sextant_raw_3d_floor"
+SHADOW_KINDS = [(RAW_FLOOR, "Sextant Raw 3D Floor"), ("sextant_tie_breaker_floor", "Sextant Tie-Breaker Floor")]
 # Only for the things with a pressure sensor, while the house has one to hold it against (barometer.entities).
 BAROMETER_KIND = ("sextant_barometer_floor", "Sextant Barometer Floor")
 FLOOR_KINDS = (*SHADOW_KINDS, BAROMETER_KIND)
@@ -134,6 +135,8 @@ def ensure_sensors_for_entity(hass, entity, sensors_cache, new_sensors):
         entity_id = f"sensor.{entity}_{suffix}"
         sensor = CustomDistanceSensor(f"{entity} {label}", f"{suffix}_{entity}", entity_id, entity, via_device,
                                       attrs=INITIAL_ATTRS.get(suffix))
+        if suffix == RAW_FLOOR:
+            sensor._attr_entity_registry_enabled_default = False   # up to thousands of writes a day: enable the ones you watch
         sensors_cache[entity_id] = sensor
         new_sensors.append(sensor)
 
