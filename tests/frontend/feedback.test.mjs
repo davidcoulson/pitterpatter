@@ -1,7 +1,7 @@
 // The card that asks which model is right: equal answers are one button, and a tap sends what was on screen.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { answers, answerMessage, noneMessage, placeText, tallyLine, ago, shownGroups, emptyText, deviceName, who } from "../../custom_components/sextant/frontend/sextant-feedback.js";
+import { answers, answerMessage, noneMessage, placeText, tallyLine, ago, shownGroups, emptyText, deviceName, who, otherModels } from "../../custom_components/sextant/frontend/sextant-feedback.js";
 
 const FOYER = { floor: "Ground", room: "Foyer" }, MORNING = { floor: "Ground", room: "Morning Room" }, OFFICE = { floor: "Second", room: "Office" };
 const GROUND = { floor: "Ground", room: null }, OUTSIDE = { floor: "Outside", room: null };
@@ -121,4 +121,13 @@ test("why nothing is there", () => {
   assert.equal(emptyText(" zz ", false), "Nothing here matches \u201czz\u201d.");
   assert.equal(emptyText("", true), "Nothing here disagrees right now.");
   assert.equal(emptyText("fry", true), "Nothing that matches \u201cfry\u201d disagrees right now.");
+});
+
+test("a model differs by its floor, or by a room when it has one", () => {
+  const FOYERS = { floor: "Ground", room: "Foyer" };
+  const differs = (raw, published = FOYERS) => otherModels({ published, raw })[0].differs;
+  assert.deepEqual([differs(FOYERS), differs({ floor: "Ground", room: null }), differs({ floor: "Ground", room: "Office" }), differs({ floor: "Second", room: null })], [false, false, true, true]);
+  assert.equal(differs(FOYERS, { floor: "Outside", room: null }), true);
+  assert.deepEqual(otherModels({ published: FOYERS, barometer: { floor: "Ground", room: null }, shadow: FOYERS }).map((m) => [m.label, m.text]), [["Tie-breaker", "Ground \u00b7 Foyer"], ["Barometer", "Ground"]]);
+  assert.deepEqual([otherModels(undefined), otherModels({})], [[], []]);
 });

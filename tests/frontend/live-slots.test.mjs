@@ -466,3 +466,40 @@ test("a switch whose tip or icon is no text is left out, and a layer's modes can
   modes.push("edit");
   assert.deepEqual(mine.modes, ["live"]);
 });
+
+const GROUND = { floor: "Ground", room: "Sewing Room" }, UP = { floor: "Second", room: "Landing" };
+const panel = (said, admin = true) => { const el = live({ selected: "phone", admin }); el._models = { ent: "phone", said }; return flat(el.render()); };
+
+test("the other models are under Floor, and the ones that differ from what is published stand out", () => {
+  const page = panel({ published: GROUND, shadow: GROUND, raw: UP, barometer: { floor: "Second", room: null } });
+  assert.match(page, /<dt>Floor<\/dt><dd>Ground<\/dd><dt>Tie-breaker<\/dt><dd class= title=>Ground · Sewing Room<\/dd><dt>3D<\/dt><dd class=warn title=[^>]+>Second · Landing<\/dd><dt>Barometer<\/dt><dd class=warn title=[^>]+>Second<\/dd><dt>Proxies/);
+  assert.match(panel({ published: GROUND, raw: UP }, false), /<dt>3D<\/dt>/, "for whoever sees the page");
+});
+
+test("no row for a model with nothing to say, nor for another thing's answers", () => {
+  const bare = flat(live({ selected: "phone" }).render());
+  for (const said of [{}, { published: GROUND }]) assert.equal(panel(said), bare);
+  const el = live({ selected: "phone" });
+  el._models = { ent: "keys", said: { published: GROUND, raw: UP } };
+  assert.equal(flat(el.render()), bare);
+});
+
+test("the models are read again with every update while a thing is open, and a late answer about another is dropped", async () => {
+  const el = live(), asked = [], answer = [];
+  el.hass = hass({ callWS: (m) => (m.type === "sextant/feedback/get" ? new Promise((yes, no) => { asked.push(m.things); answer.push({ yes, no }); }) : Promise.resolve({})) });
+  el._map = new Proxy({}, { get: () => () => {} });
+  const settle = () => new Promise((r) => setTimeout(r));
+  el.updated(new Map([["positions", null]]));
+  assert.deepEqual(asked, [], "nothing is open");
+  el._select("phone");
+  el.updated(new Map([["positions", null]]));
+  assert.deepEqual(asked, [["phone"], ["phone"]]);
+  answer[1].yes({ rows: [{ thing: "phone", said: { raw: UP } }] }); await settle();
+  assert.deepEqual(el._models, { ent: "phone", said: { raw: UP } });
+  el._select("keys");
+  el._select("phone");
+  answer[2].yes({ rows: [{ thing: "keys", said: { raw: GROUND } }] }); await settle();
+  assert.deepEqual(el._models, { ent: "phone", said: { raw: UP } });
+  answer[3].no(new Error("gone")); await settle();
+  assert.equal(el._models, null, "none rather than old ones");
+});
