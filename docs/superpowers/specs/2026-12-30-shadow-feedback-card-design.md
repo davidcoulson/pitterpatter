@@ -36,7 +36,8 @@ replay is what it was. With the shadow off, or for a thing of a class it does no
 
 - `sextant/feedback/get` `{things, classes}`, any user: a row per thing (name, picture, class, age, whether fresh, the
   answers), the floors with their rooms for the picker, and the tally. `things` takes a thing's key or a `person.*`: a
-  person is the thing that speaks for them now, the one the person's sensors follow, and the row names it.
+  person gets a row per line, all with the same `person`, `via` naming the thing and `speaks` on the one their sensors follow;
+  or one row without a thing, its `word` saying *away* or *not heard*.
 - `sextant/feedback/answer` `{thing, t, said, truth: {floor, room}, none}`, administrators only.
 - `sextant/feedback/undo` `{answer}`, administrators only.
 
@@ -54,12 +55,19 @@ One row a thing: picture, name, then a button for each distinct answer with the 
 (o) Primrose      [ Foyer · published ]  [ Morning Room · 3D, tie-breaker ]  [ None of them ]
 ```
 
+- A person's row has a line for each of their things that can stand for them (`persons.locates_owner`: the thing's own setting,
+  else its class) and is not *away* by the engine's own times. The one their sensor names in `via` is marked. An answer is about
+  the line's thing and is kept under its key. With no such line there is one word, *away* or *not heard*, from their sensor.
+  Before 2026-12-30 the row was the one thing that spoke for them, else whatever of theirs was heard last: a suitcase left at home
+  put its owner in a bedroom.
+- What can stand for a person on the card is not shown again by its class, nor by its own key while it has a line.
 - Equal answers are one button. All agreeing is still one button to confirm, so that the counts are not drawn from disagreements alone.
 - An answer without a room (the barometer's, always) joins the buttons on its floor; with none there it is a button naming the floor.
 - The floor is on the buttons when they are not all on one.
 - *None of them* opens a floor and a room to choose. Both may be left: that is stored as none, place unknown.
 - After an answer the card says what it kept, with *Undo*, until the next one.
-- At the top a search (a part of the name, or of the device beside it) and *Disagreeing only* (rows with more than one button).
+- At the top a search (a part of the name, or of the device beside it) and *Disagreeing only* (rows with more than
+  one distinct answer for a thing; a person's row is shown whole, as one line helps to judge the other).
   Both apply together, to the rows the card already has; nothing is asked of the server. The option `disagreeing` starts the
   second one on. A row whose place is being chosen stays, and so does the line with *Undo*.
 - Anyone who is not an administrator sees the same answers without anything to tap.

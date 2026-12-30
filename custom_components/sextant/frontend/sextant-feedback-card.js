@@ -10,7 +10,7 @@
  * file imports little, and the rest when a card is drawn. See docs/recipes.md.
  */
 import { LitElement, html, css, nothing, repeat } from "./lit.js";
-import { answers, answerMessage, noneMessage, placeText, tallyLine, ago, shownRows, emptyText } from "./sextant-feedback.js";
+import { answers, answerMessage, noneMessage, placeText, tallyLine, ago, shownGroups, emptyText, deviceName, who } from "./sextant-feedback.js";
 import { forwardHaContext, loadHaEditors } from "./sextant-ha-editors.js";
 import { sortFloors } from "./sextant-floors.js";
 
@@ -99,7 +99,7 @@ class SextantFeedbackCard extends LitElement {
 
   _answer(row, message) {
     this._send(message, (got) => {
-      this._kept = { id: got.id, text: `${row.name}: ${placeText(message.truth)}` };
+      this._kept = { id: got.id, text: `${who(row)}: ${placeText(message.truth)}` };
       this._picking = null;
     });
   }
@@ -113,25 +113,33 @@ class SextantFeedbackCard extends LitElement {
       : html`<span class="face"><ha-icon icon=${this._ui?.classIcon(row.class) || "mdi:map-marker"}></ha-icon></span>`;
   }
 
-  _row(now) {
-    // While a place is chosen the row stays as it was when none of its answers was right.
-    const picking = this._picking && this._picking.row.thing === now.thing ? this._picking : null;
-    const row = picking ? picking.row : now;
-    const can = this._isAdmin(this.hass) && row.fresh, said = answers(row.said);
-    return html`<li class=${row.fresh ? "" : "old"}>
-      ${this._face(row)}
+  _row({ lines }) {
+    const [first] = lines;
+    return html`<li class=${lines.some((r) => r.fresh) ? "" : "old"}>
+      ${this._face(first)}
       <div class="what">
-        <div class="name">${row.name}${row.via ? html` <span class="muted">${row.via}</span>` : nothing}
-          ${row.fresh ? nothing : html`<span class="muted">${row.age == null ? "not heard yet" : `not heard for ${ago(row.age)}`}</span>`}</div>
+        ${first.via ? html`<div class="name">${first.name}</div>` : nothing}
+        ${repeat(lines, (row) => row.thing, (row) => this._line(row))}
+      </div></li>`;
+  }
+
+  _line(now) {
+    // While a place is chosen the line stays as it was when none of its answers was right.
+    const picking = this._picking && this._picking.row.thing === now.thing ? this._picking : null;
+    const row = picking ? picking.row : now, name = who(row);
+    const can = this._isAdmin(this.hass) && row.fresh, said = answers(row.said);
+    return html`<div class="line ${row.fresh ? "" : "old"}">
+        <div class=${row.via ? "device" : "name"}>${row.via ? deviceName(row) : row.name}
+          ${row.speaks ? html`<span class="muted">speaks for ${row.name}</span>` : nothing}
+          ${row.fresh ? nothing : html`<span class="muted">${row.word || (row.age == null ? "not heard yet" : `not heard for ${ago(row.age)}`)}</span>`}</div>
         <div class="answers">
           ${repeat(said, (a) => JSON.stringify(a.place), (a) => (can
-            ? html`<button ?disabled=${this._busy || !!picking} @click=${() => this._answer(row, answerMessage(row, a.place))} aria-label="${row.name} is in ${a.label}, as ${a.models} says">${a.label}<small>${a.models}</small></button>`
+            ? html`<button ?disabled=${this._busy || !!picking} @click=${() => this._answer(row, answerMessage(row, a.place))} aria-label="${name} is in ${a.label}, as ${a.models} says">${a.label}<small>${a.models}</small></button>`
             : html`<span class="said">${a.label}<small>${a.models}</small></span>`))}
-          ${can && said.length ? html`<button class="none" aria-label="None of them, for ${row.name}" aria-expanded=${picking ? "true" : "false"} ?disabled=${this._busy}
+          ${can && said.length ? html`<button class="none" aria-label="None of them, for ${name}" aria-expanded=${picking ? "true" : "false"} ?disabled=${this._busy}
             @click=${() => { this._picking = picking ? null : { row, floor: "", room: "" }; }}>None of them</button>` : nothing}
         </div>
-        ${picking ? this._picker(picking) : nothing}
-      </div></li>`;
+        ${picking ? this._picker(picking) : nothing}</div>`;
   }
 
   _filters() {
@@ -141,19 +149,19 @@ class SextantFeedbackCard extends LitElement {
   }
 
   _list(rows) {
-    const shown = shownRows(rows, { search: this._search, disagreeing: this._disagreeing, picking: this._picking?.row.thing });
+    const shown = shownGroups(rows, { search: this._search, disagreeing: this._disagreeing, picking: this._picking?.row.thing });
     // By thing, not by place: a row that moves up must not take the tap meant for the one that was there.
-    return shown.length ? html`<ul>${repeat(shown, (row) => row.thing || row.name, (row) => this._row(row))}</ul>` : html`<p class="muted" role="status">${emptyText(this._search, this._disagreeing)}</p>`;
+    return shown.length ? html`<ul>${repeat(shown, (group) => group.key, (group) => this._row(group))}</ul>` : html`<p class="muted" role="status">${emptyText(this._search, this._disagreeing)}</p>`;
   }
 
   _picker(p) {
     const floors = sortFloors(this._data.floors), rooms = floors.find((f) => f.name === p.floor)?.rooms || [];
     return html`<div class="pick">
-      <select aria-label="${p.row.name}: floor" @change=${(e) => { this._picking = { ...p, floor: e.target.value, room: "" }; }}>
+      <select aria-label="${who(p.row)}: floor" @change=${(e) => { this._picking = { ...p, floor: e.target.value, room: "" }; }}>
         <option value="" .selected=${!p.floor}>I don't know where</option>
         ${floors.map((f) => html`<option value=${f.name} .selected=${p.floor === f.name}>${f.name}</option>`)}
         <option value="Outside" .selected=${p.floor === "Outside"}>Outside</option></select>
-      ${rooms.length ? html`<select aria-label="${p.row.name}: room" @change=${(e) => { this._picking = { ...p, room: e.target.value }; }}>
+      ${rooms.length ? html`<select aria-label="${who(p.row)}: room" @change=${(e) => { this._picking = { ...p, room: e.target.value }; }}>
         <option value="" .selected=${!p.room}>I don't know which room</option>
         ${rooms.map((r) => html`<option value=${r} .selected=${p.room === r}>${r}</option>`)}</select>` : nothing}
       <button ?disabled=${this._busy} @click=${() => this._answer(p.row, noneMessage(p.row, p.floor, p.room))}>Save</button>
@@ -183,11 +191,13 @@ class SextantFeedbackCard extends LitElement {
     h3 { margin: 0 0 8px; font-size: 16px; font-weight: 500; }
     ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
     li { display: flex; gap: 10px; align-items: flex-start; }
-    li.old .answers, li.old .face { opacity: 0.55; }
+    .old .answers, li.old .face { opacity: 0.55; }
     .face { width: 36px; height: 36px; flex: none; border-radius: 50%; object-fit: cover; display: grid; place-items: center;
       background: var(--secondary-background-color); color: var(--secondary-text-color); --mdc-icon-size: 20px; }
     .what { flex: 1; min-width: 0; }
     .name { font-weight: 500; margin-bottom: 4px; overflow-wrap: anywhere; }
+    .device { font-size: 14px; margin-bottom: 4px; overflow-wrap: anywhere; }
+    .line + .line { margin-top: 10px; }
     .answers, .pick { display: flex; flex-wrap: wrap; gap: 8px; }
     .pick { margin-top: 8px; }
     button, .said, select { font: inherit; font-size: 14px; min-height: 40px; padding: 4px 12px; border-radius: 10px; box-sizing: border-box; max-width: 100%;

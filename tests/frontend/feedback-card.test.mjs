@@ -147,6 +147,39 @@ test("every button and picker says whose it is", async () => {
   for (const label of ["None of them, for Primrose", "Primrose: floor", "Primrose: room"]) assert.ok(all.includes(`aria-label="${label}"`) || all.includes(`aria-label=${label}`), label);
 });
 
+const PHONE = row({ thing: "phone", person: "person.david", name: "David", via: "David's iPhone", class: "phone" });
+const WATCH = { ...PHONE, thing: "watch", via: "David's Watch", class: "watch", speaks: true, said: { published: OFFICE } };
+
+test("a person's things are lines of one row, each with its own answers", async () => {
+  const { card, next, calls } = onPage({ things: ["person.david"] });
+  await next("get", reading([PHONE, WATCH]));
+  const screen = drawn(card);
+  assert.equal(screen.all.match(/<li/g).length, 1);
+  assert.match(screen.all, /iPhone[^]*Watch[^]*speaks for David/);
+  assert.equal(screen.all.match(/speaks for/g).length, 1);
+  for (const label of ["David, iPhone is in Foyer, as published says", "David, Watch is in Office, as published says", "None of them, for David, Watch"]) assert.ok(screen.all.includes(label), label);
+  screen.tap("David, Watch is in Office");
+  assert.deepEqual([calls.at(-1).msg.thing, calls.at(-1).msg.truth], ["watch", OFFICE]);
+  await next("answer", { id: 1, tally: tally(1) });
+  assert.match(drawn(card).all, /Saved\. David, Watch: Office/);
+});
+
+test("none of them opens under the line it was tapped on", async () => {
+  const { card, next } = onPage({ things: ["person.david"] });
+  await next("get", reading([PHONE, WATCH]));
+  drawn(card).tap("None of them, for David, Watch");
+  const { all } = drawn(card);
+  assert.ok(all.includes("David, Watch: floor") && !all.includes("David, iPhone: floor"));
+});
+
+test("someone who is out has one line that says so, and nothing to tap", async () => {
+  const { card, next } = onPage({ things: ["person.eve"] });
+  await next("get", reading([{ thing: null, person: "person.eve", name: "Eve", via: null, word: "away", t: null, age: null, fresh: false, said: {} }]));
+  const { all } = drawn(card);
+  assert.match(all, /Eve[^]*away/);
+  assert.doesNotMatch(all, /not heard|<button/);
+});
+
 const FRY = row({ thing: "fry", name: "Fry", said: { published: FOYER } });
 
 test("the search and the filter hide rows without asking for anything", async () => {

@@ -690,6 +690,16 @@ def _current_weight(core, layout, entity):
 # --- the dashboard card that asks which model is right (feedback.py) -------------
 
 
+def _person_says(hass, person):
+    """(the thing that speaks for them now or None, "away" or "not heard" for when none of theirs is), as their own sensor has it."""
+    slug = person.split(".", 1)[1]
+    st = world.state(hass, f"sensor.{slug}_sextant_person_location") or world.state(hass, f"sensor.{slug}_sextant_pet_location")
+    says = st.attributes if st else {}
+    # Away is what Bluetooth makes of it: on the Wi-Fi they are in the house, and "outside" is the garden.
+    away = says.get("presence") == "away" and says.get("source") != "wifi" and says.get("kind") != "outside"
+    return says.get("via") if says.get("source") in ("ble", "held") else None, "away" if away else "not heard"
+
+
 @websocket_api.websocket_command({
     vol.Required("type"): "sextant/feedback/get",
     vol.Optional("things", default=list): [str],
@@ -701,18 +711,21 @@ async def ws_feedback_get(hass, connection, msg):
     core, layout, now = _core(), get_layout(hass), time.time()
     layout = layout if isinstance(layout, dict) else {}   # none is saved yet
     heard, owned, classes = core._shadow_floor.feedback.now, persons_mod.owners(layout), layout.get("thing_classes") or {}
-    pets, asked = persons_mod.pet_persons(owned, classes), []   # [(thing or None, person or None)]
+    pets = persons_mod.pet_persons(owned, classes)
+    # What can stand for each person, and what of it is heard: a suitcase left at home says nothing of its owner.
+    theirs = {p: [t for t in owned.get(p, ()) if persons_mod.locates_owner(layout, t, classes.get(t))] for p in msg["things"] if p.startswith("person.")}
+    lines = {p: [t for t in things if t in heard and core._presence_of(heard[t]["t"], now, layout) != "away"] for p, things in theirs.items()}
+    under, of_persons = {t for things in lines.values() for t in things}, {t for things in theirs.values() for t in things}
+    of_class = [t for t in heard if t not in of_persons and core.spot_accepts(msg["classes"], classes.get(t) or "")] if msg["classes"] else []
+    names = _thing_names(hass, {*under, *of_class, *(t for t in msg["things"] if t not in theirs)}, layout)
+    by_name, asked, words = lambda t: names.get(t, t).lower(), [], {}   # asked: [(thing or None, person or None)]
     for key in msg["things"]:
-        if key.startswith("person."):
-            speaking, theirs = (core._person_last.get(key) or ({},))[0].get("ent"), owned.get(key, ())
-            if speaking not in theirs:   # it was, until somebody gave it to another person
-                speaking = max((t for t in theirs if t in heard), key=lambda t: heard[t]["t"], default=None)
-            asked.append((speaking, key))
-        else:
+        if key in theirs:
+            words[key] = _person_says(hass, key)
+            asked += [(t, key) for t in sorted(lines[key], key=by_name)] or [(None, key)]
+        elif key not in under:
             asked.append((key, None))
-    of_class = [t for t in heard if core.spot_accepts(msg["classes"], classes.get(t) or "")] if msg["classes"] else []
-    names = _thing_names(hass, {t for t, _p in asked if t} | set(of_class), layout)
-    asked += [(t, None) for t in sorted(of_class, key=lambda t: names.get(t, t).lower())]
+    asked += [(t, None) for t in sorted(of_class, key=by_name)]
     stale, rows = min(core._tuning(layout, "stale_after_secs"), feedback_mod.STALE_SECS), {}   # no button for an answer that refusal() turns down
     for thing, person in asked:
         owner = (layout.get("thing_owners") or {}).get(thing)
@@ -723,8 +736,9 @@ async def ws_feedback_get(hass, connection, msg):
         shadowed = shadow_mod.runs_for(layout, thing)   # a thing not placed since the setting changed still has the shadow's last word
         name = names.get(thing) or thing
         rows.setdefault(thing or person, {
-            "thing": thing, "name": (state.attributes.get("friendly_name") if state else None) or shown_as or name,
+            "thing": thing, "person": person, "name": (state.attributes.get("friendly_name") if state else None) or shown_as or name,
             "via": name if person and thing else None,   # which of a person's things it is
+            "speaks": thing is not None and person in words and words[person][0] == thing, "word": words[person][1] if person and not thing else None,
             "picture": (state.attributes.get("entity_picture") if state else None) or (icon and (icon if icon.startswith("/") else f"/sextant/{icon}")) or None,
             "class": classes.get(thing) or "", "t": at["t"], "age": None if at["t"] is None else round(now - at["t"], 1),
             "fresh": at["t"] is not None and now - at["t"] <= stale,

@@ -137,7 +137,6 @@ def house(tmp_path, monkeypatch):
     run(storage.save_layout(hass, json.loads(json.dumps(LAYOUT))))
     runner = shadow.Shadow()
     monkeypatch.setattr(sextant, "_shadow_floor", runner)
-    monkeypatch.setattr(sextant, "_person_last", {})
     monkeypatch.setattr(sextant, "_last_seen", {})
     run(runner.load(hass))
     _hear(runner, "collar", DOG)
@@ -178,21 +177,87 @@ def test_the_card_reads_what_each_model_says_with_the_pets_name_and_picture(hous
     hass, _runner, clock = house
     clock["t"] += 4
     got = _get(hass, admin=False, things=["collar"])
-    assert got["rows"] == [{"thing": "collar", "name": "Primrose", "via": None, "picture": "/api/image/p", "class": "dog",
+    assert got["rows"] == [{"thing": "collar", "name": "Primrose", "via": None, "person": None, "speaks": False, "word": None, "picture": "/api/image/p", "class": "dog",
                             "t": NOW, "age": 4.0, "fresh": True, "said": DOG}]
     assert got["floors"] == [{"name": "Ground", "level": 0, "rooms": ["Foyer", "Morning Room"]}, {"name": "Second", "level": 1, "rooms": ["Office"]}]
     assert got["tally"]["answers"] == 0
 
 
-def test_a_person_is_the_thing_that_speaks_for_them_now(house):
+def _sensor(hass, person, **attributes):
+    """What the person's own sensor says of them."""
+    before, st = hass.states.get, types.SimpleNamespace(attributes=attributes, state="x")
+    hass.states.get = lambda e: st if e == f"sensor.{person}_sextant_person_location" else before(e)
+
+
+def _lay(hass, **change):
+    run(storage.save_layout(hass, json.loads(json.dumps({**LAYOUT, **change}))))
+
+
+def _lines(got):
+    return [(r["name"], r["thing"], r["speaks"]) for r in got["rows"]]
+
+
+def test_a_person_has_a_line_for_each_thing_that_can_stand_for_them(house):
     hass, runner, _clock = house
-    _hear(runner, "phone", {"published": FOYER}, NOW - 5)
-    _hear(runner, "watch", {"published": OFFICE}, NOW - 9)
-    sextant._person_last["person.david"] = ({"ent": "watch"}, None)
+    _hear(runner, "watch", {"published": OFFICE}, NOW - 2)
+    _hear(runner, "phone", {"published": FOYER, "raw": OFFICE}, NOW - 5)
+    _sensor(hass, "david", via="watch", source="ble", presence="here")
+    got = _get(hass, things=["person.david"])
+    assert _lines(got) == [("David", "phone", False), ("David", "watch", True)], "in the order of their names, whoever speaks"
+    assert [(r["person"], r["picture"], r["said"], r["fresh"]) for r in got["rows"]] == [
+        ("person.david", "/api/image/d", {"published": FOYER, "raw": OFFICE}, True), ("person.david", "/api/image/d", {"published": OFFICE}, True)]
+
+
+def test_an_answer_on_a_persons_line_is_about_that_thing(house):
+    """The phone on its charger and the watch on the wrist are in two places, and both answers are right."""
+    hass, runner, _clock = house
+    _hear(runner, "phone", {"published": FOYER})
+    _hear(runner, "watch", {"published": OFFICE})
+    phone, watch = _get(hass, things=["person.david"])["rows"]
+    _tap(hass, phone, FOYER)
+    _tap(hass, watch, OFFICE)
+    assert [(a["thing"], a["truth"]["room"]) for a in runner.feedback.answers] == [("phone", "Foyer"), ("watch", "Office")]
+
+
+@pytest.mark.parametrize("sensor, word", [
+    ({"presence": "away", "source": "gps"}, "away"), ({"presence": "away", "source": "none"}, "away"),
+    ({"presence": "away", "source": "wifi"}, "not heard"),                      # still in the house
+    ({"presence": "away", "source": "gps", "kind": "outside"}, "not heard"),    # in the garden
+    ({"presence": "quiet", "source": "held", "via": "phone"}, "not heard"), (None, "not heard")])
+def test_someone_out_is_not_read_through_the_luggage_they_left(house, sensor, word):
+    """Michelle was away on 2026-12-30, and the card had her in the Master Bedroom: her luggage's place."""
+    hass, runner, _clock = house
+    _lay(hass, thing_classes={**LAYOUT["thing_classes"], "luggage": "luggage"}, thing_owners={**LAYOUT["thing_owners"], "luggage": "person.david"})
+    _hear(runner, "luggage", {"published": OFFICE})
+    _hear(runner, "phone", {"published": FOYER}, NOW - 5 * 3600)
+    if sensor:
+        _sensor(hass, "david", **sensor)
     (row,) = _get(hass, things=["person.david"])["rows"]
-    assert (row["thing"], row["name"], row["picture"], row["said"]) == ("watch", "David", "/api/image/d", {"published": OFFICE}) and row["via"]
-    sextant._person_last.clear()   # nobody has spoken for them yet: the one heard last
-    assert _get(hass, things=["person.david"])["rows"][0]["thing"] == "phone"
+    assert (row["name"], row["thing"], row["word"], row["said"], row["fresh"], row["speaks"]) == ("David", None, word, {}, False, False)
+    assert [r["thing"] for r in _get(hass, things=["person.david"], classes=["luggage"])["rows"]] == [None, "luggage"], "by its class it is itself"
+
+
+def test_a_thing_stands_for_its_owner_as_the_engine_has_it(house):
+    """By the thing's own setting before its class."""
+    hass, runner, _clock = house
+    _lay(hass, thing_classes={**LAYOUT["thing_classes"], "buds": "headphones"}, thing_owners={**LAYOUT["thing_owners"], "buds": "person.david"},
+         thing_locates_owner={"buds": True, "watch": False})
+    for thing in ("buds", "phone", "watch"):
+        _hear(runner, thing, {"published": FOYER})
+    assert [r["thing"] for r in _get(hass, things=["person.david"])["rows"]] == ["buds", "phone"]
+
+
+@pytest.mark.parametrize("things", [["person.david"], ["person.david", "watch"], ["watch", "person.david"]])
+def test_a_thing_under_its_person_is_not_shown_again(house, things):
+    """David was on the card twice on 2026-12-30: through his phone, and as his watch by its class."""
+    hass, runner, _clock = house
+    _lay(hass, thing_classes={**LAYOUT["thing_classes"], "spare": "phone", "old": "phone"}, thing_owners={**LAYOUT["thing_owners"], "old": "person.david"})
+    for thing in ("phone", "watch", "spare"):
+        _hear(runner, thing, {"published": FOYER})
+    _hear(runner, "old", {"published": FOYER}, NOW - 5 * 3600)   # nor is the one that is too long unheard to be a line
+    got = _get(hass, things=things, classes=["phone", "watch"])["rows"]
+    assert [(r["name"], r["thing"]) for r in got] == [("David", "phone"), ("David", "watch"), ("spare", "spare")]
+    assert [r["thing"] for r in _get(hass, classes=["phone", "watch"])["rows"]] == ["old", "phone", "spare", "watch"], "without the person each is itself"
 
 
 @pytest.mark.parametrize("owners, thing", [({"phone": "person.david", "watch": "person.primrose"}, "phone"), ({"watch": "person.primrose"}, None)])
@@ -201,10 +266,10 @@ def test_a_person_is_not_read_through_a_thing_that_is_no_longer_theirs(house, ow
     hass, runner, _clock = house
     _hear(runner, "phone", {"published": FOYER}, NOW - 5)
     _hear(runner, "watch", {"published": OFFICE})
-    sextant._person_last["person.david"] = ({"ent": "watch"}, None)
-    run(storage.save_layout(hass, json.loads(json.dumps({**LAYOUT, "thing_owners": owners}))))
+    _sensor(hass, "david", via="watch", source="ble", presence="here")   # from the cycle before
+    _lay(hass, thing_owners=owners)
     (row,) = _get(hass, things=["person.david"])["rows"]
-    assert (row["thing"], row["name"], bool(row["said"])) == (thing, "David", thing is not None)
+    assert (row["thing"], row["name"], bool(row["said"]), row["speaks"]) == (thing, "David", thing is not None, False)
 
 
 @pytest.mark.parametrize("stale, age, fresh", [(600, 299, True), (600, 301, False), (45, 46, False)])
