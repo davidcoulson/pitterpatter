@@ -2,6 +2,7 @@
 import asyncio
 import math
 import random
+import types
 
 import pytest
 
@@ -338,19 +339,73 @@ def test_a_damaged_store_starts_empty(stored):
     assert _answered(runner) == {} and runner.answers.questions == []
 
 
-def test_an_answer_still_being_written_at_an_unload_is_kept(differing, clock):
+@pytest.mark.parametrize("what,kept", [("question", {"asked": 1}), ("answer", {"asked": 1, "shadow_right": 1})])
+def test_an_unload_waits_for_what_is_still_being_written(differing, clock, monkeypatch, what, kept):
     hass, state, runner = differing
-    _apart(runner, state, hass, clock, 320)
+    if what == "answer":
+        _apart(runner, state, hass, clock, 320)
 
     async def evening():
-        task = asyncio.ensure_future(runner.answered(hass, "x", "shadow"))
-        await asyncio.sleep(0)
-        await runner.close(hass)
-        kept = await load_shadow(hass)
-        await task
-        return kept
+        writing, disk, save = asyncio.Lock(), asyncio.Event(), storage._shadow_store(hass).async_save
 
-    assert len(asyncio.run(evening())["answers"]) == 1
+        async def slow(data):   # one at a time, as Home Assistant's store writes
+            async with writing:
+                await disk.wait()
+                await save(data)
+
+        monkeypatch.setattr(storage._shadow_store(hass), "async_save", slow)
+        hass.async_create_task = asyncio.ensure_future
+        if what == "answer":
+            asyncio.ensure_future(runner.answered(hass, "x", "shadow"))
+        else:
+            _apart(runner, state, hass, clock, 320)
+        closing = asyncio.ensure_future(runner.close(hass))
+        for _ in range(5):
+            await asyncio.sleep(0)
+        assert not closing.done()
+        disk.set()
+        await closing
+        return await load_shadow(hass)
+
+    again = shadow.Shadow()
+    again.answers.load(asyncio.run(evening()))
+    assert _answered(again) == kept
+
+
+def test_an_answer_given_while_a_reload_reads_the_store_is_kept(differing, clock, monkeypatch):
+    hass, state, runner = differing
+    asyncio.run(runner.load(hass))
+    _apart(runner, state, hass, clock, 320)
+
+    async def reload():
+        before, disk = await load_shadow(hass), asyncio.Event()
+
+        async def reading():
+            await disk.wait()
+            return before
+
+        monkeypatch.setattr(storage._shadow_store(hass), "async_load", reading)
+        loading = asyncio.ensure_future(runner.load(hass))
+        await asyncio.sleep(0)
+        assert await runner.answered(hass, "x", "shadow")
+        disk.set()
+        await loading
+
+    asyncio.run(reload())
+    monkeypatch.undo()
+    assert _answered(runner) == {"asked": 1, "shadow_right": 1}
+
+
+def test_a_store_that_was_busy_is_read_at_the_next_setup(differing, monkeypatch):
+    hass, _state, _runner = differing
+    asyncio.run(save_shadow(hass, {"asked": 9}))
+    runner = shadow.Shadow()
+    hass._store_raise_on_load = {storage.STORAGE_KEY_SHADOW}
+    asyncio.run(runner.load(hass))
+    assert _answered(runner) == {}
+    hass._store_raise_on_load = set()
+    asyncio.run(runner.load(hass))
+    assert _answered(runner) == {"asked": 9}
 
 
 def test_a_house_that_never_asked_has_no_store_made_for_it(differing):
@@ -387,18 +442,6 @@ def test_a_failed_save_costs_the_pin_nothing_and_the_next_one_keeps_both(differi
     assert "disk full" in caplog.text
     _pin(runner, hass, 8, "Up")
     assert len(asyncio.run(load_shadow(hass))["answers"]) == 2
-
-
-def test_an_unload_waits_for_the_question_being_saved(differing, clock):
-    hass, state, runner = differing
-
-    async def evening():
-        hass.async_create_task = asyncio.ensure_future
-        _apart(runner, state, hass, clock, 320)
-        await runner.close(hass)
-
-    asyncio.run(evening())
-    assert asyncio.run(load_shadow(hass))["asked"] == 1
 
 
 def test_a_thing_forgotten_leaves_nothing_for_the_next_of_its_name(differing, clock, monkeypatch):
@@ -551,6 +594,29 @@ def test_what_keeps_a_model_from_being_ordered_costs_the_cycle_nothing_and_is_tr
     runner.enter(state, "x", "F")
     runner.refresh(house.hass, state, LAYOUT, 2)
     assert runner.model is None and state.shadow == {}, "off is off, whatever went wrong before"
+
+
+def test_a_model_still_being_built_at_an_unload_is_dropped_and_the_next_setup_builds_its_own(models, clock):
+    async def reload():
+        runner, state, slow = shadow.Shadow(), engine_state.EngineState(), asyncio.Event()
+
+        async def executor(job, *a):
+            await slow.wait()
+            return job(*a)
+
+        hass = types.SimpleNamespace(async_add_executor_job=executor, async_create_background_task=lambda coro, _name: asyncio.ensure_future(coro))
+        runner.refresh(hass, state, _on(), 1)
+        building = runner._task
+        await asyncio.sleep(0)
+        await runner.close(hass)
+        slow.set()
+        await asyncio.wait([building])
+        assert runner.model is None
+        runner.refresh(hass, state, _on(), 1)
+        await runner._task
+        assert runner.model is not None
+
+    asyncio.run(reload())
 
 
 def test_an_error_quiets_the_shadow_of_that_thing_alone_and_is_said_once(clock, caplog):

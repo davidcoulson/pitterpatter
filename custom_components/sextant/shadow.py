@@ -146,7 +146,7 @@ class Shadow:
         self._again_at = 0.0
         self._task = None
         self._failed = False
-        self._unread = False     # the store could not be read: it is not written over
+        self._unread = None      # True: the store could not be read, and is not written over; None: not tried yet
 
     # --- The model ---
 
@@ -190,7 +190,7 @@ class Shadow:
         except Exception:  # noqa: BLE001 - no model, no shadow
             model = None
             self._unbuilt()
-        if self._made == made:
+        if self._made is made:
             self.model = model
 
     def question(self, state, layout, entity, incumbent, replay_in):
@@ -329,7 +329,10 @@ class Shadow:
     # --- What people say ---
 
     async def load(self, hass):
-        """The answers kept before a restart. A store that cannot be read is left as it is, and nothing is kept this run."""
+        """The answers kept before a restart. A store that cannot be read is left as it is, and nothing is kept this run.
+        Read once: after a reload the ones in memory are the newest, and one given during the read would be lost."""
+        if self._unread is False:
+            return
         try:
             stored = await load_shadow(hass)
             self._unread = stored is None
@@ -347,8 +350,11 @@ class Shadow:
             _LOGGER.warning("Could not save the shadow floor's answers: %s", e)
 
     async def close(self, hass):
-        """Before an unload: a question or an answer still being written must be on disk when the next setup reads it.
-        The store writes one at a time, so this one comes after theirs."""
+        """Before an unload: a model still being built is dropped, and the next setup builds its own. A question or an answer
+        still being written must be on disk before Sextant is gone; the store writes one at a time, so this one comes after theirs."""
+        if self._task is not None and not self._task.done():
+            self._task.cancel()   # what already runs in the executor runs out, and its model goes nowhere
+            self._task = self._made = None
         if self.answers.asked or self.answers.answers:
             await self._save(hass)
 

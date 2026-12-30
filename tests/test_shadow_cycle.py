@@ -1,6 +1,7 @@
 """The shadow floor beside real engine passes: what it adds, and that it changes nothing else. Each evening
 (cycle_house.live_evening) is lived in a process of its own: the stand-in Home Assistant takes a process over."""
 import asyncio
+import contextlib
 import copy
 import json
 import sys
@@ -102,6 +103,8 @@ def test_a_broken_model_is_said_once_a_thing_and_that_is_all(evenings):
 
 @pytest.fixture
 def runner(monkeypatch):
+    now = sextant.time.time()
+    monkeypatch.setattr(sextant.time, "time", lambda: now)   # an answer is to what was said lately
     fresh = shadow.Shadow()
     monkeypatch.setattr(sextant, "_shadow_floor", fresh)
     return fresh
@@ -134,25 +137,37 @@ def test_the_sensor_counts(runner):
     assert sensor._state == 0 and sensor._attrs == {"published_right": 0, "shadow_right": 0, "neither": 1, "both_right": 0}
 
 
-def test_saving_a_pin_is_an_answer_and_deleting_it_takes_the_answer_back(tmp_path, runner, monkeypatch):
+@pytest.mark.parametrize("fails", [False, True])
+def test_saving_a_pin_is_an_answer_and_deleting_it_takes_the_answer_back(tmp_path, runner, monkeypatch, fails):
+    """Also when the pin is saved and what is worked out from the pins then fails."""
     zone = {"entity_id": "Kitchen", "poly": True, "cords": [{"x": 0, "y": 0}, {"x": 500, "y": 0}, {"x": 500, "y": 500}, {"x": 0, "y": 500}]}
     hass, _handlers = _hass(tmp_path)
     run(storage.save_layout(hass, {"floor": [{"name": "Up", "scale": 100.0, "receivers": [], "subzones": [], "zones": [zone]}]}))
     monkeypatch.setattr(ws, "_evaluate_mark", _no_rows)
     monkeypatch.setattr(ws.truth_mod, "pin_samples", lambda *_a: ([{"t": n} for n in range(20)], None))
 
-    async def moved_on(_hass, _marks):   # a cycle ends while the pin is being saved, and the two now say otherwise
+    save_truth = ws.save_truth
+
+    async def moved_on(*a):   # a cycle ends while the pin is being saved, and the two now say otherwise
+        await save_truth(*a)
         runner.said["meg"] = {**runner.said["meg"], "published": {"floor": "Up", "room": "Bedroom"}, "shadow": {"floor": "F", "room": "Kitchen"}}
 
-    monkeypatch.setattr(sextant, "_replace_truth_marks", moved_on)
+    async def worked_out(_hass, _marks):
+        if fails:
+            raise RuntimeError("no references")
+
+    monkeypatch.setattr(ws, "save_truth", moved_on)
+    monkeypatch.setattr(sextant, "_replace_truth_marks", worked_out)
     sent = []
     connection = types.SimpleNamespace(send_result=lambda _id, answer: sent.append(answer), send_error=lambda *a: sent.append(a))
     _apart(runner)
     pin = {"id": 1, "type": "sextant/truth/mark", "entity": "meg", "floor": "Up", "x": 1.0, "y": 1.0, "window_secs": 60.0}
-    run(ws.ws_truth_mark(hass, connection, pin))
+    with pytest.raises(RuntimeError) if fails else contextlib.nullcontext():
+        run(ws.ws_truth_mark(hass, connection, pin))
     run(ws.ws_truth_mark(hass, connection, pin))   # sent twice: the same pin
     assert runner.answers.counts()["shadow_right"] == 1
-    run(ws.ws_truth_delete(hass, connection, {"id": 2, "mark_id": sent[0]["mark"]["id"]}))
+    with pytest.raises(RuntimeError) if fails else contextlib.nullcontext():
+        run(ws.ws_truth_delete(hass, connection, {"id": 2, "mark_id": sent[0]["mark"]["id"]}))
     assert runner.answers.counts()["shadow_right"] == 0
     sextant._set_truth_marks([])
 

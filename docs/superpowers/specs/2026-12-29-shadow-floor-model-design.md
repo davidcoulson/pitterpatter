@@ -47,7 +47,7 @@ So the thing to build is a way to run a second model beside the live one for eve
 
 **The shadow election** (`shadow.py`). The live election's own functions, run a second time per thing on a second state. Its scores are the live scores, multiplied by the model's factor only when the runner-up is within 0.8 of the best (the "tie" rule replayed as `tie .8/2`). Holds follow the live ones while both are on the same floor; the collar hold always applies. Its room is the room that held the model's spot most over the last 30 seconds.
 
-**The slot.** `shadow.py` asks one function for `{floor: (cost, x, y)}`. `model3d` is the only one registered.
+**The slot.** `shadow.py` asks one function for `{floor: (cost, x, y, room)}`, where the room is the one the spot is in, or the nearest when it is in none. `model3d` is the only one registered.
 
 **What it gives out.**
 - Election log: a `shadow` field per row (floor, room, spot, costs), so the day can still be replayed and checked.

@@ -721,8 +721,8 @@ async def ws_truth_mark(hass, connection, msg):
             store["next_id"] = mark["id"] + 1
             store.setdefault("marks", []).append(mark)
             await save_truth(hass, store)
-            await core._replace_truth_marks(hass, store.get("marks", []))
             await core._shadow_floor.pinned(hass, mark, said)   # it says which of the two floors was right (shadow.py)
+            await core._replace_truth_marks(hass, store.get("marks", []))
     rows = await _evaluate_mark(hass, core, mark)
     connection.send_result(msg["id"], {"mark": _mark_public(mark), "rows": rows, "current_weight": _current_weight(core, get_layout(hass), mark["entity"])})
 
@@ -746,8 +746,8 @@ async def ws_truth_delete(hass, connection, msg):
         before = len(store.get("marks", []))
         store["marks"] = [m for m in store.get("marks", []) if m.get("id") != msg["mark_id"]]
         await save_truth(hass, store)
-        await core._replace_truth_marks(hass, store.get("marks", []))
         await core._shadow_floor.unpinned(hass, msg["mark_id"])
+        await core._replace_truth_marks(hass, store.get("marks", []))
     connection.send_result(msg["id"], {"removed": before - len(store["marks"])})
 
 
