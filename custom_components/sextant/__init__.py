@@ -9964,6 +9964,29 @@ def _register_calibration_services(hass) -> None:
         vol.Required("thing"): cv.string, vol.Required("answer"): vol.In(shadow_mod.ANSWERS),
         vol.Optional("question"): vol.Coerce(int)}))
 
+    async def _ask_where(call: ServiceCall) -> ServiceResponse:
+        from .ws import ask_where  # noqa: PLC0415 - ws imports this package lazily
+
+        asked = ask_where(hass, call.data["thing"])
+        if asked is None:
+            raise HomeAssistantError(f"sextant.ask_where: Sextant does not track a thing or person called {call.data['thing']!r}", translation_domain=DOMAIN, translation_key="ask_unknown_thing", translation_placeholders={"thing": repr(call.data["thing"])})
+        return asked
+
+    async_register_admin_service(hass, DOMAIN, "ask_where", _ask_where, schema=vol.Schema({vol.Required("thing"): cv.string}),
+                                 supports_response=SupportsResponse.ONLY)
+
+    async def _answer_where(call: ServiceCall) -> ServiceResponse:
+        from .ws import answer_where  # noqa: PLC0415 - ws imports this package lazily
+
+        try:
+            return {"id": await answer_where(hass, call.data["question"], call.data["answer"], call.data.get("floor"), call.data.get("room"))}
+        except ValueError as err:
+            raise HomeAssistantError(f"sextant.answer_where: {err}", translation_domain=DOMAIN, translation_key="answer_where_error", translation_placeholders={"error": str(err)}) from err
+
+    async_register_admin_service(hass, DOMAIN, "answer_where", _answer_where, schema=vol.Schema({
+        vol.Required("question"): vol.Coerce(int), vol.Required("answer"): cv.string,
+        vol.Optional("floor"): cv.string, vol.Optional("room"): cv.string}), supports_response=SupportsResponse.OPTIONAL)
+
 
 def _addon_of(integration: str) -> str | None:
     """The add-on a reload_code call names, None for Sextant itself. It is the constant from FAMILY,

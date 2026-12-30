@@ -15,6 +15,7 @@ MODELS = ("published", "shadow", "raw", "barometer")   # a barometer knows the f
 STALE_SECS = 300.0   # an answer to what was shown longer ago than this is about another moment
 # shortcut: the oldest answers fall off, and out of the counts; keep running totals once a house answers this many.
 KEEP = 2000
+SOURCES = (None, "asked")   # a tap on the card, and an answer to a question of sextant.ask_where; each keeps its own KEEP
 
 
 def place(floor, room):
@@ -46,6 +47,21 @@ def score(model, said, truth):
     return floor_ok, False if truth.get("none") or floor_ok is False else None
 
 
+def answers(said):
+    """The distinct answers with their labels, as the card has a button for each: answers() of frontend/sextant-feedback.js."""
+    out = []
+    for model in (m for m in MODELS if m in said):
+        at = said[model]
+        same = [a for a in out if a["floor"] == at["floor"] and (model == "barometer" or a["room"] == at["room"])]
+        for a in same or [{**at, "models": []}]:
+            a["models"].append(model)
+            if not same:
+                out.append(a)
+    floors = {a["floor"] for a in out}
+    return [{"answer": str(n), "label": f"{a['room']}, {a['floor']}" if a["room"] and len(floors) > 1 else a["room"] or a["floor"], **a}
+            for n, a in enumerate(out, 1)]
+
+
 def _tally(answers):
     out = {"answers": len(answers)}
     for model in MODELS:
@@ -61,18 +77,25 @@ def _tally(answers):
 
 def _is_answer(a) -> bool:
     truth = a.get("truth") if isinstance(a, dict) else None
-    return (isinstance(truth, dict) and type(a.get("id")) is int and isinstance(a.get("thing"), str)
+    return (isinstance(truth, dict) and a.get("source") in SOURCES and type(a.get("id")) is int and isinstance(a.get("thing"), str)
             and all(type(a.get(k)) in (int, float) for k in ("t", "shown")) and is_said(a.get("said"))
             and all(truth.get(k, 0) is None or isinstance(truth.get(k, 0), str) for k in ("floor", "room")))
 
 
+def _display(a):
+    """What an answer is to; one source answers it once."""
+    return a["thing"], a["shown"], a.get("source")
+
+
 class Feedback:
-    """The models' answers now, and the people's: {"id", "t", "thing", "shown": the ``t`` of what was on the card, "truth", "said"}."""
+    """The models' answers now, and the people's: {"id", "t", "thing", "shown": the ``t`` of what was on the card, "truth", "said"},
+    with a "source" for one that was asked for."""
 
     def __init__(self):
         self.now = {}        # thing -> {"t", "said": {model: place}, "at": {model: {"floor", "cords"}} of those with a position}, as the last cycle that placed it left them
         self.answers = []    # oldest first
-        self.tally = _tally([])
+        self.tally = self.asked = _tally([])   # of the card's, and of those asked for
+        self.questions = {}  # id -> {"t": when it was asked, "thing", "shown", "said"}, until it expires
         self._undone = set()   # taken back before the store they may be in was read
         self._last_id = 0
 
@@ -96,11 +119,18 @@ class Feedback:
         if at:
             self.now[thing]["at"] = at
 
-    def add(self, thing, shown, said, truth, t):
-        """Keep an answer. -> (it, the id of the one it takes the place of: another tap on the same display)."""
-        replaced = next((a["id"] for a in self.answers if (a["thing"], a["shown"]) == (thing, shown)), None)
+    def ask(self, thing, shown, said, t) -> int:
+        """Keep what is ``said`` of a thing as a question put at ``t``. -> its id."""
+        self.questions = {n: q for n, q in self.questions.items() if abs(t - q["t"]) <= STALE_SECS}
+        number = max([int(t * 1000), *(n + 1 for n in self.questions)])
+        self.questions[number] = {"t": t, "thing": thing, "shown": shown, "said": said}
+        return number
+
+    def add(self, thing, shown, said, truth, t, **by):
+        """Keep an answer, ``by`` its "source" if it is no tap. -> (it, the id of the one it takes the place of: another to the same display)."""
         self._last_id = max(self._last_id + 1, int(t * 1000))
-        answer = {"id": self._last_id, "t": t, "thing": thing, "shown": shown, "truth": truth, "said": said}
+        answer = {"id": self._last_id, "t": t, "thing": thing, "shown": shown, "truth": truth, "said": said, **by}
+        replaced = next((a["id"] for a in self.answers if _display(a) == _display(answer)), None)
         self._keep([a for a in self.answers if a["id"] != replaced] + [answer])
         return answer, replaced
 
@@ -117,15 +147,20 @@ class Feedback:
     def load(self, stored):
         """What was stored, before what was said since; whatever is not as this module writes it is left out."""
         stored = [a for a in stored if _is_answer(a) and a["id"] not in self._undone] if isinstance(stored, list) else []
-        self._keep(list({(a["thing"], a["shown"]): a for a in [*stored, *self.answers]}.values()))
+        self._keep(list({_display(a): a for a in [*stored, *self.answers]}.values()))
         self._last_id = max([self._last_id, *(a["id"] for a in self.answers)])
+
+    def stored(self):
+        """Those asked for under a name of their own: a Sextant from before them would take them for taps."""
+        return {"card": [a for a in self.answers if not a.get("source")], "asked_where": [a for a in self.answers if a.get("source")]}
 
     def unsaved(self) -> bool:
         return bool(self.answers or self._undone)
 
     def _keep(self, answers):
-        self.answers = answers[-KEEP:]
-        self.tally = _tally(self.answers)
+        of = {source: [a for a in answers if a.get("source") == source][-KEEP:] for source in SOURCES}
+        self.answers = sorted((a for some in of.values() for a in some), key=lambda a: a["id"])
+        self.tally, self.asked = _tally(of[None]), _tally(of["asked"])
 
 
 def refusal(layout, msg, now):

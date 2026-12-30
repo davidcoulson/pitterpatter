@@ -1,0 +1,17 @@
+[
+  {"case": "nothing said", "said": {}, "answers": []},
+  {"case": "all agree", "said": {"published": ["Ground", "Foyer"], "shadow": ["Ground", "Foyer"], "raw": ["Ground", "Foyer"]},
+   "answers": [["Foyer", ["Ground", "Foyer"], ["published", "shadow", "raw"]]]},
+  {"case": "two rooms of one floor", "said": {"published": ["Ground", "Foyer"], "shadow": ["Ground", "Morning Room"], "raw": ["Ground", "Morning Room"]},
+   "answers": [["Foyer", ["Ground", "Foyer"], ["published"]], ["Morning Room", ["Ground", "Morning Room"], ["shadow", "raw"]]]},
+  {"case": "two floors", "said": {"published": ["Outside", null], "raw": ["Second", "Office"]},
+   "answers": [["Outside", ["Outside", null], ["published"]], ["Office, Second", ["Second", "Office"], ["raw"]]]},
+  {"case": "one room name on two floors", "said": {"published": ["Ground", "Hall"], "raw": ["Second", "Hall"]},
+   "answers": [["Hall, Ground", ["Ground", "Hall"], ["published"]], ["Hall, Second", ["Second", "Hall"], ["raw"]]]},
+  {"case": "a floor and no room beside a room", "said": {"published": ["Ground", null], "raw": ["Ground", "Foyer"]},
+   "answers": [["Ground", ["Ground", null], ["published"]], ["Foyer", ["Ground", "Foyer"], ["raw"]]]},
+  {"case": "the barometer joins every answer on its floor", "said": {"published": ["Ground", "Foyer"], "raw": ["Ground", "Morning Room"], "barometer": ["Ground", null]},
+   "answers": [["Foyer", ["Ground", "Foyer"], ["published", "barometer"]], ["Morning Room", ["Ground", "Morning Room"], ["raw", "barometer"]]]},
+  {"case": "the barometer on a floor of its own", "said": {"published": ["Second", "Office"], "barometer": ["Ground", null]},
+   "answers": [["Office, Second", ["Second", "Office"], ["published"]], ["Ground", ["Ground", null], ["barometer"]]]}
+]

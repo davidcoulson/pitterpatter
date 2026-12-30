@@ -475,7 +475,7 @@ class Shadow:
 
     def show(self, hass):
         """The counts, on their sensor."""
-        counts = {**self.answers.counts(), "card": self.feedback.tally}
+        counts = {**self.answers.counts(), "card": self.feedback.tally, "asked_where": self.feedback.asked}
         _core().update_sextant_sensor_state(hass, SHADOW_ANSWERS_ENTITY_ID, counts.pop("asked"), counts)
 
     # --- What people say ---
@@ -493,7 +493,7 @@ class Shadow:
             new = self.answers.asked or self.answers.answers or self._deleted or self.barometer.stored() or self.feedback.unsaved()
             self.answers.load(stored)
             self.barometer.load(stored.get("barometer"))
-            self.feedback.load(stored.get("card"))
+            self.feedback.load([a for kept in ("card", "asked_where") if isinstance(stored.get(kept), list) for a in stored[kept]])
             self.answers.answers = [a for a in self.answers.answers if a.get("pin") not in self._deleted]
             self._unread = False
         except Exception:  # noqa: BLE001 - Sextant starts without them
@@ -508,7 +508,7 @@ class Shadow:
         self._unsaved = mine = object()
         async with self._saving:
             try:
-                await save_shadow(hass, {**self.answers.stored(), "barometer": self.barometer.stored(), "card": self.feedback.answers})
+                await save_shadow(hass, {**self.answers.stored(), "barometer": self.barometer.stored(), **self.feedback.stored()})
                 if self._unsaved is mine:   # else a later one waits its turn
                     self._unsaved = None
             except Exception as e:  # noqa: BLE001 - a pin or a question stands without it, and the next save keeps this one too
@@ -569,9 +569,9 @@ class Shadow:
             self.answers.answers = kept
             await self._save(hass)
 
-    async def tapped(self, hass, thing, shown, said, truth):
-        """Keep an answer from the dashboard card (feedback.py). -> its id."""
-        answer, replaced = self.feedback.add(thing, shown, said, truth, time.time())
+    async def tapped(self, hass, thing, shown, said, truth, **by):
+        """Keep an answer from the dashboard card (feedback.py), or ``by`` another "source". -> its id."""
+        answer, replaced = self.feedback.add(thing, shown, said, truth, time.time(), **by)
         log = election_log.get(hass)
         if replaced is not None:
             log.note({"undo": replaced}, answer["t"])

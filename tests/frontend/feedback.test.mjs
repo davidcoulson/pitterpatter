@@ -1,6 +1,7 @@
 // The card that asks which model is right: equal answers are one button, and a tap sends what was on screen.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { answers, answerMessage, noneMessage, placeText, tallyLine, ago, shownGroups, emptyText, deviceName, who, otherModels } from "../../custom_components/sextant/frontend/sextant-feedback.js";
 
 const FOYER = { floor: "Ground", room: "Foyer" }, MORNING = { floor: "Ground", room: "Morning Room" }, OFFICE = { floor: "Second", room: "Office" };
@@ -32,6 +33,13 @@ test("a model that names no room does not pass for one that does", () => {
 
 test("rooms of one name on two floors are two answers", () => {
   assert.deepEqual(seen({ published: { floor: "Ground", room: "Hall" }, raw: { floor: "Second", room: "Hall" } }), [["Hall, Ground", "published"], ["Hall, Second", "raw 3D"]]);
+});
+
+// The action sextant.ask_where groups them in Python (test_ask_where.py), from the same table.
+for (const { case: name, said, answers: want } of JSON.parse(readFileSync(new URL("../feedback_answers.json", import.meta.url)))) test(`as the action groups them: ${name}`, () => {
+  const place = ([floor, room]) => ({ floor, room }), names = { published: "published", shadow: "tie-breaker", raw: "raw 3D", barometer: "barometer" };
+  assert.deepEqual(answers(Object.fromEntries(Object.entries(said).map(([model, at]) => [model, place(at)]))),
+    want.map(([label, at, models]) => ({ place: place(at), models: models.map((m) => names[m]).join(", "), label })));
 });
 
 test("nothing said is no button", () => assert.deepEqual(answers({}), []));

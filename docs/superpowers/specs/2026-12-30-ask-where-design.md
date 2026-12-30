@@ -25,9 +25,9 @@ The questions are in memory: after a restart they are gone, and an answer is ref
 
 ## Counted apart
 
-The answers go where the card's go, with `source: "asked"`: a tally of their own (`asked` beside `card` on
-`sensor.sextant_shadow_answers`), a key of their own in the store, which an older Sextant leaves alone, and `source` on the line of the
-election log. A tap on the card and an answer to a question about the same moment are two answers.
+The answers go where the card's go, with `source: "asked"`: a tally of their own (`asked_where` beside `card` on
+`sensor.sextant_shadow_answers`, whose own `asked` is the count of floor disagreements), a key of their own in the store, so that an older
+Sextant does not take them for taps, and `source` on the line of the election log. A tap on the card and an answer to a question about the same moment are two answers.
 
 ## Who may
 
