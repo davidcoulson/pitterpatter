@@ -760,7 +760,7 @@ def ask_where(hass, key):
     """sextant.ask_where: a question an automation can put about a thing, or about the one that speaks for a person now. None for one Sextant does not know."""
     core, layout = _core(), get_layout(hass)
     kept, person = core._shadow_floor.feedback, key if key.startswith("person.") else None
-    if not (persons_mod.owners(layout if isinstance(layout, dict) else {}).get(person) if person
+    if not (person in persons_mod.owners(layout if isinstance(layout, dict) else {}) if person
             else key in kept.now or f"sensor.{key}_sextant_room" in (hass.data.get("sextant_sensors") or {})):
         return None
     rows = _feedback_rows(hass, [key])

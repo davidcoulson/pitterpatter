@@ -147,6 +147,13 @@ def test_a_person_nothing_speaks_for_is_not_asked_about(actions, tracker, word):
     assert (asked["question"], asked["thing"], asked["name"], asked["word"], asked["answers"]) == (None, None, "David", word, [])
 
 
+def test_a_person_with_only_gps_is_known_and_not_asked_about(actions):
+    call, _runner, _clock, hass = actions
+    _lay(hass, person_trackers={"person.gps": ["device_tracker.gps"]})
+    asked = call("ask_where", thing="person.gps")
+    assert (asked["question"], asked["thing"], asked["word"], asked["answers"]) == (None, None, "not heard", [])
+
+
 @pytest.mark.parametrize("thing", ["nobody", "person.nobody"])
 def test_a_thing_sextant_does_not_know_is_an_error(actions, thing):
     call, *_ = actions
