@@ -13,6 +13,7 @@ floor solves; the second election itself is the engine's own steps and costs mic
 Whatever goes wrong in here is said once and quiets the thing it went wrong for: the
 published election never waits for this one and never reads it.
 """
+import asyncio
 import logging
 import math
 import time
@@ -173,7 +174,8 @@ class Shadow:
         self._task = None
         self._failed = False
         self._unread = None      # True: the store has not been read, and is not written over; None: not tried yet
-        self._unsaved = False    # the last save failed: what it had is only in memory
+        self._unsaved = None   # the newest save, until it is on disk
+        self._saving = asyncio.Lock()
         self._deleted = []       # the pins deleted before it was: their answers may be in it
 
     # --- The model ---
@@ -413,12 +415,14 @@ class Shadow:
     async def _save(self, hass):
         if self._unread:
             return
-        try:
-            self._unsaved = True
-            await save_shadow(hass, {**self.answers.stored(), "barometer": self.barometer.stored(), "card": self.feedback.answers})
-            self._unsaved = False
-        except Exception as e:  # noqa: BLE001 - a pin or a question stands without it, and the next save keeps this one too
-            _LOGGER.warning("Could not save the shadow floor's answers: %s", e)
+        self._unsaved = mine = object()
+        async with self._saving:
+            try:
+                await save_shadow(hass, {**self.answers.stored(), "barometer": self.barometer.stored(), "card": self.feedback.answers})
+                if self._unsaved is mine:   # else a later one waits its turn
+                    self._unsaved = None
+            except Exception as e:  # noqa: BLE001 - a pin or a question stands without it, and the next save keeps this one too
+                _LOGGER.warning("Could not save the shadow floor's answers: %s", e)
 
     async def close(self, hass):
         """Before an unload: a model still being built is dropped, and the next setup builds its own. A question or an answer

@@ -228,6 +228,11 @@ class SextantFeedbackCardEditor extends LitElement {
     this._ready = true;
   }
 
+  /** Not for every state in the house: the lists are long. */
+  shouldUpdate(changed) {
+    return changed.size > 1 || !changed.has("hass") || !changed.get("hass");
+  }
+
   _things() {
     const { entities = [], names = {} } = this._layout || {}, layout = this._layout?.layout || {}, chosen = list(this._config.things);
     const label = (id) => (id.startsWith("person.") ? this.hass.states[id]?.attributes.friendly_name : names[id]) || id;

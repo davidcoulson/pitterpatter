@@ -195,6 +195,30 @@ def test_a_person_is_the_thing_that_speaks_for_them_now(house):
     assert _get(hass, things=["person.david"])["rows"][0]["thing"] == "phone"
 
 
+@pytest.mark.parametrize("owners, thing", [({"phone": "person.david", "watch": "person.primrose"}, "phone"), ({"watch": "person.primrose"}, None)])
+def test_a_person_is_not_read_through_a_thing_that_is_no_longer_theirs(house, owners, thing):
+    """An answer is kept as the truth about a person, so it must not be another's."""
+    hass, runner, _clock = house
+    _hear(runner, "phone", {"published": FOYER}, NOW - 5)
+    _hear(runner, "watch", {"published": OFFICE})
+    sextant._person_last["person.david"] = ({"ent": "watch"}, None)
+    run(storage.save_layout(hass, json.loads(json.dumps({**LAYOUT, "thing_owners": owners}))))
+    (row,) = _get(hass, things=["person.david"])["rows"]
+    assert (row["thing"], row["name"], bool(row["said"])) == (thing, "David", thing is not None)
+
+
+@pytest.mark.parametrize("stale, age, fresh", [(600, 299, True), (600, 301, False), (45, 46, False)])
+def test_a_card_offers_no_answer_that_would_be_refused(house, stale, age, fresh):
+    hass, _runner, clock = house
+    run(storage.save_layout(hass, json.loads(json.dumps({**LAYOUT, "tuning": {**LAYOUT["tuning"], "stale_after_secs": stale}}))))
+    t = _get(hass, things=["collar"])["rows"][0]["t"]
+    clock["t"] = t + age
+    row = _get(hass, things=["collar"])["rows"][0]
+    assert row["fresh"] is fresh
+    if fresh:
+        assert _tap(hass, row, MORNING)["id"]
+
+
 def test_classes_take_the_things_heard_and_a_thing_is_there_once(house):
     hass, runner, _clock = house
     _hear(runner, "phone", {"published": FOYER})
@@ -281,6 +305,66 @@ def test_an_undo_that_could_not_be_saved_is_saved_at_the_unload(house, monkeypat
     assert len(run(storage.load_shadow(hass))["card"]) == 1
     run(runner.close(hass))
     assert run(storage.load_shadow(hass))["card"] == []
+
+
+def _on_disk(hass, path, monkeypatch):
+    """Give the shadow's store a file, written as Home Assistant's does: one at a time, and the newest data whoever's turn it is.
+    -> what may hold it up: {"full": the disk is, "wait": a coroutine function run before each write}."""
+    store, disk, queue, turn = storage._shadow_store(hass), {"full": False, "wait": None}, {}, asyncio.Lock()
+
+    async def save(data):
+        queue["data"] = data
+        async with turn:
+            if (newest := queue.pop("data", None)) is None:
+                return
+            if disk["wait"]:
+                await disk["wait"]()
+            if not disk["full"]:   # else it is logged, and it returns as if all were well
+                path.write_text(json.dumps({"data": newest}))
+
+    async def load():
+        return json.loads(path.read_text())["data"] if path.exists() else None
+
+    monkeypatch.setattr(store, "path", str(path), raising=False)
+    monkeypatch.setattr(store, "async_save", save)
+    monkeypatch.setattr(store, "async_load", load)
+    return disk
+
+
+def test_an_undo_that_home_assistant_only_logged_as_not_written_is_saved_at_the_unload(house, tmp_path, monkeypatch, caplog):
+    """Some releases log a full disk and return."""
+    hass, runner, _clock = house
+    disk = _on_disk(hass, tmp_path / "shadow.json", monkeypatch)
+    got = _tap(hass, _get(hass, things=["collar"])["rows"][0], MORNING)
+    disk["full"] = True
+    _ask(hass, ws.ws_feedback_undo, answer=got["id"])
+    assert "Could not save" in caplog.text and len(run(storage.load_shadow(hass))["card"]) == 1
+    disk["full"] = False
+    run(runner.close(hass))
+    assert run(storage.load_shadow(hass))["card"] == []
+
+
+def test_two_saves_at_once_are_both_kept_and_neither_is_called_a_failure(house, tmp_path, monkeypatch, caplog):
+    hass, runner, _clock = house
+    disk = _on_disk(hass, tmp_path / "shadow.json", monkeypatch)
+    disk["wait"] = lambda: asyncio.sleep(0)
+    said = {"published": {"floor": "Ground", "room": "Foyer"}}
+
+    async def both():
+        await asyncio.gather(*(runner.tapped(hass, "collar", shown, said, MORNING) for shown in (NOW, NOW + 1, NOW + 2)))
+    run(both())
+    assert len(run(storage.load_shadow(hass))["card"]) == 3 and not runner._unsaved
+    assert "Could not save" not in caplog.text
+
+
+def test_a_save_while_home_assistant_stops_is_not_called_a_failure(house, tmp_path, monkeypatch, caplog):
+    """Its store writes that one last of all."""
+    hass, runner, _clock = house
+    disk = _on_disk(hass, tmp_path / "shadow.json", monkeypatch)
+    disk["full"] = True   # nothing is written yet
+    monkeypatch.setattr(hass, "is_stopping", True, raising=False)
+    run(runner.tapped(hass, "collar", NOW, {"published": {"floor": "Ground", "room": "Foyer"}}, MORNING))
+    assert "Could not save" not in caplog.text
 
 
 @pytest.mark.parametrize("change", [{"tuning": {}}, {"thing_classes": {"collar": "keys"}}])

@@ -197,6 +197,15 @@ test("the editor leaves the option out when it is off", () => {
   assert.deepEqual(editor._config, { type: "x", things: ["a"] });
 });
 
+test("the editor draws again for its own changes, not for every state in the house", () => {
+  const editor = new (elements.get("sextant-feedback-card-editor"))();
+  const draws = (...changed) => editor.shouldUpdate(new Map(changed));
+  assert.equal(draws(["hass", { states: {} }]), false);
+  assert.equal(draws(["hass", undefined]), true, "the first one");
+  assert.equal(draws(["hass", { states: {} }], ["_config", {}]), true);
+  assert.equal(draws(["_ready", false]), true);
+});
+
 test("the editor opens before there is a layout", () => {
   const editor = new (elements.get("sextant-feedback-card-editor"))();
   editor.hass = { states: {} };

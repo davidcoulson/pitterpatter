@@ -550,7 +550,11 @@ async def load_shadow(hass):
 
 
 async def save_shadow(hass, data) -> None:
-    await _shadow_store(hass).async_save(data)
+    """Raises when it did not reach the disk. One at a time: another save's data in the file would read as a failure."""
+    store = _shadow_store(hass)
+    await store.async_save(data)
+    if not getattr(hass, "is_stopping", False):   # then the store writes it last of all
+        await _confirm_written(hass, store, data)
 
 
 # --- Runtime state (see runtime.py) -----------------------------------------

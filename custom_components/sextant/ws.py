@@ -704,14 +704,16 @@ async def ws_feedback_get(hass, connection, msg):
     pets, asked = persons_mod.pet_persons(owned, classes), []   # [(thing or None, person or None)]
     for key in msg["things"]:
         if key.startswith("person."):
-            speaking = (core._person_last.get(key) or ({},))[0].get("ent")
-            asked.append((speaking or max((t for t in owned.get(key, ()) if t in heard), key=lambda t: heard[t]["t"], default=None), key))
+            speaking, theirs = (core._person_last.get(key) or ({},))[0].get("ent"), owned.get(key, ())
+            if speaking not in theirs:   # it was, until somebody gave it to another person
+                speaking = max((t for t in theirs if t in heard), key=lambda t: heard[t]["t"], default=None)
+            asked.append((speaking, key))
         else:
             asked.append((key, None))
     of_class = [t for t in heard if core.spot_accepts(msg["classes"], classes.get(t) or "")] if msg["classes"] else []
     names = _thing_names(hass, {t for t, _p in asked if t} | set(of_class), layout)
     asked += [(t, None) for t in sorted(of_class, key=lambda t: names.get(t, t).lower())]
-    stale, rows = core._tuning(layout, "stale_after_secs"), {}
+    stale, rows = min(core._tuning(layout, "stale_after_secs"), feedback_mod.STALE_SECS), {}   # no button for an answer that refusal() turns down
     for thing, person in asked:
         owner = (layout.get("thing_owners") or {}).get(thing)
         shown_as = person or (owner if owner in pets else None)   # a collar is the pet
