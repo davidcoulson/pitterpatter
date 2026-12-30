@@ -378,6 +378,12 @@ class Shadow:
             case.why = "no_spot"
         return fix
 
+    @staticmethod
+    def standard_floor(case, answer, floor):
+        """After ``elect``: the floor the standard model has the thing on, ``floor`` being the published one."""
+        own = case.state.shadow.get(case.entity)
+        return own.floor if answer is not None and own is not None and own.leads else floor
+
     def elect(self, case, answer):
         """After the live election ``case``: the same on the leaned scores, for ``question``'s answer (or its error)."""
         own = case.state.shadow.get(case.entity)

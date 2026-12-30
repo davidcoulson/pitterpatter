@@ -24,7 +24,8 @@ One live pipeline, with two inputs of another origin:
 All that follows is the pipeline as it is, on the thing's own live state: filter, snap, room rules, doors, holds, Outside, the radar
 adjustment, spots, presence, which device speaks for a person. What is learned from a fit (the range scale, the fingerprint gain)
 and the fit's confidence and residual stay those of the standard fit, which is solved for every thing as before: the 3D model has
-no numbers of those kinds.
+no numbers of those kinds. They are learned on the floor the *standard* model has the thing on: the fingerprint gain is shared by
+all things, and on another floor it would move the ones that are on standard.
 
 ## Its shadow is the standard model
 

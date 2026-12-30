@@ -4210,13 +4210,16 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
 
     elected = solved[lowest_floor_name]
     # The elected floor's match is the one whose thing-vs-reference range
-    # ratio says something about the probe gain; fold it in (slowly).
-    fp_tel = elected.get("fp")
+    # ratio says something about the probe gain; fold it in (slowly). The gain
+    # is every thing's: the floor is the standard model's, published or not.
+    taught = solved.get(_shadow_floor.standard_floor(c, shadow_answer, lowest_floor_name))
+    fp_tel = taught and taught.get("fp")
     if fp_tel and fp_tel.get("ratio") and _tuning(layout, "fingerprint_auto_gain"):
         _fingerprint_db.learn(fp_tel["ratio"], fp_tel.get("conf") or 0.0, entity=entity)
     weighted = elected["weighted"]
-    _learn_range_scale(entity, _range_ratio(elected["fix"], weighted, elected["scale"]), elected["conf"],
-                       _applied_range_scale(layout, entity))
+    if taught:
+        _learn_range_scale(entity, _range_ratio(taught["fix"], taught["weighted"], taught["scale"]), taught["conf"],
+                           _applied_range_scale(layout, entity))
     _persist_fp_gains(hass, now)
     zone_polys = elected["zone_polys"]
     floor_bounds = elected["bounds"]

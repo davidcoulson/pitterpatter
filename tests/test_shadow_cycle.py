@@ -177,6 +177,14 @@ def test_a_thing_set_to_the_3d_model_is_published_where_its_shadow_was_and_the_t
         assert now["shadow"]["cords"] == pytest.approx(was["cords"], abs=0.02)
 
 
+def test_what_the_fits_teach_is_as_if_every_thing_were_on_standard(evenings):
+    """The fingerprint's gain is every thing's, and learned beside the range scale: the floor a thing on 3D is published on must not move the others."""
+    off, live = evenings["off"]["learned"], evenings["upstairs-live"]["learned"]
+    assert len(off) == len(live) > 20 and {"cat", "phone"} <= {what for what, *_rest in off}
+    for was, now in zip(off, live, strict=True):
+        assert was[0] == now[0] and was[1:] == pytest.approx(now[1:], abs=1e-3)
+
+
 def test_the_tie_breakers_sensor_stays_the_tie_breakers(evenings):
     made, live = evenings["upstairs"], evenings["upstairs-live"]
     assert _states(live["lines"], f"sensor.phone{TIE}") == _states(made["lines"], f"sensor.phone{TIE}")
@@ -297,6 +305,8 @@ if __name__ == "__main__":   # test_shadow_cycle.py <folder> <mode>: the evening
         sextant._shadow_floor.barometer.load({"phone": {"offset": 40.0, "of": ["sensor.phone", "sensor.house"]}})
     kept, lines, order = [], [], []
     elect_zone, place = sextant._elect_zone, shadow.Shadow.place
+    learned, learn = [], sextant._learn_range_scale
+    sextant._learn_range_scale = lambda *a: (learned.append(a), learn(*a))
 
     def _elected(state, entity, *a, **kw):
         order.append(["live" if state is sextant._engine else "shadow", entity, True])
@@ -317,7 +327,7 @@ if __name__ == "__main__":   # test_shadow_cycle.py <folder> <mode>: the evening
 
     cycle_house.house = _overheard
     lived = asyncio.run(cycle_house.live_evening(folder))
-    Path(folder, "evening.json").write_text(cycle_standin.text({"runtime": lived[0], "lines": lines, "log": kept, "card": sextant._shadow_floor.feedback.now, "order": order,
+    Path(folder, "evening.json").write_text(cycle_standin.text({"runtime": lived[0], "lines": lines, "log": kept, "card": sextant._shadow_floor.feedback.now, "order": order, "learned": learned,
         "shut_in": [state.shut_in for state in (sextant._engine, sextant._shadow_floor.beside)]}))
 
 
