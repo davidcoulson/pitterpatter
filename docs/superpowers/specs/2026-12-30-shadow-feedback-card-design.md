@@ -38,6 +38,7 @@ replay is what it was. With the shadow off, or for a thing of a class it does no
   answers), the floors with their rooms for the picker, and the tally. `things` takes a thing's key or a `person.*`: a
   person gets a row per line, all with the same `person`, `via` naming the thing and `speaks` on the one their sensors follow;
   or one row without a thing, its `word` saying *away* or *not heard*.
+  On a thing's row that is not fresh `word` is *not placed* while it is still heard, else *not heard*, and `age` is for how long.
 - `sextant/feedback/answer` `{thing, t, said, truth: {floor, room}, none}`, administrators only.
 - `sextant/feedback/undo` `{answer}`, administrators only.
 

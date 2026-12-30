@@ -186,6 +186,14 @@ test("someone who is out has one line that says so, and nothing to tap", async (
   assert.doesNotMatch(all, /not heard|<button/);
 });
 
+test("a line without answers to tap says what it has been without, and for how long", async () => {
+  for (const [word, age, text] of [["not placed", 18000, "not placed for 5 h"], ["not placed", null, "not placed yet"], ["not heard", 600, "not heard for 10 min"], ["not heard", null, "not heard yet"]]) {
+    const { card, next } = onPage();
+    await next("get", reading([{ ...PHONE, fresh: false, word, age }]));
+    assert.ok(drawn(card).all.includes(text), text);
+  }
+});
+
 const FRY = row({ thing: "fry", name: "Fry", said: { published: FOYER } });
 
 test("the search and the filter hide rows without asking for anything", async () => {

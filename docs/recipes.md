@@ -503,7 +503,8 @@ for itself: a phone on its charger and a watch on a wrist can rightly be in two
 places. What they merely own, like a suitcase, is not read for them; the
 *Gives the owner's location* setting of a thing decides, as it does for the
 person's sensors. With none of those things heard the person has one line, *away*
-or *not heard*. A thing under its person is not shown again by its class.
+or *not heard*. One that is heard by too few proxies to be placed keeps its line,
+which says *not placed*. A thing under its person is not shown again by its class.
 
 Each row has the distinct answers as buttons, with the models that give them:
 *published* (what every sensor and card shows), *tie-breaker* (the shadow's

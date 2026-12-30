@@ -714,8 +714,9 @@ async def ws_feedback_get(hass, connection, msg):
     pets = persons_mod.pet_persons(owned, classes)
     # What can stand for each person, and what of it is heard: a suitcase left at home says nothing of its owner.
     theirs = {p: [t for t in owned.get(p, ()) if persons_mod.locates_owner(layout, t, classes.get(t))] for p in msg["things"] if p.startswith("person.")}
-    seen = lambda t: max(heard[t]["t"], (core._last_seen.get(t) or {}).get("updated") or 0)   # heard by too few proxies, it is not placed
-    lines = {p: [t for t in things if t in heard and core._presence_of(seen(t), now, layout) != "away"] for p, things in theirs.items()}
+    # Heard by too few proxies, or just after a start, a thing is not placed, so not in `heard`.
+    seen = lambda t: max((heard.get(t) or {}).get("t") or 0, (core._last_seen.get(t) or {}).get("updated") or 0) or None
+    lines = {p: [t for t in things if core._presence_of(seen(t), now, layout) != "away"] for p, things in theirs.items()}
     under, of_persons = {t for things in lines.values() for t in things}, {t for things in theirs.values() for t in things}
     of_class = [t for t in heard if t not in of_persons and core.spot_accepts(msg["classes"], classes.get(t) or "")] if msg["classes"] else []
     names = _thing_names(hass, {*under, *of_class, *(t for t in msg["things"] if t not in theirs)}, layout)
@@ -736,13 +737,15 @@ async def ws_feedback_get(hass, connection, msg):
         at = heard.get(thing) or {"t": None, "said": {}}
         shadowed = shadow_mod.runs_for(layout, thing)   # a thing not placed since the setting changed still has the shadow's last word
         name = names.get(thing) or thing
+        fresh, word, since = at["t"] is not None and now - at["t"] <= stale, words[person][1] if person and not thing else None, at["t"]
+        if thing and not fresh:   # still heard, it is only not placed
+            word, since = ("not placed", since) if core._presence_of(seen(thing), now, layout) == "here" else ("not heard", seen(thing))
         rows.setdefault(thing or person, {
             "thing": thing, "person": person, "name": (state.attributes.get("friendly_name") if state else None) or shown_as or name,
             "via": name if person and thing else None,   # which of a person's things it is
-            "speaks": thing is not None and person in words and words[person][0] == thing, "word": words[person][1] if person and not thing else None,
+            "speaks": thing is not None and person in words and words[person][0] == thing, "word": word,   # why there is nothing to tap, for `age` seconds
             "picture": (state.attributes.get("entity_picture") if state else None) or (icon and (icon if icon.startswith("/") else f"/sextant/{icon}")) or None,
-            "class": classes.get(thing) or "", "t": at["t"], "age": None if at["t"] is None else round(now - at["t"], 1),
-            "fresh": at["t"] is not None and now - at["t"] <= stale,
+            "class": classes.get(thing) or "", "t": at["t"], "age": None if since is None else round(now - since, 1), "fresh": fresh,
             "said": {model: p for model, p in at["said"].items() if shadowed or model not in ("shadow", "raw")}})
     connection.send_result(msg["id"], {"rows": list(rows.values()), "floors": feedback_mod.plan(layout), "tally": core._shadow_floor.feedback.tally})
 

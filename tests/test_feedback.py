@@ -238,9 +238,17 @@ def test_a_thing_heard_but_not_placed_keeps_its_line(house, monkeypatch):
     """One proxy still hears it: too few to say where, and no reason to call it away."""
     hass, runner, _clock = house
     _hear(runner, "phone", {"published": FOYER}, NOW - 5 * 3600)
+    for unheard, word, age in ((3, "not placed", 5 * 3600), (600, "not heard", 600)):   # each time is the one its word is about
+        monkeypatch.setattr(sextant, "_last_seen", {"phone": {"updated": NOW - unheard}})
+        (row,) = _get(hass, things=["person.david"])["rows"]
+        assert (row["thing"], row["fresh"], row["word"], row["age"]) == ("phone", False, word, age)
+
+
+def test_a_thing_heard_and_not_placed_since_the_start_has_its_line(house, monkeypatch):
+    hass, _runner, _clock = house
     monkeypatch.setattr(sextant, "_last_seen", {"phone": {"updated": NOW - 3}})
-    (row,) = _get(hass, things=["person.david"])["rows"]
-    assert (row["thing"], row["fresh"], row["age"]) == ("phone", False, 5 * 3600)
+    (row,) = _get(hass, things=["person.david"], classes=["phone"])["rows"]
+    assert (row["thing"], row["fresh"], row["word"], row["age"], row["said"]) == ("phone", False, "not placed", None, {})
 
 
 def test_a_thing_stands_for_its_owner_as_the_engine_has_it(house):
