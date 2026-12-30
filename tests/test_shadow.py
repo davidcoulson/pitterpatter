@@ -210,6 +210,15 @@ def test_a_thing_without_a_shadow_is_where_the_live_one_has_it(clock):
     assert runner.beside.zone_state["purse"] is state.zone_state["purse"]
 
 
+def test_a_thing_placed_before_the_first_shadow_is_where_the_live_one_has_it_from_the_start(clock):
+    state, runner = engine_state.EngineState(), shadow.Shadow()
+    state.zone_state["watch"], state.shut_in["watch"] = {"zone": "Bedroom"}, {"room": "Bedroom"}   # and not solved since
+    _placed(runner, state, clock, (100.0, 100.0), F=0.9)
+    assert runner.beside.zone_state["watch"] is state.zone_state["watch"]
+    assert runner.beside.shut_in["watch"] is state.shut_in["watch"]
+    assert runner.beside.zone_state["x"] is not state.zone_state.get("x"), "one with a shadow has its own"
+
+
 def test_nothing_is_kept_beside_of_a_thing_forgotten_or_with_the_shadow_off(clock, monkeypatch):
     state, runner = engine_state.EngineState(), shadow.Shadow()
     monkeypatch.setattr(sextant, "_engine", state)

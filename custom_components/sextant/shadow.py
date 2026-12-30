@@ -296,6 +296,8 @@ class Shadow:
         if own is None:
             if not state.shadow:
                 self.beside.door_seen, self.beside.door_kept = dict(state.door_seen), copy.deepcopy(state.door_kept)
+                for table in ("zone_state", "shut_in"):   # where the others are, as in place(): one not solved just now does not come there
+                    getattr(self.beside, table).update(getattr(state, table))
             for table in OWN:
                 self._follow(state, entity, table, copy.deepcopy)
             own = state.shadow[entity] = _Election(state, entity, incumbent)

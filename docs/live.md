@@ -85,8 +85,8 @@ the 3D model's spot of this instant on the floor it picks. Nothing smooths it,
 so it jumps about, and that is why the two rows can differ. The barometer knows
 a floor and no position, so it has no mark. Neither mark can be clicked. When
 one is on another floor than the one shown, its row says *its mark is on that
-floor's map*. They are not drawn in the view of all floors, nor while history
-is played back.
+floor's map*. They are on the flat map only, not in the 2.5D picture (of one floor
+or of all), and not while history is played back.
 
 **The list floats over the map**, and the focused thing's detail opens as a
 panel in the opposite corner rather than pushing the list down - the plan

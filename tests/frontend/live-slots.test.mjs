@@ -51,6 +51,7 @@ function text(t) {
 const flat = (t) => text(t).replace(/\s+/g, " ").replace(/> </g, "><");
 
 const hass = (over = {}) => ({ states: {}, areas: {}, user: { is_admin: true }, config: { unit_system: { length: "m" } }, ...over });
+const NOW_MS = 1_800_000_000_000;   // a clock that stands still, for t.mock.method(Date, "now", ...)
 function live({ row = {}, states = {}, layout = {}, selected = null, admin = true } = {}) {
   const el = new (elements.get("sextant-live"))();
   el.performUpdate = () => {};
@@ -532,7 +533,8 @@ test("the models are read again with every update while a thing is open, and a l
   assert.equal(el._models, null, "none rather than old ones");
 });
 
-test("the open thing's tie-breaker and raw 3D are marks of their own on the map, each on its own floor", () => {
+test("the open thing's tie-breaker and raw 3D are marks of their own on the map, each on its own floor", (t) => {
+  t.mock.method(Date, "now", () => NOW_MS);
   const el = live({ selected: "phone", layout: { thing_colors: { phone: "#123456" } } });
   const at = { raw: { floor: "Ground", cords: [50, 60] }, shadow: { floor: "Ground", cords: [30, 40] } };
   el._models = { ent: "phone", said: { published: GROUND, shadow: GROUND, raw: GROUND }, at };
@@ -557,13 +559,15 @@ test("the open thing's tie-breaker and raw 3D are marks of their own on the map,
   assert.deepEqual(el._modelMarks(), [], "of another thing");
 });
 
-test("a thing that is not heard any more has no marks of the models", () => {
+test("a thing that is not heard any more has no marks of the models", (t) => {
+  t.mock.method(Date, "now", () => NOW_MS);
   const el = live({ selected: "phone", row: { updated: Date.now() / 1000 - 4000 } });
   el._models = { ent: "phone", said: { published: GROUND, shadow: GROUND }, at: { shadow: { floor: "Ground", cords: [30, 40] } } };
   assert.deepEqual(el._modelMarks(), []);
 });
 
-test("a new layout takes the marks on the old plan away until the models are read again", async () => {
+test("a new layout takes the marks on the old plan away until the models are read again", async (t) => {
+  t.mock.method(Date, "now", () => NOW_MS);
   const el = live({ selected: "phone" }), answer = [], pushed = [];
   const said = { published: GROUND, shadow: GROUND }, at = { shadow: { floor: "Ground", cords: [30, 40] } };
   el.hass = hass({ callWS: (m) => (m.type === "sextant/feedback/get" ? new Promise((yes) => answer.push(yes)) : Promise.resolve({})) });
@@ -582,4 +586,17 @@ test("a new layout takes the marks on the old plan away until the models are rea
   el.positions.positions[0].updated -= 4000;   // no positions come any more, and Home Assistant's own states go on
   update("hass");
   assert.equal(pushed.at(-1), 0, "gone with the rows");
+});
+
+test("a map built again when the page is attached a second time gets the marks back", (t) => {
+  t.mock.method(Date, "now", () => NOW_MS);
+  const el = live({ selected: "phone" }), pushed = [];
+  el._models = { ent: "phone", said: { published: GROUND, shadow: GROUND }, at: { shadow: { floor: "Ground", cords: [30, 40] } } };
+  el._setup = () => { el._map = new Proxy({}, { get: (_t, k) => (k === "setModelMarks" ? (list) => pushed.push(list.length) : () => {}) }); };
+  el._pushMarks = el._pushHeat = el._syncOverlays = el._pushFocusRoom = () => {};
+  el.hasUpdated = el._tornDown = true;
+  el.connectedCallback();
+  assert.deepEqual(pushed, [1]);
+  el._map = null;
+  el.disconnectedCallback();
 });

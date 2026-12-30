@@ -60,8 +60,8 @@ one function for the snap and one for the room election with its door rules, so 
   named as its row is: "Tie-breaker", a dashed ring round a small cross at the shadow's position, and "Raw 3D", a
   fainter and smaller cross alone at the model's spot of this instant, on the floor it likes best. The second is not
   smoothed: its jumping shows why the two rows differ. The barometer has no position, so no mark. Neither can be
-  clicked. When one is on another floor than the one shown, its row says so. Not in the view of all floors at once,
-  and not while history is played back.
+  clicked. When one is on another floor than the one shown, its row says so. On the flat map only: not in the
+  2.5D picture, of one floor or of all, and not while history is played back.
 
 ## Cost and safety
 

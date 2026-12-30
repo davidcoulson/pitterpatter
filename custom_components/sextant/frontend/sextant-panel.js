@@ -678,10 +678,12 @@ class SextantLive extends LitElement {
       this._tornDown = false;
       this._setup();
       // A rebuilt map starts blank: replay what updated() only pushes on a
-      // change - areas, the selection's marks and heatmap, and the overlays.
+      // change - areas, the selection's marks and heatmap, and the overlays -
+      // or at its next update, as the other models' marks.
       this._map.setOptions({ ...this._options, focus: this._selected });
       this._map.setAreas(this.hass?.areas);
       this._pushMarks();
+      this._map.setModelMarks(this._modelMarks());
       this._pushHeat();
       this._syncOverlays();
       this._pushFocusRoom();
