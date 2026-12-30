@@ -7330,7 +7330,7 @@ def _door_let_out(state, entity, floor, scores, now):
     if lead <= 0:
         state.behind_since.pop(entity, None)
     else:
-        same = was is not None and was[0] == floor and now - was[3] <= max(CROSS_GAP_S, 2.0 * float(secToUpdate))
+        same = was is not None and was[0] == floor and 0 <= now - was[3] <= max(CROSS_GAP_S, 2.0 * cycle_interval(now))
         state.behind_since[entity] = (floor, was[1] if same else now, max(lead, was[2]) if same else lead, now)
     shut, behind = state.shut_in.get(entity), state.behind_since.get(entity)
     if (shut and len(shut) > 2 and isinstance(shut[2], (int, float)) and shut[0] == floor and behind

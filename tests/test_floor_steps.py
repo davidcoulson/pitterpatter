@@ -111,12 +111,29 @@ def test_a_clear_lead_early_in_the_run_counts(clock):
     assert case.shut_in is False
 
 
-def test_a_gap_in_the_readings_starts_the_lead_again(clock):
+@pytest.mark.parametrize("after", [0.61, 0.8])   # the largest lead starts again, and so does the time
+def test_a_gap_in_the_readings_starts_the_lead_again(clock, after):
     """Unheard, unsolved or Bermuda gone: no cycle says so, only the time since the last one does."""
     state = _shut_in(at=1000.0)
-    for t, up in ((1005, 0.8), (1050, 0.61), (1060, 0.61)):
+    for t, up in ((1005, 0.8), (1050, after), (1060, after)):
         clock["t"] = float(t)
         assert _elect(state, "F", F=0.6, Up=up)[1].shut_in is True
+
+
+def test_a_clock_set_back_starts_the_lead_again(clock):
+    state = _shut_in(at=1000.0)
+    for t, up in ((1005, 0.8), (1003, 0.61), (1015, 0.61), (1030, 0.61), (1045, 0.61)):
+        clock["t"] = float(t)
+        assert _elect(state, "F", F=0.6, Up=up)[1].shut_in is True
+
+
+def test_a_slower_refresh_set_in_the_panel_is_no_gap(clock, monkeypatch):
+    monkeypatch.setattr(sextant, "_interval_override", {"secs": 60.0, "until": 2000.0})
+    state = _shut_in(at=1000.0)
+    for t in (1030, 1090):
+        clock["t"] = float(t)
+        case = _elect(state, "F", F=0.6, Up=0.8)[1]
+    assert case.shut_in is False
 
 
 def test_the_log_holds_the_odds_from_before_this_cycle(clock):
