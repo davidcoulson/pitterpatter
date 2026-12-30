@@ -1,7 +1,7 @@
 /** What the feedback card and the Live page make of the models' answers. No Lit, so it loads in node tests. */
 
 // In the order of the buttons. A barometer knows a floor and never a room.
-const MODELS = [["published", "published"], ["shadow", "tie-breaker"], ["raw", "3D"], ["barometer", "barometer"]];
+const MODELS = [["published", "published"], ["shadow", "tie-breaker"], ["raw", "raw 3D"], ["barometer", "barometer"]];
 const OUTSIDE = "Outside";
 
 /** The distinct answers in `said` {model: {floor, room}}: [{place, label, models}], each with the models that give it. */

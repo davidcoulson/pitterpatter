@@ -69,7 +69,7 @@ saved state until it is heard again.
 
 **What the other floor models say.** Under *Floor*, the focused thing's panel
 has a row for each model beside the published answer that has something to say
-about it while it is heard: *Tie-breaker* and *3D* (floor and room, with `shadow_model` on and
+about it while it is heard: *Tie-breaker* and *Raw 3D* (floor and room, with `shadow_model` on and
 the thing's class in `shadow_classes`) and *Barometer* (a floor, for a thing
 with a pressure sensor). A row that differs from the published floor or room is
 amber. The names are those of the
