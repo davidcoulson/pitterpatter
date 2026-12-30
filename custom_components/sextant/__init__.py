@@ -656,7 +656,7 @@ DOOR_BACK_S = 600.0
 # shortcut: fixed, not tuning values, and readings over CROSS_GAP_S apart restart the count, so cycles of 30 s+ never qualify (the rule stays off); make them tuning if a house needs that.
 DOOR_HELD_MIN_S = 60.0
 DOOR_HELD_OUT_S = 120.0
-# Out of the shut room this long ends a door_let_in_secs clock: the fix wanders over the wall now and then.
+# Out of the shut room this long (or two cycles) ends a door_let_in_secs clock: the fix wanders over the wall now and then.
 DOOR_LET_IN_GAP_S = 60.0
 # A thing shut in a room is let out when another floor starts out-scoring its own within
 # DOOR_OUT_START_S of the door shutting and keeps it up, every cycle, for DOOR_OUT_LEAD_S:
@@ -5101,7 +5101,7 @@ def update_sextant_sensor_state(hass, entity_id, state, attributes=None, now=Non
 
 # Another proxy takes "nearest" only when this much closer, so two level ones don't swap every cycle.
 NEAREST_PROXY_SHARE = 0.8
-# A cycle with too few readings never reaches the sensor: a longer gap than this (cycles are 4 to 10 s apart) breaks a challenge.
+# A cycle with too few readings never reaches the sensor: a longer gap than this, or than two cycles, breaks a challenge.
 NEAREST_PROXY_GAP_S = 30.0
 _proxy_names = {}     # address -> Bermuda's name for it, refreshed with the identities
 
@@ -5130,7 +5130,7 @@ def _publish_nearest_proxy(state, hass, eids):
         # Unheard it is held too: a thing misses a cycle at its nearest proxy often. Not for longer than the hold.
         if best != last and last in slugs and now - heard_at < secs:
             challenge = state.nearest_proxy_challenge.get(thing)
-            unbroken = challenge and challenge[0] == best and now - challenge[2] <= NEAREST_PROXY_GAP_S
+            unbroken = challenge and challenge[0] == best and now - challenge[2] <= max(NEAREST_PROXY_GAP_S, 2.0 * cycle_interval())
             challenge = (best, challenge[1] if unbroken else now, now)
             if now - challenge[1] >= secs:
                 challenge = None
@@ -7366,7 +7366,7 @@ def _phone_with_watch_out(state, layout, entity, shutting, at, room_poly, scale,
     return None
 
 
-def _pet_door_out(state, entity, shutting, now, outside, moving, secs):
+def _pet_door_out(state, entity, shutting, now, outside, moving, secs, gap=DOOR_LET_IN_GAP_S):
     """Whether a pet shut in by ``shutting`` (its shut_in entry) has been outside it, by its dot or
     its floor, on DOOR_PET_OUT_SHARE of its cycles over the last ``secs``, its collar moving on at
     least one, and shut in that long. Records this cycle. See door_pet_out_secs."""
@@ -7375,7 +7375,7 @@ def _pet_door_out(state, entity, shutting, now, outside, moving, secs):
         return False
     was = state.door_out.get(entity)
     # A gap in the readings starts it again: the window must be covered, not just old enough.
-    if was is None or was[0] != shutting or (was[2] and now - was[2][-1][0] > DOOR_LET_IN_GAP_S):
+    if was is None or was[0] != shutting or (was[2] and not 0 <= now - was[2][-1][0] <= gap):
         was = state.door_out[entity] = (shutting, now, [])
     seen = was[2]
     seen.append((now, bool(outside), bool(moving)))
@@ -7890,7 +7890,8 @@ def _room_pet_out(c):
         # A dot in another room, not one in no room: a cat by an outside wall reads "unknown".
         elsewhere = c.instant_zone not in (None, "unknown", c.shut[1]) and c.instant_zone in c.valid
         if _pet_door_out(c.state, c.entity, c.shut, c.now, elsewhere or (lead > 0 and lead >= margin),
-                         c.state.tag_activity.get(c.entity) not in (None, "still"), _tuning_or_off(c.layout, "door_pet_out_secs")):
+                         c.state.tag_activity.get(c.entity) not in (None, "still"), _tuning_or_off(c.layout, "door_pet_out_secs"),
+                         max(DOOR_LET_IN_GAP_S, c.gap)):
             _release_shut_in(c.state, c.entity)   # this shutting does not hold it again
             c.state.door_out.pop(c.entity, None)
             c.shut = None
@@ -7968,7 +7969,7 @@ def _room_let_in(c):
                     inside = shutting
                 break
     was = c.st.get("let_in")
-    if was is not None and (c.now - was[2] > DOOR_LET_IN_GAP_S or let_in_secs <= 0 or c.hold or inside not in (None, was[0])
+    if was is not None and (not 0 <= c.now - was[2] <= max(DOOR_LET_IN_GAP_S, c.gap) or let_in_secs <= 0 or c.hold or inside not in (None, was[0])
                             or was[0][1] not in c.barred):   # opened (or unreadable) meanwhile: a closing unseen has no time of its own
         was = None
     if inside is not None:
