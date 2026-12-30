@@ -345,9 +345,17 @@ class Shadow:
         """The filter whose last position the standard solve may start from: the standard model's, published or not. None where only
         the 3D model's is known (after a restart, say): started from there, the solve could settle beside it and stay."""
         own = state.shadow.get(entity)
-        if own.leads if own else leads(layout, entity):
-            return self.beside.kf_position_state.get(entity) if own and self.model is not None else None
+        if own and own.leads:
+            return self.beside.kf_position_state.get(entity) if self.model is not None else None
+        if own is None and leads(layout, entity) and self.feedback.now.get(entity, {"model": "3d"}).get("model"):   # what the last cycle published
+            return None
         return state.kf_position_state.get(entity)
+
+    @staticmethod
+    def beside_floor(state, layout, entity):
+        """The floor the standard model holds a thing on that is set to 3D: solved each cycle, as it would be if it were published."""
+        own = state.shadow.get(entity)
+        return own.floor if own and own.leads and leads(layout, entity) else None
 
     def fit(self, case, answer):
         """Before the live election: for a thing set to the 3D model, what that model says of the floors (``case.answer``) and its

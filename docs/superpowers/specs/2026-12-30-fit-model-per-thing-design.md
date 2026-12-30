@@ -35,8 +35,10 @@ all things, and on another floor it would move the ones that are on standard.
 
 The shadow election of a thing on 3D takes the unleaned scores and the standard fix. So both are always there to compare: the panel,
 the marks, the card, the log. The standard solve starts from where the *standard* last had the thing (`stable_hint`), so it is the
-same solve whichever of the two is published. After a restart only the published place is known, and that is the 3D model's: the
-standard solve and its filter then start afresh, for a solve started from there could settle beside it and stay.
+same solve whichever of the two is published. The floor the standard model holds is solved each cycle like the published one, also
+when three other floors are nearer. After a restart only the published place is known, and that is the 3D model's: the standard
+solve and its filter then start afresh, for a solve started from there could settle beside it and stay. While the thing is fitted
+the standard way (below), the published place is the standard model's, and the solve starts from it.
 
 ## When the 3D model has no answer
 

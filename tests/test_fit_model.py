@@ -216,6 +216,29 @@ def test_after_a_restart_the_standard_solve_does_not_start_from_the_3d_models_sp
     assert tuple(map(float, runner.beside.kf_position_state["x"]["x"][:2])) == (100.0, 100.0), "its shadow comes from there"
 
 
+def test_where_the_standard_fit_was_published_the_standard_solve_starts_from_there(running):
+    """With the model off, say: nothing is the 3D model's then, and starting afresh each cycle costs three solves for one."""
+    runner, state, _clock = running
+    state.kf_position_state["x"] = {"floor": "F", "x": [1.0, 2.0, 0.0, 0.0]}
+    said = {"t": 1.0, "said": {}}
+    runner.feedback.now["x"] = {**said, "why": "off"}
+    assert runner.started(state, ON, "x") is state.kf_position_state["x"]
+    runner.feedback.now["x"] = {**said, "model": "3d"}
+    assert runner.started(state, ON, "x") is None
+
+
+def test_the_floor_the_standard_model_holds_is_solved_beside_the_published_ones(running):
+    runner, state, _clock = running
+    _until_settled(running)
+    assert (state.last_floor["x"], runner.beside_floor(state, ON, "x")) == ("Up", "F")
+    assert runner.beside_floor(state, {**ON, "thing_fit_models": {}}, "x") is None is runner.beside_floor(state, ON, "y")
+    near = [{"name": f, "cords": [0] * 3, "nearest_m": m} for m, f in enumerate(("A", "B", "C", "Up", "F", "D"))]
+    solved = lambda *a: [c["name"] for c in sextant._floors_to_solve(near, *a)]   # noqa: E731
+    assert solved("Up", set()) == ["A", "B", "C", "Up"]
+    assert solved("Up", set(), "F") == ["A", "B", "C", "Up", "F"]
+    assert solved("Up", set(), "A") == solved("Up", set(), "gone") == ["A", "B", "C", "Up"]
+
+
 def test_a_thing_released_while_the_model_was_asked_is_not_given_up_on(running):
     runner, state, _clock = running
     monkey = runner.question

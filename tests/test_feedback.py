@@ -182,7 +182,7 @@ def _get(hass, admin=True, **msg):
 
 
 def _tap(hass, row, truth, admin=True, **msg):
-    return _ask(hass, ws.ws_feedback_answer, admin, **{"thing": row["thing"], "t": row["t"], "said": row["said"], "truth": truth, "none": False, **msg})
+    return _ask(hass, ws.ws_feedback_answer, admin, **{"thing": row["thing"], "t": row["t"], "said": row["said"], "truth": truth, "none": False, "model": row["model"], **msg})
 
 
 def test_the_card_reads_what_each_model_says_with_the_pets_name_and_picture(house):
@@ -555,14 +555,15 @@ def test_publish_hands_the_card_the_models_and_only_whats_published_with_the_sha
     assert runner.feedback.now["collar"]["said"] == DOG
 
 
-def test_a_page_from_before_the_fit_model_cannot_answer_for_a_thing_on_3d(house):
-    """It does not say which model it showed as the published one, and would be counted the wrong way round."""
+def test_a_page_from_before_the_fit_model_cannot_answer(house):
+    """It does not say which model it showed as the published one, and could be counted the wrong way round: the thing may have been
+    on another model when the page was drawn."""
     hass, _runner, _clock = house
     row = _get(hass, things=["collar"])["rows"][0]
     truth = row["said"]["published"]
+    old = {"thing": row["thing"], "t": row["t"], "said": row["said"], "truth": truth, "none": False}
     layout = sextant.get_layout(hass)
-    layout["thing_fit_models"] = {row["thing"]: "3d"}
-    assert "Reload" in _tap(hass, row, truth)
-    assert "id" in _tap(hass, row, truth, model=None)
-    layout["thing_fit_models"] = {}
-    assert "id" in _tap(hass, row, truth)
+    for models in ({row["thing"]: "3d"}, {}):
+        layout["thing_fit_models"] = models
+        assert "Reload" in _ask(hass, ws.ws_feedback_answer, True, **old)
+        assert "id" in _tap(hass, row, truth)

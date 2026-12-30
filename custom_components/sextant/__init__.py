@@ -1843,7 +1843,7 @@ def _replay_inputs(layout, entity, jobs, fp_gain, fp_floors):
     return rp
 
 
-def _floors_to_solve(candidates, incumbent, fp_floors):
+def _floors_to_solve(candidates, incumbent, fp_floors, beside=None):
     """The candidate floors that get a solve this cycle.
 
     Only floors with enough receivers to trilaterate compete for the solve
@@ -1855,18 +1855,15 @@ def _floors_to_solve(candidates, incumbent, fp_floors):
     receiver hearing the thing; trilateration alone needs three. Only with
     that receiver close, though: one or two far ones say "within 10 m of
     the garage", and the best match for that put a phone still out in the
-    drive on the Couch.
+    drive on the Couch. ``beside`` is a floor kept in like the incumbent:
+    the one the model that is not published holds.
     """
     solvable = [
         c for c in candidates
         if len(c["cords"]) >= 3 or (c["name"] in fp_floors and c["nearest_m"] <= FP_ONLY_MAX_NEAREST_M)
     ]
     to_solve = solvable[:FLOOR_CANDIDATES]
-    if incumbent is not None and not any(c["name"] == incumbent for c in to_solve):
-        inc_cand = next((c for c in solvable if c["name"] == incumbent), None)
-        if inc_cand is not None:
-            to_solve.append(inc_cand)
-    return to_solve
+    return to_solve + [c for c in solvable[FLOOR_CANDIDATES:] if c["name"] in (incumbent, beside)]
 
 
 def _zones_box(zone_polys):
@@ -4057,7 +4054,8 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
         refs_by_floor = fingerprint.build_references(layout, _fingerprint_db.vectors(), fp_gain, extra=_mark_refs(layout, entity))
         thing_vec = fingerprint.thing_vector(layout)
     fp_floors = set(refs_by_floor) if thing_vec else set()
-    to_solve = _floors_to_solve(candidates, incumbent, fp_floors)
+    beside = _shadow_floor.beside_floor(state, layout, entity)
+    to_solve = _floors_to_solve(candidates, incumbent, fp_floors, beside)
 
     # Phase 1 (event loop): prepare every candidate floor's solve inputs.
     # Phase 2 (executor): the solves themselves - the only real CPU work in
@@ -4142,6 +4140,8 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
     # marks' solver inputs per floor, plus the raw readings and the elector's state.
     replay_in = _replay_inputs(layout, entity, jobs, fp_gain, fp_floors) \
         if jobs and _tuning(layout, "election_log_hours") > 0 else None
+    if replay_in is not None and beside not in (None, incumbent):
+        replay_in["beside"] = beside   # solved for the other model's sake
     if jobs:
         try:
             borrowed = _cross_floor_points(layout, _floor_frames(hass, layout, _version_of_data(hass, new_global_data)),

@@ -291,7 +291,7 @@ def resolve(core, layout, row, tuning=None, refs=None):
     el = rp.get("el") or {}
     jobs = []
     # The live choice of floors, so an edit can admit one the cycle did not solve.
-    for cand in core._floors_to_solve(ranked, el.get("inc"), fp_floors):
+    for cand in core._floors_to_solve(ranked, el.get("inc"), fp_floors, rp.get("beside")):
         name = cand["name"]
         f = rp["f"].get(name)
         # A floor solved live has its weights (jump times quality) by receiver; one

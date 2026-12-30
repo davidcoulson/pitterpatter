@@ -50,7 +50,7 @@ def _live(tmp_path, mode):
 @pytest.fixture(scope="module")
 def evenings(tmp_path_factory):
     folder = tmp_path_factory.mktemp("shadow")
-    return {mode: _live(folder, mode) for mode in ("off", "3d", "upstairs", "enabled", "broken", "silent", "barometer", "upstairs-live", "broken-live", "silent-live", "off-live")}
+    return {mode: _live(folder, mode) for mode in ("off", "3d", "upstairs", "enabled", "broken", "silent", "barometer", "upstairs-live", "broken-live", "silent-live", "off-live", "narrow", "narrow-live")}
 
 
 def _published(lines):
@@ -194,6 +194,15 @@ def test_what_the_fits_teach_is_as_if_every_thing_were_on_standard(evenings):
         assert was[0] == now[0] and was[1:] == pytest.approx(now[1:], abs=1e-3)
 
 
+def test_the_standard_models_floor_is_solved_though_it_is_not_among_the_nearest(evenings):
+    """The published floor and the nearest are solved; the one the standard model holds, when that is neither, has to be as well."""
+    was, now = ([row for row in evenings[mode]["log"] if "shadow" in row] for mode in ("narrow", "narrow-live"))
+    assert [(row["t"], row["ent"]) for row in now] == [(row["t"], row["ent"]) for row in was] != []
+    held = [row["shadow"]["floor"] for row in now]
+    assert held == [row["floor"] for row in was] and ("F", "Up") in {(floor, row["floor"]) for floor, row in zip(held, now, strict=True)}
+    assert [what for what, *_rest in evenings["narrow-live"]["learned"]] == [what for what, *_rest in evenings["narrow"]["learned"]]
+
+
 def test_the_tie_breakers_sensor_stays_the_tie_breakers(evenings):
     made, live = evenings["upstairs"], evenings["upstairs-live"]
     assert _states(live["lines"], f"sensor.phone{TIE}") == _states(made["lines"], f"sensor.phone{TIE}")
@@ -307,7 +316,15 @@ if __name__ == "__main__":   # test_shadow_cycle.py <folder> <mode>: the evening
             await add_entities(hass, entities)
 
         cycle_standin._add = _add_enabled
-    if mode in ("upstairs", "enabled", "broken", "silent"):
+    if mode == "narrow":   # one floor is solved beside the incumbent's: F at first, then Up
+        sextant.FLOOR_CANDIDATES, ranked, asked = 1, sextant.extract_candidate_floors, []
+
+        def _ranked(*a):
+            asked.append(a)
+            return sorted(ranked(*a), key=lambda c: (c["name"] == "F") == (len(asked) > 10))
+
+        sextant.extract_candidate_floors = _ranked
+    if mode in ("upstairs", "narrow", "enabled", "broken", "silent"):
         shadow.MODELS["3d"] = lambda *_a, **_kw: _Upstairs(mode)
     if mode == "barometer":   # a phone upstairs, whatever Sextant says
         barometer._reading = lambda _hass, entity_id: (100000.0 + (40 - 11.8 * 3 if entity_id == "sensor.phone" else 0), sextant.time.time())
