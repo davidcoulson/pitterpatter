@@ -514,14 +514,14 @@ test("the models are read again with every update while a thing is open, and a l
   const row = (raw, o) => ({ rows: [{ fresh: true, said: { raw }, ...o }] });
   answer[1].yes(row(UP)); await settle();
   answer[0].yes(row(GROUND)); await settle();
-  assert.deepEqual(el._models, { ent: "phone", said: { raw: UP } }, "the last asked counts, whichever comes last");
+  assert.deepEqual(el._models, { ent: "phone", said: { raw: UP }, at: undefined }, "the last asked counts, whichever comes last");
   el._select("keys");
   assert.equal(el._models, null);
   el._select("phone");
   assert.equal(el._models, null, "not what was said before it was closed");
   answer[3].yes(row(UP)); await settle();
   answer[2].yes(row(GROUND)); await settle();
-  assert.deepEqual(el._models, { ent: "phone", said: { raw: UP } });
+  assert.deepEqual(el._models, { ent: "phone", said: { raw: UP }, at: undefined });
   el.updated(new Map([["positions", null]]));
   answer[4].yes(row(UP, { fresh: false })); await settle();
   assert.equal(el._models, null, "of a thing not heard no model says anything now");
@@ -530,4 +530,30 @@ test("the models are read again with every update while a thing is open, and a l
   el.updated(new Map([["positions", null]]));
   answer[6].no(new Error("gone")); await settle();
   assert.equal(el._models, null, "none rather than old ones");
+});
+
+test("the open thing's tie-breaker is a mark of its own on the map, on its own floor", () => {
+  const el = live({ selected: "phone", layout: { thing_colors: { phone: "#123456" } } });
+  const at = { floor: "Ground", cords: [30, 40] };
+  el._models = { ent: "phone", said: { published: GROUND, shadow: GROUND }, at };
+  const mark = { ent: "phone", cords: [30, 40], color: "#123456", label: "Tie-breaker" };
+  assert.deepEqual(el._shadowMark(), mark);
+  assert.doesNotMatch(flat(el.render()), /floor.s map/);
+  el._history = { ent: "phone", points: [] }; el._scrub = 5;
+  assert.equal(el._shadowMark(), null, "the past is on the map, and this is now");
+  el._history = el._scrub = null;
+  el._models = { ...el._models, at: { ...at, floor: "Second" } };
+  assert.equal(el._shadowMark(), null);
+  assert.match(flat(el.render()), /Tie-breaker<\/dt>.*?its mark is on that floor's map/);
+  el._models = { ...el._models, at: null };   // the shadow is off
+  assert.equal(el._shadowMark(), null);
+  assert.doesNotMatch(flat(el.render()), /floor.s map/);
+  el._models = { ent: "keys", said: {}, at };
+  assert.equal(el._shadowMark(), null, "of another thing");
+});
+
+test("a thing that is not heard any more has no tie-breaker mark", () => {
+  const el = live({ selected: "phone", row: { updated: Date.now() / 1000 - 4000 } });
+  el._models = { ent: "phone", said: { published: GROUND, shadow: GROUND }, at: { floor: "Ground", cords: [30, 40] } };
+  assert.equal(el._shadowMark(), null);
 });

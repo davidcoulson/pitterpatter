@@ -74,8 +74,15 @@ the thing's class in `shadow_classes`) and *Barometer* (a floor, for a thing
 with a pressure sensor). A row that differs from the published floor or room is
 amber. The names are those of the
 [feedback card](recipes.md#which-model-is-right), where you say which is right;
-here they are only shown, to everyone who can see the page, and the map draws
-the published place alone.
+here they are only shown, to everyone who can see the page.
+
+The tie-breaker has a position too: where Sextant would put the thing if the
+tie-breaker were in charge, with the same fingerprint blend, filter and room
+rules as the published one. While the thing's panel is open, the map marks it
+with a dashed ring round a small cross, in the thing's colour and labelled
+*Tie-breaker*. It cannot be clicked. When it is on another floor than the one
+shown, its row says *its mark is on that floor's map*. It is not drawn in the
+view of all floors, nor while history is played back.
 
 **The list floats over the map**, and the focused thing's detail opens as a
 panel in the opposite corner rather than pushing the list down - the plan

@@ -507,8 +507,8 @@ or *not heard*. One that is heard by too few proxies to be placed keeps its line
 which says *not placed*. A thing under its person is not shown again by its class.
 
 Each row has the distinct answers as buttons, with the models that give them:
-*published* (what every sensor and card shows), *tie-breaker* (the shadow's
-floor, and its room), *raw 3D* (the 3D model alone) and *barometer* (a floor only).
+*published* (what every sensor and card shows), *tie-breaker* (the floor,
+and the room, Sextant would publish if the shadow were in charge), *raw 3D* (the 3D model alone) and *barometer* (a floor only).
 Models that agree share a button, and there is one to confirm when all agree.
 Tap the right one. *None of them* opens a floor and a room to choose; leave them
 as they are when you do not know. The card then says what it saved, with *Undo*.

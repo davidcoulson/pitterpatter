@@ -4,25 +4,31 @@ A pet between two floors is often scored within a hair on both. The shadow repea
 thing's floor election with one difference: in a near-tie the scores are leaned towards the
 floor whose best spot explains all the readings best (``model3d``). It publishes nothing of
 its own but two sensors for each thing of the classes it runs for (its floor, and the model's
-alone) and the election log's ``shadow`` field; when the two floors have differed for five
+alone) and the election log's ``shadow`` field. On its floor it also places the thing, from the
+model's spot there, and elects its room, with the engine's own blend, filter and room rules on a
+state of its own (``Shadow.beside``): what Sextant would publish were the shadow in charge. When the two floors have differed for five
 minutes it asks (``sextant_shadow_disagrees``), and the answers are counted. A thing whose
 barometer knows the floor (``barometer``) answers for itself, counted apart, and nobody is asked.
 
 Off by default (tuning ``shadow_model``). The model is asked in the executor, beside the
-floor solves; the second election itself is the engine's own steps and costs microseconds.
+floor solves; the rest is the engine's own steps, on the event loop as the live ones are.
 Whatever goes wrong in here is said once and quiets the thing it went wrong for: the
 published election never waits for this one and never reads it.
 """
 import asyncio
+import copy
 import logging
 import math
 import time
-from collections import Counter, deque
+from collections import Counter
 from importlib import import_module
 
-from . import election_log, model3d
+from shapely.geometry import Point
+
+from . import election_log, model3d, registration
 from .barometer import Barometer
 from .const import SHADOW_ANSWERS_ENTITY_ID
+from .engine_state import EngineState
 from .feedback import Feedback
 from .storage import load_shadow, save_shadow
 
@@ -36,7 +42,6 @@ MODELS = {"3d": model3d.Model}
 # by e: twice the usual gap between the best floor's cost and the next one's, both measured in one house over 42 hours.
 TIE_RATIO = 0.8
 COST_SCALE = 0.078
-ROOM_SECS = 30.0        # the room is the one the model's spot was in most over this long
 ASK_SECS = 300.0        # apart this long before it asks, once until they agree again
 GAP_SECS = 60.0         # a thing not placed for this long beyond the update interval starts its five minutes again
 RELEARN_SECS = 3600.0
@@ -45,6 +50,11 @@ EMPTY_SECS = 300.0      # with no proxy-to-proxy readings to learn from yet, loo
 KEEP_ANSWERS = 2000
 KEEP_QUESTIONS = 200    # of all things together: a notification may be answered days later
 ANSWERS = ("published", "shadow", "neither")        # what a person may say
+# Of the state the shadow's position and room are elected on: a thing's own, which start as the live ones stand, and what is
+# only read of the live one.
+OWN = ("kf_position_state", "anchor_state", "floor_arrived", "zone_state", "shut_in", "let_out", "away_since", "held_out",
+       "behind_since", "door_out", "habits_last", "habits_step", "last_moving", "still_spot")
+READ = ("tag_activity", "tag_beacons", "worn_read", "outside_state", "habits", "hooks")
 COUNTED = {"published": "published_right", "shadow": "shadow_right", "neither": "neither", "both": "both_right"}   # a pin may say both
 
 
@@ -92,7 +102,7 @@ def solve_beside(solve, jobs, question):
 class _Election:
     """One thing's shadow election. Its odds are kept by thing name, as the engine's own steps read them off a state."""
     __slots__ = ("floor_probability", "floor_probability_at", "floor", "since", "challenge", "dark_since", "incumbent",
-                 "answer", "rooms", "room", "apart")
+                 "answer", "at", "room", "apart")
 
     def __init__(self, state, entity, incumbent):
         self.floor_probability = {entity: dict(state.floor_probability.get(entity) or {})}
@@ -102,8 +112,8 @@ class _Election:
         self.dark_since = None
         self.incumbent = incumbent   # the live floor going into this cycle
         self.answer = {}             # the model's, this cycle
-        self.rooms = deque()         # (when, the room its spot was in) on this floor, over ROOM_SECS
-        self.room = None
+        self.at = None               # (floor, x, y): where it was last placed, on that floor's plan
+        self.room = None             # the one elected there
         self.apart = None            # [since when the two floors differ, when last seen to, whether it has asked, whether the barometer has answered]
 
 
@@ -149,9 +159,10 @@ def _both(said):
     return isinstance(said, dict) and all(isinstance(said.get(k), dict) and isinstance(said[k].get("floor"), str) for k in ("published", "shadow"))
 
 
-def _most(rooms):
-    """The room most of ``rooms`` [(when, room)] name, the later of two level ones; None of none."""
-    return Counter(room for _t, room in reversed(rooms)).most_common(1)[0][0] if rooms else None
+def _beside():
+    state = EngineState()
+    state.learn_habits = False
+    return state
 
 
 def _floors(said):
@@ -163,6 +174,7 @@ class Shadow:
 
     def __init__(self):
         self.model = None
+        self.beside = _beside()  # what the engine's steps keep of the shadow's positions and rooms: OWN and the doors
         self.quiet = set()       # things it went wrong for
         self.answers = Answers()
         self.barometer = Barometer()   # read whether or not the shadow runs; here for its offsets, stored with the answers
@@ -202,6 +214,7 @@ class Shadow:
                 self.quiet.clear()
                 self.said.clear()
                 state.shadow.clear()
+                self.beside = _beside()
             return
         now = time.time()
         if (self._task is not None and not self._task.done()) or (self._made == (kind, version) and now < self._again_at):
@@ -248,6 +261,11 @@ class Shadow:
         state.shadow.pop(entity, None)
         _LOGGER.error("No more shadow floor for %s until Sextant restarts", entity, exc_info=error)
 
+    def left(self, entity):
+        """The thing is not placed any more: neither is it here, for the rules that look at other things."""
+        for table in OWN:
+            getattr(self.beside, table).pop(entity, None)
+
     def forget(self, entity):
         """The thing is gone, or goes by another name now: what was said and asked of it is not the next one's of that name."""
         self.said.pop(entity, None)
@@ -261,8 +279,19 @@ class Shadow:
         """Before the live election: a thing seen for the first time starts where the live one stands."""
         own = state.shadow.get(entity)
         if own is None:
+            if not state.shadow:
+                self.beside.door_seen, self.beside.door_kept = dict(state.door_seen), copy.deepcopy(state.door_kept)
+            for table in OWN:
+                self._follow(state, entity, table, copy.deepcopy)
             own = state.shadow[entity] = _Election(state, entity, incumbent)
         own.incumbent = incumbent
+
+    def _follow(self, state, entity, table, take=lambda kept: kept):
+        live, mine = getattr(state, table), getattr(self.beside, table)
+        if entity in live:
+            mine[entity] = take(live[entity])
+        else:
+            mine.pop(entity, None)
 
     def elect(self, case, answer):
         """After the live election ``case``: the same on the leaned scores, for ``question``'s answer (or its error)."""
@@ -279,16 +308,15 @@ class Shadow:
     def _elect(self, own, c, answer):
         core, entity = _core(), c.entity
         own.answer = answer
-        while own.rooms and c.now - own.rooms[0][0] > ROOM_SECS:
-            own.rooms.popleft()
-        own.room = _most(own.rooms)
         # The holds that come of the live floor's room hold the shadow while it is on that floor; the collar's always does.
         same = own.floor == own.incumbent
         incumbent = c.incumbent if same else own.floor
         if own.floor is not None and own.floor not in c.valid_floors:
             own.floor_probability.clear()
             own.floor_probability_at.clear()
-            own.floor = own.since = own.challenge = own.dark_since = incumbent = None
+            own.floor = own.since = own.challenge = own.dark_since = own.room = incumbent = None
+            self.beside.zone_state.pop(entity, None)
+            self.beside.floor_arrived.pop(entity, None)
         if not same and incumbent not in c.scores and incumbent in own.floor_probability.get(entity, {}):
             own.dark_since = own.dark_since or c.now
             if c.now - own.dark_since < core.FLOOR_DARK_GRACE_S:
@@ -303,17 +331,61 @@ class Shadow:
         collar = not shut_in and core._collar_holds_floor(c.state, c.layout, entity, c.now)
         tenure = max(0.0, c.now - (c.now if own.since is None else own.since))
         margin, switch_secs = core._floor_margin(c.layout, entity, tenure, shut_in)
+        core._door_let_out(self.beside, entity, incumbent, scores, c.now)
         floor, own.challenge = core._elect_floor(
             probs, incumbent, scores, own.challenge, now=c.now, switch_secs=switch_secs, margin=margin, scores=scores,
             held=same and c.held, shut_in=bool(shut_in or (same and c.companion) or collar), parked=same and c.parked)
         if floor is None:
             return
         if floor != own.floor:
-            own.floor, own.since = floor, c.now
-            own.rooms.clear()
-        if floor in answer:
-            own.rooms.append((c.now, answer[floor][3]))
-        own.room = _most(own.rooms)
+            for table in ("kf_position_state", "zone_state", "anchor_state"):   # as _floor_landed
+                getattr(self.beside, table).pop(entity, None)
+            if own.floor is not None:
+                self.beside.floor_arrived[entity] = c.now
+            own.floor, own.since, own.room = floor, c.now, None
+        self.beside.floor_probability[entity] = probs
+
+    def place(self, case, data, epochs):
+        """After ``elect``: the thing's position on the shadow's floor, and its room. ``data`` is the cycle's, ``epochs`` the frames
+        its plans are in. A thing without a shadow is where the live election has it, for the rules that look at other things."""
+        if self.model is None:
+            return
+        own = case.state.shadow.get(case.entity)
+        try:
+            if own is None:
+                for table in ("zone_state", "shut_in"):
+                    self._follow(case.state, case.entity, table)
+            elif own.floor in case.solved:   # else held through a dark spell, where it was
+                self._place(own, case, data, epochs)
+        except Exception as e:  # noqa: BLE001
+            self._quieten(case.state, case.entity, e)
+
+    def _place(self, own, c, data, epochs):
+        """The live cycle's steps from the fix to the room, on the state beside it. Not its radar, which is paired with the published
+        position, nor its Outside."""
+        core, beside, entity, layout, floor, now = _core(), self.beside, c.entity, c.layout, own.floor, c.now
+        for table in READ:
+            setattr(beside, table, getattr(c.state, table))
+        solved, spot = c.solved[floor], own.answer.get(floor)
+        scale, polys = solved["scale"], solved["zone_polys"]
+        fix = spot and registration.from_house(core._floor_frames(c.hass, layout, c.version).get(floor), spot[1], spot[2])
+        if not fix:
+            fix = solved["fix"]
+        elif (fp := solved["fp"]) is not None:
+            match = {**fp, "x": fp["fix"][0], "y": fp["fix"][1]}
+            fix = core._fuse_fingerprint({**solved["fp_spec"], "match": match}, fix, solved["conf"])[0]
+        anchor = core._elect_anchor(beside, entity, floor, core._floor_receivers(layout, floor), layout, now=now)
+        if anchor is not None:
+            fix = (anchor["x"], anchor["y"])
+        if not core._finite_xy(fix) or core._frame_epoch.get(floor, 0) != epochs.get(floor, 0):
+            return
+        point = Point(*map(float, core._kalman_position_update(beside, entity, floor, fix, scale, solved["bounds"])))
+        point = core._snap_to_its_side(beside, entity, floor, polys, point, scale) or point
+        own.room = core._room_this_cycle(
+            beside, c.hass, layout, entity, floor, core.find_zone_for_point(c.hass, data, entity, floor, point), point,
+            None if anchor is not None else beside.kf_position_state.get(entity), polys, scale, now,
+            anchor, solved["weighted"], challenge=own.challenge, new_floor=beside.floor_arrived.get(entity) == now)[0]
+        own.at = (floor, point.x, point.y)
 
     # --- What it says ---
 
@@ -341,8 +413,9 @@ class Shadow:
             return None
         try:
             self._compare(hass, own, entity, floor, room, barometer)
-            spot = own.answer.get(own.floor)
-            return {"floor": own.floor, "room": own.room, "spot": None if spot is None else [round(spot[1], 2), round(spot[2], 2)],
+            spot, at = own.answer.get(own.floor), own.at if own.at and own.at[0] == own.floor else None
+            return {"floor": own.floor, "room": own.room, "cords": at and [round(at[1], 2), round(at[2], 2)],
+                    "spot": None if spot is None else [round(spot[1], 2), round(spot[2], 2)],
                     "costs": {f: round(a[0], 4) for f, a in sorted(own.answer.items(), key=lambda fa: fa[1][0])}}   # the lowest first, for raw_floor
         except Exception as e:  # noqa: BLE001
             self._quieten(state, entity, e)

@@ -4186,6 +4186,7 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
             "conf": conf,
             "rms_m": rms_m,     # kept for the elected floor's telemetry payload
             "fp": fp,           # fingerprint match telemetry (None when unused)
+            "fp_spec": job.get("fingerprint"),   # what it was matched with, for the shadow's blend
         }
 
     # Store current r-values for next time
@@ -4202,6 +4203,7 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
     if lowest_floor_name is None:
         return  # held dark, or nothing electable this cycle: keep last values
     _shadow_floor.elect(c, shadow_answer)
+    _shadow_floor.place(c, new_global_data, epochs)
     now, probs, floor_cands, came_from = c.now, c.probs, c.floor_cands, c.came_from
 
     elected = solved[lowest_floor_name]
@@ -4257,9 +4259,6 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
         # the filter state keeps the raw fix, so smoothing is not biased toward
         # the boundary.
         test_point = Point(float(avg_x), float(avg_y))
-        # Out of a void, stay on the side the thing is already on.
-        zst = state.zone_state.get(entity)
-        incumbent_room = zst.get("zone") if isinstance(zst, dict) and zst.get("floor") == lowest_floor_name else None
         outside_m = None
         valid = zone_polys.snap[0] if isinstance(zone_polys, _FloorZones) else None
         # Only the ground floor has a way out: a fix past an upstairs wall is BLE noise, not a balcony.
@@ -4286,10 +4285,7 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
         else:
             is_outside = _outside_election(state, entity, outside_m, _tuning(layout, "outside_margin_m"),
                                            _tuning(layout, "outside_secs"), now, None if way_out == "exempt" else way_out)
-        snapped = snap_point_into_zones(
-            zone_polys, test_point, prefer=incumbent_room,
-            prefer_margin_px=NO_GO_SNAP_STICK_M * (scale if isinstance(scale, (int, float)) and scale > 0 else 0.0),
-        )
+        snapped = _snap_to_its_side(state, entity, lowest_floor_name, zone_polys, test_point, scale)
         if snapped is not None:
             test_point = snapped
             avg_x, avg_y = float(snapped.x), float(snapped.y)
@@ -4308,31 +4304,16 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
         # elect its room and spot from the point, not the filter's old
         # uncertainty ellipse, which would keep a small spot from ever winning.
         kf_for_election = None if anchor is not None else state.kf_position_state.get(entity)
-        closed = _closed_rooms(state, hass, zone_polys, layout, now)
-        doors_shut = _doors_shut(state, hass, zone_polys, now)
-        if closed:
-            closed -= _companion_rooms(state, hass, layout, entity, lowest_floor_name, now)
-            closed -= _arrived_through(state, entity, lowest_floor_name, doors_shut, layout, now)
         activity = state.tag_activity.get(entity)
         share = _slot_share(state, entity, state.tag_beacons.get(entity), now)
         if share is not None:   # this cycle heard a framed advert: credit the time since the last one
             runs = state.slot_runs[entity]
             activity_mod.add(_cat_activity, entity, now, _pets(state).moved(
                 entity, runs[-2][0] if len(runs) > 1 else None, now, runs[-1][1], runs[-1][2]))
-        zone, zone_locked, zone_speed = _elect_zone(
-            state, entity, lowest_floor_name, instant_zone, test_point,
-            kf_for_election, zone_polys, scale, layout, now=now,
-            hold=(state.floor_challenge.get(entity) or {}).get("since") is not None,  # a margin challenge, not a small lead
-            anchor_point=Point(anchor["x"], anchor["y"]) if anchor is not None else None,
-            closed=closed, doors_shut=doors_shut,
-            new_floor=came_from is not None and came_from != lowest_floor_name,
-            still=_still_hold(state, entity, activity, now, layout, test_point, scale, floor=lowest_floor_name),
-            unattended=_unattended(state, hass, layout, entity, lowest_floor_name, now),
-            parks=(layout.get("thing_classes") or {}).get(entity) in UNATTENDED_CLASSES,
-            slot=_slot_says(activity, state.tag_beacons.get(entity)),
-            near_point=(Point(*min(weighted, key=lambda pt: pt[2])[:2])
-                        if weighted and (layout.get("thing_classes") or {}).get(entity) in ("phone", "watch") else None),
-        )
+        zone, zone_locked, zone_speed, closed = _room_this_cycle(
+            state, hass, layout, entity, lowest_floor_name, instant_zone, test_point, kf_for_election, zone_polys, scale, now,
+            anchor, weighted, challenge=state.floor_challenge.get(entity),
+            new_floor=came_from is not None and came_from != lowest_floor_name)
         # Sub-zone: only the elected zone's own sub-zones are eligible, with
         # membership smoothing, exit hysteresis, dwell and the zone lock (see
         # _elect_subzone). parent_zone always names the enclosing main zone.
@@ -4472,6 +4453,38 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
         update_sextant_sensor_state(hass, f"sensor.{entity}_sextant_raw_3d_floor", shadow_mod.raw_floor(shadow) or "unknown")
         update_sextant_sensor_state(hass, f"sensor.{entity}_sextant_tie_breaker_floor", shadow["floor"] if shadow else "unknown")
         update_sextant_sensor_state(hass, f"sensor.{entity}_sextant_barometer_floor", baro and baro["floor"] or "unknown")
+
+
+def _snap_to_its_side(state, entity, floor_name, zone_polys, point, scale):
+    """The point moved into the rooms, or None where it is in one. Out of a void, it stays on the side the thing is already on."""
+    zst = state.zone_state.get(entity)
+    return snap_point_into_zones(
+        zone_polys, point, prefer=zst.get("zone") if isinstance(zst, dict) and zst.get("floor") == floor_name else None,
+        prefer_margin_px=NO_GO_SNAP_STICK_M * (scale if isinstance(scale, (int, float)) and scale > 0 else 0.0))
+
+
+def _room_this_cycle(state, hass, layout, entity, floor_name, instant_zone, point, kf_state, zone_polys, scale, now,
+                     anchor, weighted, challenge, new_floor):
+    """The room election, with what this cycle's doors, collar and other things say. The shadow's too (shadow.py), on a state
+    of its own. -> (zone, locked, speed, the rooms shut to the thing)."""
+    closed = _closed_rooms(state, hass, zone_polys, layout, now)
+    doors_shut = _doors_shut(state, hass, zone_polys, now)
+    if closed:
+        closed -= _companion_rooms(state, hass, layout, entity, floor_name, now)
+        closed -= _arrived_through(state, entity, floor_name, doors_shut, layout, now)
+    activity, cls = state.tag_activity.get(entity), (layout.get("thing_classes") or {}).get(entity)
+    return (*_elect_zone(
+        state, entity, floor_name, instant_zone, point, kf_state, zone_polys, scale, layout, now=now,
+        hold=(challenge or {}).get("since") is not None,  # a margin challenge, not a small lead
+        anchor_point=Point(anchor["x"], anchor["y"]) if anchor is not None else None,
+        closed=closed, doors_shut=doors_shut, new_floor=new_floor,
+        still=_still_hold(state, entity, activity, now, layout, point, scale, floor=floor_name),
+        unattended=_unattended(state, hass, layout, entity, floor_name, now),
+        parks=cls in UNATTENDED_CLASSES,
+        slot=_slot_says(activity, state.tag_beacons.get(entity)),
+        near_point=Point(*min(weighted, key=lambda pt: pt[2])[:2]) if weighted and cls in ("phone", "watch") else None,
+    ), closed)
+
 
 def room_area(layout, floor_name, room_name):
     """(area_id, floor_id): the Home Assistant area a room is linked to, and
@@ -4645,6 +4658,7 @@ def _forget_thing_state(ent, keep_sighting=False):
     purpose (ws_thing_forget) that memory is the point, and its radar pin
     and error bookkeeping go too."""
     _engine.forget(ent)
+    _shadow_floor.left(ent)
     if not keep_sighting:
         for table in (_last_seen, _presence_published, _thing_error_counts, _auto_pin_declined):
             table.pop(ent, None)
@@ -9755,12 +9769,13 @@ def _register_calibration_services(hass) -> None:
             _frame_epoch[name] = _frame_epoch.get(name, 0) + 1
             _frame_moved_at[name] = moved_at
             _truth_buffer.forget_floor(name)
-            for store in (_engine.anchor_state, _engine.kf_position_state, _engine.still_spot):
-                for entity in [e for e, v in store.items() if isinstance(v, dict) and v.get("floor") == name]:
-                    store.pop(entity, None)
-            for st in _engine.zone_state.values():
-                if isinstance(st, dict) and st.get("floor") == name:
-                    st.pop("dot", None), st.pop("with_watch", None)   # metres in the old frame
+            for state in (_engine, _shadow_floor.beside):
+                for store in (state.anchor_state, state.kf_position_state, state.still_spot):
+                    for entity in [e for e, v in store.items() if isinstance(v, dict) and v.get("floor") == name]:
+                        store.pop(entity, None)
+                for st in state.zone_state.values():
+                    if isinstance(st, dict) and st.get("floor") == name:
+                        st.pop("dot", None), st.pop("with_watch", None)   # metres in the old frame
             _frame_moved(hass, _engine, name)
             for row in apitricords:
                 if isinstance(row, dict) and row.get("floor") == name:

@@ -131,40 +131,97 @@ def test_a_hold_of_the_live_floor_holds_the_shadow_only_while_it_is_there(clock,
     assert seen[-1] == ("Up", False, True, False)
 
 
-def test_the_room_is_the_one_the_spot_was_in_most_of_the_last_half_minute(clock):
+# --- Its position and room ---
+
+def _room(name, x):
+    return {"entity_id": name, "cords": [{"x": x + a, "y": b} for a, b in ((0, 0), (500, 0), (500, 500), (0, 500))]}
+
+
+HOUSE = {**LAYOUT, "floor": [{"name": "F", "scale": 100.0, "receivers": [], "zones": [_room("Kitchen", 0), _room("Hall", 500)]},
+                             {"name": "Up", "scale": 100.0, "receivers": [], "zones": [_room("Office", 0)]}]}
+
+
+def _placed(runner, state, clock, fix, entity="x", shadowed=True, step=5.0, epochs=None, **scores):
+    """One cycle of the thing at ``fix`` on every floor, placed by the shadow. -> its shadow election."""
+    clock["t"] += step
+    runner.model = runner.model or object()
+    incumbent = state.last_floor.get(entity)
+    if shadowed:
+        runner.enter(state, entity, incumbent)
+    hass, data = make_hass(), [{"entity": entity, "data": HOUSE}]
+    solved = {f: {"fix": fix, "conf": conf, "scale": 100.0, "bounds": None, "weighted": [], "fp": None, "fp_spec": None,
+                  "zone_polys": sextant._floor_zone_polygons(hass, data, entity, f)} for f, conf in scores.items()}
+    case = sextant._FloorCase(state, hass, entity, HOUSE, [{"name": f, "nearest_m": 3.0} for f in scores], solved, None, incumbent)
+    if sextant._run_steps(sextant.FLOOR_STEPS, case)[0] is not None:
+        runner.elect(case, {})
+        runner.place(case, data, epochs or {})
+    assert entity not in runner.quiet
+    return state.shadow.get(entity)
+
+
+def test_the_shadow_places_a_thing_and_the_live_position_and_room_are_not_touched(clock):
     state, runner = engine_state.EngineState(), shadow.Shadow()
+    own = _placed(runner, state, clock, (100.0, 100.0), F=0.9)
+    assert (own.at, own.room) == (("F", 100.0, 100.0), "Kitchen")
+    assert not (state.kf_position_state or state.zone_state or state.still_spot or state.last_moving or state.door_seen)
 
-    def room(name, step=8.0):
-        _cycle(runner, state, {"F": (0.1, 1.0, 1.0, name), "Up": (0.1, 1.0, 1.0, "Office")}, clock, step=step, F=0.9, Up=0.1)
-        return state.shadow["x"].room
 
-    assert [room(r) for r in ("Kitchen", "Kitchen", "Hall", "Hall", "Hall")] == ["Kitchen", "Kitchen", "Kitchen", "Hall", "Hall"]
-    assert room("Kitchen", step=60.0) == "Kitchen"
+def test_a_shadow_starts_with_what_is_known_of_the_thing_and_goes_its_own_way(clock):
+    state, runner = engine_state.EngineState(), shadow.Shadow()
+    state.zone_state["x"] = {"zone": "Hall", "floor": "F"}
+    state.let_out["x"], state.last_floor["x"] = ["F", "Hall"], "F"
+    runner.model = object()
+    runner.enter(state, "x", "F")
+    beside = runner.beside
+    assert beside.zone_state == state.zone_state and beside.let_out == state.let_out
+    beside.zone_state["x"]["zone"] = "Kitchen"
+    beside.let_out["x"].append(1)
+    assert state.zone_state["x"]["zone"] == "Hall" and state.let_out["x"] == ["F", "Hall"]
+    state.shadow.pop("x")               # let go of, live
+    state.zone_state.pop("x")
+    runner.enter(state, "x", "F")
+    assert "x" not in beside.zone_state and beside.let_out["x"] == ["F", "Hall"]
+
+
+def test_on_another_floor_the_position_and_the_room_start_anew(clock):
+    state, runner = engine_state.EngineState(), shadow.Shadow()
+    for _ in range(4):
+        own = _placed(runner, state, clock, (900.0, 100.0), F=0.9, Up=0.1)
+    assert own.room == "Hall" and "x" not in runner.beside.floor_arrived
+    while own.floor == "F":
+        own = _placed(runner, state, clock, (100.0, 100.0), step=30.0, F=0.1, Up=0.9)
+    assert (own.at, own.room) == (("Up", 100.0, 100.0), "Office") and runner.beside.floor_arrived["x"] == clock["t"]
+
+
+def test_a_floor_held_dark_keeps_the_last_position_and_a_plan_moved_meanwhile_places_nothing(clock):
+    state, runner = engine_state.EngineState(), shadow.Shadow()
+    _placed(runner, state, clock, (100.0, 100.0), F=0.9, Up=0.1)
+    own = _placed(runner, state, clock, (300.0, 300.0), Up=0.1)
+    assert (own.floor, own.at, own.room) == ("F", ("F", 100.0, 100.0), "Kitchen")
+    own = _placed(runner, state, clock, (300.0, 300.0), epochs={"F": -1}, F=0.9, Up=0.1)
+    assert own.at == ("F", 100.0, 100.0)
+
+
+def test_a_thing_without_a_shadow_is_where_the_live_one_has_it(clock):
+    """The rules that ask where a thing's owner's other things are find those too."""
+    state, runner = engine_state.EngineState(), shadow.Shadow()
+    state.zone_state["purse"], state.last_floor["purse"] = {"zone": "Hall", "floor": "F"}, "F"
+    assert _placed(runner, state, clock, (100.0, 100.0), entity="purse", shadowed=False, F=0.9) is None
+    assert runner.beside.zone_state["purse"] is state.zone_state["purse"]
+
+
+def test_nothing_is_kept_beside_of_a_thing_forgotten_or_with_the_shadow_off(clock, monkeypatch):
+    state, runner = engine_state.EngineState(), shadow.Shadow()
+    monkeypatch.setattr(sextant, "_engine", state)
+    monkeypatch.setattr(sextant, "_shadow_floor", runner)
+    for forget in (lambda: sextant._forget_thing_state("x", keep_sighting=True), lambda: runner.refresh(make_hass(), state, LAYOUT, 1)):
+        _placed(runner, state, clock, (100.0, 100.0), F=0.9)
+        assert runner.beside.zone_state
+        forget()
+        assert not any(getattr(runner.beside, table) for table in shadow.OWN)
 
 
 # --- What it says, and when it asks ---
-
-def test_a_room_no_spot_speaks_for_any_more_is_not_kept(clock):
-    runner, state = shadow.Shadow(), engine_state.EngineState()
-    _cycle(runner, state, UP, clock, F=0.4, Up=0.6)
-    assert state.shadow["x"].room is not None
-    for _ in range(4):
-        _cycle(runner, state, {}, clock, F=0.4, Up=0.6)
-    assert state.shadow["x"].room is None
-
-
-def test_the_room_keeps_up_while_a_dark_floor_is_held(clock):
-    state, runner = engine_state.EngineState(), shadow.Shadow()
-
-    for step, room in ((8.0, "Office"), (8.0, "Office"), (8.0, "Hall")):
-        _cycle(runner, state, {"F": (0.9, 1.0, 1.0, "Kitchen"), "Up": (0.1, 1.0, 1.0, room)}, clock, step=step, F=0.55, Up=0.5)
-    own = state.shadow["x"]
-    own.floor = "Up"
-    own.rooms = type(own.rooms)([(clock["t"] - 16, "Office"), (clock["t"] - 8, "Office"), (clock["t"], "Hall")])
-    own.room = "Office"
-    _cycle(runner, state, {}, clock, step=25.0, F=0.55)
-    assert own.floor == "Up" and own.dark_since and own.room == "Hall"
-
 
 def _apart(runner, state, hass, clock, secs, step=10.0, floor="F", room="Kitchen"):
     for _ in range(int(secs / step)):
@@ -180,16 +237,18 @@ def differing(clock):
     hass.async_create_task = lambda coro: asyncio.run(coro)
     runner.enter(state, "x", "Up")
     own = state.shadow["x"]
-    own.room, own.answer = "Office", UP
+    own.room, own.answer, own.at = "Office", UP, ("Up", 200.004, 100.0)
     return hass, state, runner
 
 
 def test_what_goes_in_the_log_and_on_the_sensor(differing):
     hass, state, runner = differing
     assert runner.publish(hass, state, "x", "F", "Kitchen") == {
-        "floor": "Up", "room": "Office", "spot": [2.0, 1.0], "costs": {"F": 0.3, "Up": 0.1}}
-    state.shadow["x"].answer = {}
-    assert runner.publish(hass, state, "x", "F", "Kitchen") == {"floor": "Up", "room": "Office", "spot": None, "costs": {}}
+        "floor": "Up", "room": "Office", "cords": [200.0, 100.0], "spot": [2.0, 1.0], "costs": {"F": 0.3, "Up": 0.1}}
+    runner.show_card(state, "x", 5.0, "F", "Kitchen", runner.publish(hass, state, "x", "F", "Kitchen"), None)
+    assert runner.feedback.now["x"]["at"] == {"floor": "Up", "cords": [200.0, 100.0]}
+    state.shadow["x"].answer, state.shadow["x"].at = {}, ("F", 5.0, 5.0)   # last placed on a floor it is not on any more
+    assert runner.publish(hass, state, "x", "F", "Kitchen") == {"floor": "Up", "room": "Office", "cords": None, "spot": None, "costs": {}}
 
 
 def test_one_event_a_spell_after_five_minutes_apart(differing, clock):
@@ -756,7 +815,7 @@ def test_a_thing_whose_class_is_taken_off_the_list_has_no_shadow_any_more(differ
 
 def test_the_raw_floor_is_the_one_of_the_lowest_cost():
     assert shadow.raw_floor({"floor": "F", "costs": {"F": 0.3, "Up": 0.1}}) == "Up"
-    state = types.SimpleNamespace(shadow={"x": types.SimpleNamespace(floor="F", room=None, apart=None, answer={"F": (0.10004, 0, 0), "Up": (0.10001, 0, 0)})})
+    state = types.SimpleNamespace(shadow={"x": types.SimpleNamespace(floor="F", room=None, at=None, apart=None, answer={"F": (0.10004, 0, 0), "Up": (0.10001, 0, 0)})})
     runner = shadow.Shadow()
     runner.model = object()
     assert shadow.raw_floor(runner.publish(None, state, "x", "F", None)) == "Up", "a tie only once it is rounded for the log"

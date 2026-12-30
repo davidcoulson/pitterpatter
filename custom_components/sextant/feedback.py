@@ -68,7 +68,7 @@ class Feedback:
     """The models' answers now, and the people's: {"id", "t", "thing", "shown": the ``t`` of what was on the card, "truth", "said"}."""
 
     def __init__(self):
-        self.now = {}        # thing -> {"t", "said": {model: place}}, as the last cycle that placed it left them
+        self.now = {}        # thing -> {"t", "said": {model: place}, "at": the shadow's {"floor", "cords"} if any}, as the last cycle that placed it left them
         self.answers = []    # oldest first
         self.tally = _tally([])
         self._undone = set()   # taken back before the store they may be in was read
@@ -86,6 +86,8 @@ class Feedback:
         if barometer and barometer["floor"]:
             said["barometer"] = place(barometer["floor"], None)
         self.now[thing] = {"t": t, "said": said}
+        if shadow and shadow["cords"]:
+            self.now[thing]["at"] = {"floor": shadow["floor"], "cords": shadow["cords"]}   # on that floor's plan
 
     def add(self, thing, shown, said, truth, t):
         """Keep an answer. -> (it, the id of the one it takes the place of: another tap on the same display)."""

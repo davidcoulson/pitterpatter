@@ -666,6 +666,7 @@ export class SextantMap {
     this.trails = new Map();
     this.offline = new Set();
     this.marks = [];   // location pins of the focused thing on this floor: [{x, y, label}]
+    this.shadow = null;   // the tie-breaker's mark: see setShadow
     this.heat = null;  // where the focused thing has been: {size, max, cells: [{x, y, secs}]} in map px
     this.dark = false;      // set from the page's own background before each draw
     this.areaIcons = {};  // Home Assistant area id -> its mdi icon, for rooms linked to an area
@@ -743,6 +744,8 @@ export class SextantMap {
   clearTrails() { this.trails.clear(); this.invalidate(); }
   setOffline(slugs) { this.offline = new Set(slugs || []); this.invalidate(); }
   setMarks(list) { this.marks = list || []; this.invalidate(); }
+  /** Where the tie-breaker has the thing that is open ({ent, cords, color, label}), or null. */
+  setShadow(mark) { this.shadow = mark; this.invalidate(); }
   setHeat(heat) { this.heat = heat?.cells?.length ? heat : null; this._heatImg = null; this.invalidate(); }
   /** hass.areas ({area_id: {icon}}): a room linked to an area shows that area's icon in its label. */
   setAreas(areas) {
@@ -1411,7 +1414,7 @@ export class SextantMap {
       ctx.restore();
       this._drawSuggestions(ctx);
     }
-    if (this.mode !== "edit") { this._drawThings(ctx); this._drawMarks(ctx); }
+    if (this.mode !== "edit") { this._drawThings(ctx); this._drawShadow(ctx); this._drawMarks(ctx); }
     this._drawProxyPeeks(ctx);
     this._flushLabels(ctx);
     // Live only zooms to the room: its lines, pins and heat reach into other rooms.
@@ -2103,6 +2106,19 @@ export class SextantMap {
       ctx.beginPath(); ctx.arc(m.x, m.y, 2.5 / k, 0, Math.PI * 2); ctx.fillStyle = "#5a4400"; ctx.fill();
       if (m.label) this._label(ctx, m.label, m.x, m.y - 24 / k, 10, 0.8);
     }
+  }
+
+  /** A dashed ring round a small cross, empty so that the plan shows through: no dot, which is what Sextant says. Not in
+   * `things`, so it cannot be clicked. */
+  _drawShadow(ctx) {
+    if (!this.shadow) return;
+    const { ent, cords: [x, y], color, label } = this.shadow, k = this.view.k, r = THING_RADIUS / k, s = 4 / k;
+    const outline = () => { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.moveTo(x - s, y); ctx.lineTo(x + s, y); ctx.moveTo(x, y - s); ctx.lineTo(x, y + s); };
+    ctx.save();
+    outline(); ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 5 / k; ctx.stroke();   // seen on a dark plan, and over the dot
+    outline(); ctx.strokeStyle = thingColor(ent, color); ctx.lineWidth = 2.5 / k; ctx.setLineDash([5 / k, 3 / k]); ctx.stroke();
+    ctx.restore();
+    this._label(ctx, label, x, y + r + 9 / k, 11, 0.9, null, LABEL_PRIO.focus);
   }
 
   _drawThings(ctx) {

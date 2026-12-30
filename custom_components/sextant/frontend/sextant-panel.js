@@ -642,7 +642,7 @@ class SextantLive extends LitElement {
     this._history = null; // {ent, from, to, points:[{t,x,y,f}] }
     this._timeline = null; // {ent, at, stays:[{start,end,floor,room,spot,unheard?,partial?}], last_heard}
     this._timelineAll = false;
-    this._models = null;   // {ent, said}: what each floor model says of the selected thing
+    this._models = null;   // {ent, said, at}: what each floor model says of the selected thing, and where the tie-breaker has it
     this._scrub = null;   // seconds, absolute
     this._icons = new Map();
     this._optionsOpen = false; // the map-options sheet, phone-width only
@@ -763,7 +763,7 @@ class SextantLive extends LitElement {
     const asked = this._modelsAsked = (this._modelsAsked || 0) + 1;
     let row = null;   // none, rather than old ones, when it cannot be read
     try { row = (await this.hass.callWS({ type: "sextant/feedback/get", things: [ent] })).rows[0]; } catch (_e) { /* the rows are left out */ }
-    if (this._selected === ent && asked === this._modelsAsked) this._models = row?.fresh ? { ent, said: row.said } : null;
+    if (this._selected === ent && asked === this._modelsAsked) this._models = row?.fresh ? { ent, said: row.said, at: row.at } : null;
   }
 
   async _loadMarks(ent) {
@@ -1248,6 +1248,7 @@ class SextantLive extends LitElement {
     if (changed.has("_mapOpen")) this._restoreDetailHeight();
     if (changed.has("data") || changed.has("floor")) this._pushFloor();
     if (changed.has("positions") || changed.has("floor") || changed.has("data") || changed.has("_scrub") || changed.has("_history")) this._pushThings();
+    if (["_models", "floor", "positions", "data", "_scrub", "_history"].some((k) => changed.has(k))) this._map.setShadow(this._shadowMark());
     if (changed.has("hass") && changed.get("hass")?.areas !== this.hass?.areas) this._map.setAreas(this.hass?.areas);
     if (changed.has("hass") && this._map.isAdmin !== this._isAdmin()) { this._map.isAdmin = this._isAdmin(); this._pushLayers(); this._map.invalidate(); }
     if (changed.has("floor") || changed.has("_marks") || changed.has("_options")) this._pushMarks();
@@ -1278,6 +1279,13 @@ class SextantLive extends LitElement {
     let img = this._icons.get(src);
     if (!img) { img = new Image(); img.src = src.startsWith("/") ? src : `/sextant/${src}`; img.onload = () => this._map?.invalidate(); this._icons.set(src, img); }
     return img;
+  }
+
+  /** The tie-breaker's own position of the open thing, while its floor is the one shown and the map shows now. */
+  _shadowMark() {
+    const m = this._models, sel = this.positions?.positions?.find((p) => p.ent === this._selected);
+    if (!m?.at || !sel || m.ent !== sel.ent || m.at.floor !== this.floor || this._state(sel).ghost || (this._history && this._scrub != null)) return null;
+    return { ent: sel.ent, cords: m.at.cords, color: this.data?.layout?.thing_colors?.[sel.ent] || null, label: "Tie-breaker" };
   }
 
   _pushThings() {
@@ -1937,7 +1945,7 @@ class SextantLive extends LitElement {
                 ${this._isAdmin() && !own ? uiIconButton({ icon: "mdi:lock-open-variant-outline", title: `Release ${this._label(sel.ent)}: let go of the room and floor ${this._pn(sel.ent).subj} ${this._pn(sel.ent).is} held in (a room lock, or a door Sextant never saw open), so the next update places ${this._pn(sel.ent).obj} afresh`, onClick: () => this._release(sel.ent) }) : nothing}</dd>
               <dt>Spot</dt><dd>${sel.sub_zone && sel.sub_zone !== "unknown" ? sel.sub_zone : "—"}</dd>
               <dt>Floor</dt><dd>${sel.floor}</dd>
-              ${this._models?.ent === sel.ent && !this._state(sel).ghost ? otherModels(this._models.said).map((m) => html`<dt>${m.label}</dt><dd class=${m.differs ? "warn" : ""} title=${m.differs ? "Not where Sextant shows it" : ""}>${m.text}</dd>`) : nothing}
+              ${this._models?.ent === sel.ent && !this._state(sel).ghost ? otherModels(this._models.said).map((m) => html`<dt>${m.label}</dt><dd class=${m.differs ? "warn" : ""} title=${m.differs ? "Not where Sextant shows it" : ""}>${m.text}${m.model === "shadow" && this._models.at && this._models.at.floor !== this.floor ? html`<br><span class="muted small">its mark is on that floor's map</span>` : nothing}</dd>`) : nothing}
               ${this._liveDetails(sel)}
               ${own ? nothing : html`<dt>Proxies</dt><dd>${sel.radii?.length ?? 0} in the solve${sel.anchor ? html`<br><span class="pill ok" title=${`one proxy reads ${this._label(sel.ent)} within arm's reach and no other comes close: placed on that proxy`}>anchored to ${proxyName(this.data, sel.anchor)}</span>` : nothing}${sel.radar ? html`<br><span class="pill ok" title=${`an mmWave sensor sees someone where Bluetooth puts ${this._label(sel.ent)}: placed on the radar's target, to a few tens of centimetres`}>placed by ${sel.radar}</span>` : nothing}</dd>`}
               ${this._renderHere(sel)}
