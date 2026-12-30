@@ -5,7 +5,7 @@ import { builtin } from "./sextant-addons.js";
 export function pressureSensors(hass, current, slug) {
   const states = hass?.states || {};
   const ids = Object.keys(states).filter((e) => e.startsWith("sensor.") && ["pressure", "atmospheric_pressure"].includes(states[e]?.attributes?.device_class));
-  if (current && !ids.includes(current)) ids.push(current);
+  if (current && typeof current === "string" && !ids.includes(current)) ids.push(current);
   const mine = (e) => (slug && e.includes(slug) ? 0 : 1);
   return [{ value: "", label: "None" }, ...ids.sort((a, b) => mine(a) - mine(b) || a.localeCompare(b)).map((e) => ({ value: e,
     label: `${states[e]?.attributes?.friendly_name || e} (${states[e]?.state ?? "?"} ${states[e]?.attributes?.unit_of_measurement ?? ""})` }))];

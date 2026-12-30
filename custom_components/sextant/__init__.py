@@ -2992,6 +2992,8 @@ async def _cycle_once(hass):
                 {item.split("_distance_to_")[0].replace("sensor.", "") for item in tracked_entities}
             )
 
+        from .sensor import drop_unset_floor_sensors, ensure_sensors_for_things  # sensor.py imports this package
+        drop_unset_floor_sensors(hass)
         if not unique_values:
             _LOGGER.info("There are no devices present to track, sleep 10 seconds")
             _update_people(hass)
@@ -3013,7 +3015,6 @@ async def _cycle_once(hass):
             await asyncio.sleep(10)
             return True  # Skip and start over
         # A thing added to Bermuda since setup has no sensors yet.
-        from .sensor import ensure_sensors_for_things  # sensor.py imports this package
         ensure_sensors_for_things(hass, unique_values)
         async with FRAME_LOCK:
             # Use a separate copy per entity to avoid cross-entity mutation side effects.

@@ -11,13 +11,13 @@ import sextant  # noqa: F401
 from sextant import sensor as sn
 from sextant import storage as st
 from sextant import world
-from sextant.const import ACCURACY_ENTITY_ID, ADDON_TOYBOX, GLOBAL_ENTITY_IDS, TOYBOX_ENTITY_IDS, UNTRACKED_ENTITY_ID
+from sextant.const import ACCURACY_ENTITY_ID, ADDON_TOYBOX, GLOBAL_ENTITY_IDS, TOYBOX_ENTITY_IDS, SHADOW_ANSWERS_ENTITY_ID, UNTRACKED_ENTITY_ID
 
 from conftest import make_hass
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
-MADE = GLOBAL_ENTITY_IDS - {UNTRACKED_ENTITY_ID}   # that one is Sextant: Radar's
+MADE = GLOBAL_ENTITY_IDS - {UNTRACKED_ENTITY_ID, SHADOW_ANSWERS_ENTITY_ID}   # Sextant: Radar's, and there while the shadow is on
 
 
 def run(coro):
@@ -114,7 +114,7 @@ def test_the_shadows_two_floor_sensors_are_there_for_its_classes_while_it_is_on(
     run(sn.async_setup_entry(hass, None, add))
     assert _extra(hass) == {RAW, TIE} and reg.async_get(RAW) is not None
     layout = {**SHADOWED, "tuning": {"shadow_model": "3d", "shadow_classes": ["dog"]}}
-    sn.ensure_sensors_for_things(hass, [])
+    sn.drop_unset_floor_sensors(hass)
     assert _extra(hass) == set() and reg.async_get(RAW) is reg.async_get(TIE) is None
 
 
@@ -126,7 +126,7 @@ def test_the_barometer_floor_sensor_needs_both_pressure_sensors_and_not_the_shad
     run(sn.async_setup_entry(hass, None, _added()[1]))
     assert _extra(hass) == {"sensor.purse_sextant_barometer_floor"}
     layout = {**layout, "tuning": {}}
-    sn.ensure_sensors_for_things(hass, [])
+    sn.drop_unset_floor_sensors(hass)
     assert _extra(hass) == set()
 
 
@@ -134,8 +134,57 @@ def test_off_at_a_restart_the_shadows_sensors_are_gone(tmp_path, monkeypatch):
     hass = _hass(tmp_path, tracked={"cat"})
     _patch_bermuda(monkeypatch, hass)
     er.async_get(hass).add(RAW, unique_id="sextant_raw_3d_floor_cat")
+    er.async_get(hass).add("sensor.renamed_counts", unique_id="sextant_shadow_answers")
     run(sn.async_setup_entry(hass, None, _added()[1]))
-    assert er.async_get(hass).async_get(RAW) is None and _extra(hass) == set()
+    assert not {"sextant_raw_3d_floor_cat", "sextant_shadow_answers"} & {e.unique_id for e in er.async_get(hass).entities.values()} and _extra(hass) == set()
+
+
+def test_the_counts_of_the_answers_are_there_while_the_shadow_is_on(tmp_path, monkeypatch):
+    hass = _hass(tmp_path, tracked={"cat"})
+    _patch_bermuda(monkeypatch, hass)
+    layout = {**SHADOWED, "tuning": {}}
+    monkeypatch.setattr(sn, "get_layout", lambda _hass: layout)
+    run(sn.async_setup_entry(hass, None, _added()[1]))
+    assert SHADOW_ANSWERS_ENTITY_ID not in hass.data["sextant_sensors"]
+    layout = SHADOWED
+    sn.ensure_sensors_for_things(hass, ["cat"])
+    assert SHADOW_ANSWERS_ENTITY_ID in hass.data["sextant_sensors"]
+    layout = {**SHADOWED, "tuning": {}}
+    sn.drop_unset_floor_sensors(hass)
+    assert SHADOW_ANSWERS_ENTITY_ID not in hass.data["sextant_sensors"]
+
+
+def test_a_floor_sensor_that_was_renamed_is_sextants_and_one_of_its_old_name_is_not(tmp_path, monkeypatch):
+    hass = _hass(tmp_path, tracked={"cat"})
+    _patch_bermuda(monkeypatch, hass)
+    layout = SHADOWED
+    monkeypatch.setattr(sn, "get_layout", lambda _hass: layout)
+    reg = er.async_get(hass)
+    run(sn.async_setup_entry(hass, None, _added()[1]))
+    reg.add("sensor.my_tie", unique_id="sextant_tie_breaker_floor_cat")
+    reg.add(TIE, platform="template", unique_id="theirs")
+    layout = {**SHADOWED, "tuning": {}}
+    sn.drop_unset_floor_sensors(hass)
+    assert reg.async_get("sensor.my_tie") is None and reg.async_get(TIE).platform == "template"
+
+
+def test_a_renamed_floor_sensor_keeps_its_registry_entry_over_a_restart(tmp_path, monkeypatch):
+    hass = _hass(tmp_path, tracked={"cat"})
+    _patch_bermuda(monkeypatch, hass)
+    monkeypatch.setattr(sn, "get_layout", lambda _hass: SHADOWED)
+    entry = er.async_get(hass).add("sensor.my_tie", unique_id="sextant_tie_breaker_floor_cat")
+    run(sn.async_setup_entry(hass, None, _added()[1]))
+    assert er.async_get(hass).async_get(TIE) is entry
+
+
+def test_a_floor_sensor_starts_unknown_and_not_where_it_was_before_the_restart(tmp_path, monkeypatch):
+    async def last_state(_sensor):
+        return types.SimpleNamespace(state="Up", attributes={})
+    monkeypatch.setattr(sn.world, "last_state", last_state)
+    for suffix, label in (*sn.FLOOR_KINDS, sn.SENSOR_KINDS[0]):
+        sensor = sn.CustomDistanceSensor(f"cat {label}", f"{suffix}_cat", f"sensor.cat_{suffix}", "cat", None)
+        run(sensor.async_added_to_hass())
+        assert sensor.state == ("Up" if suffix == sn.SENSOR_KINDS[0][0] else "unknown")
 
 
 def test_setup_nests_under_the_bermuda_device_when_it_can_find_one(tmp_path, monkeypatch):
@@ -560,7 +609,7 @@ def test_a_global_sensor_the_user_renamed_gets_its_id_back_and_keeps_its_registr
     _patch_bermuda(monkeypatch, hass)
     reg = er.async_get(hass)
     renamed = {}
-    for fixed in GLOBAL_ENTITY_IDS:
+    for fixed in GLOBAL_ENTITY_IDS - {SHADOW_ANSWERS_ENTITY_ID}:   # that one goes with the shadow
         entry = reg.add(fixed.replace("sensor.sextant_", "sensor.my_"), unique_id=fixed.removeprefix("sensor."))
         entry.name, entry.icon, entry.area_id = "Mine", "mdi:cat", "den"
         renamed[fixed] = entry

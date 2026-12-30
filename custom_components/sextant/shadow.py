@@ -50,11 +50,15 @@ def _core():
     return import_module(__package__)   # the engine, which imports this module
 
 
+def is_on(layout):
+    return _core()._tuning(layout, "shadow_model") != "off"
+
+
 def runs_for(layout, entity):
     """Whether ``entity`` has a shadow: it is on, and for things of this class (``shadow_classes``)."""
     core = _core()
     classes = core._tuning(layout, "shadow_classes")
-    return core._tuning(layout, "shadow_model") != "off" and bool(classes) and core.spot_accepts(classes, core.thing_class(layout, entity))
+    return is_on(layout) and bool(classes) and core.spot_accepts(classes, core.thing_class(layout, entity))
 
 
 def raw_floor(said):
@@ -333,7 +337,7 @@ class Shadow:
             self._compare(hass, own, entity, floor, room, barometer)
             spot = own.answer.get(own.floor)
             return {"floor": own.floor, "room": own.room, "spot": None if spot is None else [round(spot[1], 2), round(spot[2], 2)],
-                    "costs": {f: round(a[0], 4) for f, a in own.answer.items()}}
+                    "costs": {f: round(a[0], 4) for f, a in sorted(own.answer.items(), key=lambda fa: fa[1][0])}}   # the lowest first, for raw_floor
         except Exception as e:  # noqa: BLE001
             self._quieten(state, entity, e)
             return None

@@ -190,25 +190,41 @@ def _remove_sextant_device(hass, thing):
     return True
 
 
-def _remove_sensor(hass, entity_id):
-    """Its cache object, registry entry and state. -> whether it had an entry"""
+def _remove_sensor(hass, entity_id, unique_id):
+    """Its cache object, registry entry (which may have been renamed) and state. -> whether it had an entry"""
     (hass.data.get("sextant_sensors") or {}).pop(entity_id, None)
     ent_reg, states = er.async_get(hass), getattr(hass, "states", None)
-    registered = ent_reg.async_get(entity_id) is not None
-    if registered:
-        ent_reg.async_remove(entity_id)
+    own = ent_reg.async_get_entity_id("sensor", "sextant", unique_id)
+    if own is not None:
+        entity_id = own
+        ent_reg.async_remove(own)
+    elif ent_reg.async_get(entity_id) is not None:
+        return False   # another integration's now
     if getattr(states, "get", None) is not None and world.state(hass, entity_id) is not None:
         states.async_remove(entity_id)
-    return registered
+    return own is not None
 
 
-def _drop_unset_floor_sensors(hass, sensors_cache):
-    """Take away the floor sensors (floor_kinds) of a thing that is set to have them no more."""
+def drop_unset_floor_sensors(hass):
+    """Take away the floor sensors (floor_kinds) of a thing that is set to have them no more, and the answers' counts with the shadow.
+    Each cycle, whether anything is heard or not."""
+    sensors_cache = hass.data.get("sextant_sensors")
+    if sensors_cache is None:
+        return
     layout = get_layout(hass)
+    if SHADOW_ANSWERS_ENTITY_ID in sensors_cache and not shadow.is_on(layout):
+        _remove_sensor(hass, SHADOW_ANSWERS_ENTITY_ID, "sextant_shadow_answers")
     for suffix, _label in FLOOR_KINDS:
         for entity_id in [e for e in sensors_cache if e.endswith("_" + suffix)]:
-            if suffix not in dict(floor_kinds(layout, entity_id[len("sensor."):-len(suffix) - 1])):
-                _remove_sensor(hass, entity_id)
+            thing = entity_id[len("sensor."):-len(suffix) - 1]
+            if suffix not in dict(floor_kinds(layout, thing)):
+                _remove_sensor(hass, entity_id, f"{suffix}_{thing}")
+
+
+def _ensure_shadow_answers(hass, sensors_cache, new_sensors):
+    if SHADOW_ANSWERS_ENTITY_ID not in sensors_cache and shadow.is_on(get_layout(hass)):
+        sensors_cache[SHADOW_ANSWERS_ENTITY_ID] = answers = SextantShadowAnswersSensor()
+        new_sensors.append(answers)
 
 
 @callback
@@ -227,7 +243,7 @@ def remove_sensors_for_things(hass, things, reason="untracked"):
     ent_reg = er.async_get(hass)
     removed = 0
     for thing in things:
-        removed += sum(_remove_sensor(hass, f"sensor.{thing}_{suffix}") for suffix, _label in EVERY_KIND)
+        removed += sum(_remove_sensor(hass, f"sensor.{thing}_{suffix}", f"{suffix}_{thing}") for suffix, _label in EVERY_KIND)
         # Its Release button (button.py) goes with it, found by unique_id: it may have been renamed.
         (hass.data.get("sextant_buttons") or {}).pop(thing, None)
         for entry in [e for e in ent_reg.entities.values()
@@ -377,6 +393,8 @@ class CustomDistanceSensor(SensorEntity, RestoreEntity):
         await super().async_added_to_hass()
         if self._updated:
             return  # a cycle already ran while the entity was pending; its result (even unknown) wins
+        if self.unique_id.startswith(tuple(suffix for suffix, _label in FLOOR_KINDS)):
+            return  # a check says what is so now, or nothing
         last = await world.last_state(self)
         if last is not None and last.state not in ("unknown", "unavailable"):
             self._state = last.state
@@ -577,10 +595,10 @@ def ensure_sensors_for_things(hass, things):
     add_entities = hass.data.get("sextant_add_entities")
     if sensors_cache is None or add_entities is None:
         return
-    _drop_unset_floor_sensors(hass, sensors_cache)
     new_sensors = []
     for entity in things:
         ensure_sensors_for_entity(hass, entity, sensors_cache, new_sensors)
+    _ensure_shadow_answers(hass, sensors_cache, new_sensors)
     from .button import ensure_release_buttons  # noqa: PLC0415
     ensure_release_buttons(hass, things)
     if new_sensors:
@@ -732,7 +750,7 @@ def normalize_sextant_registry_entity_ids(hass, entities):
     """Ensure Sextant registry entries use stable non-legacy entity_id by unique_id."""
     expected_by_uid = {}
     for entity in entities:
-        for suffix, _label in SENSOR_KINDS:
+        for suffix, _label in (*SENSOR_KINDS, *FLOOR_KINDS):
             expected_by_uid[f"{suffix}_{entity}"] = f"sensor.{entity}_{suffix}"
     _rename_registry_entities(hass, expected_by_uid, "Migration")
 
@@ -854,10 +872,9 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
         pauses = SextantHabitPausesSensor()
         hass.data["sextant_sensors"][HABIT_PAUSES_ENTITY_ID] = pauses
         new_sensors.append(pauses)
-    if SHADOW_ANSWERS_ENTITY_ID not in hass.data["sextant_sensors"]:
-        answers = SextantShadowAnswersSensor()
-        hass.data["sextant_sensors"][SHADOW_ANSWERS_ENTITY_ID] = answers
-        new_sensors.append(answers)
+    _ensure_shadow_answers(hass, hass.data["sextant_sensors"], new_sensors)
+    if not shadow.is_on(get_layout(hass)) and entity_registry.async_get_entity_id("sensor", "sextant", "sextant_shadow_answers"):
+        _remove_sensor(hass, SHADOW_ANSWERS_ENTITY_ID, "sextant_shadow_answers")   # turned off while Sextant was not running
     for entity in entities:
         ensure_sensors_for_entity(hass, entity, hass.data["sextant_sensors"], new_sensors)
     # A battery sensor already made comes back now, with its last level, not at the tag's next advert:

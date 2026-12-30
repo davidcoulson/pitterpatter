@@ -61,6 +61,7 @@ def test_nothing_without_both_entities(house):
         house.layout = layout
         assert house.read("F") is None and not barometer.entities(layout, "phone")
     assert barometer.entities(LAYOUT, "phone") == (PHONE, HOUSE)
+    assert barometer.entities({**LAYOUT, "thing_pressure_entity": {"phone": [PHONE]}}, "phone") is None
 
 
 def test_the_offset_is_learned_from_two_floors_the_engine_is_mostly_right_about(house):
@@ -85,6 +86,45 @@ def test_a_floor_needs_thirty_seconds_on_it(known):
     assert known.read("F")["floor"] is None
     known.t += 1
     assert known.read("F")["floor"] == "Up", "the engine has no part in it"
+
+
+def test_an_hour_of_an_engine_a_whole_floor_out_does_not_move_a_known_offset(known):
+    fresh = barometer.Barometer()   # after a restart: only the offset is kept
+    fresh.load(known.barometer.stored())
+    known.barometer = fresh
+    known.spend(50, "F", engine="Up")
+    said = known.spend(12, "Basement", engine="F")
+    assert said["floor"] == "Basement" and said["offset"] == pytest.approx(OFFSET, abs=1)
+
+
+@pytest.mark.parametrize("up", [0.0, 1.5])
+def test_two_names_for_one_level_are_not_two_floors(house, up):
+    """A phone that lies still, published on two floors too close to be told apart, one of them wrong or both."""
+    low = "F" if up else "Up"
+    house.layout = {**LAYOUT, "floor": [*LAYOUT["floor"], {"name": "Annex", "elevation": LEVELS[low] + up, "receivers": []}]}
+    for _ in range(12):
+        house.spend(5, "F", engine=low)
+        house.spend(5, "F", engine="Annex")
+    assert house.read(low)["offset"] is None
+
+
+@pytest.mark.parametrize("silent", ["unavailable", "unset", "not read"])
+def test_after_a_silence_it_settles_anew(known, silent):
+    assert known.spend(5, "F")["floor"] == "F"
+    known.t += 3600
+    if silent == "unavailable":
+        known.t -= 3590
+        known.says(PHONE, "unavailable")
+        known.read("F")
+    elif silent == "unset":
+        known.layout = {**LAYOUT, "tuning": {}}
+        assert known.read("F") is None
+        known.layout = LAYOUT
+    known.t += 10
+    known.at("F")
+    assert known.read("F")["floor"] is None
+    known.t += 30
+    assert known.read("F")["floor"] == "F"
 
 
 def test_between_two_floors_it_is_on_neither(known):

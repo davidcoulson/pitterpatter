@@ -17,12 +17,12 @@ import cycle_standin  # test_cycle_run has put tools/ on the path
 
 import sextant
 from conftest import make_hass
-from sextant import election_log, shadow, storage, ws
+from sextant import barometer, election_log, shadow, storage, ws
 from sextant.const import SHADOW_ANSWERS_ENTITY_ID
 from test_services import _Call, _hass, run
 
 QUIETED = "No more shadow floor for"
-RAW, TIE = "_sextant_raw_3d_floor", "_sextant_tie_breaker_floor"
+RAW, TIE, BAROMETER = "_sextant_raw_3d_floor", "_sextant_tie_breaker_floor", "_sextant_barometer_floor"
 
 
 class _Upstairs:
@@ -48,7 +48,7 @@ def _live(tmp_path, mode):
 @pytest.fixture(scope="module")
 def evenings(tmp_path_factory):
     folder = tmp_path_factory.mktemp("shadow")
-    return {mode: _live(folder, mode) for mode in ("off", "3d", "upstairs", "broken")}
+    return {mode: _live(folder, mode) for mode in ("off", "3d", "upstairs", "broken", "barometer")}
 
 
 def _published(lines):
@@ -74,7 +74,16 @@ def _states(lines, entity_id):
 def test_off_adds_nothing(evenings):
     off = evenings["off"]
     assert not any("shadow" in row for row in off["log"])
-    assert not any(line.get("e", "").endswith((RAW, TIE)) for line in off["lines"])
+    assert not any(line.get("e", "").endswith((RAW, TIE, BAROMETER)) or line.get("e") == SHADOW_ANSWERS_ENTITY_ID for line in off["lines"])
+
+
+def test_the_barometer_is_read_logged_and_shown_with_the_shadow_off(evenings):
+    off, on = evenings["off"], evenings["barometer"]
+    rows = [row["baro"] for row in on["log"] if row["ent"] == "phone"]
+    assert rows[-1] == {"floor": "Up", "pa": pytest.approx(-11.8 * 3, abs=1), "offset": 40.0}
+    assert _states(on["lines"], f"sensor.phone{BAROMETER}") == ["unknown", "unknown", "Up"]
+    assert not any("baro" in row for row in on["log"] if row["ent"] != "phone")
+    assert [line for line in on["lines"] if line.get("k") == "state" and not line["e"].endswith(BAROMETER)] == [line for line in off["lines"] if line.get("k") == "state"]
 
 
 def test_on_each_thing_says_what_the_shadow_says(evenings):
@@ -184,12 +193,17 @@ if __name__ == "__main__":   # test_shadow_cycle.py <folder> <mode>: the evening
         layout = plan()
         for floor in layout["floor"]:   # floors that can be laid over each other
             floor["pins"] = [{"name": name, "cords": {"x": x, "y": y}} for name, x, y in (("a", 0, 0), ("b", 1000, 0), ("c", 0, 800))]
-        layout["tuning"].update(election_log_hours=24.0, **({} if mode == "off" else {"shadow_model": "3d"}))
+        layout["tuning"].update(election_log_hours=24.0, **({} if mode in ("off", "barometer") else {"shadow_model": "3d"}))
+        if mode == "barometer":
+            layout["tuning"]["pressure_reference"], layout["thing_pressure_entity"] = "sensor.house", {"phone": "sensor.phone"}
         return layout
 
     cycle_house._evening_layout = _plan
     if mode in ("upstairs", "broken"):
         shadow.MODELS["3d"] = lambda *_a, **_kw: _Upstairs(mode == "broken")
+    if mode == "barometer":   # a phone upstairs, whatever Sextant says
+        barometer._reading = lambda _hass, entity_id: (100000.0 + (40 - 11.8 * 3 if entity_id == "sensor.phone" else 0), sextant.time.time())
+        sextant._shadow_floor.barometer.load({"phone": {"offset": 40.0, "of": ["sensor.phone", "sensor.house"]}})
     kept, lines = [], []
     add = election_log.ElectionLog.add
     election_log.ElectionLog.add = lambda self, row, now: (kept.append(copy.deepcopy(election_log.slim(row, now))), add(self, row, now))[1]

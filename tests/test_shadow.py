@@ -756,6 +756,10 @@ def test_a_thing_whose_class_is_taken_off_the_list_has_no_shadow_any_more(differ
 
 def test_the_raw_floor_is_the_one_of_the_lowest_cost():
     assert shadow.raw_floor({"floor": "F", "costs": {"F": 0.3, "Up": 0.1}}) == "Up"
+    state = types.SimpleNamespace(shadow={"x": types.SimpleNamespace(floor="F", room=None, apart=None, answer={"F": (0.10004, 0, 0), "Up": (0.10001, 0, 0)})})
+    runner = shadow.Shadow()
+    runner.model = object()
+    assert shadow.raw_floor(runner.publish(None, state, "x", "F", None)) == "Up", "a tie only once it is rounded for the log"
     assert shadow.raw_floor({"floor": "F", "costs": {}}) is None and shadow.raw_floor(None) is None
 
 

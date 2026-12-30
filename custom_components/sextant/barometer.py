@@ -24,7 +24,7 @@ NEAR_PA = 10             # this close to a floor's level is on it
 SETTLE_SECS = 30         # that long on it before it counts
 SAMPLE_SECS = 60         # the offset is learned from one difference a minute,
 KEEP_SAMPLES = 1440      # of the last day's worth
-NAME_SAMPLES, NAME_FLOORS, NAME_SHARE = 60, 10, 0.8   # to name the levels: so many, so many on each of two floors, this share agreeing
+NAME_SAMPLES, NAME_FLOORS, NAME_SHARE = 60, 10, 0.8   # to name the levels: so many (a whole day to name them anew), so many on each of two floors, this share agreeing
 LEVEL_SAMPLES = 30       # to move the offset with the levels
 SAME_PA = 16             # of one level, when the offset is learned
 STORE_PA = 1.0           # a smaller move of the offset is not worth a write
@@ -36,7 +36,7 @@ def entities(layout, thing):
     if not isinstance(layout, dict):
         return None
     own, reference = (layout.get("thing_pressure_entity") or {}).get(thing), _tuning(layout, "pressure_reference")
-    return (own, reference) if own and reference else None
+    return (own, reference) if isinstance(own, str) and own and reference else None
 
 
 def _reading(hass, entity_id):
@@ -60,11 +60,12 @@ def _levels(layout):
 def _learn(samples, levels, offset):
     """The offset that ``samples`` [(difference, published floor)] say, ``offset`` when they say none."""
     named = [(d - levels[floor], floor) for d, floor in samples if floor in levels]
-    if len(named) >= NAME_SAMPLES:
+    if len(named) >= (NAME_SAMPLES if offset is None else KEEP_SAMPLES):   # an hour of a published floor one out does not undo a good offset
         middle = statistics.median(d for d, _floor in named)
         agree = Counter(floor for d, floor in named if abs(d - middle) <= NEAR_PA)
-        floors = sum(n >= NAME_FLOORS for n in agree.values())
-        if (floors >= min(2, len(levels)) and agree.total() >= NAME_SHARE * len(named)
+        seen = [levels[floor] for floor, n in agree.items() if n >= NAME_FLOORS]
+        # Two levels one difference cannot both be near, else a phone that never moved could name them.
+        if (seen and (len(levels) == 1 or max(seen) - min(seen) > 2 * NEAR_PA) and agree.total() >= NAME_SHARE * len(named)
                 and (offset is None or abs(middle - offset) > SAME_PA)):
             return middle
     if offset is None:
@@ -80,6 +81,7 @@ class _Thing:
         self.kept = offset                      # the offset as it was last given to be stored
         self.samples, self.sampled = deque(maxlen=KEEP_SAMPLES), 0.0
         self.floor, self.since = None, 0.0      # the level it is at, and since which reading
+        self.read = 0.0                         # when it last had two good readings
 
 
 class Barometer:
@@ -101,16 +103,21 @@ class Barometer:
     def read(self, hass, layout, thing, published, now=None):
         """{"floor": the one it is settled on, "pa": the difference less the offset, "offset"}, each None while not known;
         None for a thing without the two sensors. ``published`` is the floor Sextant shows, None when it shows none."""
-        of = entities(layout, thing)
+        of, own = entities(layout, thing), self.things.get(thing)
         if of is None:
+            if own is not None:
+                own.floor = None
             return None
         now = time.time() if now is None else now
-        own = self.things.get(thing)
         if own is None or own.of != of:
             own = self.things[thing] = _Thing(of)
         readings = [_reading(hass, entity_id) for entity_id in of]
-        if any(r is None or now - r[1] > STALE_SECS for r in readings):
+        silent = any(r is None or now - r[1] > STALE_SECS for r in readings)
+        if silent or now - own.read > STALE_SECS:
+            own.floor = None   # it settles anew
+        if silent:
             return {"floor": None, "pa": None, "offset": own.offset and round(own.offset, 1)}
+        own.read = now
         difference, levels = readings[0][0] - readings[1][0], _levels(layout)
         if published in levels and now - own.sampled >= SAMPLE_SECS:
             own.sampled = now

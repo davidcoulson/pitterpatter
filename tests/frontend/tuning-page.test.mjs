@@ -67,6 +67,11 @@ test("a sensor setting offers the pressure sensors, and the one chosen though Ho
   assert.match(drawn, /Default none\./);
 });
 
+test("a value a layout file has wrong does not take the page down", () => {
+  const spec = { kinds: { default: ["cat"], type: "list", label: "Runs for", help: "the classes" }, house: { default: "", type: "sensor", label: "House", help: "which" } };
+  assert.match(JSON.stringify(groups(page(spec, { _tuning: { kinds: 42, house: ["sensor.a"] } }).el)), /Runs for/);
+});
+
 test("a group may have any name", () => {
   assert.deepEqual(keys(page({ a: { ...SPEC.a_on, group: "constructor" }, b: { ...SPEC.a_on, group: "2" } }).el), [["constructor", ["a"]], ["2", ["b"]]]);
 });

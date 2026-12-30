@@ -241,7 +241,7 @@ them.
 with `pauses` listing each one's end and what it covers and `until` the
 last end; 0 means the routines are in use.
 
-`sensor.sextant_shadow_answers` counts how often the
+`sensor.sextant_shadow_answers`, there while `shadow_model` is on, counts how often the
 [shadow floor](positioning.md#the-shadow-floor) has asked, with the answers
 as attributes: `published_right`, `shadow_right`, `neither`, and
 `both_right` for truth pins on the floor both had chosen. What a thing's

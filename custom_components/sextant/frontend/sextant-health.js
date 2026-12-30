@@ -329,7 +329,7 @@ class SextantHealth extends LitElement {
       let control;
       if (s.type === "bool") control = html`<span class="chips">${uiSwitch({ label, checked: v == null ? !!s.default : !!v, onChange: set })}</span>`;
       else if (s.type === "list") {   // of thing classes
-        const on = v ?? s.default;
+        const on = Array.isArray(v) ? v : s.default;
         control = html`<span class="chips"><b>${label}</b>${THING_CLASSES.filter(([cls]) => cls).map(([cls, name]) => uiSwitch({ label: name, checked: on.includes(cls), onChange: (yes) => set(yes ? [...on, cls] : on.filter((c) => c !== cls)) }))}</span>`;
       }
       else if (s.type === "sensor") control = uiSelect({ label, value: v ?? s.default, options: pressureSensors(this.hass, v), onChange: set, style: "min-width: 220px" });
