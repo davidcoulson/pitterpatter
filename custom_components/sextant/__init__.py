@@ -1395,7 +1395,8 @@ def _advert(engine, call, hass, thing, max_age, *how):
     if answer == api_mod.UNREAD:
         held, at = _adverts_held.get(key, (None, 0.0))
         return held if now - at < EVENTS_SETTLE_S else None
-    _adverts_held[key] = answer, now
+    if engine is not _shadow_floor.beside:   # what the shadow asks is not remembered for the live elections
+        _adverts_held[key] = answer, now
     return answer
 
 
@@ -4201,9 +4202,9 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
                    _version_of_data(hass, new_global_data))
     (lowest_floor_name,) = _run_steps(FLOOR_STEPS, c)
     if lowest_floor_name is None:
+        _shadow_floor.beside.behind_since.pop(entity, None)   # a blind cycle for the shadow too
         return  # held dark, or nothing electable this cycle: keep last values
     _shadow_floor.elect(c, shadow_answer)
-    _shadow_floor.place(c, new_global_data, epochs)
     now, probs, floor_cands, came_from = c.now, c.probs, c.floor_cands, c.came_from
 
     elected = solved[lowest_floor_name]
@@ -4244,6 +4245,8 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
         tricords = None   # solved in the plan's old frame: the next cycle solves in the new one
     if tricords is None and entity in state.still_spot:
         state.still_spot[entity]["far"] = None   # an unwatched cycle: a walk-off spell starts again
+    if tricords is None:   # else once the thing has been placed, below
+        _shadow_floor.place(c, new_global_data, epochs)
     if tricords is not None:
         # Constant-velocity Kalman smoothing of the published position. The RAW
         # trilaterated fix feeds the filter (so the estimate is never biased by
@@ -4400,6 +4403,7 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
         }
         apitricords = update_or_add_entry(apitricords, row)
         await update_apitricords(hass, apitricords)
+        _shadow_floor.place(c, new_global_data, epochs)
         shown = (None, None) if is_outside else (lowest_floor_name, zone)
         baro = _shadow_floor.measured(hass, layout, entity, shown[0])
         shadow = _shadow_floor.publish(hass, state, entity, *shown, baro and baro["floor"])
@@ -4600,6 +4604,7 @@ def _fuse_fingerprint(spec, geo_fix, geo_conf):
         return geo_fix, geo_conf, None
     # A replay (replay.resolve) may hand in the match the log recorded.
     m = spec["match"] if "match" in spec else fingerprint.match(spec["thing"], spec["refs"], k=spec["k"], missing_m=spec["missing_m"])
+    spec["matched"] = m   # unrounded, for the shadow's blend
     telemetry = None if m is None else {
         "fix": [round(m["x"], 1), round(m["y"], 1)],
         "conf": round(m["conf"], 3),
@@ -9776,6 +9781,7 @@ def _register_calibration_services(hass) -> None:
                 for st in state.zone_state.values():
                     if isinstance(st, dict) and st.get("floor") == name:
                         st.pop("dot", None), st.pop("with_watch", None)   # metres in the old frame
+            _shadow_floor.moved(_engine, name)
             _frame_moved(hass, _engine, name)
             for row in apitricords:
                 if isinstance(row, dict) and row.get("floor") == name:

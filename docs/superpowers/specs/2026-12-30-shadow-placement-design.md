@@ -16,7 +16,8 @@ do the same live, so it can be looked at and scored.
 
 ## The position
 
-Each cycle, after the shadow's floor election, on the shadow's floor:
+Each cycle, after the shadow's floor election and once the live cycle has placed the thing and elected its room (so none of this is in the
+live filter's clock), on the shadow's floor:
 
 1. The model's spot on that floor, from house metres onto its plan. With no spot there, the live fit of that floor.
 2. The engine's fingerprint blend (`_fuse_fingerprint`), with the match the live solve of that floor already made.

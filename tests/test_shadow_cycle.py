@@ -123,6 +123,14 @@ def test_without_a_spot_of_its_own_the_shadow_is_placed_as_the_thing_is(evenings
         assert row["shadow"]["cords"] == pytest.approx(row["cords"], abs=0.01) and row["shadow"]["room"] == row["zone"]
 
 
+def test_the_shadow_places_a_thing_after_the_live_cycle_has(evenings):
+    """Its work is not in the live filter's elapsed time, and the rules that look at other things see this cycle's rooms."""
+    order = evenings["silent"]["order"]
+    assert {who for who, _ent, _same in order} == {"live", "shadow", "without"}
+    for before, (who, ent, same) in zip([None, *order], order, strict=False):
+        assert who == "live" or (before[:2] == ["live", ent] and same), (before, who, ent)
+
+
 def test_the_models_spot_is_where_the_shadow_is_drawn_to(evenings):
     """Up is a floor it was not on before: the filter starts there, and the room is the engine's election's."""
     rows = [row["shadow"] for row in evenings["upstairs"]["log"] if row["ent"] == "phone" and "shadow" in row and row["shadow"]["floor"] == "Up"]
@@ -252,7 +260,19 @@ if __name__ == "__main__":   # test_shadow_cycle.py <folder> <mode>: the evening
     if mode == "barometer":   # a phone upstairs, whatever Sextant says
         barometer._reading = lambda _hass, entity_id: (100000.0 + (40 - 11.8 * 3 if entity_id == "sensor.phone" else 0), sextant.time.time())
         sextant._shadow_floor.barometer.load({"phone": {"offset": 40.0, "of": ["sensor.phone", "sensor.house"]}})
-    kept, lines = [], []
+    kept, lines, order = [], [], []
+    elect_zone, place = sextant._elect_zone, shadow.Shadow.place
+
+    def _elected(state, entity, *a, **kw):
+        order.append(["live" if state is sextant._engine else "shadow", entity, True])
+        return elect_zone(state, entity, *a, **kw)
+
+    def _place(self, case, *a):
+        place(self, case, *a)
+        if self.model is not None and case.entity not in case.state.shadow:
+            order.append(["without", case.entity, self.beside.zone_state.get(case.entity) is case.state.zone_state.get(case.entity)])
+
+    sextant._elect_zone, shadow.Shadow.place = _elected, _place
     add = election_log.ElectionLog.add
     election_log.ElectionLog.add = lambda self, row, now: (kept.append(copy.deepcopy(election_log.slim(row, now))), add(self, row, now))[1]
     house = cycle_house.house
@@ -262,7 +282,7 @@ if __name__ == "__main__":   # test_shadow_cycle.py <folder> <mode>: the evening
 
     cycle_house.house = _overheard
     lived = asyncio.run(cycle_house.live_evening(folder))
-    Path(folder, "evening.json").write_text(cycle_standin.text({"runtime": lived[0], "lines": lines, "log": kept, "card": sextant._shadow_floor.feedback.now,
+    Path(folder, "evening.json").write_text(cycle_standin.text({"runtime": lived[0], "lines": lines, "log": kept, "card": sextant._shadow_floor.feedback.now, "order": order,
         "shut_in": [state.shut_in for state in (sextant._engine, sextant._shadow_floor.beside)]}))
 
 

@@ -216,9 +216,72 @@ def test_nothing_is_kept_beside_of_a_thing_forgotten_or_with_the_shadow_off(cloc
     monkeypatch.setattr(sextant, "_shadow_floor", runner)
     for forget in (lambda: sextant._forget_thing_state("x", keep_sighting=True), lambda: runner.refresh(make_hass(), state, LAYOUT, 1)):
         _placed(runner, state, clock, (100.0, 100.0), F=0.9)
-        assert runner.beside.zone_state
+        assert runner.beside.zone_state and runner.beside.floor_probability
         forget()
-        assert not any(getattr(runner.beside, table) for table in shadow.OWN)
+        assert not any(getattr(runner.beside, table) for table in (*shadow.OWN, "floor_probability"))
+
+
+def test_a_dark_cycle_breaks_the_run_that_lets_a_thing_out_of_a_shut_room(clock):
+    """As in the live election: only a floor that led in every cycle takes it out."""
+    state, runner = engine_state.EngineState(), shadow.Shadow()
+    for _ in range(4):
+        _placed(runner, state, clock, (100.0, 100.0), F=0.9, Up=0.1)
+    _placed(runner, state, clock, (100.0, 100.0), F=0.4, Up=0.5)
+    assert runner.beside.behind_since["x"][0] == "F"
+    state.last_floor["x"] = "Up"       # the live one has gone up, and F goes dark
+    own = _placed(runner, state, clock, (100.0, 100.0), Up=0.5)
+    assert own.floor == "F" and "x" not in runner.beside.behind_since
+
+
+def test_a_look_of_the_shadow_at_a_watch_is_not_kept_for_the_live_elections(clock, monkeypatch):
+    runner, source = shadow.Shadow(), types.SimpleNamespace(worn=lambda *_a: True)
+    monkeypatch.setattr(sextant, "_shadow_floor", runner)
+    monkeypatch.setattr(sextant, "_adverts", lambda _engine: source)
+    monkeypatch.setattr(sextant, "_adverts_held", {})
+    assert sextant._advert(runner.beside, "worn", None, "watch", 60) is True and sextant._adverts_held == {}
+    assert sextant._advert(engine_state.EngineState(), "worn", None, "watch", 60) is True and sextant._adverts_held
+
+
+FRAME = {"ok": True, "origin": [0.0, 0.0]}
+
+
+def test_a_spot_is_put_on_the_plan_the_model_was_made_of(models, clock, monkeypatch):
+    """Not on one whose registration moved while the next model is being built."""
+    made = []
+    monkeypatch.setattr(shadow.registration, "solve", lambda layout: {"floors": {"F": layout["frame"]}})
+    monkeypatch.setattr(shadow.registration, "from_house", lambda frame, x, y: made.append(frame) or (x, y))
+    state, runner = engine_state.EngineState(), shadow.Shadow()
+
+    async def build(version):
+        hass = types.SimpleNamespace(async_add_executor_job=_now, async_create_background_task=lambda coro, _name: asyncio.ensure_future(coro))
+        runner.refresh(hass, state, {**_on(), "frame": f"frame {version}"}, version)
+        await runner._task
+
+    async def _now(job, *a):
+        return job(*a)
+
+    asyncio.run(build(1))
+    ask = lambda: runner.question(state, {**_on(), "frame": "frame 2"}, "x", "F", {"raw": {}})   # noqa: E731
+    assert ask() is not None and state.shadow["x"].frames == {"F": "frame 1"}
+    asyncio.run(build(2))
+    assert state.shadow["x"].frames == {"F": "frame 1"}, "an answer on its way is still the first one's"
+    assert ask() is not None and state.shadow["x"].frames == {"F": "frame 2"}
+
+
+def test_a_plan_moved_to_another_frame_takes_the_places_on_the_old_one_with_it(clock):
+    state, runner = engine_state.EngineState(), shadow.Shadow()
+    own = _placed(runner, state, clock, (100.0, 100.0), F=0.9)
+    runner.feedback.now.update({"x": {"at": {"floor": "F"}}, "y": {"at": {"floor": "Up"}}, "z": {}})
+    runner.moved(state, "F")
+    assert own.at is None and runner.feedback.now == {"x": {}, "y": {"at": {"floor": "Up"}}, "z": {}}
+    assert runner.model is None and runner._made is None, "made of the old plan"
+
+
+def test_the_blend_takes_the_match_the_live_solve_made_unrounded(clock):
+    spec = {"mode": "fingerprint", "thing": {}, "refs": {}, "weight": 1.0, "floor_weight": 1.0,
+            "match": {"x": 123.456, "y": 7.891, "conf": 0.5, "score": 0.1, "refs": [], "ratio": 1.23456}}
+    live = sextant._fuse_fingerprint(spec, (1.0, 1.0), 0.5)[0]
+    assert live == (123.456, 7.891) and spec["matched"] is spec["match"]
 
 
 # --- What it says, and when it asks ---

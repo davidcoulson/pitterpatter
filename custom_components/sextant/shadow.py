@@ -102,7 +102,7 @@ def solve_beside(solve, jobs, question):
 class _Election:
     """One thing's shadow election. Its odds are kept by thing name, as the engine's own steps read them off a state."""
     __slots__ = ("floor_probability", "floor_probability_at", "floor", "since", "challenge", "dark_since", "incumbent",
-                 "answer", "at", "room", "apart")
+                 "answer", "frames", "at", "room", "apart")
 
     def __init__(self, state, entity, incumbent):
         self.floor_probability = {entity: dict(state.floor_probability.get(entity) or {})}
@@ -112,6 +112,7 @@ class _Election:
         self.dark_since = None
         self.incumbent = incumbent   # the live floor going into this cycle
         self.answer = {}             # the model's, this cycle
+        self.frames = {}             # floor -> its frame in the house metres of that answer
         self.at = None               # (floor, x, y): where it was last placed, on that floor's plan
         self.room = None             # the one elected there
         self.apart = None            # [since when the two floors differ, when last seen to, whether it has asked, whether the barometer has answered]
@@ -174,6 +175,7 @@ class Shadow:
 
     def __init__(self):
         self.model = None
+        self.frames = {}         # the floors' frames the model was made in
         self.beside = _beside()  # what the engine's steps keep of the shadow's positions and rooms: OWN and the doors
         self.quiet = set()       # things it went wrong for
         self.answers = Answers()
@@ -209,7 +211,7 @@ class Shadow:
         core = _core()
         kind = core._tuning(layout, "shadow_model")
         if kind == "off":
-            if self._made is not None or self.model is not None:
+            if self._made is not None or self.model is not None or state.shadow:
                 self.model = self._made = None
                 self.quiet.clear()
                 self.said.clear()
@@ -227,14 +229,15 @@ class Shadow:
         core = _core()
         heights = {core._thing_height(layout, e) for e in {*(layout.get("thing_heights") or {}), *(layout.get("thing_classes") or {}), None}}
         try:
-            model = await hass.async_add_executor_job(
-                lambda: MODELS[made[0]](layout, vectors, heights=tuple(heights), fade=core._close_fade_params(layout)))
+            model, frames = await hass.async_add_executor_job(
+                lambda: (MODELS[made[0]](layout, vectors, heights=tuple(heights), fade=core._close_fade_params(layout)),
+                         registration.solve(layout).get("floors", {})))
             self._failed = False
         except Exception:  # noqa: BLE001 - no model, no shadow
-            model = None
+            model, frames = None, {}
             self._unbuilt()
         if self._made is made:
-            self.model = model
+            self.model, self.frames = model, frames
 
     def question(self, state, layout, entity, incumbent, replay_in):
         """What to ask the model about ``entity`` this cycle, for the executor; None when it has no shadow."""
@@ -250,6 +253,7 @@ class Shadow:
             factor = core._thing_distance_factor(layout, entity) * core._applied_range_scale(layout, entity)
             height, model = core._thing_height(layout, entity), self.model
             self.enter(state, entity, incumbent)
+            state.shadow[entity].frames = self.frames
         except Exception as e:  # noqa: BLE001
             self._quieten(state, entity, e)
             return None
@@ -263,8 +267,18 @@ class Shadow:
 
     def left(self, entity):
         """The thing is not placed any more: neither is it here, for the rules that look at other things."""
-        for table in OWN:
+        for table in (*OWN, "floor_probability"):
             getattr(self.beside, table).pop(entity, None)
+
+    def moved(self, state, floor):
+        """The floor's plan is in another frame: what is on the old one is no place any more, and the model is made again."""
+        self.model = self._made = None
+        for own in state.shadow.values():
+            if own.at and own.at[0] == floor:
+                own.at = None
+        for said in self.feedback.now.values():
+            if said.get("at", {}).get("floor") == floor:
+                del said["at"]
 
     def forget(self, entity):
         """The thing is gone, or goes by another name now: what was said and asked of it is not the next one's of that name."""
@@ -319,6 +333,7 @@ class Shadow:
             self.beside.floor_arrived.pop(entity, None)
         if not same and incumbent not in c.scores and incumbent in own.floor_probability.get(entity, {}):
             own.dark_since = own.dark_since or c.now
+            self.beside.behind_since.pop(entity, None)   # as in _floor_dark
             if c.now - own.dark_since < core.FLOOR_DARK_GRACE_S:
                 return
             incumbent = None
@@ -346,7 +361,7 @@ class Shadow:
         self.beside.floor_probability[entity] = probs
 
     def place(self, case, data, epochs):
-        """After ``elect``: the thing's position on the shadow's floor, and its room. ``data`` is the cycle's, ``epochs`` the frames
+        """After ``elect``, once the live cycle has placed the thing: the thing's position on the shadow's floor, and its room. ``data`` is the cycle's, ``epochs`` the frames
         its plans are in. A thing without a shadow is where the live election has it, for the rules that look at other things."""
         if self.model is None:
             return
@@ -368,12 +383,11 @@ class Shadow:
             setattr(beside, table, getattr(c.state, table))
         solved, spot = c.solved[floor], own.answer.get(floor)
         scale, polys = solved["scale"], solved["zone_polys"]
-        fix = spot and registration.from_house(core._floor_frames(c.hass, layout, c.version).get(floor), spot[1], spot[2])
+        fix = spot and registration.from_house(own.frames.get(floor), spot[1], spot[2])
         if not fix:
             fix = solved["fix"]
-        elif (fp := solved["fp"]) is not None:
-            match = {**fp, "x": fp["fix"][0], "y": fp["fix"][1]}
-            fix = core._fuse_fingerprint({**solved["fp_spec"], "match": match}, fix, solved["conf"])[0]
+        elif solved["fp"] is not None:
+            fix = core._fuse_fingerprint({**solved["fp_spec"], "match": solved["fp_spec"]["matched"]}, fix, solved["conf"])[0]
         anchor = core._elect_anchor(beside, entity, floor, core._floor_receivers(layout, floor), layout, now=now)
         if anchor is not None:
             fix = (anchor["x"], anchor["y"])
