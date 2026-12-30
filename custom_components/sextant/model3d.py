@@ -160,8 +160,8 @@ class Model:
         """(ln metres, whether a storey's floor lies between) from each point to each of `to`."""
         away = np.sqrt(((points[:, None, :] - to[None]) ** 2).sum(-1))
         slab = np.zeros(away.shape, dtype=bool)
-        for z in self._slabs:
-            slab |= (points[:, 2:3] < z) != (to[None, :, 2] < z)
+        for z in self._slabs:   # a proxy in the slab itself, as a ceiling light may be, has it between it and neither storey
+            slab |= (points[:, 2:3] - z) * (to[None, :, 2] - z) < 0
         return np.log(np.maximum(away, MIN_DISTANCE_M)), slab
 
     def _learn(self, vectors, levels):
@@ -213,7 +213,8 @@ class Model:
         key = (floor.level, round(height, 3))
         if key not in self._expected:
             residual, offset, _weight = self.learned
-            ln_m, slab = self._geometry(np.c_[floor.grid, np.full(len(floor.grid), floor.elevation + height)], self._at)
+            over = floor.elevation + max(height, 0.001)   # a thing lies on its floor, never in it
+            ln_m, slab = self._geometry(np.c_[floor.grid, np.full(len(floor.grid), over)], self._at)
             beacons = np.flatnonzero(self._level == floor.level)
             near = np.exp(-((floor.grid[:, None] - self._at[None, beacons, :2]) ** 2).sum(-1) / (2 * KERNEL_M ** 2))
             known = np.isfinite(residual[beacons])

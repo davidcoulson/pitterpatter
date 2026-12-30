@@ -171,6 +171,17 @@ def test_a_thing_on_the_floor_itself_is_above_the_slab():
     assert on == pytest.approx(over, abs=1e-3)
 
 
+def test_a_proxy_in_the_slab_has_no_floor_between_it_and_either_storey():
+    """A light in the ceiling, drawn at height 0 of the floor above."""
+    layout = _layout()
+    layout["floor"][1]["receivers"][0]["height"] = 0.0
+    model = m3.Model(layout, {})
+    lamp = model.index["up:0"]
+    for floor in model.floors:
+        expected, ln_m = model._expect(floor, 1.0)
+        assert expected[:, lamp] == pytest.approx(np.interp(ln_m[:, lamp], m3.CURVE_LN_M, m3.SAME_STOREY)), floor.name
+
+
 def test_a_reading_beyond_all_numbers_is_no_reading():
     layout, raw = _layout(), _at("down", 3, 5)
     key = next(iter(raw))
