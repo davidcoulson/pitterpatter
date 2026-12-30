@@ -61,7 +61,7 @@ test("every field belongs to one step", () => {
 test("a witness is offered from the sensors that say a word", () => {
   const state = (entity_id, device_class, more) => ({ entity_id, attributes: { device_class, ...more } });
   const states = [state("sensor.box_cat_inside"), state("sensor.box_weight", undefined, { unit_of_measurement: "lb" }), state("sensor.box_level", undefined, { state_class: "measurement" }),
-    state("sensor.box_seen", "timestamp"), state("binary_sensor.box")];
-  assert.deepEqual(suggestions("witness", states).map((s) => s.value), ["sensor.box_cat_inside"]);
+    state("sensor.box_seen", "timestamp"), state("binary_sensor.box"), state("sensor.feeder_pet", "enum")];
+  assert.deepEqual(suggestions("witness", states).map((s) => s.value), ["sensor.box_cat_inside", "sensor.feeder_pet"]);
   assert.equal(toggled("sensor.a", "sensor.b", ROOM_STEPS.find((s) => s.key === "witness").many), "sensor.a, sensor.b");
 });

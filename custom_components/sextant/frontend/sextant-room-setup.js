@@ -51,7 +51,7 @@ const WANT = {
   door: (s) => (s.entity_id.startsWith("binary_sensor.") && ["door", "garage_door", "opening"].includes(CLASS(s))) || (s.entity_id.startsWith("cover.") && ["door", "garage"].includes(CLASS(s))),
   dark: (s) => s.entity_id.startsWith("sensor.") && CLASS(s) === "illuminance",
   sleep: (s) => /^(input_boolean|binary_sensor|switch)\./.test(s.entity_id) && /sleep|asleep|bed/.test(s.entity_id) && !WANT.inputs(s),
-  witness: (s) => s.entity_id.startsWith("sensor.") && !CLASS(s) && !s.attributes?.unit_of_measurement && !s.attributes?.state_class,
+  witness: (s) => s.entity_id.startsWith("sensor.") && [undefined, "", "enum"].includes(CLASS(s)) && !s.attributes?.unit_of_measurement && !s.attributes?.state_class,
   mode: (s) => /^(input_select|select|input_boolean)\./.test(s.entity_id),
 };
 // A number needs a test to mean anything: a starting threshold the user can change.

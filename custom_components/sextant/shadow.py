@@ -25,7 +25,7 @@ from importlib import import_module
 
 from shapely.geometry import Point
 
-from . import election_log, model3d, registration, world
+from . import bermuda_source, election_log, model3d, registration, world
 from .barometer import Barometer
 from .const import SHADOW_ANSWERS_ENTITY_ID
 from .engine_state import EngineState
@@ -495,7 +495,7 @@ class Shadow:
             new = self.answers.asked or self.answers.answers or self._deleted or self.barometer.stored() or self.feedback.unsaved()
             self.answers.load(stored)
             self.barometer.load(stored.get("barometer"))
-            self.feedback.load(stored.get("card"))
+            self.feedback.load([a for kept in ("card", "witness") if isinstance(stored.get(kept), list) for a in stored[kept]])
             self.answers.answers = [a for a in self.answers.answers if a.get("pin") not in self._deleted]
             self._unread = False
         except Exception:  # noqa: BLE001 - Sextant starts without them
@@ -510,7 +510,7 @@ class Shadow:
         self._unsaved = mine = object()
         async with self._saving:
             try:
-                await save_shadow(hass, {**self.answers.stored(), "barometer": self.barometer.stored(), "card": self.feedback.answers})
+                await save_shadow(hass, {**self.answers.stored(), "barometer": self.barometer.stored(), **self.feedback.stored()})
                 if self._unsaved is mine:   # else a later one waits its turn
                     self._unsaved = None
             except Exception as e:  # noqa: BLE001 - a pin or a question stands without it, and the next save keeps this one too
@@ -579,6 +579,10 @@ class Shadow:
                 rooms.setdefault(entity, set()).add((key["floor"], key["room"]))
         rooms = {entity: at.pop() for entity, at in rooms.items() if len(at) == 1}   # nothing is in two rooms
 
+        def named(name):   # among those nobody has heard yet too: one of them may share it
+            return who(hass, layout, name, {*heard, *(bermuda_source.async_get_tracked_device_prefixes(hass) or ()),
+                                            *(layout.get("thing_classes") or {}), *(layout.get("thing_names") or {})})
+
         def state_of(entity):
             state = world.state(hass, entity)
             return state.state if state is not None else None
@@ -586,7 +590,7 @@ class Shadow:
         def said_of(thing):
             return heard[thing] if thing in heard and now - heard[thing]["t"] <= self._gap(now) else None
         try:
-            for entity, (floor, room), thing, was in self.witnesses.read(now, rooms, state_of, lambda name: who(hass, layout, name, list(heard)), said_of):
+            for entity, (floor, room), thing, was in self.witnesses.read(now, rooms, state_of, named, said_of):
                 hass.async_create_task(self.tapped(hass, thing, was["t"], was["said"], {**place(floor, room), "none": False}, source="witness", entity=entity))
         except Exception:  # noqa: BLE001 - an answer is not worth a cycle
             if not self._unwitnessed:

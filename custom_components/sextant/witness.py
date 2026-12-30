@@ -33,6 +33,8 @@ class Witnesses:
                 continue
             thing = who(state) if state is not None else None
             self.seen[entity] = None if state is None else (state, thing)
+            if thing is not None and entity in self._held and self._held[entity][2] == thing:   # back while it waits: judged as it was first named
+                continue
             if before and (room, before[1]) in self._visits:
                 self._visits[room, before[1]] = now
             if before is None or thing is None:   # what stands there as it is first heard may be long gone
@@ -49,10 +51,13 @@ class Witnesses:
 
 
 def who(hass, layout, name, things):
-    """Which of ``things`` goes by ``name``: its own, its id, or that of the pet it speaks for now. None for nobody, and for a name two share."""
+    """Which of ``things``, all that are tracked, goes by ``name``: its own, its id, or that of the pet it speaks for now. None for nobody, and for a name two share."""
     from .ws import _person_says, _thing_names  # noqa: PLC0415 - ws imports this package lazily
 
-    want, names = name.strip().casefold(), _thing_names(hass, things, layout)
+    want = name.strip().casefold()
+    if not want:
+        return None
+    names = _thing_names(hass, things, layout)
     found = {t for t in things if want in (t.casefold(), str(names.get(t) or "").casefold())}
     if not found:
         for pet in persons.pet_persons(persons.owners(layout), layout.get("thing_classes") or {}):

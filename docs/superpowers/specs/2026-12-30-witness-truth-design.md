@@ -41,7 +41,11 @@ A tap and a witness about one display are two answers. Each source keeps its own
 out the rare taps. Counts: the attribute `witness` of `sensor.sextant_shadow_answers`, of the shape of `card`. The card's own line
 counts taps only.
 
-A Sextant from before this reads the store and counts these with the taps.
+In the store they have a list of their own, `witness`, beside `card`: a Sextant from before this does not see them, and loses them
+when it saves, but never takes them for taps.
+
+A visit can be missed, never invented: a room renamed or a wrong first name in a second box of the same room within the half
+minute costs that one answer. A restart in the ten minutes after a visit can count it twice.
 
 ## What a witness should be
 

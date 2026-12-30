@@ -128,6 +128,39 @@ def test_a_name_two_things_share_is_nobodys(house):
     assert house(40, "Pip") == []
 
 
+def test_a_name_is_shared_with_a_thing_nobody_has_heard_yet_too(house):
+    house.layout["thing_names"]["tag_b"] = "Pip"
+    house(0, heard=("tag_a",)), house(10, "Pip", heard=("tag_a",))
+    assert house(60, heard=("tag_a",)) == []
+
+
+@pytest.mark.parametrize("empty", ["", "  "])
+def test_a_box_that_says_nothing_names_nobody(house, monkeypatch, empty):
+    monkeypatch.setattr("sextant.ws._thing_names", lambda hass, things, layout=None: {t: "Moth" if t == "tag_b" else "" for t in things if t != "phone"})
+    house.layout["thing_classes"] = {"tag_a": "cat"}
+    house(0, heard=("tag_a",)), house(10, empty, heard=("tag_a",))
+    assert house(60, heard=("tag_a",)) == []
+
+
+def test_a_name_that_comes_back_while_it_waits_keeps_its_first_moment(house):
+    house(0), house(10, "Pip"), house(5), house(5, "pip", said={"published": STORE})
+    (answer,) = house(20, "pip")
+    assert answer["shown"] == NOW + 10 and answer["said"] == SAID
+
+
+def test_two_rooms_on_one_display_are_two_visits(house):
+    house.layout["floor"][0]["zones"][0]["witness"], house.layout["floor"][0]["zones"][1]["witness"] = BOX, OTHER
+    house(0), house(10, "Pip"), house(5, None, "Pip", heard=())
+    assert [a["truth"]["room"] for a in house(40)] == ["Store", "Hall"]
+
+
+def test_an_older_sextant_finds_only_the_taps_among_the_cards_answers(house):
+    house(0), house(10, "Pip"), house(40)
+    run(house.runner.tapped(house.hass, "tag_a", NOW + 10, SAID, {**HALL, "none": False}))
+    stored = run(storage.load_shadow(house.hass))
+    assert [a.get("source") for a in stored["card"]] == [None] and [a["source"] for a in stored["witness"]] == ["witness"]
+
+
 def test_a_thing_not_placed_lately_or_never_is_not_judged(house, caplog):
     house(0, heard=("tag_a",))
     house(300, "Pip", heard=()), house(40, "Pip", heard=())

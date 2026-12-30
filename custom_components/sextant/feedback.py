@@ -70,8 +70,8 @@ def _is_answer(a) -> bool:
 
 
 def _display(a):
-    """What an answer is to; one source answers it once."""
-    return a["thing"], a["shown"], a.get("source")
+    """What an answer is to; one source answers it once, and one witness."""
+    return a["thing"], a["shown"], a.get("source"), a.get("entity")
 
 
 class Feedback:
@@ -129,6 +129,10 @@ class Feedback:
         stored = [a for a in stored if _is_answer(a) and a["id"] not in self._undone] if isinstance(stored, list) else []
         self._keep(list({_display(a): a for a in [*stored, *self.answers]}.values()))
         self._last_id = max([self._last_id, *(a["id"] for a in self.answers)])
+
+    def stored(self):
+        """The witnesses' under a name of their own: a Sextant from before them would take them for taps."""
+        return {"card": [a for a in self.answers if not a.get("source")], "witness": [a for a in self.answers if a.get("source")]}
 
     def unsaved(self) -> bool:
         return bool(self.answers or self._undone)
