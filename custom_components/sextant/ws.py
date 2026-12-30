@@ -764,8 +764,9 @@ async def ws_feedback_get(hass, connection, msg):
                                        "tally": _core()._shadow_floor.feedback.tally})
 
 
-def ask_where(hass, key):
-    """sextant.ask_where: a question an automation can put about a thing, or about the one that speaks for a person now. None for one Sextant does not know."""
+def ask_where(hass, key, valid_for=feedback_mod.VALID_SECS):
+    """sextant.ask_where: a question an automation can put about a thing, or about the one that speaks for a person now, answered
+    within ``valid_for`` seconds of its placing. None for one Sextant does not know."""
     core, layout = _core(), get_layout(hass)
     kept, person = core._shadow_floor.feedback, key if key.startswith("person.") else None
     if not (person in persons_mod.owners(layout if isinstance(layout, dict) else {}) if person
@@ -776,18 +777,23 @@ def ask_where(hass, key):
     if row is None:   # the card has the phone they left at home, which does not say where they are
         row = {**rows[0], "thing": None, "fresh": False, "word": _person_says(hass, person)[1]}
     now = time.time()
-    question = kept.ask(row["thing"], row["t"], row["said"], now, **({"model": row["model"]} if row["model"] else {})) if row["fresh"] else None
-    return {"question": question, "thing": row["thing"], "person": person, "name": row["name"], "word": row["word"],
-            "expires": now + feedback_mod.STALE_SECS if question else None, "expires_in": int(feedback_mod.STALE_SECS) if question else None,
+    question = until = None
+    if row["fresh"] and now - row["t"] <= valid_for / 2:   # an older place leaves too little time to answer
+        question = kept.ask(row["thing"], key, row["t"], row["said"], valid_for, now, **({"model": row["model"]} if row["model"] else {}))
+        until = row["t"] + valid_for
+    return {"question": question, "thing": row["thing"], "person": person, "name": row["name"], "word": None if question else row["word"] or "not placed",
+            "expires": until, "expires_in": int(until - now) if question else None,
             "answers": feedback_mod.answers(row["said"]) if question else []}
 
 
-async def answer_where(hass, number, answer, floor=None, room=None):
-    """sextant.answer_where: keep an answer to a question of ``ask_where``, about what was said then. -> its id; ValueError with why not."""
+async def answer_where(hass, number, thing, answer, floor=None, room=None):
+    """sextant.answer_where: keep an answer to a question of ``ask_where`` about ``thing``, on what was said then. -> its id; ValueError with why not."""
     shadow = _core()._shadow_floor
-    question = shadow.feedback.questions.get(number)
-    if question is None or not abs(time.time() - question["t"]) <= feedback_mod.STALE_SECS:
+    question = shadow.feedback.question(number, time.time())
+    if question is None:
         raise ValueError("that was asked too long ago, or before Sextant was started")
+    if thing not in (question["thing"], question["asked"]):   # whoever was asked about one thing does not answer for another
+        raise ValueError(f"that question was not about {thing!r}")
     none = answer == "none"
     if (floor or room) and not none:
         raise ValueError("a floor and a room go only with none")
@@ -795,7 +801,7 @@ async def answer_where(hass, number, answer, floor=None, room=None):
     if chosen is None:
         raise ValueError(f"{answer!r} is not one of the answers")
     truth = {**feedback_mod.place(chosen["floor"], chosen["room"]), "none": none}
-    if why := feedback_mod.refusal(get_layout(hass), {"t": question["t"], "said": question["said"], "truth": truth, "none": none}, time.time()):
+    if why := feedback_mod.refusal(get_layout(hass), {"t": question["shown"], "said": question["said"], "truth": truth, "none": none}, time.time()):
         raise ValueError(why)
     return await shadow.tapped(hass, question["thing"], question["shown"], question["said"], truth, source="asked", **question["by"])
 

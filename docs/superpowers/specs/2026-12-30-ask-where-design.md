@@ -6,22 +6,27 @@ automation's; Sextant gives it the question, takes the answer, and says when the
 
 ## Two actions
 
-`sextant.ask_where` (`thing`: a thing as Sextant names it, or a person) returns what the card would draw for it now:
+`sextant.ask_where` (`thing`: a thing as Sextant names it, or a person; `valid_for`: 90 seconds unless said, 10 to 300) returns what the card would draw for it now:
 
-    {question: 1798639200123, thing: robin_phone, name: Robin, expires: 1798639500.1, expires_in: 300, word: null,
+    {question: 5120934417283941, thing: robin_phone, name: Robin, expires: 1798639288.1, expires_in: 88, word: null,
      answers: [{answer: "1", label: Kitchen, floor: Ground, room: Kitchen, models: [published, raw]}, …]}
 
 - The answers are grouped and labelled as the card's buttons, in their order: the published one is the first. The Python that groups
   them and the page's are held together by one table of cases that both are tested on.
 - For a person it is the thing that speaks for them now.
 - Where the card would show no button there is no question: `question` is null, `answers` is empty and `word` says why (*not heard*,
-  *not placed*, *away*). A thing Sextant does not know is an error.
+  *not placed*, *away*). The same when the thing was placed more than half of `valid_for` ago, which leaves too little time to answer.
+  A thing Sextant does not know is an error.
 
-`sextant.answer_where` (`question`, `answer`: one of those numbers or `none`, and with `none` a `floor` and `room` if known) keeps the
-answer: what each model said is what it said when it was asked, whatever it says by now. It is taken for five minutes after the asking,
-the card's limit; `expires` tells the automation. A second answer to a question takes the place of the first.
+`sextant.answer_where` (`question`, `thing`: the one asked about, `answer`: one of those numbers or `none`, and with `none` a `floor` and
+`room` if known) keeps the answer: what each model said is what it said when it was asked, whatever it says by now. A second answer to a
+question takes the place of the first.
 
-The questions are in memory: after a restart they are gone, and an answer is refused.
+It is taken for `valid_for` seconds from when the thing was placed, not from the asking; `expires` tells the automation. A notification is
+read when its owner gets to it, and somebody who has walked to another room by then answers for that one: every model that was right would
+count as wrong. The card's five minutes are for somebody who is looking at it.
+
+The questions are in memory: after a restart, or once their thing is forgotten, they are gone, and an answer is refused.
 
 ## Counted apart
 
@@ -31,9 +36,11 @@ Sextant does not take them for taps, and `source` on the line of the election lo
 
 ## Who may
 
-Both are actions for administrators. Home Assistant gives the event of a notification's button the user of that phone, and an
-automation started by it acts for nobody: its actions are taken, whoever tapped. So no answer is refused, and nobody else can call the
-actions themselves. That the button was pressed on the right phone is the automation's to check; the example does.
+Both are actions for administrators: Home Assistant refuses a call that names a user who is none, and takes one that names nobody. An
+automation's actions name nobody, whoever set it off, so any automation or integration can ask and answer. The event of a notification's
+button names the user of that phone, which the example checks. But any phone's app may send any such event, with any question in it. So an
+answer has to name the thing that was asked about, which the automation has fixed, and a question's number cannot be guessed from another:
+who is asked about their own phone does not answer for somebody else's.
 
 ## Whether the phone is in use
 

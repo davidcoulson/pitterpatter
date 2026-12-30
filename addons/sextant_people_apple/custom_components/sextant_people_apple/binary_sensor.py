@@ -8,7 +8,7 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.event import async_track_time_interval
 
 from . import engine, watch_adverts
-from .const import PARENT
+from .const import DOMAIN, PARENT
 
 _CHECK = timedelta(seconds=5)
 # kind -> its icon, and its bit in [status, action, flags].
@@ -39,6 +39,9 @@ async def async_setup_entry(hass, entry, async_add_entities) -> None:
 
     @callback
     def check(_now) -> None:
+        registry = er.async_get(hass)
+        for key in [k for k, s in sensors.items() if registry.async_get_entity_id("binary_sensor", DOMAIN, s._attr_unique_id) is None]:
+            del sensors[key]   # Sextant took it with its thing, which may come back
         for sensor in sensors.values():
             if sensor.hass is not None and sensor.read(hass):   # none: somebody disabled it
                 sensor.async_write_ha_state()

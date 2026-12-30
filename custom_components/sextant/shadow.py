@@ -311,7 +311,7 @@ class Shadow:
     def forget(self, entity):
         """The thing is gone, or goes by another name now: what was said and asked of it is not the next one's of that name."""
         self.said.pop(entity, None)
-        self.feedback.now.pop(entity, None)
+        self.feedback.forget(entity)
         self.quiet.discard(entity)
         self.answers.questions = [q for q in self.answers.questions if q.get("thing") != entity]
 

@@ -21,9 +21,14 @@ def actions(house):
     hass.services = types.SimpleNamespace(async_register=lambda _domain, name, handler, schema=None, **_kw: handlers.__setitem__(name, handler))
     sextant._register_calibration_services(hass)
 
+    async def get_user(user_id):
+        return {"boss": types.SimpleNamespace(is_admin=True), "guest": types.SimpleNamespace(is_admin=False)}.get(user_id)
+    hass.auth = types.SimpleNamespace(async_get_user=get_user)
+
     def call(name, user=None, **data):
-        """``user`` None: an automation's own context, which has none."""
-        return run(handlers[name](types.SimpleNamespace(data=data, user=user)))
+        """``user`` None: an automation's own context, which has none. Unless said, the answer is about the collar."""
+        data = {"thing": "collar", **data} if name == "answer_where" else data
+        return run(handlers[name](types.SimpleNamespace(data=data, context=types.SimpleNamespace(user_id=user))))
     return call, runner, clock, hass
 
 
@@ -40,7 +45,7 @@ def test_it_asks_with_what_every_model_says_now(actions):
     asked = call("ask_where", thing="collar")
     question = asked.pop("question")
     assert type(question) is int and asked == {
-        "thing": "collar", "person": None, "name": "Primrose", "word": None, "expires": NOW + 300, "expires_in": 300, "answers": [
+        "thing": "collar", "person": None, "name": "Primrose", "word": None, "expires": NOW + 90, "expires_in": 90, "answers": [
             {"answer": "1", "label": "Foyer", "floor": "Ground", "room": "Foyer", "models": ["published", "shadow", "barometer"]},
             {"answer": "2", "label": "Morning Room", "floor": "Ground", "room": "Morning Room", "models": ["raw", "barometer"]}]}
     assert call("ask_where", thing="collar")["question"] != question, "in the same instant too"
@@ -50,11 +55,11 @@ def test_it_asks_with_what_every_model_says_now(actions):
 def test_an_answer_is_to_what_was_said_when_it_was_asked(actions):
     call, runner, clock, hass = actions
     asked = call("ask_where", thing="collar")
-    clock["t"] = NOW + 200
-    _hear(runner, "collar", {"published": OFFICE}, NOW + 200)   # it walks off before he looks at his phone
+    clock["t"] = NOW + 60
+    _hear(runner, "collar", {"published": OFFICE}, NOW + 60)
     got = call("answer_where", question=asked["question"], answer="2")
     (kept,) = runner.feedback.answers
-    assert kept == {"id": kept["id"], "t": NOW + 200, "thing": "collar", "shown": NOW, "said": DOG, "truth": {**MORNING, "none": False}, "source": "asked"}
+    assert kept == {"id": kept["id"], "t": NOW + 60, "thing": "collar", "shown": NOW, "said": DOG, "truth": {**MORNING, "none": False}, "source": "asked"}
     assert got == {"id": kept["id"]}
 
 
@@ -70,19 +75,65 @@ def test_an_answer_about_a_thing_on_the_3d_model_counts_for_the_model_that_was_p
     assert "model" not in runner.feedback.answers[-1], "an answer about the standard one names none"
 
 
-@pytest.mark.parametrize(("late", "kept"), [(300, 1), (301, 0), (-400, 0)])
-def test_an_answer_is_taken_until_the_question_expires(actions, late, kept):
+@pytest.mark.parametrize(("given", "until", "at", "kept"), [({}, 90, 90, 1), ({}, 90, 91, 0), ({}, 90, -400, 0),
+                                                            ({"valid_for": 300}, 300, 300, 1), ({"valid_for": 300}, 300, 301, 0)])
+def test_an_answer_is_taken_for_a_time_from_the_placing_not_from_the_asking(actions, given, until, at, kept):
+    """Who has walked on since would mark a model wrong that was right."""
     call, runner, clock, _hass = actions
-    clock["t"] = NOW + 40   # what is on the plan is 40 s old, and the five minutes are the question's
-    asked = call("ask_where", thing="collar")
-    assert asked["expires"] == NOW + 340
-    clock["t"] += late
+    clock["t"] = NOW + 40   # it was placed 40 s ago
+    asked = call("ask_where", thing="collar", **given)
+    assert (asked["expires"], asked["expires_in"]) == (NOW + until, until - 40)
+    clock["t"] = NOW + at
     if kept:
         call("answer_where", question=asked["question"], answer="1")
     else:
         with pytest.raises(HomeAssistantError, match="too long ago"):
             call("answer_where", question=asked["question"], answer="1")
     assert len(runner.feedback.answers) == kept
+
+
+@pytest.mark.parametrize(("given", "late", "asked"), [({}, 45, True), ({}, 46, False), ({"valid_for": 200}, 100, True), ({"valid_for": 200}, 101, False)])
+def test_a_place_too_old_to_answer_about_in_time_is_not_asked_about(actions, given, late, asked):
+    call, runner, clock, _hass = actions
+    clock["t"] = NOW + late   # the card still has its button
+    got = call("ask_where", thing="collar", **given)
+    assert (got["question"] is not None, bool(got["answers"]), got["word"]) == (asked, asked, None if asked else "not placed")
+    assert len(runner.feedback.questions) == asked
+
+
+def test_an_answer_goes_with_the_thing_that_was_asked_about(actions):
+    """Set up for two, either could answer what the other was asked."""
+    call, runner, _clock, hass = actions
+    _hear(runner, "watch", {"published": OFFICE})
+    _says(hass, "sensor.david_sextant_person_location", via="watch", source="ble", presence="here")
+    collar, david = (call("ask_where", thing=thing)["question"] for thing in ("collar", "person.david"))
+    for question, thing in ((david, "collar"), (collar, "watch"), (collar, "person.david"), (collar, "person.other")):
+        with pytest.raises(HomeAssistantError, match="not about"):
+            call("answer_where", question=question, thing=thing, answer="1")
+    assert runner.feedback.answers == []
+    call("answer_where", question=collar, thing="collar", answer="1")
+    for thing in ("person.david", "watch"):   # as it was asked, and as the answer named it
+        call("answer_where", question=david, thing=thing, answer="1")
+    assert [a["thing"] for a in runner.feedback.answers] == ["collar", "watch"]
+
+
+def test_the_number_of_a_question_says_nothing_of_the_next(actions):
+    call, *_ = actions
+    numbers = [call("ask_where", thing="collar")["question"] for _ in range(20)]
+    assert len(set(numbers)) == 20 and all(0 < n < 2 ** 53 for n in numbers), "a number the page and a template keep whole"
+    assert min(abs(a - b) for a, b in zip(numbers, numbers[1:])) > 1000
+
+
+def test_a_thing_forgotten_since_is_not_answered_about(actions):
+    call, runner, _clock, hass = actions
+    _hear(runner, "watch", {"published": OFFICE})
+    collar, watch = (call("ask_where", thing=thing)["question"] for thing in ("collar", "watch"))
+    runner.forget("collar")
+    _hear(runner, "collar", DOG)   # another of that name
+    with pytest.raises(HomeAssistantError, match="too long ago"):
+        call("answer_where", question=collar, answer="1")
+    call("answer_where", question=watch, thing="watch", answer="1")
+    assert [a["thing"] for a in runner.feedback.answers] == ["watch"]
 
 
 def test_a_question_that_expired_is_forgotten(actions):
@@ -146,7 +197,7 @@ def test_a_person_is_asked_about_through_the_thing_that_speaks_for_them(actions)
     _says(hass, "sensor.david_sextant_person_location", via="watch", source="ble", presence="here")
     asked = call("ask_where", thing="person.david")
     assert (asked["thing"], asked["person"], asked["name"], [a["label"] for a in asked["answers"]]) == ("watch", "person.david", "David", ["Office"])
-    call("answer_where", question=asked["question"], answer="1")
+    call("answer_where", question=asked["question"], thing="person.david", answer="1")
     assert runner.feedback.answers[0]["thing"] == "watch"
 
 
@@ -227,10 +278,11 @@ def test_only_an_administrator_or_an_automation_uses_them(actions, name):
     call, runner, _clock, _hass = actions
     question = call("ask_where", thing="collar")["question"]
     data = {"thing": "collar"} if name == "ask_where" else {"question": question, "answer": "1"}
-    with pytest.raises(Unauthorized):
-        call(name, user=types.SimpleNamespace(is_admin=False), **data)
+    for user in ("guest", "somebody deleted"):
+        with pytest.raises(Unauthorized):
+            call(name, user=user, **data)
     assert runner.feedback.answers == []
-    call(name, user=types.SimpleNamespace(is_admin=True), **data)
+    call(name, user="boss", **data)
     call(name, **data)
 
 

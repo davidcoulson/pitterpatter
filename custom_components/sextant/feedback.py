@@ -8,6 +8,7 @@ card shows what every model says, and the tap keeps the true place with what eac
 A place is {"floor", "room"}: the room None where there is none, the floor OUTSIDE for a thing in no room of the house. A truth
 may leave the floor None too, and has "none": True when the person said that no answer on the card was right.
 """
+import secrets
 import time
 
 from . import registration
@@ -18,6 +19,7 @@ NAMED = ("standard", "tie_breaker")   # the two of which one is "published" and 
 STALE_SECS = 300.0   # an answer to what was shown longer ago than this is about another moment
 # shortcut: the oldest answers of each source fall off, and out of the counts; keep running totals once a house answers this many.
 KEEP = 2000
+VALID_SECS = 90   # an answer to a question of ask_where, from the placing it is about: who has walked on since would mark a right model wrong
 SOURCES = (None, "witness", "asked")   # who answered: a person on the card, a room's witness, or a person sextant.ask_where had asked
 STORED = {"card": None, "witness": "witness", "asked_where": "asked"}   # what the store calls each source's answers
 
@@ -107,7 +109,7 @@ class Feedback:
         self.now = {}        # thing -> {"t", "said": {model: place}, "at": {model: {"floor", "cords"}} of those with a position, "model": "3d" when that was published, "why" when it should have been}, as the last cycle that placed it left them
         self.answers = []    # oldest first
         self.tally = self.witnessed = self.asked = _tally([])   # of the card's, of the witnesses' and of those asked for
-        self.questions = {}  # id -> {"t": when it was asked, "thing", "shown", "said", "by": what its answer is kept with}, until it expires
+        self.questions = {}  # id -> {"thing", "asked": the thing or person it was put about, "shown", "said", "valid_for", "by": what its answer is kept with}, until it expires
         self._undone = set()   # taken back before the store they may be in was read
         self._last_id = 0
 
@@ -131,12 +133,21 @@ class Feedback:
         if at:
             self.now[thing]["at"] = at
 
-    def ask(self, thing, shown, said, t, **by) -> int:
+    def ask(self, thing, asked, shown, said, valid_for, t, **by) -> int:
         """Keep what is ``said`` of a thing as a question put at ``t``, ``by`` the "model" that is published when not the standard one. -> its id."""
-        self.questions = {n: q for n, q in self.questions.items() if abs(t - q["t"]) <= STALE_SECS}
-        number = max([int(t * 1000), *(n + 1 for n in self.questions)])
-        self.questions[number] = {"t": t, "thing": thing, "shown": shown, "said": said, "by": by}
+        self.questions = {n: q for n, q in self.questions.items() if self.question(n, t)}
+        number = 1 + secrets.randbelow(2 ** 53 - 1)   # not to be guessed from another; a page and a template keep it whole
+        self.questions[number] = {"thing": thing, "asked": asked, "shown": shown, "said": said, "valid_for": valid_for, "by": by}
         return number
+
+    def question(self, number, t):
+        """The question of that id while it can be answered, or None."""
+        question = self.questions.get(number)
+        return question if question and abs(t - question["shown"]) <= question["valid_for"] else None
+
+    def forget(self, thing):
+        self.now.pop(thing, None)
+        self.questions = {n: q for n, q in self.questions.items() if q["thing"] != thing}
 
     def add(self, thing, shown, said, truth, t, **by):
         """Keep an answer, ``by`` the "model" that was published when not the standard one, and the "source" of what is no tap with a witness's "entity". -> (it, the id of the one it takes the place

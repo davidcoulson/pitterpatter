@@ -3,7 +3,7 @@ import time
 import types
 
 import pytest
-from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 
 import sextant_people_apple
 from house import IN_USE, IPAD, IPAD_AT, LOCKED, WATCH, WATCH_AT, WORN, House
@@ -118,6 +118,19 @@ def test_one_waits_for_its_device_and_one_disabled_is_left_alone(house):
     house.bluetooth.hear(IPAD_AT, IDLE)
     house.tick()
     assert len(sensor.written) == 1 and len(house.sensors) == 1
+
+
+def test_a_thing_sextant_dropped_and_took_back_gets_its_sensor_again(house):
+    house.bluetooth.hear(IPAD_AT, IN_USE)
+    _up(house)
+    dr.async_get(house.hass).devices.pop(IPAD)   # Sextant takes the sensor with the thing's device
+    er.async_get(house.hass).async_remove(IN_USE_ID)
+    gone = house.sensors.pop(IN_USE_ID)
+    house.tick()
+    assert house.sensors == {}
+    dr.async_get(house.hass).add({("sextant", IPAD)}, device_id=IPAD)
+    house.tick()
+    assert house.sensors[IN_USE_ID] is not gone
 
 
 def test_an_unload_takes_the_sensors_and_the_timer(house):

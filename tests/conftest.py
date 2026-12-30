@@ -9,6 +9,7 @@ dependencies (numpy, scipy, shapely) load for real — the positioning and
 geometry maths under test run against the actual libraries.
 """
 import functools
+import inspect
 import json
 import os
 import sys
@@ -335,9 +336,12 @@ def _install_homeassistant_stubs():
         # Recorded so tests can assert which services carry the admin gate.
         hass.data.setdefault("_admin_services", set()).add(service)
         @functools.wraps(func)
-        def gated(call):
-            _refuse_non_admin(getattr(call, "user", None))   # Home Assistant looks it up from call.context
-            return func(call)
+        async def gated(call):   # as Home Assistant's _async_admin_handler: who is named has to be an admin, and nobody is named for an automation
+            user_id = getattr(getattr(call, "context", None), "user_id", None)
+            if user_id and not getattr(await hass.auth.async_get_user(user_id), "is_admin", False):
+                raise sys.modules["homeassistant.exceptions"].Unauthorized()
+            result = func(call)
+            return await result if inspect.isawaitable(result) else result
 
         hass.services.async_register(domain, service, gated, schema=schema)
 
