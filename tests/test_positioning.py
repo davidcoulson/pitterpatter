@@ -4307,6 +4307,7 @@ def test_a_still_collar_keeps_its_floor_at_the_panels_slowest_refresh(monkeypatc
             sextant._collar_seen(sextant._engine, "cat", "still", now + t, age=2.0)
             held.append(sextant._collar_holds_floor(sextant._engine, {"tuning": {}}, "cat", now + t))
         assert held == [False, False, True, True]
+        assert sextant._collar_holds_floor(sextant._engine, {"tuning": {}}, "cat", now + 186 + 75)   # one cycle with no frame
         assert not sextant._collar_holds_floor(sextant._engine, {"tuning": {}}, "cat", now + 186 + 121)   # two cycles unheard
     finally:
         sextant.set_interval_override(None)
