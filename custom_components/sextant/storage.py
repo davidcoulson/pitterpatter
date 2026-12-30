@@ -540,12 +540,13 @@ def _shadow_store(hass) -> Store:
 
 @world.reads("store.shadow")
 async def load_shadow(hass):
-    """The stored shadow answers, or None (shadow.Answers.load makes it safe)."""
+    """The stored shadow answers: ``{}`` when there are none, None when the file could not be read (so nothing may overwrite it)."""
     try:
-        return await _shadow_store(hass).async_load()
+        data = await _shadow_store(hass).async_load()
     except Exception as e:
-        _LOGGER.warning("Could not load the shadow floor's answers; starting empty: %s", e)
+        _LOGGER.warning("Could not load the shadow floor's answers; new ones will not be saved this run, so the file is kept: %s", e)
         return None
+    return {} if data is None else data
 
 
 async def save_shadow(hass, data) -> None:

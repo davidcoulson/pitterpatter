@@ -316,10 +316,10 @@ With `3d`, a model of the house asks of every floor: from its best spot, how wel
 
 What it gives:
 
-- `shadow_floor` and `shadow_room` on each thing's `sensor.<device>_sextant_location`, and a `shadow` field in the [election log](tuning.md#tuning-reference).
+- `shadow_floor` and `shadow_room` on each thing's `sensor.<device>_sextant_location`, written along with its next update and so up to five minutes late, and a `shadow` field in the [election log](tuning.md#tuning-reference).
 - The event `sextant_shadow_disagrees`, once each time the two floors have differed for five minutes. A thing that is outside is not asked about.
 - The action `sextant.shadow_answer`, which keeps what you say, and `sensor.sextant_shadow_answers`, which counts it. [Automation](automation.md#asking-which-floor-is-right) has a notification to copy.
 
-An answer goes with the last question about the thing, and a second answer to the same question replaces the first. Saving a truth pin is an answer too, when the shadow has placed the thing in the last minute; a pin on the floor both chose counts apart, as `both_right`. Deleting the pin takes its answer back.
+An answer goes with the question it names, or else the last one about the thing, and a second answer to the same question replaces the first. Saving a truth pin is an answer too, when the shadow has placed the thing in the last minute; a pin on the floor both chose counts apart, as `both_right`. Deleting the pin takes its answer back.
 
 What to know before reading the counts: they come from the times the two disagree, so they say which is better at a tie, not how often either is right. The curve of reading against distance and the strength of the lean were measured in one house. The floors have to be [lined up](edit.md#lining-the-floors-up) with each other for the model to compare them; a floor that is not gets no say, and a tie with it is left as it is. In a house where nothing uses the proxies' own readings of each other, the model runs without the per-proxy allowance. It costs about a millisecond per thing per update, away from Home Assistant's event loop. If the model fails for a thing, that is logged once and its shadow stops until Sextant restarts.

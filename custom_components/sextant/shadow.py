@@ -19,7 +19,7 @@ from importlib import import_module
 
 from . import model3d
 from .const import SHADOW_ANSWERS_ENTITY_ID
-from .storage import save_shadow
+from .storage import load_shadow, save_shadow
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -33,11 +33,12 @@ TIE_RATIO = 0.8
 COST_SCALE = 0.078
 ROOM_SECS = 30.0        # the room is the one the model's spot was in most over this long
 ASK_SECS = 300.0        # apart this long before it asks, once until they agree again
-GAP_SECS = 60.0         # a thing not placed for this long starts its five minutes again
+GAP_SECS = 60.0         # a thing not placed for this long beyond the update interval starts its five minutes again
 RELEARN_SECS = 3600.0
 EMPTY_SECS = 300.0      # with no proxy-to-proxy readings to learn from yet, look again this soon
 # shortcut: the oldest answers fall off, and out of the counts; keep running totals once a house answers this many.
 KEEP_ANSWERS = 2000
+KEEP_QUESTIONS = 200    # of all things together: a notification may be answered days later
 ANSWERS = ("published", "shadow", "neither")        # what a person may say
 COUNTED = {"published": "published_right", "shadow": "shadow_right", "neither": "neither", "both": "both_right"}   # a pin may say both
 
@@ -88,18 +89,19 @@ class Answers:
     """What was asked, and what people said."""
 
     def __init__(self):
-        self.asked, self.answers, self.questions = 0, [], {}
+        self.asked, self.answers = 0, []
+        self.questions = []   # oldest first: {"thing", "t": the second it was asked, "published", "shadow"}
 
     def load(self, stored):
         """What was stored; whatever is not as this module writes it is left out."""
         stored = stored if isinstance(stored, dict) else {}
         asked, answers, questions = stored.get("asked"), stored.get("answers"), stored.get("questions")
         self.asked = asked if isinstance(asked, int) and not isinstance(asked, bool) else 0
-        self.answers = [a for a in answers if isinstance(a, dict) and a.get("answer") in COUNTED][-KEEP_ANSWERS:] if isinstance(answers, list) else []
-        self.questions = {k: q for k, q in questions.items() if isinstance(q, dict) and _both(q) and "t" in q} if isinstance(questions, dict) else {}
+        self.answers = [a for a in answers if isinstance(a, dict) and isinstance(a.get("answer"), str) and a["answer"] in COUNTED][-KEEP_ANSWERS:] if isinstance(answers, list) else []
+        self.questions = [q for q in questions if isinstance(q, dict) and _both(q) and isinstance(q.get("t"), int)][-KEEP_QUESTIONS:] if isinstance(questions, list) else []
 
     def stored(self):
-        return {"asked": self.asked, "answers": list(self.answers), "questions": dict(self.questions)}
+        return {"asked": self.asked, "answers": list(self.answers), "questions": list(self.questions)}
 
     def counts(self):
         said = Counter(a["answer"] for a in self.answers)
@@ -107,7 +109,11 @@ class Answers:
 
     def ask(self, thing, said):
         self.asked += 1
-        self.questions[thing] = said
+        self.questions = [*self.questions, {**said, "thing": thing}][-KEEP_QUESTIONS:]
+
+    def question(self, thing, asked=None):
+        """The question about ``thing`` asked at ``asked``, else the last one; None without."""
+        return next((q for q in reversed(self.questions) if q.get("thing") == thing and asked in (None, q["t"])), None)
 
     def add(self, thing, answer, said, **where):
         self.answers = [*self.answers, {"t": time.time(), "thing": thing, "answer": answer,
@@ -134,11 +140,25 @@ class Shadow:
         self._again_at = 0.0
         self._task = None
         self._failed = False
+        self._saving = None      # the task keeping the last question asked
+        self._unread = False     # the store could not be read: it is not written over
 
     # --- The model ---
 
     def refresh(self, hass, state, layout, version):
         """Once a cycle: make the model again for another plan and every hour, off the loop. The old one serves meanwhile."""
+        try:
+            self._refresh(hass, state, layout, version)
+        except Exception:  # noqa: BLE001 - the cycle comes first; the next one tries again
+            self._made = None
+            self._unbuilt()
+
+    def _unbuilt(self):
+        if not self._failed:
+            self._failed = True
+            _LOGGER.exception("The shadow floor model could not be built")
+
+    def _refresh(self, hass, state, layout, version):
         core = _core()
         kind = core._tuning(layout, "shadow_model")
         if kind == "off":
@@ -164,9 +184,7 @@ class Shadow:
             self._failed = False
         except Exception:  # noqa: BLE001 - no model, no shadow
             model = None
-            if not self._failed:
-                self._failed = True
-                _LOGGER.exception("The shadow floor model could not be built")
+            self._unbuilt()
         if self._made == made:
             self.model = model
 
@@ -190,6 +208,12 @@ class Shadow:
         self.said.pop(entity, None)
         state.shadow.pop(entity, None)
         _LOGGER.error("No more shadow floor for %s until Sextant restarts", entity, exc_info=error)
+
+    def forget(self, entity):
+        """The thing is gone, or goes by another name now: what was said and asked of it is not the next one's of that name."""
+        self.said.pop(entity, None)
+        self.quiet.discard(entity)
+        self.answers.questions = [q for q in self.answers.questions if q.get("thing") != entity]
 
     # --- The election ---
 
@@ -215,6 +239,10 @@ class Shadow:
     def _elect(self, own, c, answer):
         core, entity = _core(), c.entity
         own.answer = answer
+        while own.rooms and c.now - own.rooms[0][0] > ROOM_SECS:
+            own.rooms.popleft()
+        if not own.rooms:
+            own.room = None
         # The holds that come of the live floor's room hold the shadow while it is on that floor; the collar's always does.
         same = own.floor == own.incumbent
         incumbent = c.incumbent if same else own.floor
@@ -246,8 +274,6 @@ class Shadow:
             own.rooms.clear()
         if floor in answer:
             own.rooms.append((c.now, answer[floor][3]))
-        while own.rooms and c.now - own.rooms[0][0] > ROOM_SECS:
-            own.rooms.popleft()
         if own.rooms:
             own.room = Counter(room for _t, room in reversed(own.rooms)).most_common(1)[0][0]   # the later of two level ones
 
@@ -278,18 +304,19 @@ class Shadow:
         if floor == own.floor:
             own.apart = None
             return
-        if own.apart is None or now - own.apart[1] > GAP_SECS:
+        if own.apart is None or now - own.apart[1] > self._gap(now):
             own.apart = [now, now, False]
         own.apart[1] = now
         if own.apart[2] or now - own.apart[0] < ASK_SECS:
             return
         own.apart[2] = True
-        last = self.answers.questions.get(entity)
-        self.answers.ask(entity, said)
+        last, asked = self.answers.question(entity), int(now)
+        self.answers.ask(entity, {**said, "t": asked})
         hass.bus.async_fire(EVENT, {"thing": entity, "published_floor": floor, "published_room": room,
                                     "shadow_floor": own.floor, "shadow_room": own.room,
+                                    "question": asked,                              # which one it is, for the answer
                                     "last_asked": last["t"] if last else None})   # for whoever limits how often a person is asked
-        hass.async_create_task(save_shadow(hass, self.answers.stored()))
+        self._saving = hass.async_create_task(self._save(hass))
 
     def show(self, hass):
         """The counts, on their sensor."""
@@ -298,15 +325,44 @@ class Shadow:
 
     # --- What people say ---
 
-    def _said_now(self, thing):
-        said = self.said.get(thing)
-        return said if said is not None and time.time() - said["t"] <= GAP_SECS else None
+    async def load(self, hass):
+        """The answers kept before a restart. A store that cannot be read is left as it is, and nothing is kept this run."""
+        try:
+            stored = await load_shadow(hass)
+            self._unread = stored is None
+            self.answers.load(stored)
+        except Exception:  # noqa: BLE001 - Sextant starts without them
+            self._unread = True
+            _LOGGER.exception("The shadow floor's answers could not be read")
 
-    async def answered(self, hass, thing, answer) -> bool:
-        """Keep a person's answer about ``thing``: to the last question asked, else to what the two say now. False with neither.
+    async def _save(self, hass):
+        if self._unread:
+            return
+        try:
+            await save_shadow(hass, self.answers.stored())
+        except Exception as e:  # noqa: BLE001 - a pin or a question stands without it, and the next save keeps this one too
+            _LOGGER.warning("Could not save the shadow floor's answers: %s", e)
 
-        A second answer to one question takes the place of the first."""
-        question, now = self.answers.questions.get(thing), self._said_now(thing)
+    async def close(self):
+        """Before an unload: what was asked last must be on disk when the next setup reads it."""
+        if self._saving is not None:
+            await self._saving
+
+    @staticmethod
+    def _gap(now):
+        return GAP_SECS + _core().cycle_interval(now)
+
+    def said_now(self, thing):
+        """What the two say of ``thing``, None when it was not placed lately."""
+        said, now = self.said.get(thing), time.time()
+        return said if said is not None and now - said["t"] <= self._gap(now) else None
+
+    async def answered(self, hass, thing, answer, asked=None) -> bool:
+        """Keep a person's answer about ``thing``: to the question asked at ``asked``, else to the last one, else to what
+        the two say now. False with nothing to answer. A second answer to one question takes the place of the first."""
+        question, now = self.answers.question(thing, asked), None if asked is not None else self.said_now(thing)
+        if question is None and asked is not None:
+            return False
         if now is not None and _floors(now)[0] == _floors(now)[1]:
             now = None
         done = question is not None and any(a.get("question") == question["t"] and a.get("thing") == thing for a in self.answers.answers)
@@ -317,22 +373,21 @@ class Shadow:
         else:
             self.answers.answers = [a for a in self.answers.answers if a.get("question") != question["t"] or a.get("thing") != thing]
             self.answers.add(thing, answer, question, question=question["t"])
-        await save_shadow(hass, self.answers.stored())
+        await self._save(hass)
         return True
 
-    async def pinned(self, hass, mark):
-        """A pin saved by hand says where the thing is: an answer, if the shadow has placed it just now."""
-        said = self._said_now(mark["entity"])
+    async def pinned(self, hass, mark, said):
+        """A pin saved by hand says where the thing is: an answer to ``said``, what the two said as it was made."""
         if said is None:
             return
         published, shadow = (floor == mark["floor"] for floor in _floors(said))
         self.answers.add(mark["entity"], "both" if published and shadow else "published" if published else "shadow" if shadow else "neither",
                          said, pin=mark["id"])
-        await save_shadow(hass, self.answers.stored())
+        await self._save(hass)
 
     async def unpinned(self, hass, mark_id):
         """The pin was deleted: a slip of the finger is no answer."""
         kept = [a for a in self.answers.answers if a.get("pin") != mark_id]
         if len(kept) < len(self.answers.answers):
             self.answers.answers = kept
-            await save_shadow(hass, self.answers.stored())
+            await self._save(hass)

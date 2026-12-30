@@ -699,6 +699,7 @@ async def ws_truth_mark(hass, connection, msg):
         if core._frame_epoch.get(msg["floor"]) != epoch:
             return _error(connection, msg, f"{msg['floor']} was just moved onto a new plan; reload the page and pin it again")
         samples, moved_t = truth_mod.pin_samples(core._truth_buffer, msg["entity"], msg["floor"], since)
+        said = core._shadow_floor.said_now(msg["entity"])   # now: a cycle may end while the pin is saved
         if len(samples) < truth_mod.MIN_SAMPLES:
             why = f"You moved {round(time.time() - moved_t)}s ago - hold still a bit longer" if moved_t else "Wait a minute with it in place"
             return _error(connection, msg, f"{why} ({len(samples)} cycle(s) placed this thing on {msg['floor']} since, need {truth_mod.MIN_SAMPLES})")
@@ -721,7 +722,7 @@ async def ws_truth_mark(hass, connection, msg):
             store.setdefault("marks", []).append(mark)
             await save_truth(hass, store)
             await core._replace_truth_marks(hass, store.get("marks", []))
-            await core._shadow_floor.pinned(hass, mark)   # it says which of the two floors was right (shadow.py)
+            await core._shadow_floor.pinned(hass, mark, said)   # it says which of the two floors was right (shadow.py)
     rows = await _evaluate_mark(hass, core, mark)
     connection.send_result(msg["id"], {"mark": _mark_public(mark), "rows": rows, "current_weight": _current_weight(core, get_layout(hass), mark["entity"])})
 

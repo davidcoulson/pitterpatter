@@ -24,6 +24,10 @@ NOW, GAP = 1_800_000_000.0, 30.0
 THINGS = ("x", "other", "back", "late", "x")   # whose the n-th values are; the last are what "x" comes to hold after the save
 
 
+def _shadow_election(floor):
+    return types.SimpleNamespace(floor=floor, room=None, answer={}, apart=None, incumbent=floor)
+
+
 def _seeds(n):
     """The n-th thing's (or door's) entry in every table, each unlike its neighbours' and unlike the other things'."""
     floor, room = ("F", "Up", "Loft", "Cellar", "Annex")[n], ("Kitchen", "Study", "Bedroom", "Dining", "Hall")[n]
@@ -72,6 +76,7 @@ def _seeds(n):
         "habits_step": (at - 26, at - 27, f"{floor}|{room}"),
         "habits": {"wd14": {"at": at - 28, "z": {f"{floor}|{room}": 100.0}}},
         "released": True,
+        "shadow": _shadow_election(floor),
     }
     beside = {   # no election state, but kept, forgotten or carried with it. These stay names of the module
         "last_seen": {"zone": room, "spot": "Couch", "floor": floor, "updated": at - 31, "cords": [100.0, 200.0]},

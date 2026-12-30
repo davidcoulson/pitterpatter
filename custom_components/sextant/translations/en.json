@@ -352,6 +352,10 @@
         "answer": {
           "name": "Answer",
           "description": "published: the floor Sextant shows is right. shadow: the shadow's floor is right. neither: it was somewhere else."
+        },
+        "question": {
+          "name": "Question",
+          "description": "Which question this answers, as the event gives it in question. Without it the answer goes with the last question asked about the thing."
         }
       }
     }

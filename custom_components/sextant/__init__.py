@@ -73,7 +73,6 @@ from .storage import (
     load_fp_gains,
     load_fp_refs,
     load_habits,
-    load_shadow,
     load_kpi_baselines,
     load_layout,
     load_runtime,
@@ -4632,6 +4631,7 @@ def _forget_thing_state(ent, keep_sighting=False):
         for key in [k for k in _adverts_held if k[1] == ent]:
             del _adverts_held[key]
         hooks.forget(_engine.hooks, ent)
+        _shadow_floor.forget(ent)
 
 
 def release_thing(hass, ent):
@@ -5053,10 +5053,11 @@ def _sensor_is_live(hass, entity_id):
 # on the location sensors in 2026.10.20.6 it undid the saving - 33 sensors
 # rewritten every cycle, 190k recorder rows a day - so it rides with
 # last_heard: written at once when anything else changes, otherwise topped
-# up with it every LAST_HEARD_WRITE_S.
+# up with it every LAST_HEARD_WRITE_S. So do the shadow's floor and room
+# (shadow.py), which must cost no write the published ones would not make.
 LAST_HEARD_WRITE_S = 300.0
 LAST_HEARD_SENSOR_SUFFIX = "_sextant_location"
-NOISY_ATTRIBUTES = frozenset({"last_heard", *FIT_ATTRIBUTES})
+NOISY_ATTRIBUTES = frozenset({"last_heard", *FIT_ATTRIBUTES, "shadow_floor", "shadow_room"})
 _NOT_WRITTEN = object()
 
 
@@ -9900,11 +9901,12 @@ def _register_calibration_services(hass) -> None:
     async_register_admin_service(hass, DOMAIN, "release", _release, schema=vol.Schema({vol.Required("thing"): cv.string}))
 
     async def _shadow_answer(call: ServiceCall) -> None:
-        if not await _shadow_floor.answered(hass, call.data["thing"], call.data["answer"]):
+        if not await _shadow_floor.answered(hass, call.data["thing"], call.data["answer"], call.data.get("question")):
             raise HomeAssistantError(f"sextant.shadow_answer: there is nothing to answer about {call.data['thing']!r}", translation_domain=DOMAIN, translation_key="no_shadow_question", translation_placeholders={"thing": repr(call.data["thing"])})
 
     async_register_admin_service(hass, DOMAIN, "shadow_answer", _shadow_answer, schema=vol.Schema({
-        vol.Required("thing"): cv.string, vol.Required("answer"): vol.In(shadow_mod.ANSWERS)}))
+        vol.Required("thing"): cv.string, vol.Required("answer"): vol.In(shadow_mod.ANSWERS),
+        vol.Optional("question"): vol.Coerce(int)}))
 
 
 def _addon_of(integration: str) -> str | None:
@@ -10653,6 +10655,7 @@ async def async_unload_entry(hass: HomeAssistant, entry):
     _stop_loops(hass)
     await cycle_recorder.async_close(hass)   # before anything below can return early
     await _save_runtime(hass, final=True)
+    await _shadow_floor.close()
     # The cancelled loop flushes the election log only at the end of a cycle.
     try:
         layout = get_layout(hass)
@@ -10730,7 +10733,6 @@ async def _start_engine(hass):
     # Its own step: a failure above must not leave the saved references unread and overwritable.
     _set_pending_fp_refs(await load_fp_refs(hass))
     _engine.habits = habits_mod.clean(await load_habits(hass))
-    _shadow_floor.answers.load(await load_shadow(hass))
     global _local_tz
     try:
         from homeassistant.util import dt as dt_util
@@ -10738,6 +10740,7 @@ async def _start_engine(hass):
     except Exception:  # noqa: BLE001
         _local_tz = None
     await _restore_runtime(hass)
+    await _shadow_floor.load(hass)   # after it: a slow read must not make the saved elections too old to take back
 
 
 async def _check_bermuda(hass) -> None:

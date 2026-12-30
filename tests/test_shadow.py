@@ -8,7 +8,7 @@ import pytest
 import sextant
 import sextant.shadow as shadow
 from conftest import make_hass
-from sextant import engine_state
+from sextant import engine_state, storage
 from sextant.storage import load_shadow, save_shadow
 
 LAYOUT = {"floor": [{"name": name, "scale": 100.0, "receivers": [], "zones": []} for name in ("F", "Up")]}
@@ -142,6 +142,15 @@ def test_the_room_is_the_one_the_spot_was_in_most_of_the_last_half_minute(clock)
 
 # --- What it says, and when it asks ---
 
+def test_a_room_no_spot_speaks_for_any_more_is_not_kept(clock):
+    runner, state = shadow.Shadow(), engine_state.EngineState()
+    _cycle(runner, state, UP, clock, F=0.4, Up=0.6)
+    assert state.shadow["x"].room is not None
+    for _ in range(4):
+        _cycle(runner, state, {}, clock, F=0.4, Up=0.6)
+    assert state.shadow["x"].room is None
+
+
 def _apart(runner, state, hass, clock, secs, step=10.0, floor="F", room="Kitchen"):
     for _ in range(int(secs / step)):
         clock["t"] += step
@@ -174,13 +183,23 @@ def test_one_event_a_spell_after_five_minutes_apart(differing, clock):
     assert hass.events == []
     _apart(runner, state, hass, clock, 10)
     assert hass.events == [("sextant_shadow_disagrees", {"thing": "x", "published_floor": "F", "published_room": "Kitchen",
-                                                         "shadow_floor": "Up", "shadow_room": "Office", "last_asked": None})]
-    asked = runner.answers.questions["x"]["t"]
+                                                         "shadow_floor": "Up", "shadow_room": "Office", "question": int(clock["t"]), "last_asked": None})]
+    asked = int(clock["t"])
     _apart(runner, state, hass, clock, 3600)
     assert len(hass.events) == 1 and runner.answers.counts()["asked"] == 1
     _apart(runner, state, hass, clock, 10, floor="Up", room="Office")   # they agree: the spell is over
     _apart(runner, state, hass, clock, 400)
     assert len(hass.events) == 2 and hass.events[1][1]["last_asked"] == asked
+
+
+def test_a_long_update_interval_is_no_gap(differing, clock, monkeypatch):
+    hass, state, runner = differing
+    monkeypatch.setattr(sextant, "cycle_interval", lambda _now=None: 120)
+    _apart(runner, state, hass, clock, 500, step=121.0)
+    assert len(hass.events) == 1
+    assert runner.said_now("x") is not None
+    clock["t"] += 121
+    assert runner.said_now("x") is not None, "the newest there is"
 
 
 def test_a_thing_outside_is_on_neither_floor(differing, clock):
@@ -203,6 +222,10 @@ def test_a_thing_not_placed_for_a_while_starts_its_five_minutes_again(differing,
 
 # --- Answers ---
 
+def _pin(runner, hass, number, floor, thing="x"):
+    asyncio.run(runner.pinned(hass, {"id": number, "entity": thing, "floor": floor}, runner.said_now(thing)))
+
+
 def _answered(runner):
     return {k: v for k, v in runner.answers.counts().items() if v}
 
@@ -217,6 +240,23 @@ def test_an_answer_goes_with_the_question_asked_not_with_what_is_said_by_then(di
     (kept,) = runner.answers.answers
     assert kept["published"] == {"floor": "F", "room": "Kitchen"} and kept["shadow"] == {"floor": "Up", "room": "Office"}
     assert _answered(runner) == {"asked": 1, "shadow_right": 1}
+
+
+def test_an_answer_that_names_its_question_goes_with_that_one(differing, clock):
+    hass, state, runner = differing
+    own = state.shadow["x"]
+    _apart(runner, state, hass, clock, 320)
+    _apart(runner, state, hass, clock, 10, floor="Up", room="Office")     # they agree
+    own.floor, own.room = "F", "Hall"                                     # and differ again, the other way round
+    _apart(runner, state, hass, clock, 320, floor="Up", room="Office")
+    first, second = (event["question"] for _name, event in hass.events)
+    assert asyncio.run(runner.answered(hass, "x", "published", first)) is True
+    assert [(a["question"], a["published"]["floor"]) for a in runner.answers.answers] == [(first, "F")]
+    asyncio.run(runner.answered(hass, "x", "shadow", second))
+    asyncio.run(runner.answered(hass, "x", "shadow", first))              # thought better of it
+    assert _answered(runner) == {"asked": 2, "shadow_right": 2}
+    assert asyncio.run(runner.answered(hass, "x", "shadow", first - 1)) is False
+    assert asyncio.run(runner.answered(hass, "y", "shadow", first)) is False
 
 
 def test_two_people_answering_one_question_are_one_answer_the_last(differing, clock):
@@ -241,7 +281,7 @@ def test_an_answer_nobody_was_asked_for_needs_two_floors_that_differ(differing, 
 def test_a_pin_is_an_answer(differing, clock, floor, count):
     hass, state, runner = differing
     _apart(runner, state, hass, clock, 20)
-    asyncio.run(runner.pinned(hass, {"id": 7, "entity": "x", "floor": floor}))
+    _pin(runner, hass, 7, floor)
     assert _answered(runner) == {count: 1}
     asyncio.run(runner.unpinned(hass, 7))
     assert _answered(runner) == {}
@@ -250,36 +290,96 @@ def test_a_pin_is_an_answer(differing, clock, floor, count):
 def test_a_pin_both_have_right_is_counted_apart(differing, clock):
     hass, state, runner = differing
     _apart(runner, state, hass, clock, 20, floor="Up", room="Office")
-    asyncio.run(runner.pinned(hass, {"id": 7, "entity": "x", "floor": "Up"}))
+    _pin(runner, hass, 7, "Up")
     assert _answered(runner) == {"both_right": 1}
 
 
 def test_a_pin_of_a_thing_the_shadow_has_not_placed_lately_is_no_answer(differing, clock):
     hass, state, runner = differing
-    asyncio.run(runner.pinned(hass, {"id": 1, "entity": "x", "floor": "F"}))
+    _pin(runner, hass, 1, "F")
     _apart(runner, state, hass, clock, 20)
     clock["t"] += 300
-    asyncio.run(runner.pinned(hass, {"id": 2, "entity": "x", "floor": "F"}))
-    asyncio.run(runner.pinned(hass, {"id": 3, "entity": "y", "floor": "F"}))
+    _pin(runner, hass, 2, "F")
+    _pin(runner, hass, 3, "F", thing="y")
     assert _answered(runner) == {}
 
 
 def test_answers_and_the_open_question_survive_a_restart(differing, clock):
     hass, state, runner = differing
     _apart(runner, state, hass, clock, 320)
-    asyncio.run(runner.pinned(hass, {"id": 7, "entity": "x", "floor": "Up"}))
+    _pin(runner, hass, 7, "Up")
     again = shadow.Shadow()
-    again.answers.load(asyncio.run(load_shadow(hass)))
+    asyncio.run(again.load(hass))
     assert again.answers.counts() == runner.answers.counts() and _answered(again) == {"asked": 1, "shadow_right": 1}
     assert asyncio.run(again.answered(hass, "x", "published")) is True
     assert _answered(again) == {"asked": 1, "shadow_right": 1, "published_right": 1}
 
 
-@pytest.mark.parametrize("stored", [None, [], {"asked": "3", "answers": {}, "questions": []}, {"answers": [1, {"answer": "maybe"}]}])
+@pytest.mark.parametrize("stored", [None, [], {"asked": "3", "answers": {}, "questions": []}, {"answers": [1, {"answer": "maybe"}, {"answer": []}]},
+                                    {"questions": [1, {"thing": "x", "t": "now", "published": {}, "shadow": {}}, {"thing": "x", "t": 1, "published": {}}]}])
 def test_a_damaged_store_starts_empty(stored):
     runner = shadow.Shadow()
     runner.answers.load(stored)
-    assert _answered(runner) == {}
+    assert _answered(runner) == {} and runner.answers.questions == []
+
+
+def test_a_store_that_could_not_be_read_is_not_written_over(differing, clock, monkeypatch):
+    hass, state, runner = differing
+    asyncio.run(save_shadow(hass, {"asked": 9}))
+
+    async def unread():
+        raise OSError("busy")
+
+    monkeypatch.setattr(storage._shadow_store(hass), "async_load", unread)
+    asyncio.run(runner.load(hass))
+    monkeypatch.undo()
+    asyncio.run(runner.pinned(hass, {"id": 7, "entity": "x", "floor": "Up"}, {"t": 1, "published": {"floor": "F"}, "shadow": {"floor": "Up"}}))
+    assert _answered(runner) == {"shadow_right": 1}, "counted while it runs"
+    assert asyncio.run(load_shadow(hass)) == {"asked": 9}
+
+
+def test_a_failed_save_costs_the_pin_nothing_and_the_next_one_keeps_both(differing, clock, monkeypatch, caplog):
+    hass, state, runner = differing
+    _apart(runner, state, hass, clock, 20)
+
+    async def full(*_a):
+        raise OSError("disk full")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(shadow, "save_shadow", full)
+        _pin(runner, hass, 7, "Up")
+    assert "disk full" in caplog.text
+    _pin(runner, hass, 8, "Up")
+    assert len(asyncio.run(load_shadow(hass))["answers"]) == 2
+
+
+def test_an_unload_waits_for_the_question_being_saved(differing, clock):
+    hass, state, runner = differing
+
+    async def evening():
+        hass.async_create_task = asyncio.ensure_future
+        _apart(runner, state, hass, clock, 320)
+        await runner.close()
+
+    asyncio.run(evening())
+    assert asyncio.run(load_shadow(hass))["asked"] == 1
+
+
+def test_a_thing_forgotten_leaves_nothing_for_the_next_of_its_name(differing, clock, monkeypatch):
+    hass, state, runner = differing
+    _apart(runner, state, hass, clock, 320)
+    runner.quiet.add("x")
+    monkeypatch.setattr(sextant, "_shadow_floor", runner)
+    sextant._forget_thing_state("x")
+    assert runner.said == {} and runner.quiet == set() and runner.answers.questions == []
+
+
+def test_only_so_many_questions_are_kept(clock):
+    answers = shadow.Answers()
+    for n in range(shadow.KEEP_QUESTIONS + 5):
+        answers.ask(f"t{n}", {"t": n, "published": {}, "shadow": {}})
+    assert len(answers.questions) == shadow.KEEP_QUESTIONS and answers.question("t0") is None
+    assert answers.question(f"t{n}")["t"] == n
 
 
 def test_only_the_newest_answers_are_kept(differing):
@@ -387,6 +487,26 @@ def test_a_model_that_cannot_be_built_is_said_once(models, clock, monkeypatch, c
         runner.refresh(house.hass, state, _on(), version)
         house.run()
     assert runner.model is None and caplog.text.count("could not be built") == 1
+
+
+@pytest.mark.parametrize("what", ["vectors", "task"])
+def test_what_keeps_a_model_from_being_ordered_costs_the_cycle_nothing_and_is_tried_again(models, clock, monkeypatch, caplog, what):
+    house, state, runner = _House(), engine_state.EngineState(), shadow.Shadow()
+
+    def broken(*_a, **_kw):
+        raise RuntimeError("no")
+
+    with monkeypatch.context() as patch:
+        if what == "vectors":
+            patch.setattr(sextant._fingerprint_db, "vectors", broken)
+        else:
+            patch.setattr(house.hass, "async_create_background_task", broken)
+        for _ in range(3):
+            runner.refresh(house.hass, state, _on(), 1)
+    assert caplog.text.count("could not be built") == 1
+    runner.refresh(house.hass, state, _on(), 1)
+    house.run()
+    assert runner.model is not None
 
 
 def test_an_error_quiets_the_shadow_of_that_thing_alone_and_is_said_once(clock, caplog):

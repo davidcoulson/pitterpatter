@@ -495,6 +495,7 @@ class SextantShadowAnswersSensor(SextantPeopleHomeSensor):
     """How often the shadow floor asked (sextant_shadow_disagrees); the attributes count the answers by who was right."""
 
     _attr_icon = "mdi:scale-balance"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(self):
         super().__init__()

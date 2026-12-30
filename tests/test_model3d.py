@@ -148,3 +148,39 @@ def test_a_spot_between_rooms_is_in_the_nearest_one():
     layout["floor"][0]["zones"] = [_room("Kitchen", 0, 0, 5.5, D), _room("Hall", 6.2, 0, W, D)]
     rooms = m3.Model(layout, {}).floors[0]
     assert rooms.room(5.7, 4) == "Kitchen" and rooms.room(6.1, 4) == "Hall" and rooms.room(3, 3) == "Kitchen"
+
+
+def test_a_floor_with_no_room_for_a_spot_is_left_out_and_the_others_answer():
+    layout = _layout()
+    layout["floor"].append(_floor("Loft", 2, [_room("Nook", 0, 0, 0.1, 0.1)]))
+    answer = m3.Model(layout, {}).solve(_at("down", 3, 5))
+    assert answer and "Loft" not in answer
+
+
+def test_a_plan_with_the_wrong_scale_is_refused_not_worked_out():
+    layout = _layout()
+    layout["floor"][0]["zones"] = [_room("Field", 0, 0, 3000, 3000)]
+    with pytest.raises(ValueError, match="scale"):
+        m3.Model(layout, {})
+
+
+def test_a_thing_on_the_floor_itself_is_above_the_slab():
+    model = m3.Model(_layout(), {})
+    raw = _at("up", 3, 3, h=0.0)
+    on, over = (model.solve(raw, height=h)["up"][0] for h in (0.0, 0.001))
+    assert on == pytest.approx(over, abs=1e-3)
+
+
+def test_a_reading_beyond_all_numbers_is_no_reading():
+    layout, raw = _layout(), _at("down", 3, 5)
+    key = next(iter(raw))
+    for floor in layout["floor"]:
+        for proxy in floor["receivers"]:
+            proxy["correction"] = 2.0
+    wild = m3.Model(layout, {}).solve({**raw, key: 1e308})
+    assert wild == m3.Model(layout, {}).solve({k: v for k, v in raw.items() if k != key})
+
+
+def test_readings_that_weigh_nothing_say_nothing():
+    raw = _at("down", 3, 5)
+    assert m3.Model(_layout(), {}).solve(raw, dict.fromkeys(raw, 0.0)) == {}

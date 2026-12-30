@@ -51,23 +51,15 @@ def evenings(tmp_path_factory):
 
 
 def _published(lines):
-    """Per entity, what it said in turn: without the shadow's own, and without the attributes that ride along with any other write."""
-    said = {}
-    for line in lines:
-        if line.get("k") != "state" or line["e"] == SHADOW_ANSWERS_ENTITY_ID:
-            continue
-        attrs = {k: v for k, v in (line.get("extra_state_attributes") or {}).items()
-                 if k not in ADDED and k not in sextant.FIT_ATTRIBUTES and k != "last_heard"}
-        now, seen = (line.get("state"), attrs), said.setdefault(line["e"], [])
-        if not seen or seen[-1] != now:
-            seen.append(now)
-    return said
+    """Every state written, when and with all it said, but for the shadow's own."""
+    return [{**line, "extra_state_attributes": {k: v for k, v in (line.get("extra_state_attributes") or {}).items() if k not in ADDED}}
+            for line in lines if line.get("k") == "state" and line["e"] != SHADOW_ANSWERS_ENTITY_ID]
 
 
 @pytest.mark.parametrize("mode", ["3d", "upstairs", "broken"])
 def test_with_the_shadow_on_everything_else_is_as_it_was(evenings, mode):
     off, on = evenings["off"], evenings[mode]
-    assert len(_published(off["lines"])) > 20
+    assert len({line["e"] for line in _published(off["lines"])}) > 20
     assert _published(on["lines"]) == _published(off["lines"])
     assert on["runtime"] == off["runtime"], "the elections, the filters and the rooms as they are kept for a restart"
     assert [{k: v for k, v in row.items() if k != "shadow"} for row in on["log"]] == off["log"] != []
@@ -148,6 +140,11 @@ def test_saving_a_pin_is_an_answer_and_deleting_it_takes_the_answer_back(tmp_pat
     run(storage.save_layout(hass, {"floor": [{"name": "Up", "scale": 100.0, "receivers": [], "subzones": [], "zones": [zone]}]}))
     monkeypatch.setattr(ws, "_evaluate_mark", _no_rows)
     monkeypatch.setattr(ws.truth_mod, "pin_samples", lambda *_a: ([{"t": n} for n in range(20)], None))
+
+    async def moved_on(_hass, _marks):   # a cycle ends while the pin is being saved, and the two now say otherwise
+        runner.said["meg"] = {**runner.said["meg"], "published": {"floor": "Up", "room": "Bedroom"}, "shadow": {"floor": "F", "room": "Kitchen"}}
+
+    monkeypatch.setattr(sextant, "_replace_truth_marks", moved_on)
     sent = []
     connection = types.SimpleNamespace(send_result=lambda _id, answer: sent.append(answer), send_error=lambda *a: sent.append(a))
     _apart(runner)
@@ -189,3 +186,30 @@ if __name__ == "__main__":   # test_shadow_cycle.py <folder> <mode>: the evening
     cycle_house.house = _overheard
     lived = asyncio.run(cycle_house.live_evening(folder))
     Path(folder, "evening.json").write_text(cycle_standin.text({"runtime": lived[0], "lines": lines, "log": kept}))
+
+
+def test_the_answers_are_read_after_the_elections_are_restored(monkeypatch, runner):
+    """A slow read must not make the saved elections too old to take back."""
+    order = []
+
+    def noted(name, answer=None):
+        async def step(*_a, **_kw):
+            order.append(name)
+            return answer
+        return step
+
+    monkeypatch.setattr(sextant, "_restore_runtime", noted("runtime"))
+    monkeypatch.setattr(shadow, "load_shadow", noted("shadow", {}))
+    monkeypatch.setattr(sextant, "load_fp_refs", noted("refs", {}))
+    run(sextant._start_engine(make_hass()))
+    assert order == ["refs", "runtime", "shadow"]
+
+
+def test_the_service_answers_the_question_it_names(tmp_path, runner):
+    hass, handlers = _hass(tmp_path)
+    runner.answers.ask("meg", {"t": 100, "published": {"floor": "F"}, "shadow": {"floor": "Up"}})
+    runner.answers.ask("meg", {"t": 900, "published": {"floor": "Up"}, "shadow": {"floor": "F"}})
+    run(handlers["shadow_answer"](_Call(thing="meg", answer="shadow", question=100)))
+    assert runner.answers.answers[0]["shadow"] == {"floor": "Up"}
+    with pytest.raises(Exception, match="nothing to answer"):
+        run(handlers["shadow_answer"](_Call(thing="meg", answer="shadow", question=101)))

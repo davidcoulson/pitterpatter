@@ -30,6 +30,7 @@ CURVE_LN_M = np.log([0.5, 1.5, 3.0, 5.0, 7.3, 12.0])      # true distance
 SAME_STOREY = np.log([1.8, 2.0, 3.1, 4.4, 5.3, 6.7])      # what is read there
 THROUGH_SLAB = np.log([4.2, 4.2, 4.9, 5.5, 6.1, 7.0])     # and with a storey's floor between
 GRID_M, FINE_M = 1.0, 0.25
+MAX_FLOOR_M2 = 10_000    # a larger plan has the wrong scale, and its spots would fill the memory
 ROOM_MARGIN_M = 0.5      # a spot may be this far outside the rooms: walls, and a plan drawn a little off
 MIN_DISTANCE_M = 0.3
 FAR_M = 6.0              # a reading beyond this weighs less, by the square
@@ -62,6 +63,8 @@ class _Floor:
         self._b = np.concatenate([np.roll(c, -1, axis=0) for _r, c in rooms])
         self._starts = np.cumsum([0] + [len(c) for _r, c in rooms[:-1]])
         (x0, y0), (x1, y1) = self._a.min(axis=0) - ROOM_MARGIN_M, self._a.max(axis=0) + ROOM_MARGIN_M
+        if not (x1 - x0) * (y1 - y0) <= MAX_FLOOR_M2:
+            raise ValueError(f"{name} is {x1 - x0:.0f} by {y1 - y0:.0f} m by its scale")
         gx, gy = np.meshgrid(np.arange(x0, x1 + GRID_M, GRID_M), np.arange(y0, y1 + GRID_M, GRID_M))
         spots = np.c_[gx.ravel(), gy.ravel()]
         self.grid = spots[self._distances(spots).min(axis=1) < ROOM_MARGIN_M]
@@ -112,9 +115,9 @@ class Model:
             elevation = registration.elevation(floor)
             level, rooms = len(elevations), _rooms_of(floor, frame)
             elevations.append(elevation)
-            if rooms:
-                self.floors.append(_Floor(floor["name"], elevation, rooms))
-                self.floors[-1].level = level
+            if rooms and len((spots := _Floor(floor["name"], elevation, rooms)).grid):
+                spots.level = level
+                self.floors.append(spots)
             for proxy in floor.get("receivers") or []:
                 cords = proxy.get("cords") or {}
                 x, y, height = (registration._number(v) for v in (cords.get("x"), cords.get("y"), proxy.get("height")))
@@ -148,7 +151,9 @@ class Model:
         on, near, far = self._fade
         if on:   # as _close_range_correction: a stretch counts for nothing up close
             correction = np.where(correction > 1.0, correction ** np.clip((d - near) / (far - near), 0.0, 1.0), correction)
-        d = d * correction * factor
+        with np.errstate(over="ignore"):
+            d = d * correction * factor
+        n, d, w = (column[np.isfinite(d) & (w > 0)] for column in (n, d, w))
         return n, d, w * np.minimum(1.0, (FAR_M / d) ** 2)
 
     def _geometry(self, points, to):
@@ -156,7 +161,7 @@ class Model:
         away = np.sqrt(((points[:, None, :] - to[None]) ** 2).sum(-1))
         slab = np.zeros(away.shape, dtype=bool)
         for z in self._slabs:
-            slab |= (points[:, 2:3] - z) * (to[None, :, 2] - z) < 0
+            slab |= (points[:, 2:3] < z) != (to[None, :, 2] < z)
         return np.log(np.maximum(away, MIN_DISTANCE_M)), slab
 
     def _learn(self, vectors, levels):

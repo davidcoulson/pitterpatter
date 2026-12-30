@@ -271,6 +271,7 @@ def test_a_beacon_id_that_a_thing_is_named_after_is_learned_though_its_id_is_ano
 @pytest.mark.parametrize("name, value", [
     ("bermuda.async_get_tracked_devices", {_MAC: {"name": f"Private BLE Device {_OTHER_ID}", "slug": f"tag_{_OTHER_ID}", "unique_id": _MAC}}),
     ("store.layout", {"thing_names": {f"tag_{_OTHER_ID}": "Tag"}}),
+    ("store.shadow", {"questions": [{"thing": f"tag_{_OTHER_ID}", "t": 1}], "answers": [{"thing": f"tag_{_OTHER_ID}"}]}),
 ])
 def test_a_bare_key_or_uuid_in_a_name_is_learned(tmp_path, name, value):
     rec = recording(tmp_path)

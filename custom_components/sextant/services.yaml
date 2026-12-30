@@ -527,3 +527,13 @@ shadow_answer:
             - published
             - shadow
             - neither
+    question:
+      name: Question
+      description: >-
+        Which question this answers, as the event gives it in question. Without
+        it the answer goes with the last question asked about the thing.
+      example: 1798639200
+      selector:
+        number:
+          min: 0
+          mode: box
