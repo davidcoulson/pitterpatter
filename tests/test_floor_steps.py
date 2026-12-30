@@ -59,7 +59,7 @@ def test_a_dark_floor_freezes_everything_until_the_grace_ends(clock):
     state = engine_state.EngineState()
     state.last_floor["x"] = "F"
     state.floor_probability["x"] = {"F": 0.9, "Up": 0.1}
-    state.behind_since["x"] = ("F", 990.0)
+    state.behind_since["x"] = ("F", 990.0, 0.2)
     for t in (1000.0, 1000.0 + sextant.FLOOR_DARK_GRACE_S - 1):
         clock["t"] = t
         assert _elect(state, "F", Up=0.8)[0] == (None,)
@@ -85,12 +85,22 @@ def test_a_renamed_floor_is_not_held_dark(clock):
 def test_a_thing_let_out_as_the_door_shut_is_not_held_by_that_door(clock):
     state = _shut_in(at=1000.0)
     clock["t"] = 1005.0   # another floor starts to lead
-    assert _elect(state, "F", F=0.4, Up=0.5)[1].shut_in is True
+    assert _elect(state, "F", F=0.4, Up=0.6)[1].shut_in is True
     clock["t"] = 1005.0 + sextant.DOOR_OUT_LEAD_S - 1
-    assert _elect(state, "F", F=0.4, Up=0.5)[1].shut_in is True
+    assert _elect(state, "F", F=0.4, Up=0.6)[1].shut_in is True
     clock["t"] = 1005.0 + sextant.DOOR_OUT_LEAD_S
-    assert _elect(state, "F", F=0.4, Up=0.5)[1].shut_in is False
+    assert _elect(state, "F", F=0.4, Up=0.6)[1].shut_in is False
     assert "x" not in state.shut_in and state.let_out["x"] == ("F", "Kitchen", 1000.0)
+
+
+def test_a_floor_a_hair_ahead_lets_nothing_out(clock):
+    """A phone, 2026-12-29: the floor below up to 0.09 ahead for 40 s as the door shut, and it never left."""
+    state = _shut_in(at=1000.0)
+    for t in range(1005, 1105, 5):
+        clock["t"] = float(t)
+        assert _elect(state, "F", F=0.80, Up=0.89)[1].shut_in is True
+    clock["t"] = 1105.0   # once clearly ahead in the same unbroken run, it is out
+    assert _elect(state, "F", F=0.6, Up=0.8)[1].shut_in is False
 
 
 def test_the_log_holds_the_odds_from_before_this_cycle(clock):

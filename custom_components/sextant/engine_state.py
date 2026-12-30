@@ -69,7 +69,7 @@ class EngineState:
         self.let_out = {}   # entity -> the shut_in entry _door_let_out ended: that shutting does not shut it in again
         self.away_since = {}   # entity -> when a thing shut in a room was first placed out of it (see DOOR_BACK_S)
         self.held_out = {}   # entity -> [floor, room, since, last]: read inside that shut room while kept out of it (DOOR_HELD_MIN_S)
-        self.behind_since = {}   # entity -> (floor, since): another floor's raw score has led this one every cycle since
+        self.behind_since = {}   # entity -> (floor, since, largest lead): another floor's raw score has led this one every cycle since
         self.door_out = {}   # pet -> (its shut_in entry, when first seen shut in, [(t, outside, collar moving)] over door_pet_out_secs)
         self.worn_read = {}   # watch -> (worn: True, False or None, when the person stage last read it), for _phone_with_watch_out
         # Kept by door or for good, so in neither RELEASE nor IDENTITY from here on.

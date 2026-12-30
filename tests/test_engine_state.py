@@ -63,7 +63,7 @@ def _seeds(n):
         "let_out": (floor, "Attic", at - 201),
         "away_since": at - 19,
         "held_out": [floor, "Attic", at - 21, at - 20],
-        "behind_since": (floor, at - 22),
+        "behind_since": (floor, at - 22, 0.2),
         "door_out": ((floor, room, at - 200), at - 199, [(at - 23, True, False)]),
         "worn_read": (True, at - 24),
         "door_seen": ("off", at - 202, True),

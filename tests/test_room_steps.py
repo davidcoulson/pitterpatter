@@ -74,6 +74,26 @@ def test_a_phone_with_no_room_yet_is_let_in_before_the_first_pick(state):
     assert got == ["unknown"] * 60 + ["Hall"]   # door_let_in_secs (600 s) after the first
 
 
+def test_a_phone_wrongly_let_out_is_let_back_in_when_it_has_no_other_room(state):
+    """A phone, 2026-12-29: the floor below scored a hair higher for 40 s as the door shut, so it was let out;
+    back from a floor blip it read "unknown" for 9 h with its fix in the room."""
+    shut = {"closed": {"Hall"}, "doors_shut": {"Hall": 5.0}}
+    state.let_out["x"] = ("F", "Hall", 5.0)
+    got = [_elect(state, t, HALL, kind="phone", new_floor=t == 10, **shut) for t in range(10, 620, 10)]
+    assert got == ["unknown"] * 60 + ["Hall"]   # door_let_in_secs (600 s) after the first
+    assert "x" not in state.let_out   # it never went out: that shutting holds it again
+    _elect(state, 620, HALL, kind="phone", **shut)
+    assert state.shut_in["x"] == ("F", "Hall", 5.0)
+
+
+def test_a_phone_let_out_into_another_room_is_not_let_back_in(state):
+    shut = {"closed": {"Hall"}, "doors_shut": {"Hall": 5.0}}
+    _elect(state, 0, OFFICE, kind="phone")
+    state.let_out["x"] = ("F", "Hall", 5.0)
+    assert {_elect(state, t, HALL, kind="phone", **shut) for t in range(10, 1210, 10)} == {"Office"}
+    assert state.let_out["x"] == ("F", "Hall", 5.0)
+
+
 def test_the_room_it_is_shut_in_is_never_barred_to_it(state):
     shut = {"closed": {"Hall"}, "doors_shut": {"Hall": 5.0}}
     _elect(state, 0, HALL)
