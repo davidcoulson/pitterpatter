@@ -373,21 +373,21 @@ conditions:
     value_template: "{{ now().timestamp() - (trigger.event.data.last_asked or 0) >= 3600 }}"
 actions:
   - variables:
-      asked: "{{ trigger.event.data }}"
-      published: "{{ asked.published_room or 'somewhere' }} ({{ asked.published_floor }})"
-      shadow: "{{ asked.shadow_room or 'somewhere' }} ({{ asked.shadow_floor }})"
+      thing: "{{ trigger.event.data.thing }}"
+      published: "{{ trigger.event.data.published_room or 'somewhere' }} ({{ trigger.event.data.published_floor }})"
+      shadow: "{{ trigger.event.data.shadow_room or 'somewhere' }} ({{ trigger.event.data.shadow_floor }})"
   - action: notify.mobile_app_phone
     data:
-      title: "Where is {{ asked.thing }}?"
+      title: "Where is {{ thing }}?"
       message: "{{ published }} or {{ shadow }}?"
       data:
-        tag: "sextant-shadow-{{ asked.thing }}"
+        tag: "sextant-shadow-{{ thing }}"
         actions:
-          - action: "SEXTANT_SHADOW|published|{{ asked.thing }}"
+          - action: "SEXTANT_SHADOW|published|{{ thing }}"
             title: "{{ published }}"
-          - action: "SEXTANT_SHADOW|shadow|{{ asked.thing }}"
+          - action: "SEXTANT_SHADOW|shadow|{{ thing }}"
             title: "{{ shadow }}"
-          - action: "SEXTANT_SHADOW|neither|{{ asked.thing }}"
+          - action: "SEXTANT_SHADOW|neither|{{ thing }}"
             title: Neither
 ```
 
