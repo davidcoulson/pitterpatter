@@ -484,6 +484,23 @@ test("no row for a model with nothing to say, nor for another thing's answers", 
   assert.equal(flat(el.render()), bare);
 });
 
+test("no model rows beside a thing that is not heard any more, though nothing has been read since", () => {
+  const el = live({ selected: "phone", row: { updated: Date.now() / 1000 - 1000 } }), bare = flat(el.render());
+  el._models = { ent: "phone", said: { published: GROUND, raw: UP } };
+  assert.equal(flat(el.render()), bare);
+});
+
+test("the radars' own pushes between two cycles do not read the models again", () => {
+  const el = live({ selected: "phone" }), asked = [];
+  el.hass = hass({ callWS: async (m) => { if (m.type === "sextant/feedback/get") asked.push(m.things); return {}; } });
+  el._map = new Proxy({}, { get: () => () => {} });
+  const push = (payload) => { const old = el.positions; el.positions = payload; el.updated(new Map([["positions", old]])); };
+  push({ ...el.positions, radar_targets: [1] });
+  assert.equal(asked.length, 0);
+  push({ positions: [...el.positions.positions] });
+  assert.equal(asked.length, 1);
+});
+
 test("the models are read again with every update while a thing is open, and a late answer about another is dropped", async () => {
   const el = live(), asked = [], answer = [];
   el.hass = hass({ callWS: (m) => (m.type === "sextant/feedback/get" ? new Promise((yes, no) => { asked.push(m.things); answer.push({ yes, no }); }) : Promise.resolve({})) });

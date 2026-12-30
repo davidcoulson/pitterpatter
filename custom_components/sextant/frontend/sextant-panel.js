@@ -1256,7 +1256,8 @@ class SextantLive extends LitElement {
     if (changed.has("_options")) this._map.setOptions(this._options);
     if (changed.has("data")) this._map.setOptions({ staleAfter: this._staleAfter() });
     if (["_options", "floor", "data", "hass"].some((k) => changed.has(k))) this._syncOverlays();
-    if (changed.has("positions") && this._selected) this._loadModels(this._selected);
+    // A radar's push between two cycles carries the last cycle's rows: nothing new to read.
+    if (changed.has("positions") && this._selected && changed.get("positions")?.positions !== this.positions?.positions) this._loadModels(this._selected);
     // A stay grows every cycle; re-read the timeline once a minute while a thing is focused.
     if (changed.has("positions") && this._selected && (!this._timeline || Date.now() - this._timeline.at > 60000)) this._loadTimeline(this._selected);
   }
@@ -1936,7 +1937,7 @@ class SextantLive extends LitElement {
                 ${this._isAdmin() && !own ? uiIconButton({ icon: "mdi:lock-open-variant-outline", title: `Release ${this._label(sel.ent)}: let go of the room and floor ${this._pn(sel.ent).subj} ${this._pn(sel.ent).is} held in (a room lock, or a door Sextant never saw open), so the next update places ${this._pn(sel.ent).obj} afresh`, onClick: () => this._release(sel.ent) }) : nothing}</dd>
               <dt>Spot</dt><dd>${sel.sub_zone && sel.sub_zone !== "unknown" ? sel.sub_zone : "—"}</dd>
               <dt>Floor</dt><dd>${sel.floor}</dd>
-              ${this._models?.ent === sel.ent ? otherModels(this._models.said).map((m) => html`<dt>${m.label}</dt><dd class=${m.differs ? "warn" : ""} title=${m.differs ? "Not where Sextant shows it" : ""}>${m.text}</dd>`) : nothing}
+              ${this._models?.ent === sel.ent && !this._state(sel).ghost ? otherModels(this._models.said).map((m) => html`<dt>${m.label}</dt><dd class=${m.differs ? "warn" : ""} title=${m.differs ? "Not where Sextant shows it" : ""}>${m.text}</dd>`) : nothing}
               ${this._liveDetails(sel)}
               ${own ? nothing : html`<dt>Proxies</dt><dd>${sel.radii?.length ?? 0} in the solve${sel.anchor ? html`<br><span class="pill ok" title=${`one proxy reads ${this._label(sel.ent)} within arm's reach and no other comes close: placed on that proxy`}>anchored to ${proxyName(this.data, sel.anchor)}</span>` : nothing}${sel.radar ? html`<br><span class="pill ok" title=${`an mmWave sensor sees someone where Bluetooth puts ${this._label(sel.ent)}: placed on the radar's target, to a few tens of centimetres`}>placed by ${sel.radar}</span>` : nothing}</dd>`}
               ${this._renderHere(sel)}
