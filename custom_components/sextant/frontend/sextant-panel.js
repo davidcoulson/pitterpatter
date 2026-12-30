@@ -724,7 +724,7 @@ class SextantLive extends LitElement {
   }
 
   _select(ent) {
-    if (ent !== this._selected) { this._truth = null; this._marking = false; this._blend = null; this._heat = null; }
+    if (ent !== this._selected) { this._truth = null; this._marking = false; this._blend = null; this._heat = null; this._models = null; }
     this._selected = ent;
     this._pushLayers();
     if (ent) {
@@ -760,9 +760,10 @@ class SextantLive extends LitElement {
 
   /** What the other floor models say of the thing, as the feedback card reads them. */
   async _loadModels(ent) {
-    let models = null;   // none, rather than old ones, when it cannot be read
-    try { models = { ent, said: (await this.hass.callWS({ type: "sextant/feedback/get", things: [ent] })).rows[0]?.said }; } catch (_e) { /* the rows are left out */ }
-    if (this._selected === ent) this._models = models;
+    const asked = this._modelsAsked = (this._modelsAsked || 0) + 1;
+    let row = null;   // none, rather than old ones, when it cannot be read
+    try { row = (await this.hass.callWS({ type: "sextant/feedback/get", things: [ent] })).rows[0]; } catch (_e) { /* the rows are left out */ }
+    if (this._selected === ent && asked === this._modelsAsked) this._models = row?.fresh ? { ent, said: row.said } : null;
   }
 
   async _loadMarks(ent) {
