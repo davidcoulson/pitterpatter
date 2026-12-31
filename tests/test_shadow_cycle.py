@@ -50,7 +50,7 @@ def _live(tmp_path, mode):
 @pytest.fixture(scope="module")
 def evenings(tmp_path_factory):
     folder = tmp_path_factory.mktemp("shadow")
-    return {mode: _live(folder, mode) for mode in ("off", "3d", "upstairs", "enabled", "broken", "silent", "barometer", "upstairs-live", "broken-live", "silent-live", "off-live", "anchored-live", "faint-live", "narrow", "narrow-live")}
+    return {mode: _live(folder, mode) for mode in ("off", "3d", "upstairs", "enabled", "broken", "silent", "barometer", "upstairs-live", "broken-live", "silent-live", "off-live", "anchored-live", "pet-live", "faint-live", "narrow", "narrow-live")}
 
 
 def _published(lines):
@@ -337,6 +337,11 @@ def test_saving_a_pin_is_an_answer_and_deleting_it_takes_the_answer_back(tmp_pat
     sextant._set_truth_marks([])
 
 
+def test_a_pets_location_sensor_says_the_model_of_its_collar(evenings):
+    collar, felix = (_fits(evenings["pet-live"]["lines"], f"sensor.{e}") for e in ("cat_sextant_location", "felix_sextant_pet_location"))
+    assert collar[-1] == felix[-1] == {"fit_model": "3d"}
+
+
 async def _no_rows(*_a, **_kw):
     return []
 
@@ -353,6 +358,8 @@ if __name__ == "__main__":   # test_shadow_cycle.py <folder> <mode>: the evening
         layout["tuning"].update(election_log_hours=24.0, **({} if mode in ("off", "barometer") else {"shadow_model": "3d"}))
         if live:   # every thing is set to the 3D model
             layout["thing_fit_models"] = dict.fromkeys(("cat", "phone", *layout.get("thing_classes", {})), "3d")
+        if mode == "pet":
+            layout["thing_owners"]["cat"], layout["thing_classes"]["cat"] = "person.felix", "cat"
         if mode == "barometer":
             layout["tuning"]["pressure_reference"], layout["thing_pressure_entity"] = "sensor.house", {"phone": "sensor.phone"}
         return layout
@@ -382,7 +389,7 @@ if __name__ == "__main__":   # test_shadow_cycle.py <folder> <mode>: the evening
         sextant._ground_floor = lambda *_a: True
         pets = sextant._pets
         sextant._pets = lambda engine: types.SimpleNamespace(**{name: getattr(pets(engine), name) for name in api.PET_CALLS} | {"outside": lambda *_a: "out"})
-    if mode in ("upstairs", "narrow", "enabled", "broken", "silent", "anchored"):
+    if mode in ("upstairs", "narrow", "enabled", "broken", "silent", "anchored", "pet"):
         shadow.MODELS["3d"] = lambda *_a, **_kw: _Upstairs(mode)
     if mode == "barometer":   # a phone upstairs, whatever Sextant says
         barometer._reading = lambda _hass, entity_id: (100000.0 + (40 - 11.8 * 3 if entity_id == "sensor.phone" else 0), sextant.time.time())
