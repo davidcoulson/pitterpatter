@@ -1,8 +1,8 @@
-[PitterPatter](../README.md) › Bermuda
+[PitterPatter](../../README.md) › [Docs](../README.md) › Bermuda
 
 # Bermuda
 
-![The Find My and Tiles page: Bermuda's global options, Find My accessories and the Tiles card](../img/screenshots/pitterpatter-bermuda.png)
+![The Find My and Tiles page: Bermuda's global options, Find My accessories and the Tiles card](../../img/screenshots/pitterpatter-bermuda.png)
 
 Bermuda's global options (reference power, attenuation, max area radius,
 max velocity, not-home timeout, update interval, smoothing samples, scanner
@@ -52,7 +52,7 @@ per rebuild, and the first find can take a few. *Not heard yet* means there
 is no sighting to start from. AirPods near their owner send a different
 advert from the Find My one; an ESPHome proxy that blocks Apple's
 manufacturer ID needs the `ble_advert_filter` component's `allow_findmy` to pass
-it ([Hardware](hardware.md#what-every-proxy-runs)).
+it ([Hardware](../start/hardware.md#what-every-proxy-runs)).
 
 **Apple phones and watches** come in through Home Assistant's Private BLE
 Device integration (their IRK) and appear in Bermuda automatically. The

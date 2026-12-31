@@ -1,4 +1,4 @@
-[PitterPatter](../README.md) › How occupancy works
+[PitterPatter](../../README.md) › [Docs](../README.md) › How occupancy works
 
 # How occupancy works
 
@@ -11,7 +11,7 @@ The house below is Larkspur Cottage. Sam works in the Study, Robin sleeps
 in the Bedroom, and Pepper the cat goes where she likes. Each room has the
 sensors drawn in it.
 
-![A sketch plan of an invented single-floor house with seven rooms. Bluetooth proxies sit in most rooms, motion sensors in the Kitchen, Lounge, Study and Bedroom, a tracking mmWave radar and a presence sensor on the Study wall, a door contact on the Bedroom door, and a TV in the Kitchen whose power draw is used as a sensor. Sam is in the Study, Robin in the Bedroom and Pepper the cat in the Lounge.](images/occupancy-house.svg)
+![A sketch plan of an invented single-floor house with seven rooms. Bluetooth proxies sit in most rooms, motion sensors in the Kitchen, Lounge, Study and Bedroom, a tracking mmWave radar and a presence sensor on the Study wall, a door contact on the Bedroom door, and a TV in the Kitchen whose power draw is used as a sensor. Sam is in the Study, Robin in the Bedroom and Pepper the cat in the Lounge.](../images/occupancy-house.svg)
 
 ## The sensors PitterPatter makes
 
@@ -44,7 +44,7 @@ radars are read (twice a second by default), each room asks one question: does a
 right now? If any source says yes, the room is on. If none does, a few
 holds can still keep it on for a while. Then the room picks a state.
 
-![A flow diagram. Four sources (Bluetooth, mmWave radar, presence sensor and other sensors) feed a box asking whether someone is here. That feeds a Settle box with the clear-after hold, the door hold and the extended timer, which gives one of three states: occupied, extended or clear. A side box says that after a restart a room that was on stays on for up to 600 seconds until a real reading confirms it.](images/occupancy-flow.svg)
+![A flow diagram. Four sources (Bluetooth, mmWave radar, presence sensor and other sensors) feed a box asking whether someone is here. That feeds a Settle box with the clear-after hold, the door hold and the extended timer, which gives one of three states: occupied, extended or clear. A side box says that after a restart a room that was on stays on for up to 600 seconds until a real reading confirms it.](../images/occupancy-flow.svg)
 
 The room's `state` attribute has three values:
 
@@ -66,7 +66,7 @@ The `sources` attribute says why the room is on: `bluetooth`, `radar`,
 | **A tracked person's thing** (phone, watch) | On while the thing that speaks for its owner is placed in the room. Lists the person under `people`. | While the thing is `here` (heard in the last 2 minutes, `stale_after_secs`) or `quiet` (heard in the last 15 minutes, `away_after_secs`). | Whether the person is really with it. A watch left on the bedside table while its owner's phone is in the Kitchen does not count: only the one thing speaking for each person counts. |
 | **A pet's tag** (class cat, dog or paw) | On the room sensor, listed under `pets`. Not on the people sensor. | The same as a person's thing. | Anything about people. |
 | **Other tracked things** (keys, a wallet, a suitcase) | Listed under `things`, but they do not turn the room on. | n/a | n/a |
-| **A thing nobody owns** (a guest's phone) | Counts by its class: a phone, watch, person, child or pet class turns the room on. A thing's own **Gives the owner's location** setting on the [Household page](things.md) wins over its class. | The same as a person's thing. | Who it belongs to. |
+| **A thing nobody owns** (a guest's phone) | Counts by its class: a phone, watch, person, child or pet class turns the room on. A thing's own **Gives the owner's location** setting on the [Household page](../use/things.md) wins over its class. | The same as a person's thing. | Who it belongs to. |
 | **mmWave radar that tracks** (LD2450 type, such as an Everything Presence or an Apollo R PRO-1), placed on the plan; needs the add-on [PitterPatter: Radar](https://github.com/davidcoulson/pitterpatter-radar) | On while a track is in the room, whether or not the person carries anything. A new target must be seen for 2 seconds (`mmwave_verify_s`) before it counts, so a reflection does not. Counts as a person on the people sensor, unless a pet's tag (class cat, dog or paw) is on the track; a track the tag leaves while it is held stays the pet's. | `mmwave_hold_s` (10 s) after the radar loses everyone, or the room's own **Stays occupied for**. | A person from a pet. Someone lying very still can drop out of view. It sees through drywall, so targets outside the radar's own room are dropped. |
 | **Presence sensor** (an LD2412, or any occupancy, presence or motion binary sensor), set as the room's **Presence sensor**; needs the add-on PitterPatter: Radar | On while it reads `on`. Counts as one person (`radar: 1`) whoever is there, even beside a pet's track, since it cannot tell the pet from someone sitting still. | The same hold as the tracking radar. | Where in the room, or how many. It counts with or without an mmWave radar on the plan. |
 | **Motion sensor**, listed under **Other sensors** | On while it reads `on`. Counts as a person on the people sensor. | Only as long as the sensor itself stays `on`, plus the room's clear-after hold. | Someone sitting still. A pet. |
@@ -145,7 +145,7 @@ Two more sensors count people rather than rooms:
 ## Settings that change this
 
 All of these are on the Tuning page, or set with `pitterpatter.set_tuning`. See
-[Tuning](tuning.md).
+[Tuning](../expert/tuning.md).
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -167,7 +167,7 @@ All of these are on the Tuning page, or set with `pitterpatter.set_tuning`. See
 
 With the add-on [PitterPatter: Pets](https://github.com/davidcoulson/pitterpatter-pets#shut-doors) a pet that walks about is let out of a shut room. The mmWave settings are described in [PitterPatter: Radar](https://github.com/davidcoulson/pitterpatter-radar#settings).
 
-Each room can also have its own settings on the [Edit page](edit.md):
+Each room can also have its own settings on the [Edit page](../use/edit.md):
 select the room, and its **Occupancy sensor** block takes:
 
 - **Clears after** and **Extended after**: this room's own
@@ -188,7 +188,7 @@ Sam walks into the Study at minute 0 and reads until minute 18. The Study
 has a motion sensor, a tracking radar and an LD2412 presence sensor, and
 Sam's phone is in their pocket.
 
-![A timeline over 20 minutes. The motion sensor is on for the first minute and a half and then only in short blips. The radar track is live for 3 minutes, then held for 10 seconds and lost when Sam sits still. The presence sensor stays on until minute 18. Sam's phone is placed in the Study from half a minute until minute 18. The Study occupancy is occupied for 10 minutes, extended until Sam leaves, and clear after.](images/occupancy-sit-still.svg)
+![A timeline over 20 minutes. The motion sensor is on for the first minute and a half and then only in short blips. The radar track is live for 3 minutes, then held for 10 seconds and lost when Sam sits still. The presence sensor stays on until minute 18. Sam's phone is placed in the Study from half a minute until minute 18. The Study occupancy is occupied for 10 minutes, extended until Sam leaves, and clear after.](../images/occupancy-sit-still.svg)
 
 - At 0 the motion sensor and the radar see Sam, and the room turns on.
 - Within a cycle Sam's phone is placed in the Study. `people` reads `Sam`.
@@ -215,7 +215,7 @@ anyone is still seen inside after it closes.
 **Leaving.** Robin walks out at minute 2 and pulls the door shut behind
 them. Their watch is placed on the Landing 20 seconds later.
 
-![A timeline over 6 minutes. The door is open until minute 2, then closed. Robin's watch is placed in the Bedroom until 2 minutes 20 seconds. No door hold starts. The Bedroom occupancy is occupied until 2 minutes 20 seconds, then clear.](images/occupancy-door-out.svg)
+![A timeline over 6 minutes. The door is open until minute 2, then closed. Robin's watch is placed in the Bedroom until 2 minutes 20 seconds. No door hold starts. The Bedroom occupancy is occupied until 2 minutes 20 seconds, then clear.](../images/occupancy-door-out.svg)
 
 The evidence stopped inside the 90-second wait (`door_settle_secs`), so
 PitterPatter knows the door was shut from outside. There is no hold, and the
@@ -230,7 +230,7 @@ such a room a longer `door_settle_secs`, or a sensor that clears sooner.
 and gets into bed. Their phone is charging in the Kitchen, so only the
 motion sensor sees them.
 
-![A timeline over 30 minutes. The door closes at minute 1. The motion sensor is on until minute 4. At minute 2.5, 90 seconds after the door closed, the door hold starts and runs until the door opens at minute 27. The Bedroom occupancy is occupied, then extended from minute 10, and clears just after the door opens and the motion sensor goes off.](images/occupancy-door-in.svg)
+![A timeline over 30 minutes. The door closes at minute 1. The motion sensor is on until minute 4. At minute 2.5, 90 seconds after the door closed, the door hold starts and runs until the door opens at minute 27. The Bedroom occupancy is occupied, then extended from minute 10, and clears just after the door opens and the motion sensor goes off.](../images/occupancy-door-in.svg)
 
 - At 2.5 Robin has kept moving inside for 90 seconds after the door
   closed. PitterPatter takes them to be shut in: `door_hold` turns true and
@@ -247,7 +247,7 @@ the hold as it was.
 
 Pepper the cat is asleep in the Lounge. Nobody else is in.
 
-![A timeline over 15 minutes. Pepper's tag is placed in the Lounge throughout. The motion sensor is on for one minute from minute 6. The Lounge occupancy is on throughout, with pets Pepper and count 1. The Lounge people occupancy is clear except for that one minute.](images/occupancy-pet-alone.svg)
+![A timeline over 15 minutes. Pepper's tag is placed in the Lounge throughout. The motion sensor is on for one minute from minute 6. The Lounge occupancy is on throughout, with pets Pepper and count 1. The Lounge people occupancy is clear except for that one minute.](../images/occupancy-pet-alone.svg)
 
 - The Lounge occupancy sensor is on the whole time, with `pets: [Pepper]`
   and `people: []`.
@@ -265,7 +265,7 @@ the room's **Other sensors**, or give your automation a short delay.
 Home Assistant restarts at minute 2. Sam is in the Lounge. The Kitchen was
 on only because of its clear-after hold, and nobody is really there.
 
-![A timeline over 16 minutes. Home Assistant restarts between minute 2 and minute 3. The Lounge occupancy is restored at minute 3 and becomes ordinary occupied at minute 4 when Sam's phone is placed again; it keeps the `since` it had before the restart, so it turns extended at minute 10, ten minutes after it first turned on. The Kitchen occupancy is restored at minute 3 and stays on until minute 13, when the grace runs out, then clears.](images/occupancy-restart.svg)
+![A timeline over 16 minutes. Home Assistant restarts between minute 2 and minute 3. The Lounge occupancy is restored at minute 3 and becomes ordinary occupied at minute 4 when Sam's phone is placed again; it keeps the `since` it had before the restart, so it turns extended at minute 10, ten minutes after it first turned on. The Kitchen occupancy is restored at minute 3 and stays on until minute 13, when the grace runs out, then clears.](../images/occupancy-restart.svg)
 
 Right after a restart PitterPatter has not placed anything yet. Without help,
 every room would go off and back on. Instead:
@@ -295,11 +295,11 @@ every room would go off and back on. Instead:
 
 - [Sensors, card, services and API](automation.md#rooms): every attribute
   of the room sensors.
-- [Occupancy and voice](voice.md): the per-room settings and asking Assist
+- [Occupancy and voice](../use/voice.md): the per-room settings and asking Assist
   who is where.
 - [PitterPatter: Radar](https://github.com/davidcoulson/pitterpatter-radar): placing mmWave radars and presence
   sensors.
-- [Live](live.md#rooms): the map's Rooms list, which shows every room
+- [Live](../use/live.md#rooms): the map's Rooms list, which shows every room
   and why it is on. Tap a person, pet, room or floor there for its last 24
   hours: who was where, when and for how long.
-- [Tuning](tuning.md): changing the defaults.
+- [Tuning](../expert/tuning.md): changing the defaults.

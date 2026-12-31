@@ -14,7 +14,7 @@ pets and things are, in Home Assistant.
   of the night in.
 
 PitterPatter itself gives each owner of a thing their location, room and floor
-sensors and a tracker ([People](https://github.com/davidcoulson/pitterpatter/blob/main/docs/automation.md#people)). Without this add-on
+sensors and a tracker ([People](https://github.com/davidcoulson/pitterpatter/blob/main/docs/automate/automation.md#people)). Without this add-on
 Bluetooth and Wi-Fi alone say who is home, and someone both have lost is `away`
 (`source: none`).
 
@@ -64,7 +64,7 @@ re-stamps every restored entity as fresh, so a tracker that is frozen and has no
 the source you trust most first.
 
 A dog with a GPS tracker that says home while unheard reads Outside (see
-[Positioning](https://github.com/davidcoulson/pitterpatter/blob/main/docs/positioning.md)).
+[Positioning](https://github.com/davidcoulson/pitterpatter/blob/main/docs/expert/positioning.md)).
 
 ### Leaving sooner
 
@@ -144,7 +144,7 @@ triggers:
 ```
 
 PitterPatter's own events, for rooms and the layout, are in
-[Events](https://github.com/davidcoulson/pitterpatter/blob/main/docs/automation.md#events).
+[Events](https://github.com/davidcoulson/pitterpatter/blob/main/docs/automate/automation.md#events).
 
 ## Slept In
 
@@ -176,7 +176,7 @@ It keeps last night's answer through the day and starts again at 22:00.
 These can be changed on the Tuning page or with the `pitterpatter.set_tuning` action
 (the two sleep hours are there as *Slept In: night starts* and *night ends*). The other settings
 named above are [PitterPatter's
-own](https://github.com/davidcoulson/pitterpatter/blob/main/docs/tuning.md#tuning-reference).
+own](https://github.com/davidcoulson/pitterpatter/blob/main/docs/expert/tuning.md#tuning-reference).
 
 ## Commands
 

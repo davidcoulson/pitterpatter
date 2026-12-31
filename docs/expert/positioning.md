@@ -1,4 +1,4 @@
-[PitterPatter](../README.md) › How positioning works
+[PitterPatter](../../README.md) › [Docs](../README.md) › How positioning works
 
 # How positioning works
 
@@ -121,7 +121,7 @@ only ever read at its own floor's fix, it needs nothing to line one floor's
 plan up against another's. It is sampled bilinearly, so a fix jittering
 across a cell edge moves the bias smoothly instead of flickering it.
 
-**Registration.** Pins placed on the [Edit page](edit.md#lining-the-floors-up)
+**Registration.** Pins placed on the [Edit page](../use/edit.md#lining-the-floors-up)
 - the same named point on two or more floors - give each floor a rigid
 motion into one *house frame* in metres, and an `elevation` gives it a
 height. The fit holds each floor's measured scale and reports the scale the
@@ -131,7 +131,7 @@ publish each candidate fix in house coordinates as well.
 
 A flat field is all ones and changes nothing, to the last digit — lay it
 first, confirm nothing moved, then shape it. Set it with
-[`pitterpatter.set_floor_bias_field`](automation.md#services). Every cycle
+[`pitterpatter.set_floor_bias_field`](../automate/automation.md#services). Every cycle
 publishes each contending floor's own fix and score as `floor_cands`, and
 `tools/floor_field_replay.py` re-scores a log of those under a proposed
 field, so a stroke can be graded against what really happened before it
@@ -235,16 +235,16 @@ is kept, which is what the Live page shows as *away since*.
 each spot of the elected room, entered at `subzone_enter_prob`, left at
 `subzone_unlock_margin` outside, every change waiting
 `subzone_switch_secs`. Two things speak beside that share, each lifting it
-to at least their own strength: a [proxy on the spot](edit.md) that hears
+to at least their own strength: a [proxy on the spot](../use/edit.md) that hears
 the thing close and clearly nearest, and the share of a fingerprint fix
-that came from [pins](live.md#location-pins) inside the spot. The pins
+that came from [pins](../use/live.md#location-pins) inside the spot. The pins
 matter where the proxies cannot help - a cat lying on a couch makes the
 couch's own outlets read about twice too far - and only speak for a thing
 on or beside the spot, since pins are shared by a class. A locked room
 keeps its spot while the fix stays within `subzone_lock_release_m` of it:
 a still thing's fix wanders, often further than a bedside table is wide,
 but a pet that crossed the room has really left. A spot can be limited
-to certain [classes](things.md) — a bedside table to a phone, a watch and
+to certain [classes](../use/things.md) — a bedside table to a phone, a watch and
 keys, a cat bed to the cat — and is then not a candidate for anything else
 at all, so the cat bed never competes for the phone. A spot with no classes
 set takes any thing, which is how every spot drawn before this behaves.
@@ -293,7 +293,7 @@ The pull is set per class: in a thing's dialog on the Household page, "Routine p
 
 The same history can weigh the floor election too (`habit_floor_weight`, 0 = off by default). Each floor's score is multiplied by the share of this hour the thing is usually on that floor, raised to the weight, and a floor it is never on at that hour still counts as 5%. At 0.25 a dog asleep upstairs at 03:00 nine nights in ten has its upstairs score multiplied by about 0.97 and the ground floor's by about 0.56, which holds it upstairs through the readings that dip, while a plain walk downstairs still wins. It is set per class in a thing's dialog ("Floor routine for every <class>", 0 to 1; blank uses `habit_floor_weight`), so it can be tried on the dogs first. It is skipped while the thing's charging sensor says it is charging, and for a watch whose advert says it is off a wrist: either sits where it was put, not where its owner usually is. The election log shows each floor's factor as `habit`. It only applies at an hour when one floor has at least `habit_floor_min_share` (0.7) of the thing's time: a cat that roams the house in the afternoon has no floor to be held to then. Replayed over 40 hours of the election log at weight 0.2, a gate of 0.6 to 0.75 kept a dog's nights upstairs right and halved the extra cat moves the prior missed without it; 0.8 lost the nights.
 
-Spots are counted the same way, inside rooms the room election is sure of. They pull nothing yet; with the rooms and floors they show as the `usual_*` attributes on a thing's sensors (see [automation](automation.md)).
+Spots are counted the same way, inside rooms the room election is sure of. They pull nothing yet; with the rooms and floors they show as the `usual_*` attributes on a thing's sensors (see [automation](../automate/automation.md)).
 
 A holiday or a day off is not the routine. `pitterpatter.pause_habits` stops both pulls and the learning until a time (`until`) or for a number of `hours`, for some `things` or `classes` or, with neither, for everything; `pitterpatter.resume_habits` ends every pause. Pauses are stored with the floor plan, so they survive a restart. `sensor.pitterpatter_habit_pauses` counts the pauses running; its `pauses` attribute lists each one's end and the things or classes it covers, and `until` is when the last one ends. An automation can call it from a holiday calendar:
 
@@ -316,15 +316,15 @@ With `3d`, a model of the house asks of every floor: from its best spot, how wel
 
 What it gives:
 
-- It runs for the thing classes in `shadow_classes` (cats, dogs, phones, watches and robots). Each such thing gets two sensors: `sensor.<device>_pitterpatter_raw_3d_floor`, the floor the model alone puts first in that update, and `sensor.<device>_pitterpatter_tie_breaker_floor`, the 3D fit's floor: the one elected with its lean (the published one, for a thing on the 3D model). The raw one jumps about, so it is made disabled and costs nothing until you [enable it](automation.md#sensors-card-services-and-api) for a thing you want to watch. Measured in one house, an enabled one is written about 365 times a day for a phone and up to 2,800 for a robot. The election log has the raw floor of every such thing, enabled or not. Both are gone again with `shadow_model` off or the class taken off the list, and after a restart they are `unknown` until PitterPatter has worked them out.
+- It runs for the thing classes in `shadow_classes` (cats, dogs, phones, watches and robots). Each such thing gets two sensors: `sensor.<device>_pitterpatter_raw_3d_floor`, the floor the model alone puts first in that update, and `sensor.<device>_pitterpatter_tie_breaker_floor`, the 3D fit's floor: the one elected with its lean (the published one, for a thing on the 3D model). The raw one jumps about, so it is made disabled and costs nothing until you [enable it](../automate/automation.md#sensors-card-services-and-api) for a thing you want to watch. Measured in one house, an enabled one is written about 365 times a day for a phone and up to 2,800 for a robot. The election log has the raw floor of every such thing, enabled or not. Both are gone again with `shadow_model` off or the class taken off the list, and after a restart they are `unknown` until PitterPatter has worked them out.
 - A `shadow` field in the [election log](tuning.md#tuning-reference), which has the shadow's room too.
 - The event `pitterpatter_shadow_disagrees`, once each time the two floors have differed for five minutes. A thing that is outside is not asked about, nor one whose [barometer](#the-barometer-floor) has settled on one of the two: that is an answer by itself, counted apart as `barometer_published_right` or `barometer_shadow_right`.
-- The action `pitterpatter.shadow_answer`, which keeps what you say, and `sensor.pitterpatter_shadow_answers`, which counts it and is there while the shadow is on. [Automation](automation.md#asking-which-floor-is-right) has a notification to copy.
-- The [feedback card](recipes.md#which-model-is-right), which shows what each model says at any time, and takes your word for which is right. Its answers do not wait for a disagreement, cover rooms too, and are counted apart. An automation can [ask the same on a timer](automation.md#asking-whether-a-phone-is-in-the-right-room), with a count of its own.
+- The action `pitterpatter.shadow_answer`, which keeps what you say, and `sensor.pitterpatter_shadow_answers`, which counts it and is there while the shadow is on. [Automation](../automate/automation.md#asking-which-floor-is-right) has a notification to copy.
+- The [feedback card](../automate/recipes.md#which-model-is-right), which shows what each model says at any time, and takes your word for which is right. Its answers do not wait for a disagreement, cover rooms too, and are counted apart. An automation can [ask the same on a timer](../automate/automation.md#asking-whether-a-phone-is-in-the-right-room), with a count of its own.
 
 An answer goes with the question it names, or else with the last one about the thing; a second answer to the same question replaces the first, unless it names none and the two floors now say something else, which it then answers. Saving a truth pin is an answer too, when the shadow has placed the thing within the last minute and an update interval; a pin on the floor both chose counts apart, as `both_right`. Deleting the pin takes its answer back.
 
-What to know before reading the counts: they come from the times the two disagree, so they say which is better at a tie, not how often either is right. The curve of reading against distance and the strength of the lean were measured in one house. The floors have to be [lined up](edit.md#lining-the-floors-up) with each other for the model to compare them; a floor that is not gets no say, and a tie with it is left as it is. In a house where nothing uses the proxies' own readings of each other, the model runs without the per-proxy allowance. It costs about a millisecond per thing per update, away from Home Assistant's event loop. If the model fails for a thing, that is logged once and its shadow stops until PitterPatter restarts.
+What to know before reading the counts: they come from the times the two disagree, so they say which is better at a tie, not how often either is right. The curve of reading against distance and the strength of the lean were measured in one house. The floors have to be [lined up](../use/edit.md#lining-the-floors-up) with each other for the model to compare them; a floor that is not gets no say, and a tie with it is left as it is. In a house where nothing uses the proxies' own readings of each other, the model runs without the per-proxy allowance. It costs about a millisecond per thing per update, away from Home Assistant's event loop. If the model fails for a thing, that is logged once and its shadow stops until PitterPatter restarts.
 
 ### Publishing the 3D model for a thing
 

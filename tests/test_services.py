@@ -256,5 +256,5 @@ def test_every_removed_setting_is_gone_from_the_spec_and_the_replay_keys():
     health = (Path(pitterpatter.__file__).parent / "frontend" / "pitterpatter-health.js").read_text()
     assert not [k for k in pitterpatter.REMOVED_TUNING if k in health]   # no replay key left on the Tuning page
     assert not [k for k in pitterpatter.REMOVED_TUNING if any(k in rows for rows in tuning_page.PAGE.values())]   # nor a row
-    docs = (Path(pitterpatter.__file__).parents[2] / "docs" / "tuning.md").read_text()
+    docs = (Path(pitterpatter.__file__).parents[2] / "docs" / "expert" / "tuning.md").read_text()
     assert "`zone_switch_secs`" in docs and not [k for k in pitterpatter.REMOVED_TUNING if f"`{k}`" in docs]   # nor a row in the docs

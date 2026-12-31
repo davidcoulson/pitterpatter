@@ -543,8 +543,8 @@ class PitterPatterPanel extends LitElement {
         Add the floor and the proxies first; things appear on the map once they are heard.</div>
       <div class="row" style="margin-top:10px">
         ${this._isAdmin() ? uiButton({ label: "Draw the floor plan", kind: "primary", icon: "mdi:pencil-outline", onClick: () => this._setMode("edit") }) : html`<span class="muted small">Ask an administrator to set it up.</span>`}
-        <a href="https://github.com/davidcoulson/pitterpatter/blob/main/docs/edit.md" target="_blank" rel="noopener">Setting up the plan</a>
-        <a href="https://github.com/davidcoulson/pitterpatter/blob/main/docs/positioning.md" target="_blank" rel="noopener">How positioning works</a>
+        <a href="https://github.com/davidcoulson/pitterpatter/blob/main/docs/use/edit.md" target="_blank" rel="noopener">Setting up the plan</a>
+        <a href="https://github.com/davidcoulson/pitterpatter/blob/main/docs/expert/positioning.md" target="_blank" rel="noopener">How positioning works</a>
       </div>
     </div></div>`;
   }

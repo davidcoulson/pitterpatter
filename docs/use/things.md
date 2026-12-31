@@ -1,10 +1,10 @@
-[PitterPatter](../README.md) › Household
+[PitterPatter](../../README.md) › [Docs](../README.md) › Household
 
 # Household
 
 The page of everything PitterPatter tracks: **+** on the map, or **Settings → Household**. Administrators only.
 
-![The Household page: every tracked thing with its class icon and where it is](../img/screenshots/pitterpatter-things.png)
+![The Household page: every tracked thing with its class icon and where it is](../../img/screenshots/pitterpatter-things.png)
 
 Bermuda's device management without its options flow. **Add a thing…** asks
 what you are adding, because how a thing is followed depends on whether its

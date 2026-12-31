@@ -1,13 +1,13 @@
 # Advice error map: design
 
-Date: 2026-11-25. Status: draft for David's approval (builder check done).
+Date: 2026-11-25. Status: draft for the owner's approval (builder check done).
 
 ## Intent
 
-David does not read the Advice page's room table. He wants to open Advice,
+The owner does not read the Advice page's room table. They want to open Advice,
 look at a floor plan, see a red blob in a room, and either click the room to
 see the numbers behind it or go and put another BLE proxy in the red. BPS
-0.3.0b1's "Receiver placement" heat map is the model he liked.
+0.3.0b1's "Proxy placement" heat map is the model they liked.
 
 The Basement is the case in point: one large room where the cats are often
 put in the wrong part of the room, or on the wrong floor. A room-level row
@@ -46,13 +46,13 @@ averages a bad half of a big room into one median; a map shows which half.
 
 - A map that is red everywhere. The model's metres are pessimistic; the
   colour bins are fixed and the page says the colours rank places and the
-  metres are rough. If David's real house comes out mostly red, the noise
+  metres are rough. If a real house comes out mostly red, the noise
   fit is wrong, not the house.
 - Purple from one bad afternoon. A square turns purple only from repeated
   evidence (see thresholds).
 - Slowing Home Assistant. All maths runs in the executor, vectorised.
 
-## Decided with David
+## Decided with the owner
 
 - The prediction is the map ("the prediction is great").
 - Measured bad spots are flagged on top, as purple squares that fit in with
@@ -145,7 +145,7 @@ adds one proxy at a time and may find no gain. Then `stars` is empty and
   polygons; that one is hard-wired to dBm, so share what is shared rather
   than fake an access point): hue 120 to 0 over
   0.5..4 m, about 55% opacity. Purple squares and numbered stars drawn on
-  top. Proxies drawn as the map already draws receivers.
+  top. Proxies drawn as the map already draws proxies.
 - Click on the map: a purple square shows its evidence card; otherwise the
   room under the click shows its row's numbers in a card under the map.
 - Legend under the map: the four error bins, proxy, star, purple
@@ -163,16 +163,16 @@ adds one proxy at a time and may find no gain. Then `stars` is empty and
 - Heat layer, purple, stars, legend, toggle and click cards on the Advice
   page; a node test for the colour bins if the colour function is pure.
 - `docs/advice.md` gains an "Error map" section and a screenshot.
-- A PR against `main`; a deep Codex review before merge; David merges.
+- A PR against `main`; a deep Codex review before merge; the owner merges.
 
 ## Left to the builder
 
 - Function names, module split, and how the error grid reaches the map.
-- How the screenshot is taken. Installing anything on David's Home
-  Assistant needs his say-so first.
+- How the screenshot is taken. Installing anything on the owner's Home
+  Assistant needs the owner's say-so first.
 - Exact hit-testing and card layout.
 
-## Calls made without David (check these)
+## Calls made without the owner (check these)
 
 1. The map is admin-only, like the rest of Advice, because the analysis is
    a heavy job. Opening it to every user means opening `pitterpatter/advice`.

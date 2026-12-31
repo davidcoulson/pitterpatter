@@ -1,4 +1,4 @@
-[PitterPatter](../README.md) › Hardware
+[PitterPatter](../../README.md) › [Docs](../README.md) › Hardware
 
 # Hardware
 

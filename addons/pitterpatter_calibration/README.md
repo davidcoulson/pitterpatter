@@ -27,7 +27,7 @@ gets a notice in Repairs saying so.
   are, and a scale set for the floor.
 - Proxies that send an iBeacon and hear each other. Shelly proxies already do;
   an ESPHome proxy needs a few lines, shown under
-  [What you need](https://github.com/davidcoulson/pitterpatter/blob/main/docs/install.md#what-you-need).
+  [What you need](https://github.com/davidcoulson/pitterpatter/blob/main/docs/start/install.md#what-you-need).
   A proxy that sends no beacon can still get a correction from what it hears of
   the others, but the self-test cannot locate it.
 - [davidcoulson/bermuda](https://github.com/davidcoulson/bermuda) is
@@ -124,7 +124,7 @@ samples, or that Bermuda's readings could not be matched to, are listed too. Fac
 ### When to calibrate again
 
 Calibrate again after you change a floor's scale, whether by hand or from its
-[alignment anchors](https://github.com/davidcoulson/pitterpatter/blob/main/docs/edit.md#lining-the-floors-up):
+[alignment anchors](https://github.com/davidcoulson/pitterpatter/blob/main/docs/use/edit.md#lining-the-floors-up):
 the corrections were learned against distances measured at the old scale.
 
 ### Leave one proxy out
@@ -145,7 +145,7 @@ still calibrates and self-tests, it just no longer steers the position.
 ### Where the corrections go
 
 The corrections are stored with PitterPatter's layout and applied by PitterPatter, which
-[fades a stretch out close to a proxy](https://github.com/davidcoulson/pitterpatter/blob/main/docs/positioning.md#close-range).
+[fades a stretch out close to a proxy](https://github.com/davidcoulson/pitterpatter/blob/main/docs/expert/positioning.md#close-range).
 
 With PitterPatter's `calibration_target` set to `bermuda` (**Calibration writes to**
 on the Tuning page), they are written into Bermuda as per-scanner RSSI offsets

@@ -185,7 +185,7 @@ Devices differ: a watch transmits less than a phone, and a phone in a pocket
 less than one in a hand. Each phone's and watch's typical offset from the
 proxies in the same square is learned (up to 15 dB) and taken off its samples.
 
-The **Wi-Fi signal by room** card on the [Proxies](https://github.com/davidcoulson/pitterpatter/blob/main/docs/proxies.md) page (admins)
+The **Wi-Fi signal by room** card on the [Proxies](https://github.com/davidcoulson/pitterpatter/blob/main/docs/use/proxies.md) page (admins)
 ranks the rooms by the median of their signal squares, weakest first. Each row
 shows the weakest square and the access point most squares are on. Below the
 table are the sample count, each device's learned offset, and **Start over**,
@@ -198,7 +198,7 @@ which drops every sample. Use it after moving or replacing an access point.
 | `wifi_floor_weight` (*Wi-Fi floor hint* on the Tuning page) | 0.25 | How much the access point a person's phone is on sways their floor: a floor it never means scores this much less; 0 = off. Range 0 to 1 |
 
 `wifi_confirm_secs`, above, is one of
-[PitterPatter's own settings](https://github.com/davidcoulson/pitterpatter/blob/main/docs/tuning.md#tuning-reference).
+[PitterPatter's own settings](https://github.com/davidcoulson/pitterpatter/blob/main/docs/expert/tuning.md#tuning-reference).
 
 ## Commands
 

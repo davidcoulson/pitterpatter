@@ -5,8 +5,8 @@
 ## Why
 
 Two models that agree prove nothing; only what is really so does. So far that reaches PitterPatter by a notification after
-five minutes of two floors differing, by a truth pin, or by the barometer of a phone. On 2026-12-30 the dog was in the
-Morning Room, the published room said Foyer and the 3D spot said Morning Room, and there was nowhere to say so.
+five minutes of two floors differing, by a truth pin, or by the barometer of a phone. Once the dog was in the
+Study, the published room said Landing and the 3D spot said Study, and there was nowhere to say so.
 
 A dashboard card shows what each model says of a person, a pet or a thing, and an administrator taps the right one, or none.
 
@@ -53,7 +53,7 @@ answer by a new truth. A row whose thing was last heard longer ago than `stale_a
 One row a thing: picture, name, then a button for each distinct answer with the models that give it.
 
 ```
-(o) Primrose      [ Foyer · published ]  [ Morning Room · tie-breaker, raw 3D ]  [ None of them ]
+(o) Pepper        [ Landing · published ]  [ Study · tie-breaker, raw 3D ]  [ None of them ]
 ```
 
 - A person's row has a line for each of their things that can stand for them (`persons.locates_owner`: the thing's own setting,
