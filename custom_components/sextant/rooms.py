@@ -96,11 +96,10 @@ def settle_tails(forms, given=None) -> dict:
         return given
     first = not given
     gone = {key: given.pop(key) for key in list(given) if key not in forms}      # not to be had again in the same edit
-    for key in forms:
-        alike = [g for g in gone if list(map(shown_slug, g)) == list(map(shown_slug, key))]
-        was = max(alike, key=lambda g: sum(map(str.__eq__, g, key)), default=None)      # of twins, the one spelled most like it
-        if key not in given and was is not None:
-            given[key] = gone.pop(was)
+    alike = [(g, key) for key in forms if key not in given for g in gone if list(map(shown_slug, g)) == list(map(shown_slug, key))]
+    for g, key in sorted(alike, key=lambda pair: -sum(map(str.__eq__, *pair))):     # of twins, those spelled most alike go together
+        if g in gone and key not in given:
+            given[key] = gone.pop(g)
     for key, (old, plain, _coded) in forms.items():
         tail = old if first else plain
         if key not in given and tail not in (*given.values(), *gone.values()):

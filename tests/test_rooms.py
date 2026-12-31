@@ -1085,6 +1085,13 @@ def test_a_name_that_only_changes_its_spelling_keeps_its_tail():
     assert {room: tail for (_f, room), tail in after.items()} == {room: tail for (_f, room), tail in before.items()}
 
 
+def test_of_twins_the_one_whose_own_spelling_stays_keeps_its_tail():
+    given = {}
+    before = dict(_tails(given, ("Ground", "Hall"), ("Ground", "Hall!")))
+    after = _tails(given, ("GROUND", "HALL!"), ("GROUND", "Hall"))      # the floor respelled, one room too, and that one first
+    assert after == {("GROUND", "Hall"): before[("Ground", "Hall")], ("GROUND", "HALL!"): before[("Ground", "Hall!")]}
+
+
 def test_a_file_of_ids_that_cannot_be_read_is_not_written_over(hass, caplog):
     asyncio.run(storage.save_ids(hass, {"rooms": [["Ground", "Hall", "ground_hall"]]}))
     hass._store_raise_on_load.add("sextant_ids")
