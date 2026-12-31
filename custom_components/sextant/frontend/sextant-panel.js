@@ -232,11 +232,18 @@ class SextantPanel extends LitElement {
     if (this._expertClicked) return;   // a click made meanwhile is newer
     this._expert = on;
     this._onAddons();   // the remembered page may be an expert one (Tuning)
+    this._dropAwaitedExpert();
   }
+
+  /** Once Expert is decided, a remembered expert page has opened or never will: it must not jump in later. */
+  _dropAwaitedExpert() { if (EXPERT_MODES.includes(this._awaited)) this._awaited = null; }
 
   _setExpert(on) {
     this._expertClicked = true;
     this._expert = on;
+    this._dropAwaitedExpert();
+    // The Setup button reopens the last Setup page, which may be one that just went.
+    if (!on && EXPERT_MODES.includes(this._lastSetup)) this._lastSetup = null;
     callWS(this, this.hass, { type: "frontend/set_user_data", key: "sextant.expert", value: on });
     // Tuning was open and is gone now: the first Setup page.
     if (!this._modes().some(([id]) => id === this._mode)) this._setMode(this._tabs().setup[0]);
@@ -246,7 +253,7 @@ class SextantPanel extends LitElement {
     const on = this._expert;
     return html`<button class="expert ${on ? "on" : ""}" aria-label="Expert mode" aria-pressed=${on} @click=${() => this._setExpert(!on)}
       title=${on ? "Expert mode is on. Click for the simple view" : "Expert mode: more detail on how each position was worked out"}>
-      <ha-icon icon="mdi:tune-variant"></ha-icon><span class="expert-label">${on ? "Expert ×" : "Expert"}</span></button>`;
+      <ha-icon icon="mdi:school-outline"></ha-icon><span class="expert-label">${on ? "Expert ×" : "Expert"}</span></button>`;
   }
 
   /** An add-on registered: draw its tab, and open it if it is the remembered page and nobody has picked another. */
@@ -505,7 +512,7 @@ class SextantPanel extends LitElement {
     .brand-sub { font-size: 9px; letter-spacing: 0.04em; opacity: 0.75; text-transform: uppercase; }
     .modes { display: flex; gap: 2px; }
     button.expert { display: flex; align-items: center; gap: 4px; flex: none; padding: 4px 10px; border: 1px solid currentColor; border-radius: 999px; background: transparent; color: inherit; font: inherit; font-size: 12px; cursor: pointer; opacity: 0.8; white-space: nowrap; }
-    button.expert.on { opacity: 1; background: var(--app-header-text-color, var(--primary-text-color, #212121)); color: var(--app-header-background-color, var(--card-background-color, #fff)); }
+    button.expert.on { opacity: 1; background: var(--app-header-text-color, #fff); color: var(--app-header-background-color, var(--primary-color, #03a9f4)); }
     button.expert ha-icon { --mdc-icon-size: 16px; }
     .subbar { display: flex; flex: none; padding: 6px 12px; overflow-x: auto; background: var(--card-background-color); border-bottom: 1px solid var(--divider-color); }
     .modes button { display: flex; align-items: center; gap: 6px; background: transparent; color: inherit; border: 0; border-bottom: 3px solid transparent; padding: 0 10px; height: 56px; cursor: pointer; font: inherit; opacity: 0.8; }
@@ -515,7 +522,9 @@ class SextantPanel extends LitElement {
     /* Floors as one-click tabs rather than a dropdown: every floor is on
        screen, and switching is one click instead of two. A segmented control,
        so it reads as "which floor" and not as another page like the modes. */
-    .floorstamp { display: flex; align-items: center; gap: 10px; }
+    .floorstamp { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    /* Many floors scroll; the countdown beside them must not be in the scroller, or its menu is clipped. */
+    .floorstamp .floor-tabs { flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
     /* The tabs sit in the header, whose colours are the theme's: a dark bar
      * with light text, or in a light theme a white bar with dark text. Every
      * colour here is a tint of the header's TEXT colour, and the picked tab
@@ -1262,10 +1271,10 @@ class SextantLive extends LitElement {
     // (or stops being one while the page is open), drop anything already
     // loaded; the loaders below also discard answers that arrive afterwards.
     if (changed.has("hass") && !this._isAdmin() &&
-        (this._timeline || this._marks.length || this._truth || this._history || this._heat || this._scrub != null || this._pin)) {
+        (this._timeline || this._marks.length || this._truth || this._history || this._heat || this._scrub != null || this._pin || this._marking)) {
       this._timeline = null; this._marks = []; this._truth = null;
       this._history = null; this._scrub = null; this._heat = null; this._heatHours = 0;
-      this._pin = null;
+      this._pin = null; this._marking = false;
       this._map?.clearTrails();
     }
     if (changed.has("data") && this._models) this._models = { ...this._models, at: null };   // on the old plan, for all we know; read again in updated()

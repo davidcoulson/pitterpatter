@@ -115,7 +115,8 @@ and units:
 - **[Things](docs/things.md)**: choose what to track, give things names,
   colours and owners.
 - **Setup**: [Bermuda](docs/bermuda.md) and [Proxies](docs/proxies.md).
-  The **Expert** button in the header adds [Tuning](docs/tuning.md). Some
+  For administrators, the **Expert** button in the header adds
+  [Tuning](docs/tuning.md). Some
   [add-ons](#add-ons) add pages of their own.
 
 <!-- SCREENSHOTS TO ADD: a small strip of Edit (drawing a room), Things

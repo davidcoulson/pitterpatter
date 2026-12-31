@@ -634,9 +634,9 @@ test("a non-admin's Live is simple until they switch Expert on", async () => {
   assert.deepEqual(sent.at(-1), { type: "frontend/set_user_data", key: "sextant.expert", value: true });
 });
 
-test("Expert is loaded per user; the old browser setting counts for administrators only", async (t) => {
+test("Expert is loaded per user; what a browser remembered from before no longer counts", async (t) => {
   t.after(() => { delete globalThis.localStorage; });
-  for (const [admin, saved, old, want] of [[false, true, "0", true], [false, null, "1", false], [true, null, "1", true], [true, false, "1", false]]) {
+  for (const [admin, saved, old, want] of [[false, true, "0", true], [false, null, "1", false], [true, null, "1", false], [true, false, "1", false]]) {
     oldSetting(old);
     const { el } = expertPanel({ admin, saved });
     await el._loadExpert();
@@ -679,4 +679,35 @@ test("an administrator keeps them, with the estimator slider behind Expert", () 
   assert.match(simple, /Trails/);
   assert.doesNotMatch(simple, /type="range"/);
   assert.match(expert, /type="range"/);
+});
+
+test("Expert off leaves no expert page to come back to", async () => {
+  for (const act of [(el) => el._setExpert(false), (el) => el._loadExpert()]) {
+    const { el } = expertPanel();
+    el._awaited = "tuning";   // remembered from last time
+    el._lastSetup = "tuning";
+    await act(el);
+    assert.equal(el._awaited, null);
+  }
+  const { el } = expertPanel();
+  el._lastSetup = "tuning";
+  el._setExpert(false);
+  assert.equal(el._lastSetup, null);
+});
+
+test("losing administrator access disarms a half-placed pin", () => {
+  const el = live({ admin: false, selected: "phone", row: { updated: Date.now() / 1000, radii: [] }, layout: {} });
+  el._marking = true; el._marks = [];
+  el.willUpdate(new Map([["hass", null]]));
+  assert.equal(el._marking, false);
+});
+
+test("Expert off in Edit takes the floor bias overlay with it", async () => {
+  await import("../../custom_components/sextant/frontend/sextant-edit.js");
+  const el = new (elements.get("sextant-edit"))(), drawn = [];
+  el._map = { setBiasMap: (m) => drawn.push(m) };
+  el._biasView = { on: true }; el.expert = false;
+  el.updated(new Map([["expert", true]]));
+  assert.equal(el._biasView, null);
+  assert.deepEqual(drawn, [null]);
 });

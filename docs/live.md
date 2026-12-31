@@ -44,7 +44,7 @@ configured interval by itself; the countdown shows "every 5s" meanwhile, and
 picking "normal" ends it early. The menu also says how long the last cycle
 took. A faster refresh does not make the rooms or floors jumpier: their
 smoothing and hold timers run on seconds, not cycles, so three 5 s cycles
-move them as far as one 15 s cycle did. A history scrubber under
+move them as far as one 15 s cycle did. For administrators, a history scrubber under
 the map replays where a thing has been over the retention window, with a
 room band, playback and a jump-to-time picker.
 
@@ -187,7 +187,7 @@ next under **Pets**, and the rest follow under **Everything else**.
 
 ## Quick actions
 
-Selecting a thing opens a row of buttons inside its row in the list:
+For an administrator, selecting a thing opens a row of buttons inside its row in the list:
 **It's here** (a location pin, with the floor's spots to zoom to),
 **Activity** (where it has spent its time; again to hide it), **History** (scrub it),
 and **Edit**, which opens the thing on the Things page.
@@ -272,7 +272,7 @@ probe nearby get a reference too (`fingerprint_marks` turns that off).
 
 ## Activity
 
-With a thing selected, **Activity** colours the plan by how long
+With a thing selected, an administrator's **Activity** button colours the plan by how long
 it spent in each half-metre square over the last hour, 6 hours, day or
 week, blended into a smooth wash: blue for passing through, red for the
 longest stay. The note beside

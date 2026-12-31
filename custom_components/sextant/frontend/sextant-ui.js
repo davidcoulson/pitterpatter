@@ -309,10 +309,7 @@ export function uiSwitch({ label, checked, onChange, disabled = false }) {
  * Kept per Home Assistant user. */
 export async function savedExpert(hass) {
   try {
-    const { value } = await hass.callWS({ type: "frontend/get_user_data", key: "sextant.expert" });
-    if (typeof value === "boolean") return value;
-    // It used to be kept in the browser, and only administrators had the switch.
-    return hass.user?.is_admin !== false && localStorage.getItem("sextant.expert") === "1";
+    return (await hass.callWS({ type: "frontend/get_user_data", key: "sextant.expert" }))?.value === true;
   } catch { return false; }
 }
 
