@@ -8,11 +8,11 @@ PitterPatter follows people, pets and keys around your home with Bluetooth, insi
 
 [![Open your Home Assistant instance and show PitterPatter in the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=davidcoulson&repository=pitterpatter&category=Integration)
 
-> **Screenshot to add:** the map on an invented house: a pet in the kitchen, a person in the study, a second person on the landing, one card open.
+<!-- Screenshot to add: the map on an invented house: a pet in the kitchen, a person in the study, a second person on the landing, one card open. -->
 
 - **Where is everyone?** A live map, and a room sensor for each person and pet.
 - **A home that follows you.** Lights, music and heating that know which room is in use.
-- **Yours and local.** Runs inside Home Assistant on inexpensive Bluetooth proxies. Nothing leaves your house.
+- **Yours and local.** Runs inside Home Assistant on inexpensive Bluetooth proxies. Positioning runs locally inside Home Assistant.
 
 ## Install
 

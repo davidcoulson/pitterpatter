@@ -38,17 +38,7 @@ proxy in the house speaks the same firmware.
 What is tracked is mostly animals, and they are the hard case. A phone sits
 on a table at chest height and stays there; a cat sleeps in a cardboard box
 under a sideboard, moves three metres in a second, and spends the evening on
-a landing that is open to the room below. The pets:
-
-| Name | |
-|---|---|
-| Meg | he/him, short for Megatron |
-| Socks | he/him |
-| Fry | he/him |
-| Leela | she/her |
-| Lilibet | she/her |
-| Willow | she/her |
-| Primrose | she/her, the dog |
+a landing that is open to the room below. The pets are seven animals: six cats and a dog, each with pronouns set on its own page.
 
 **Every one of them wears the same collar tag: a
 [Holyiot beacon built on a Nordic nRF54L15](https://www.aliexpress.com/i/1005009152214994.html),
@@ -103,7 +93,7 @@ pytest tests
   And two beacons of one UUID whose major and minor run together to the same
   digits (1 and 23, 12 and 3) share a stand-in in a recording.
 - A new tuning setting needs its range in `TUNING_SPEC` (`__init__.py`), its row
-  in `tuning_page.py` (group, label and help) and its line in `docs/tuning.md`.
+  in `tuning_page.py` (group, label and help) and its line in `docs/expert/tuning.md`.
   An add-on's setting has both in the `TUNING` it registers instead.
 - `tools/brand/` builds the logo from the same compass rose the sidebar uses.
 - The panel is plain Lit modules under `custom_components/pitterpatter/frontend/`

@@ -15,7 +15,7 @@
 - `error_map.py` imports nothing from Home Assistant and nothing from the package except `advice` (`_rooms_of`, `_wall_candidates`) and keeps the BPS MIT attribution in its docstring.
 - Constants, verbatim from the spec: grid 0.5 m; range 15 m; distance floor 0.5 m; cap 8 m; defaults `a = 0.6, b = 0`; fit needs 8 pairs; `a >= 0.1, b >= 0`; jitter default 0.3 with 5 or fewer samples; `k_rx` clipped 0.6..2.0; 10 minutes per room; at most 2 stars; drop a star under 3% gain; purple squares 1 m; pin 3 m; floor flip back within 3 minutes and 3 m; jump 4 m out, back within 1.5 m in 60 s; 3 events across 2 clock hours.
 - All new maths runs in the executor (`hass.async_add_executor_job`).
-- `pitterpatter/advice` stays `require_admin`. No version bump in the PR (bump happens at release, after David merges).
+- `pitterpatter/advice` stays `require_admin`. No version bump in the PR (bump happens at release, after the owner merges).
 - UI copy: sentence case, plain words; legend `<1 m`, `2 m`, `3 m`, `4 m+`, "measured bad"; the caveat line: "Predicted from where the proxies are: the colours rank places, the metres are rough."
 - Tests: `pytest tests/ -q` and `node --test tests/frontend/*.test.mjs` both pass at every commit.
 
@@ -193,4 +193,4 @@ def test_no_history_no_purple_from_history():                    # tracks == {}:
 ### Task 8: PR
 
 - [ ] **Step 1:** `pytest tests/ -q` and `node --test tests/frontend/*.test.mjs` pass; push; `gh pr create --base main` with a summary, the calls list from the spec, and the screenshot.
-- [ ] **Step 2:** Bind the PR (`ccd_pr`), run the deep Codex review, report its findings to David. Do not merge.
+- [ ] **Step 2:** Bind the PR (`ccd_pr`), run the deep Codex review, report its findings to the owner. Do not merge.

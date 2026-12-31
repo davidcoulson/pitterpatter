@@ -1,6 +1,6 @@
 # A shadow floor model, scored against reality
 
-Status: draft for David's approval. Nothing is built.
+Status: draft for the owner's approval. Nothing is built.
 
 ## Why
 
@@ -60,7 +60,7 @@ So the thing to build is a way to run a second model beside the live one for eve
 
 **The barometer** (`barometer.py`, added 30 December). A phone's pressure sensor (`thing_pressure_entity`) less one indoor sensor that never moves (tuning `pressure_reference`) less a learned offset is level with a floor, or with none. Rules measured in `pitterpatter-lagstudy/fresh-look/baro_score.py`: 11.8 Pa a metre, readings at most 180 s old, within 10 Pa, settled 30 s. The offset is named once by the published floors (an hour of samples, two floors more than 20 Pa apart, 80 % agreeing) and follows the clusters after that; only a full day of samples can name it anew; it is stored with the answers. It gives a third sensor and a `baro` field in the election log, and runs without the shadow, as it needs none of it. When the two floors have differed for five minutes and the barometer is settled on one of them, it answers (source `barometer`) and nobody is asked.
 
-**Asking.** The question itself is a Home Assistant automation, not PitterPatter: on the event, an actionable notification to whoever is home ("Fry: Foyer or Catwalk?"), at most one per thing per hour and none at night. The buttons call the service. Set up on the box after install.
+**Asking.** The question itself is a Home Assistant automation, not PitterPatter: on the event, an actionable notification to whoever is home ("Pepper: Landing or Study?"), at most one per thing per hour and none at night. The buttons call the service. Set up on the box after install.
 
 ## Checks before merge
 

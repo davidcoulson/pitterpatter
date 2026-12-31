@@ -126,7 +126,7 @@ that are placed but took part in no position are listed too.
 
 ## The Advice page
 
-It opens in the Advice tab of PitterPatter's panel.
+It opens as **Advice** under **Settings → Expert tools** in PitterPatter.
 
 ![The Advice page: one change plan per floor, worst floor first, each with its own tally and a button that marks every suggested spot on the plan](https://raw.githubusercontent.com/davidcoulson/pitterpatter/main/img/screenshots/pitterpatter-advice.png)
 
