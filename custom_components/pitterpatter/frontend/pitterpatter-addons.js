@@ -397,10 +397,21 @@ export const allowed = ({ modes, admin }, isAdmin) => (isAdmin ? modes : modes.f
  * them (an add-on's tab for administrators took its place), or null when there is none. */
 export const shown = (mode, modes) => [mode, "live", modes[0]?.[0]].find((want) => modes.some(([id]) => id === want)) ?? null;
 
-/** An error as text for the page, whatever was thrown. */
+// What the Home Assistant websocket library throws as a bare number, when there is no connection to send on.
+const WS_ERRORS = { 1: "Home Assistant could not be reached", 2: "Home Assistant refused the sign-in", 3: "the connection to Home Assistant was lost" };
+
+/** An error as text for the page, whatever was thrown. A command cut off by a dropped connection rejects with
+ *  {type: "result", success: false, error: {code, message}}, with no message of its own. */
 export function said(err) {
-  try { return String(err?.message || err); } catch { return "an error that cannot be shown"; }
+  try {
+    const e = err?.error ?? err;
+    if (WS_ERRORS[e]) return WS_ERRORS[e];
+    return String(e?.message || err?.body?.message || (typeof e === "object" ? e?.code : e) || "an unknown error");
+  } catch { return "an error that cannot be shown"; }
 }
+
+/** True when what was thrown says the connection dropped, so asking again may work. */
+export const connectionLost = (err) => err === 3 || (err?.error ?? err)?.code === 3;
 
 // Each tab's tag name, as a promise: kept for the page, as an element is defined only once.
 const tags = new WeakMap();

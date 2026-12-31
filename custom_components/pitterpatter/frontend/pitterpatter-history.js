@@ -6,8 +6,10 @@ import { chipDetail, WHERE_SOURCE, WHERE_ICON, trackedPeople, staysFromHistory, 
   awayPlace, clockAt, confidenceLevel, firstName, SHORT_VISIT_SECS, roomTime, hourModes, modeIcon, MODE_COLOR, personTime, awaySpans, emptySpells, partOfDay, thingGroups, ownName, occupancySensorOf, spotInRoom, heardNow } from "./pitterpatter-occupancy-data.js";
 import { thingColor, PitterPatterMap } from "./pitterpatter-map.js";
 import { fitSays } from "./pitterpatter-feedback.js";
+import { said, connectionLost } from "./pitterpatter-addons.js";
 
 export const HISTORY_HOURS = 24;
+const RECONNECT_MS = 3000;   // before the one more try, after a connection dropped under a read
 
 /* The summary: a round icon (amber for a pet), the name, the place large and its floor, then the facts as tinted
    chips, each its own colour; how sure is green, amber or red. A chip's text mixes its colour with the text
@@ -154,11 +156,18 @@ class PitterPatterHistory extends LitElement {
         ? { room: z.entity_id, floor: f.name, ent, label, option: /^(input_)?select\./.test(ent) } : null;
     })).filter(Boolean);
     const now = Date.now() / 1000;
+    // Reads only, so asked once more when the connection dropped under one (the app just after a restart).
+    const ask = (msg) => this.hass.callWS(msg).catch(async (e) => {
+      if (!connectionLost(e)) throw e;
+      await new Promise((done) => setTimeout(done, RECONNECT_MS));
+      if (token !== this._token) throw e;
+      return this.hass.callWS(msg);
+    });
     try {
       // Home Assistant's recorder keeps every state of the room and floor sensors, and any user may read it.
       // A person's sheet reads everyone's, for who they were with; everyone's person entity, for their time away.
       const ids = [...all.flatMap((p) => [p.room, p.floor, p.id]), ...modes.map((m) => m.ent)];
-      const r = ids.length ? await this.hass.callWS({
+      const r = ids.length ? await ask({
         type: "history/history_during_period", start_time: new Date((now - HISTORY_HOURS * 3600) * 1000).toISOString(),
         entity_ids: [...new Set(ids)], minimal_response: true, no_attributes: true, significant_changes_only: false,
       }) : {};
@@ -166,7 +175,7 @@ class PitterPatterHistory extends LitElement {
       // recorder does with the mode entity itself (media players are often left out): read with attributes, the
       // mode's history comes from there.
       const occ = subject.kind === "room" ? occupancySensorOf(this.hass.states, subject.room, subject.floor, this.hass.entities) : null;
-      const ro = occ ? await this.hass.callWS({
+      const ro = occ ? await ask({
         type: "history/history_during_period", start_time: new Date((now - HISTORY_HOURS * 3600) * 1000).toISOString(),
         entity_ids: [occ], minimal_response: false, no_attributes: false, significant_changes_only: false,
       }) : null;
@@ -181,7 +190,7 @@ class PitterPatterHistory extends LitElement {
           .map((s) => ({ ...s, room: subject.room, floor: subject.floor }))
           : modes.flatMap((m) => modeStays(r?.[m.ent], m.label, m.option, end).map((s) => ({ ...s, room: m.room, floor: m.floor }))) };
     } catch (e) {
-      if (token === this._token) this._hist = { error: e?.message || String(e) };
+      if (token === this._token) this._hist = { error: said(e), lost: connectionLost(e) };
     }
   }
 
@@ -645,7 +654,8 @@ class PitterPatterHistory extends LitElement {
       ? html` <small>· ${r.count} times since ${clockAt(r.first, now)}</small>` : nothing}`;
     let body, filters = nothing;
     if (!h) body = html`<div class="hint">Loading…</div>`;
-    else if (h.error) body = html`<div class="hint">History is not available (${h.error}). It comes from Home Assistant's recorder, so the people's and pets' room and floor sensors need to be recorded.</div>`;
+    else if (h.error) body = html`<div class="hint">History is not available (${h.error}). ${h.lost ? "Close this and open it again."
+      : "It comes from Home Assistant's recorder, so the people's and pets' room and floor sensors need to be recorded."}</div>`;
     else if (h.untracked) body = html`<div class="hint">PitterPatter keeps no room history for ${title}: only people and pets with a person entity have one.</div>`;
     else if (!all.length) body = html`<div class="hint">${s.kind === "person" ? "No history" : "Nobody"} in the last ${HISTORY_HOURS} hours.</div>`;
     else {

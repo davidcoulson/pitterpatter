@@ -7,6 +7,7 @@
  */
 import { css } from "./lit.js";
 import { expertFrom } from "./pitterpatter-saved.js";
+import { said } from "./pitterpatter-addons.js";
 
 export const sharedStyles = css`
   * { box-sizing: border-box; }
@@ -145,7 +146,7 @@ export async function callWS(host, hass, message) {
   try {
     return await hass.callWS(message);
   } catch (e) {
-    toast(host, e?.message || String(e), 6000);
+    toast(host, said(e), 6000);
     return null;
   }
 }
@@ -586,7 +587,7 @@ export async function loadLayout(host) {
     host._loadFailedAt = 0;
     return data;
   } catch (e) {
-    host._error = e?.message || String(e);
+    host._error = said(e);
     host._loadFailedAt = Date.now();
     return null;
   } finally {
