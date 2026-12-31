@@ -62,9 +62,9 @@ test("Advice and Lab are listed under Expert tools, only once the add-on has reg
   const el = new (elements.get("pitterpatter-panel"))();
   Object.assign(el, { requestUpdate() {}, performUpdate() {}, hass: { user: { is_admin: true }, states: {} }, _data: { layout: { floor: [] } } });
   const tools = () => el._listed().tools.map(([id]) => id);
-  assert.deepEqual(tools(), ["proxies"]);
+  assert.deepEqual(tools(), ["proxies", "bermuda"]);
   globalThis.pitterpatterAddons = { interface: 1, pictures: [], tabs: [{ ...lab, id: "advice", label: "Advice" }, lab] };
-  assert.deepEqual(tools(), ["proxies", "advice", "lab"]);
+  assert.deepEqual(tools(), ["proxies", "bermuda", "advice", "lab"]);
   el._mode = "advice";
   assert.match(el._renderMode().strings[0], /<pitterpatter-addon-tab/);
 });

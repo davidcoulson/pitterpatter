@@ -1,12 +1,11 @@
 /**
- * Things and Bermuda modes: Bermuda without its options flow.
+ * Household, and the page under Expert tools: Bermuda without its options flow.
  *
- * section="things": what Bermuda tracks, each with a dialog for its name,
- * class (the icon on the map), height, ref trim and custom icon, and
- * everything Bermuda hears but does not track (one click to track, which
- * opens that same dialog).
- * section="bermuda": Bermuda's own things - global options, FindMy
- * accessories (with a step-by-step add) and the Tiles' binding state.
+ * section="things": the household - people, pets and things, each with a
+ * dialog for its name, class (the icon on the map), owner and picture, and a
+ * guided add (kind, name, pick it from what is heard nearby).
+ * section="bermuda": everything Bermuda hears but does not track, the FindMy
+ * accessories, the Tiles' binding state and Bermuda's global options.
  */
 import { LitElement, html, css, nothing } from "./lit.js";
 import * as lit from "./lit.js";
@@ -25,6 +24,17 @@ import { sharedStyles, widgetStyles, fmtAge, fmtNum, toast, callWS, confirmAsync
 
 const KIND_FILTERS = [["all", "Everything"], ["tile", "Tiles"], ["ibeacon", "iBeacons"], ["device", "Other devices"]];
 const RECENT_SECS = 60;
+const PEOPLE_CLASSES = ["person", "man", "woman", "child"];
+// The guided add: the three kinds, and the class each starts on (a pet's is asked: a dog is not to be added as a cat).
+const ADD_KINDS = [["person", "Person", "mdi:account"], ["pet", "Pet", "mdi:paw"], ["thing", "Thing", "mdi:tag-outline"]];
+const ADD_CLASS = { person: "phone", pet: "", thing: "tag" };
+const NEARBY_SHOWN = 6;
+
+/** How near a signal says a device is to the proxy that hears it best. */
+function nearness(rssi, room) {
+  const how = !(rssi < 0) ? "No signal reading" : rssi >= -55 ? "Very close" : rssi >= -70 ? "Close" : rssi >= -85 ? "Further off" : "Far away";
+  return room ? `${how}, ${room}` : how;
+}
 // Quick colours for a thing; the picker next to them takes any colour.
 const PALETTE = ["#e53935", "#fb8c00", "#fdd835", "#43a047", "#00897b", "#1e88e5", "#3949ab", "#8e24aa", "#d81b60", "#6d4c41", "#8d6e63", "#546e7a"];
 const CROP_SIZE = 260;   // the cropper on screen (px)
@@ -42,7 +52,7 @@ class PitterPatterDevices extends LitElement {
     positions: { attribute: false },
     section: { type: String },
     openThing: { attribute: false },
-    openAdd: { attribute: false },   // the map's "+": open "Add a thing" at once
+    openAdd: { attribute: false },   // the map's "+": open the guided add at once
     _tracked: { state: true },
     _candidates: { state: true },
     _tiles: { state: true },
@@ -85,7 +95,8 @@ class PitterPatterDevices extends LitElement {
     this._busy = false;
     this._wizard = null;        // thing dialog state
     this._findmyWizard = null;  // FindMy add-accessory dialog state
-    this._addWizard = null;     // "Add a thing" chooser: {kind, irk, error}
+    this._addWizard = null;     // the guided add: {kind, who, name, cls, pick, key, irk, all, adding, late}
+    this._heardOpen = true;
     this._sort = null;          // the heard list's column sort, {key, dir}; null is most recently seen first
     this._pendingTrack = null;  // config_value just sent to Bermuda: open its dialog once it appears
     this._sections = new Sections(() => this._sectionContext());
@@ -104,6 +115,7 @@ class PitterPatterDevices extends LitElement {
     super.disconnectedCallback();
     window.removeEventListener("pitterpatter-addons", this._onAddons);
     clearInterval(this._timer);
+    if (!this._pendingTrack) this._stopAddTick();   // a track still waiting keeps its tick: the settings are owed
     this._setFindAt("");
     this._sections.stop();
   }
@@ -140,9 +152,10 @@ class PitterPatterDevices extends LitElement {
   /** Dialog keyboard handling: focus moves in when one opens and goes back to
    * the control that opened it when it closes. Escape closes (see _dialogKey). */
   _dialogFocus() {
-    const open = !!(this._wizard || this._addWizard || this._findmyWizard);
-    if (open && !this._dialogWasOpen) {
-      this._dialogOpener = this.renderRoot.activeElement;
+    // Which one is on screen: the FindMy walkthrough takes the guided add's place, and hands it back.
+    const open = this._findmyWizard ? "findmy" : this._wizard ? "thing" : this._addWizard ? "add" : null;
+    if (open && open !== this._dialogWasOpen) {
+      if (!this._dialogWasOpen) this._dialogOpener = this.renderRoot.activeElement;
       const d = this.renderRoot.querySelector(".modal .dialog");
       const first = d?.querySelector("input:not([type=hidden]), select, textarea, ha-textfield, ha-input, button");
       (first || d)?.focus?.();
@@ -170,8 +183,10 @@ class PitterPatterDevices extends LitElement {
     this._dialogFocus();
     if (this.openAdd && !this._addOpened) {
       this._addOpened = true;
-      this._addWizard = { kind: null, irk: "", error: null };
+      this._openAddWizard();
     }
+    // While the guided add is open the nearby list keeps up, and while a track is waiting its device is looked for.
+    if ((this._addWizard || this._pendingTrack) && !this._addTimer) this._addTimer = setInterval(() => this._addTick(), 3000);
     // Wait for the Bermuda fetch as well as the layout. The six calls behind
     // _refresh are still in flight when this page mounts, so a request that
     // arrived with the page used to be answered with no address at all - and
@@ -229,8 +244,6 @@ class PitterPatterDevices extends LitElement {
     ]);
     this._sections.load(this._isAdmin());
     this._tracked = tracked?.tracked ?? null;
-    // The heard list is folded; it opens while nothing is tracked yet (and on Find near or Add a thing).
-    if (this._tracked && !Object.keys(this._tracked).length) this._heardOpen = true;
     this._candidates = candidates?.candidates ?? null;
     this._tiles = tiles?.tiles ?? null;
     this._identities = identities?.identities ?? null;
@@ -283,17 +296,29 @@ class PitterPatterDevices extends LitElement {
     const r = await callWS(this, this.hass, { type: "pitterpatter/bermuda/track", add, remove });
     this._busy = false;
     if (r) {
-      toast(this, add.length ? `Tracking ${add.join(", ")}. Bermuda is reloading…` : `Stopped tracking ${remove.join(", ")}.`);
+      toast(this, add.length ? "Adding it. This takes a few seconds…" : `Stopped tracking ${remove.join(", ")}.`);
       for (const ms of [4000, 9000, 15000]) setTimeout(() => { this._refresh(); this.dispatchEvent(new CustomEvent("layout-changed")); }, ms);
     }
     return r;
   }
 
+  /** What was last sent to be tracked and has not shown up yet, or null. One at a time: a second would drop its settings. */
+  _waiting() {
+    const p = this._pendingTrack;
+    return p && Date.now() - p.since <= 90000 ? p : null;
+  }
+
+  _stillAdding() { return `Still adding ${this._waiting()?.settings?.name || "the last one"}. Wait for it to show up.`; }
+
   /** A device just sent to Bermuda shows up in the tracked list a few seconds
    *  later, with its slug: apply the settings chosen in the dialog to it then. */
   async _openPendingTrack() {
     const p = this._pendingTrack;
-    if (!p || Date.now() - p.since > 90000) { this._pendingTrack = null; return; }
+    if (!p || Date.now() - p.since > 90000) {
+      this._pendingTrack = null;
+      if (p && this._addWizard?.adding) this._addWizard = { ...this._addWizard, late: true };
+      return;
+    }
     const want = String(p.value).toLowerCase();
     const hit = Object.entries(this._tracked || {}).find(([address, d]) => address.toLowerCase() === want || String(d.slug).toLowerCase() === want || String(d.config_value || "").toLowerCase() === want);
     if (!hit) return;
@@ -304,6 +329,7 @@ class PitterPatterDevices extends LitElement {
     if (p.file) { const uploaded = await this._uploadIcon(slug, p.file); if (uploaded) icon = uploaded; }
     const r = await this._tune(slug, { ...p.settings, icon });
     if (r) toast(this, `${p.settings.name || thingName(this.data, slug)} is tracked and set up`);
+    if (this._addWizard?.adding) this._addWizard = null;
   }
 
   /** Track: the dialog first, Bermuda only after Save (so nothing changes if you change your mind). */
@@ -340,6 +366,7 @@ class PitterPatterDevices extends LitElement {
     if (!(await confirmAsync(`Remove FindMy accessory ${name}?`, { ok: "Remove", danger: true }))) return;
     const r = await callWS(this, this.hass, { type: "pitterpatter/bermuda/findmy/remove", address });
     if (r) { toast(this, "Removed"); this._refresh(); }
+    return r;
   }
 
   async _saveOptions() {
@@ -510,6 +537,7 @@ class PitterPatterDevices extends LitElement {
     };
     const sent = saveSettings(settings, w.extra, this._optionThing(w), this._isAdmin());
     if (w.new) {
+      if (this._waiting()) { toast(this, this._stillAdding()); return; }
       // Nothing has touched Bermuda yet. Now it does; the settings follow once the device has a slug.
       this._pendingTrack = { value: w.config_value, since: Date.now(), settings: sent, file: w.file };
       const r = await this._track([w.config_value], []);
@@ -543,9 +571,7 @@ class PitterPatterDevices extends LitElement {
         </div>
         <div class="row">
           ${uiSelect({ label: "Belongs to", value: w.owner || "", options: [{ value: "", label: "Nobody" },
-            ...Object.values(this.hass?.states || {}).filter((s) => s.entity_id.startsWith("person."))
-              .map((s) => ({ value: s.entity_id, label: s.attributes.friendly_name || s.entity_id }))
-              .sort((a, b) => a.label.localeCompare(b.label))],
+            ...this._haPeople().map((p) => ({ value: p.id, label: p.name }))],
             onChange: (v) => { w.owner = v; this.requestUpdate(); }, style: "width: 220px" })}
           <span class="small muted">Their things are grouped on Live, and the one they carry tells PitterPatter where they are.</span>
         </div>
@@ -573,7 +599,7 @@ class PitterPatterDevices extends LitElement {
           ${uiSelect({ label: "Icon", value: w.preview ? "none" : (w.icon || "none"), options: [{ value: "none", label: w.preview ? "the cropped photo" : "class icon" }, ...(this.data?.icons || []).map((i) => ({ value: i.value, label: i.label }))], onChange: (v) => { w.icon = v === "none" ? "" : v; if (w.icon) { w.file = null; if (w.preview) URL.revokeObjectURL(w.preview); w.preview = null; } this.requestUpdate(); }, style: "min-width: 180px" })}
           ${(w.preview || w.icon) ? uiButton({ label: "Remove", kind: "text", onClick: () => { w.icon = ""; w.file = null; if (w.preview) URL.revokeObjectURL(w.preview); w.preview = null; this.requestUpdate(); } }) : nothing}
         </div>`}
-        <details class="more"><summary>More options: pronouns, charger, battery, home, height, positioning</summary>
+        <details class="more"><summary>More options: pronouns, charger, home${this.expert ? ", battery, height, positioning" : ""}</summary>
         <div class="row">
           ${uiSelect({ label: "Pronouns", value: w.pronouns || "", options: [
             { value: "", label: `From its class (${pronounKey({ thing_classes: { [w.slug]: w.thing_class || undefined } }, w.slug)})` },
@@ -596,7 +622,7 @@ class PitterPatterDevices extends LitElement {
           ], onChange: (v) => { w.charging = v; this.requestUpdate(); }, style: "width: 320px" })}
           <span class="small muted">While it says Charging, Charged or Full (or on), ${w.name || w.placeholder || "this thing"} does not place its owner until it moves again.</span>
         </div>` : nothing}
-        ${optionRows(w.extra, this._optionThing(w), this._isAdmin(), { lit, ui, hass: this.hass, data: this.data }, () => this.requestUpdate())}
+        ${optionRows(w.extra, this._optionThing(w), this._isAdmin(), { lit, ui, hass: this.hass, data: this.data, expert: !!this.expert }, () => this.requestUpdate())}
         <div class="row">
           ${uiSelect({ label: "Home tracker", value: w.home || "", options: [
             { value: "", label: "None" },
@@ -625,20 +651,21 @@ class PitterPatterDevices extends LitElement {
             onChange: (v) => { w.classFloorHabit = v; w.classFloorHabitFor = w.thing_class; this.requestUpdate(); }, style: "width: 260px" })}
           <span class="small muted">How much the floor it is usually on at this hour counts in the floor election (0.25 is a good start). Not while it is charging, or for a watch off a wrist. Blank uses the Tuning value; 0 turns it off.</span>
         </div>` : nothing}
-        <div class="row">
+        ${!this.expert ? nothing : html`<div class="row">
           ${uiField({ label: `Height (${unit})`, type: "number", step: 0.05, min: 0, max: unit === "ft" ? 16 : 5, value: w.height, placeholder: String(toDisplayLen(this._defaultHeight(), this.hass)), onChange: (v) => { w.height = v; this.requestUpdate(); }, style: "width: 150px" })}
-          ${!this.expert ? nothing : uiField({ label: "Ref trim (dB)", type: "number", step: 0.5, min: -20, max: 20, value: w.ref, placeholder: "0", onChange: (v) => { w.ref = v; this.requestUpdate(); }, style: "width: 150px" })}
+          ${uiField({ label: "Ref trim (dB)", type: "number", step: 0.5, min: -20, max: 20, value: w.ref, placeholder: "0", onChange: (v) => { w.ref = v; this.requestUpdate(); }, style: "width: 150px" })}
         </div>
-        <p class="small muted">How high it is usually carried: a phone in a pocket is about 1 m, a dog's collar 0.3 m.${this.expert ? " Ref trim: a few dB if it always reads too near or too far." : ""}</p>
+        <p class="small muted">How high it is usually carried: a phone in a pocket is about 1 m, a dog's collar 0.3 m. Ref trim: a few dB if it always reads too near or too far.</p>
         <div class="row">
-          ${!this.expert ? nothing : uiSelect({ label: "Positioning", value: w.estimator || "default", options: [{ value: "default", label: `Default (${this.data?.layout?.tuning?.position_estimator || "geometric"})` }, { value: "geometric", label: "Geometric only, no fingerprint" }, { value: "fused", label: "Fused" }, { value: "fingerprint", label: "Fingerprint only" }], onChange: (v) => { w.estimator = v === "default" ? "" : v; this.requestUpdate(); }, style: "min-width: 280px" })}
+          ${uiSelect({ label: "Positioning", value: w.estimator || "default", options: [{ value: "default", label: `Default (${this.data?.layout?.tuning?.position_estimator || "geometric"})` }, { value: "geometric", label: "Geometric only, no fingerprint" }, { value: "fused", label: "Fused" }, { value: "fingerprint", label: "Fingerprint only" }], onChange: (v) => { w.estimator = v === "default" ? "" : v; this.requestUpdate(); }, style: "min-width: 280px" })}
         </div>
-        <p class="small muted" ?hidden=${!this.expert}>Positioning for this thing only. Pick geometric if the fingerprint places it worse.</p>
+        <p class="small muted">Positioning for this thing only. Pick geometric if the fingerprint places it worse.</p>
         ${!w.fitModel && (this.data?.layout?.tuning?.shadow_model || "off") === "off" ? nothing : html`<div class="row">
           ${uiSelect({ label: "Fit model", value: w.fitModel || "standard", options: [{ value: "standard", label: "Standard" }, { value: "3d", label: "3D fit" }], onChange: (v) => { w.fitModel = v === "standard" ? "" : v; this.requestUpdate(); }, style: "min-width: 280px" })}
         </div>
-        <p class="small muted">Which model's floor and position PitterPatter shows for this thing. The other one runs beside it, to compare on the map.</p>`}
+        <p class="small muted">Which model's floor and position PitterPatter shows for this thing. The other one runs beside it, to compare on the map.</p>`}`}
         </details>
+        ${w.new ? nothing : this._renderKeys(w)}
         <div class="row end">
           ${uiButton({ label: "Cancel", kind: "text", onClick: () => { this._wizard = null; } })}
           ${uiButton({ label: this._busy ? (w.new ? "Tracking…" : "Saving…") : (w.new ? "Track" : "Save"), kind: "primary", disabled: this._busy, onClick: () => this._saveWizard() })}
@@ -693,31 +720,94 @@ class PitterPatterDevices extends LitElement {
     if (added) { this._findmyWizard = null; this._refresh(); }
   }
 
-  /** What kind of thing is being added, and what each kind needs. An address
-   * that never changes needs nothing: Bermuda already hears it and it is in
-   * the list below. The rest need a key or a binding, each of which already
-   * has a flow - this is the signpost to the right one. */
-  _addKinds() {
-    return [
-      ["irk", "mdi:cellphone-key", "A phone or watch",
-       "A modern phone changes its Bluetooth address every few minutes. Only its Identity Resolving Key can follow it, and only the phone can give you that key."],
-      ["findmy", "mdi:apple", "An AirTag or FindMy tag",
-       "It rotates its address on a schedule fixed when it was paired, so it takes the pairing keys from the Mac it was paired on."],
-      ["tile", "mdi:tag", "A Tile",
-       "Tiles rotate too. One is followed across rotations once you say which Tile is which, on the Find My and Tiles page."],
-      ["plain", "mdi:bluetooth", "Anything else",
-       "An iBeacon, a fitness band, a tag with a fixed address: nothing to paste. Once a couple of proxies hear it, it is in the list below - press Track there."],
-    ];
+  // --- Guided add ------------------------------------------------------------
+
+  _openAddWizard() { this._addWizard = { kind: "person", who: "", name: "", cls: "", pick: "", key: false, irk: "", all: false }; }
+
+  async _addTick() {
+    if (this._addWizard && !this._addWizard.adding) await this._refreshLight();
+    if (this._pendingTrack) {
+      // Waiting for the new one to show up among the tracked, to give it its name.
+      const r = await this._quietWS()({ type: "pitterpatter/bermuda/tracked" });
+      if (r) this._tracked = r.tracked;
+      await this._openPendingTrack();
+    }
+    if (!this._pendingTrack && (!this._addWizard || this.isConnected === false)) this._stopAddTick();
+  }
+
+  _stopAddTick() {
+    clearInterval(this._addTimer);
+    this._addTimer = null;
+  }
+
+  _haPeople() {
+    return Object.values(this.hass?.states || {}).filter((s) => s.entity_id.startsWith("person."))
+      .map((s) => ({ id: s.entity_id, name: s.attributes.friendly_name || s.entity_id.slice(7) }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  _ownedBy(person) {
+    const owners = this.data?.layout?.thing_owners || {};
+    return Object.keys(owners).filter((slug) => owners[slug] === person);
+  }
+
+  /** A pet is a person to Home Assistant whose things are all pet tags. */
+  _isPetPerson(person) {
+    const owned = this._ownedBy(person), classes = this.data?.layout?.thing_classes || {};
+    return owned.length > 0 && owned.every((t) => PET_CLASSES.includes(classes[t]));
+  }
+
+  /** What the guided add will set on the device picked. `label` is "" until it has a name. */
+  _addPlan(w) {
+    const people = this._haPeople(), typed = w.name.trim(), thing_class = w.cls || ADD_CLASS[w.kind];
+    if (w.kind === "person") {
+      const who = people.find((p) => p.id === w.who), label = who?.name || typed;
+      // A tag stands for the person; a phone or watch is theirs.
+      const name = thing_class === "person" ? label : `${label}'s ${thing_class}`;
+      return { label, name, thing_class, owner: who?.id || null };
+    }
+    if (w.kind === "pet") {
+      // A Home Assistant person of the pet's name is the pet's own, unless it carries anything that is not a pet's.
+      const own = people.find((p) => p.name.toLowerCase() === typed.toLowerCase() && (!this._ownedBy(p.id).length || this._isPetPerson(p.id)));
+      return { label: typed, name: typed, thing_class, owner: own?.id || null };
+    }
+    return { label: typed, name: typed, thing_class, owner: w.who || null };
+  }
+
+  /** What is heard now and not tracked, strongest first. */
+  _nearby() {
+    const placed = this._placedAddresses(), index = this._placedIndex();
+    return (this._candidates || [])
+      .filter((c) => !this._isProxyBeacon(c) && !this._onlyUnplaced(c, placed) && (c.last_seen_age ?? 1e9) <= RECENT_SECS)
+      .map((c) => {
+        const w = this._heardWhere(c, index), rssi = w ? w.rssi : c.best_rssi;
+        return { c, rssi: rssi < 0 ? rssi : null, room: w ? w.room || w.floor : c.area_name };
+      })
+      .sort((a, b) => (b.rssi ?? -999) - (a.rssi ?? -999));
+  }
+
+  async _saveAdd() {
+    const w = this._addWizard, plan = this._addPlan(w);
+    // The list moves under the dialog: what was picked may be gone (an address that rotated, or tracked meanwhile).
+    if (this._waiting() || !this._nearby().some((n) => n.c.config_value === w.pick) || !plan.label || !plan.thing_class) return;
+    this._addWizard = { ...w, adding: plan.label };
+    // Tracked first; the settings follow once the device has a slug (_openPendingTrack).
+    this._pendingTrack = { value: w.pick, since: Date.now(), file: null,
+      // The owner even when nobody: a device added again keeps its old settings for a while.
+      settings: { name: plan.name, thing_class: plan.thing_class, owner: plan.owner } };
+    if (await this._track([w.pick], [])) return;
+    this._pendingTrack = null;
+    if (this._addWizard) this._addWizard = { ...this._addWizard, adding: "" };
   }
 
   async _addIrk() {
     const w = this._addWizard;
     this._busy = "irk";
     const r = await callWS(this, this.hass, { type: "pitterpatter/irk/add", irk: (w.irk || "").trim() });
-    this._busy = null;
+    this._busy = false;
     if (r) {
-      toast(this, `${r.title || "Phone"} added; it appears below once a proxy hears it`);
-      this._addWizard = null;
+      toast(this, `${r.title || "Phone"} added; pick it from the list once a proxy hears it`);
+      if (this._addWizard) this._addWizard = { ...this._addWizard, key: false, irk: "" };
       this._refresh();
     }
   }
@@ -725,43 +815,77 @@ class PitterPatterDevices extends LitElement {
   _renderAddWizard() {
     const w = this._addWizard;
     if (!w) return nothing;
-    const kinds = this._addKinds();
     const close = () => { this._addWizard = null; };
-    return html`<div class="modal" @click=${(e) => { if (e.target === e.currentTarget) close(); }}>
-      <div class="dialog card wide" role="dialog" aria-modal="true" tabindex="-1" aria-label="Add a thing" @keydown=${(e) => this._dialogKey(e, close)}>
-        <h3>Add a thing</h3>
-        ${!w.kind ? html`
-          <p class="small muted">What is it? That decides how PitterPatter follows it.</p>
-          <div class="kinds">
-            ${kinds.map(([kind, icon, title, blurb]) => html`
-              <button class="kind" @click=${() => { this._addWizard = { ...w, kind }; if (kind === "plain" || kind === "irk") this._heardOpen = true; }}>
-                <ha-icon icon=${icon}></ha-icon>
-                <span><b>${title}</b><br><span class="muted small">${blurb}</span></span>
-              </button>`)}
-          </div>` : nothing}
-        ${w.kind === "irk" ? html`
+    const set = (patch) => { this._addWizard = { ...this._addWizard, ...patch }; };
+    const dialog = (body, buttons) => html`<div class="modal" @click=${(e) => { if (e.target === e.currentTarget) close(); }}>
+      <div class="dialog card add" role="dialog" aria-modal="true" tabindex="-1" aria-label="Add to your household" @keydown=${(e) => this._dialogKey(e, close)}>
+        <h3>Add to your household</h3>
+        ${body}
+        <div class="row end">${buttons}</div>
+      </div>
+    </div>`;
+
+    if (w.adding) {
+      return dialog(html`<p role="status">${w.late ? `${w.adding} is tracked, but has not shown up yet. Set its name from Household once it is listed.` : `Adding ${w.adding}…`}</p>`,
+        uiButton({ label: "Close", kind: "text", onClick: close }));
+    }
+    if (w.key) {
+      return dialog(html`
           <ol class="steps">
             <li><b>Get the key.</b> On an iPhone it is in a HomeKit or a Home Assistant companion-app export; on Android, from a Bluetooth pairing dump. It is 32 hex characters, or base64 ending in <code>=</code>. An <code>irk:</code> in front is fine.</li>
             <li><b>Keep the phone awake and near a proxy</b> while you add it: Home Assistant only accepts a key it can watch resolve an address right now.</li>
-            <li><b>Track it</b> from the list below once it appears.</li>
+            <li><b>Pick it</b> from the list once it appears.</li>
           </ol>
-          ${uiField({ label: "Identity Resolving Key", value: w.irk, placeholder: "a1b2c3…  or  irk:a1b2c3…", onChange: (v) => { this._addWizard = { ...w, irk: v }; }, style: "width: 100%" })}
-          <p class="small muted">Home Assistant's Private BLE Device integration keeps the key. PitterPatter only fills in its form.</p>` : nothing}
-        ${w.kind === "findmy" ? html`
-          <p class="small">An AirTag needs its keys from the Mac it was paired with. The next step walks you through it.</p>` : nothing}
-        ${w.kind === "tile" ? html`
-          <p class="small">Tiles are set up on the Find My and Tiles page, which lists the ones it hears.</p>` : nothing}
-        ${w.kind === "plain" ? html`
-          <p class="small">Bring it near a couple of proxies, then find it in <b>Heard, not tracked</b> below and press <b>Track…</b>. Not there? Turn on <b>Show all</b>.</p>` : nothing}
-        <div class="row end">
-          ${w.kind ? uiButton({ label: "Back", kind: "text", onClick: () => { this._addWizard = { ...w, kind: null }; } }) : nothing}
-          ${uiButton({ label: "Close", kind: "text", onClick: close })}
-          ${w.kind === "irk" ? uiButton({ label: this._busy === "irk" ? "Adding…" : "Add the phone", kind: "primary", disabled: this._busy === "irk" || !(w.irk || "").trim(), onClick: () => this._addIrk() }) : nothing}
-          ${w.kind === "findmy" ? uiButton({ label: "Open the FindMy walkthrough", kind: "primary", onClick: () => { close(); this._openFindMyWizard(); } }) : nothing}
-          ${w.kind === "tile" ? uiButton({ label: "Go to Find My and Tiles", kind: "primary", onClick: () => { close(); this.dispatchEvent(new CustomEvent("quick-nav", { detail: "bermuda", bubbles: true, composed: true })); } }) : nothing}
+          ${uiField({ label: "Identity Resolving Key", value: w.irk, placeholder: "a1b2c3…  or  irk:a1b2c3…", onInput: (v) => set({ irk: v }), onChange: (v) => set({ irk: v }), style: "width: 100%" })}
+          <p class="small muted">Home Assistant's Private BLE Device integration keeps the key. PitterPatter only fills in its form.</p>`,
+        html`${uiButton({ label: "Back", kind: "text", onClick: () => set({ key: false }) })}
+          ${uiButton({ label: this._busy === "irk" ? "Adding…" : "Add the phone", kind: "primary", disabled: this._busy === "irk" || !(w.irk || "").trim(), onClick: () => this._addIrk() })}`);
+    }
+
+    const plan = this._addPlan(w), people = this._haPeople();
+    const chip = (on, label, icon, onClick) => html`<button class="cls ${on ? "on" : ""}" aria-pressed=${on ? "true" : "false"} @click=${onClick}>
+      ${icon ? html`<ha-icon icon=${icon}></ha-icon>` : nothing}<span>${label}</span></button>`;
+    const classes = w.kind === "person" ? [["phone", "Phone", "mdi:cellphone"], ["watch", "Watch", "mdi:watch"], ["person", "Tag", "mdi:tag-outline"]]
+      : w.kind === "pet" ? [["cat", "Cat", "mdi:cat"], ["dog", "Dog", "mdi:dog"], ["paw", "Other pet", "mdi:paw"]]
+      : null;   // a thing has too many kinds for buttons
+    const owners = (none, mine) => uiSelect({ label: w.kind === "person" ? "Who?" : "Belongs to", value: w.who,
+      options: [{ value: "", label: none }, ...people.filter(mine).map((p) => ({ value: p.id, label: p.name }))], onChange: (v) => set({ who: v }), style: "width: 100%" });
+    const nameField = uiField({ label: "Name", value: w.name, onInput: (v) => set({ name: v }), onChange: (v) => set({ name: v }), style: "width: 100%" });
+    const nearby = this._nearby(), picked = nearby.find((n) => n.c.config_value === w.pick), waiting = this._waiting();
+    const shown = w.all ? nearby : nearby.slice(0, NEARBY_SHOWN);
+    if (picked && !shown.includes(picked)) shown.push(picked);   // the pick stays in sight when others come closer
+    return dialog(html`
+        <div class="classes kind">${ADD_KINDS.map(([kind, label, icon]) => chip(w.kind === kind, label, icon, () => set({ kind, cls: "", who: "" })))}</div>
+        ${w.kind === "person" ? html`${people.length ? owners("Someone not in Home Assistant", (p) => !this._isPetPerson(p.id)) : nothing}
+            ${w.who ? nothing : html`${nameField}<p class="small muted">To keep their things together and know which room they are in, add them in Home Assistant first, under Settings → People.</p>`}
+            <h4>What do they carry?</h4>`
+          : html`${nameField}
+            ${w.kind === "pet" && plan.owner ? html`<p class="small muted">Goes with ${plan.label} in Home Assistant.</p>` : nothing}
+            ${w.kind === "thing" && people.length ? owners("Nobody", () => true) : nothing}
+            ${classes ? html`<h4>What is it?</h4>` : nothing}`}
+        ${classes ? html`<div class="classes">${classes.map(([k, label, icon]) => chip(plan.thing_class === k, label, icon, () => set({ cls: k })))}</div>`
+          : uiSelect({ label: "What is it?", value: plan.thing_class, options: THING_CLASSES.filter(([k]) => k && !PEOPLE_CLASSES.includes(k) && !PET_CLASSES.includes(k)).map(([value, label]) => ({ value, label })), onChange: (v) => set({ cls: v }), style: "width: 100%" })}
+        <h4>Hold it near a proxy</h4>
+        <p class="small muted">The closest is listed first.</p>
+        <div class="nearby">
+          ${shown.map(({ c, rssi, room }) => html`<button class="near ${w.pick === c.config_value ? "on" : ""}" aria-pressed=${w.pick === c.config_value ? "true" : "false"} @click=${() => set({ pick: c.config_value })}>
+            <span><b>${c.name || "Unnamed device"}</b>${c.kind === "tile" ? html` <span class="pill">Tile</span>` : nothing}<br>
+              <span class="muted small">${nearness(rssi, room)}${(c.first_seen_age ?? 1e9) < 120 ? ", just appeared" : ""}${c.family || c.manufacturer ? ` · ${c.family || c.manufacturer}` : ""}</span>
+              ${this.expert ? html`<br><span class="muted small">${c.address} · ${rssi ?? "—"} dBm</span>` : nothing}</span>
+            ${w.pick === c.config_value ? html`<ha-icon icon="mdi:check-circle"></ha-icon>` : nothing}
+          </button>`)}
+          ${shown.length ? nothing : html`<div class="muted small">${this._candidates ? "Nothing new is heard yet. Hold it against a proxy for a few seconds." : "Listening…"}</div>`}
         </div>
-      </div>
-    </div>`;
+        ${nearby.length > shown.length ? uiButton({ label: `Show ${nearby.length - shown.length} more`, kind: "text", onClick: () => set({ all: true }) }) : nothing}
+        <h4>Not in the list?</h4>
+        <div class="row">
+          ${uiButton({ label: "A phone or watch, by its key", icon: "mdi:cellphone-key", onClick: () => set({ key: true }) })}
+          ${uiButton({ label: "AirTag or Find My tag", icon: "mdi:apple", onClick: () => this._openFindMyWizard() })}
+          ${uiButton({ label: "Everything heard", kind: "text", onClick: () => { close(); this.dispatchEvent(new CustomEvent("quick-nav", { detail: "bermuda", bubbles: true, composed: true })); } })}
+        </div>
+        ${waiting ? html`<p class="small muted" role="status">${this._stillAdding()}</p>` : nothing}`,
+      html`${uiButton({ label: "Cancel", kind: "text", onClick: close })}
+        ${uiButton({ label: plan.label ? `Add ${plan.label}` : "Add", kind: "primary", disabled: this._busy || !!waiting || !picked || !plan.label || !plan.thing_class, onClick: () => this._saveAdd() })}`);
   }
 
   _renderFindMyWizard() {
@@ -771,14 +895,14 @@ class PitterPatterDevices extends LitElement {
       <div class="dialog card wide" role="dialog" aria-modal="true" tabindex="-1" aria-label="Add FindMy accessories" @keydown=${(e) => this._dialogKey(e, () => { this._findmyWizard = null; })}>
         <h3>Add FindMy accessories</h3>
         <ol class="steps">
-          <li><b>Export the keys.</b> An AirTag or FindMy tag changes its address every 15 minutes on a schedule seeded when it was paired, so Bermuda needs the pairing keys rather than an address. Where they come from depends on your Mac: macOS 14 and earlier still keeps them on disk, and <code>tools/findmy_export.py</code> reads them; macOS 15 and later does not, so they have to come out of iCloud first. <a href=${FINDMY_GUIDE} target="_blank" rel="noopener">The walkthrough</a> has the commands for both, and what to expect from AirPods and a Siri Remote.</li>
+          <li><b>Export the keys.</b> An AirTag or FindMy tag changes its address every 15 minutes on a schedule seeded when it was paired, so following it takes the pairing keys rather than an address. Where they come from depends on your Mac: macOS 14 and earlier still keeps them on disk, and <code>tools/findmy_export.py</code> reads them; macOS 15 and later does not, so they have to come out of iCloud first. <a href=${FINDMY_GUIDE} target="_blank" rel="noopener">The walkthrough</a> has the commands for both, and what to expect from AirPods and a Siri Remote.</li>
           <li><b>Paste them here</b>, one or several, in any order. Each needs ${FINDMY_KEYS.map((k, i) => html`${i ? ", " : ""}<code>${k}</code>`)}; a name and model come along when the export had them.</li>
-          <li><b>Name and add.</b> Each accessory becomes a <code>findmy_…</code> device in Bermuda; track it from the Household page once it has been seen.</li>
+          <li><b>Name and add.</b> Then add it to your household: it is listed as nearby once a proxy has heard it.</li>
         </ol>
         <textarea placeholder='{"master_key": "...", "skn": "...", "sks": "...", "paired_at": "...", "name": "Keys"}' .value=${w.text} @input=${(e) => this._parseFindMy(e.target.value)}></textarea>
         ${w.errors.length ? html`<ul class="errors">${w.errors.map((e) => html`<li>${e}</li>`)}</ul>` : nothing}
         ${w.parsed.length ? html`<div class="wrap"><table>
-          <tr><th>Accessory</th><th>Model</th><th>Name in Bermuda</th></tr>
+          <tr><th>Accessory</th><th>Model</th><th>Name</th></tr>
           ${w.parsed.map((p, i) => html`<tr>
             <td>${p.name || html`<span class="muted">unnamed</span>`}<br><span class="muted small">${p.identifier || "id from the key"}</span></td>
             <td>${p.model || "—"}</td>
@@ -799,7 +923,9 @@ class PitterPatterDevices extends LitElement {
     if (!this._hasApi) {
       return html`<div class="page"><div class="card">This Bermuda build has no device-management API. Update to the latest release of the Bermuda fork to manage things from here.</div></div>`;
     }
-    return html`<div class="page">${this.section === "bermuda" ? this._renderBermuda() : this._renderThings()}</div>${this._renderWizard()}${this._renderFindMyWizard()}${this._renderAddWizard()}`;
+    const page = this.section === "bermuda" ? html`${this._renderHeard()}${this._renderBermuda()}`
+      : html`${this._renderHousehold()}${this._sections.render(this._isAdmin())}${this._vacuumsHint()}`;
+    return html`<div class="page">${page}</div>${this._renderWizard()}${this._renderFindMyWizard()}${this._findmyWizard ? nothing : this._renderAddWizard()}`;
   }
 
   /** The carry height used for a thing without one of its own: the layout's thing_height, else 1 m. */
@@ -843,13 +969,9 @@ class PitterPatterDevices extends LitElement {
     return { room: p.room, floor: p.floor, proxy: p.name, rssi: hit.rssi };
   }
 
-  _renderThings() {
-    const layout = this.data?.layout || {};
+  _renderHeard() {
     const placed = this._placedAddresses();
     const index = this._placedIndex();
-    const icons = layout.thing_icons || {}, classes = layout.thing_classes || {}, colors = layout.thing_colors || {};
-    const live = new Map((this.positions?.positions || []).map((p) => [p.ent, p]));
-    const tracked = Object.entries(this._tracked || {}).sort((a, b) => thingName(this.data, a[1].slug).localeCompare(thingName(this.data, b[1].slug)));
     const filter = this._filter.toLowerCase();
     const placedHearing = (c) => (Array.isArray(c.heard_by) ? c.heard_by : []).filter((h) => placed.has(String(h.address || "").toLowerCase())).length;
     const all = (this._candidates || []).filter((c) => !this._isProxyBeacon(c) && !this._onlyUnplaced(c, placed));
@@ -876,36 +998,6 @@ class PitterPatterDevices extends LitElement {
           title="Sort by ${label.toLowerCase()}" @click=${() => { this._sort = sort?.key === key ? { key, dir: -sort.dir } : { key, dir: sorts[key][1] }; }}>${label}${sort?.key === key ? (sort.dir > 0 ? " ▲" : " ▼") : ""}</button></th>`;
     const findName = finding ? index.get(this._findAt)?.name || this._findAt : null;
     return html`
-      <section class="card">
-        <h3>Tracked <span class="muted">${tracked.length}</span>
-          <span class="grow"></span>
-          ${uiButton({ label: "Add a thing…", kind: "primary", icon: "mdi:plus", onClick: () => { this._addWizard = { kind: null, irk: "", error: null }; } })}
-        </h3>
-        <div class="wrap"><table class="compact tracked stack act">
-          <tr><th>Thing</th><th>Where</th><th></th></tr>
-          ${tracked.map(([address, d]) => {
-            const slug = d.slug, p = live.get(slug), name = thingName(this.data, slug), mdi = classIcon(classes[slug]);
-            return html`<tr>
-              <td class="who">
-                <button class="iconpick" title="Change the icon or class of ${name}" @click=${() => this._openWizard(slug, address)}>
-                  ${icons[slug] ? html`<img class="icon round" src=${icons[slug]} alt="" style="box-shadow: 0 0 0 2px ${thingColor(slug, colors[slug])}">` : html`<ha-icon class="icon" icon=${mdi || "mdi:tag-outline"} style="color: ${thingColor(slug, colors[slug])}"></ha-icon>`}
-                </button>
-                <div><a href="#" class="name" title="Change ${name}" @click=${(e) => { e.preventDefault(); this._openWizard(slug, address); }}>${name}</a><br><span class="muted small">${classes[slug] ? `${(THING_CLASSES.find(([k]) => k === classes[slug]) || [])[1] || classes[slug]}` : ""}${layout.thing_estimators?.[slug] ? `${classes[slug] ? " · " : ""}${layout.thing_estimators[slug]} only` : ""}</span></div>
-              </td>
-              <td>${p ? html`${p.zone}${p.sub_zone && p.sub_zone !== "unknown" ? ` · ${p.sub_zone}` : ""}<br><span class="muted small">${p.floor}</span>`
-                : d.last_seen_age != null ? html`<span class="muted">no position</span><br><span class="muted small">seen ${fmtAge(d.last_seen_age)} ago</span>`
-                : html`<span class="muted">not heard yet</span>`}</td>
-              <td class="actions">
-                <button class="iconbtn" title="Edit ${name}" aria-label="Edit ${name}" @click=${() => this._openWizard(slug, address)}><ha-icon icon="mdi:pencil-outline"></ha-icon></button>
-                <button class="iconbtn danger" title="Stop tracking ${name}" aria-label="Stop tracking ${name}" ?disabled=${this._busy} @click=${async () => { if (await confirmAsync(`Stop tracking ${name} (${address})?`, { ok: "Stop tracking", danger: true })) this._track([], [address]); }}><ha-icon icon="mdi:trash-can-outline"></ha-icon></button>
-              </td>
-            </tr>`;
-          })}
-          ${tracked.length ? nothing : html`<tr><td colspan="3" class="muted">Nothing tracked yet.</td></tr>`}
-        </table></div>
-        <p class="small muted">Tap a name to change it.</p>
-      </section>
-
       <section class="card"><details class="heard" ?open=${this._heardOpen} @toggle=${(e) => { this._heardOpen = e.target.open; }}>
         <summary><h3>Heard, not tracked <span class="muted">${candidates.length}${finding ? ` near ${findName}` : ""}</span></h3></summary>
         <div class="row">
@@ -931,21 +1023,34 @@ class PitterPatterDevices extends LitElement {
             <td class="num" title="placed proxies hearing it">${placed.size ? placedHearing(c) : c.scanners}</td>
             <td class="num" title=${finding ? `reading at ${findName} (RSSI)` : "strongest reading (RSSI)"}>${finding ? rssiAt(c) : w ? w.rssi : c.best_rssi ?? "—"} dBm</td>
             <td class="small">${fmtAge(c.last_seen_age)} ago<br><span class="muted">first ${fmtAge(c.first_seen_age)}</span><span class="ponly"><br>${finding ? rssiAt(c) : w ? w.rssi : c.best_rssi ?? "—"} dBm</span></td>
-            <td>${uiButton({ label: "Track…", kind: "primary", disabled: this._busy, onClick: () => this._startTrack(c), title: "Choose its name, class and height first; Bermuda tracks it when you confirm" })}</td>
+            <td>${uiButton({ label: "Track…", kind: "primary", disabled: this._busy, onClick: () => this._startTrack(c), title: "Choose its name and class first; it is tracked when you confirm" })}</td>
           </tr>`; })}
           ${candidates.length ? nothing : html`<tr><td colspan="7" class="muted">${this._candidates ? (this._showAll ? "No matching devices." : finding ? `Nothing heard near ${findName}.` : filter || this._kind !== "all" ? "No matching devices." : `Nothing heard in the last ${RECENT_SECS} s. Turn on "Show all" to see everything Bermuda remembers.`) : "Loading…"}</td></tr>`}
         </table></div>
-        <p class="small muted">${finding || this._showAll ? "" : html`Lists devices at least two placed proxies heard in the last ${RECENT_SECS} s${lonely.size ? `; ${lonely.size} heard by one proxy are left out` : ""}. Show all lifts that. `}AirTags are added on the Bermuda page.</p>
-      </details></section>
-      ${this._renderPeople()}
-      ${this._sections.render(this._isAdmin())}
-      ${this._vacuumsHint()}`;
+        <p class="small muted">${finding || this._showAll ? "" : html`Lists devices at least two placed proxies heard in the last ${RECENT_SECS} s${lonely.size ? `; ${lonely.size} heard by one proxy are left out` : ""}. Show all lifts that. `}An AirTag needs its keys first: see Find My accessories below.</p>
+      </details></section>`;
   }
 
   /** Where the Robot vacuums section would be, in a house that has one: what brings it. */
   _vacuumsHint() {
     if (!this._isAdmin() || slot("thingsSections").some((r) => r.id === "robots") || !Object.keys(this.hass?.states || {}).some((id) => id.startsWith("vacuum."))) return nothing;
     return html`<p class="small muted">Robot vacuums are placed by the add-on <a href="https://github.com/davidcoulson/pitterpatter-vacuums" target="_blank" rel="noopener">PitterPatter: Vacuums</a>.</p>`;
+  }
+
+  _findmyStatus(a) {
+    return a.current_source ? html`<span class="pill ok">seen as ${a.current_source}</span> <span class="muted small">${fmtAge(a.last_seen_age)} ago</span>` : a.alignment_index ? html`<span class="pill warn" title="Bermuda knows where this accessory is in its key schedule, so it knows which addresses to look for. No proxy has heard one of them yet - the tag is out of range, or its battery is flat.">not heard yet</span>` : html`<span class="pill" title="No key alignment for this accessory yet, so Bermuda is working through a wide range of addresses it could be using. This narrows the moment a proxy hears it once.">looking for it</span>`;
+  }
+
+  /** Find My and Tile management for the thing whose dialog is open. */
+  _renderKeys(w) {
+    const at = String(w.address || "").toLowerCase();
+    const acc = (this._findmy || []).find((a) => String(a.address).toLowerCase() === at);
+    if (acc) {
+      return html`<h4>Find My</h4><div class="row">${this._findmyStatus(acc)}
+        ${uiButton({ label: "Remove its keys", kind: "danger", onClick: async () => { if (await this._removeFindMy(acc.address, acc.name)) this._wizard = null; } })}</div>`;
+    }
+    const tile = [at, w.slug].find((k) => this._tiles?.bindings?.[k]);
+    return tile ? html`<h4>Tile</h4>${this._renderTiles(tile)}` : nothing;
   }
 
   _renderBermuda() {
@@ -973,7 +1078,7 @@ class PitterPatterDevices extends LitElement {
           ${(this._findmy || []).map((a) => html`<tr>
             <td><b>${a.name}</b><br><span class="muted small">${a.address}</span></td>
             <td>${a.model || "—"}</td>
-            <td>${a.current_source ? html`<span class="pill ok">seen as ${a.current_source}</span> <span class="muted small">${fmtAge(a.last_seen_age)} ago</span>` : a.alignment_index ? html`<span class="pill warn" title="Bermuda knows where this accessory is in its key schedule, so it knows which addresses to look for. No proxy has heard one of them yet - the tag is out of range, or its battery is flat.">not heard yet</span>` : html`<span class="pill" title="No key alignment for this accessory yet, so Bermuda is working through a wide range of addresses it could be using. This narrows the moment a proxy hears it once.">looking for it</span>`}</td>
+            <td>${this._findmyStatus(a)}</td>
             <td><button class="iconbtn danger" title="Remove ${a.name}" aria-label="Remove ${a.name}" @click=${() => this._removeFindMy(a.address, a.name)}><ha-icon icon="mdi:trash-can-outline"></ha-icon></button></td>
           </tr>`)}
           ${(this._findmy || []).length ? nothing : html`<tr><td colspan="4" class="muted">None configured.</td></tr>`}
@@ -992,59 +1097,94 @@ class PitterPatterDevices extends LitElement {
     return [...new Set(Object.values(this.data?.layout?.thing_owners || {}).filter((p) => typeof p === "string" && p.startsWith("person.")))].sort();
   }
 
-  /** Each owner and where they read as being: their things place them while home, else GPS or Wi-Fi, each with a row here. */
-  _renderPeople() {
+  /** People, pets and things: each thing once, under whose it is, else by its class. */
+  _renderHousehold() {
+    const layout = this.data?.layout || {}, classes = layout.thing_classes || {}, owners = layout.thing_owners || {};
+    const tracked = Object.entries(this._tracked || {}).sort((a, b) => thingName(this.data, a[1].slug).localeCompare(thingName(this.data, b[1].slug)));
     const people = this._people();
-    if (!people.length) return nothing;
-    const section = this._sectionContext(), wifi = slot("personSections").some((r) => r.id === "wifi");
-    return html`<section class="card wide">
-      <h3>People <span class="muted small">${wifi ? "placed by what they carry, then Wi-Fi, then GPS" : "placed by what they carry, then GPS. Placing them by Wi-Fi comes with the add-on PitterPatter: Wi-Fi"}</span></h3>
-      ${hasPersonRow("gps") ? nothing : html`<div class="muted small">Choosing which GPS trackers place a person comes with the PitterPatter: People add-on.</div>`}
-      ${people.map((p) => {
-        const slug = p.split(".", 1)[1] || p.slice(7);
-        const name = this.hass?.states?.[p]?.attributes?.friendly_name || slug;
-        const loc = this.hass?.states?.[`sensor.${slug}_pitterpatter_person_location`] || this.hass?.states?.[`sensor.${slug}_pitterpatter_pet_location`];
-        const a = loc?.attributes || {};
-        // A pet is a person to Home Assistant, but carries no phone.
-        const ownersAll = this.data?.layout?.thing_owners || {}, classesAll = this.data?.layout?.thing_classes || {};
-        const owned = Object.keys(ownersAll).filter((t) => ownersAll[t] === p);
-        const isPet = owned.length > 0 && owned.every((t) => ["cat", "dog", "paw"].includes(classesAll[t]));
-        return html`<div class="person" style="padding: 6px 0; border-top: 1px solid var(--divider-color)">
-          <div class="row"><b>${name}</b>
-            <span class="muted small">${loc ? html`${loc.state}${a.source ? ` · via ${a.source === "ble" ? (a.with ? `PitterPatter (${thingName(this.data, a.via)} with ${thingName(this.data, a.with)})` : "PitterPatter") : a.source === "held" ? "PitterPatter (last known place)" : a.source === "wifi" ? `Wi-Fi (${this.hass?.states?.[a.via]?.attributes?.friendly_name || a.via} on ${a.access_point || "an access point"})` : a.source === "gps" ? (this.hass?.states?.[a.tracker]?.attributes?.friendly_name || a.tracker) : "nothing usable"}` : ""}${a.distance_m != null && a.source === "gps" ? ` · ${a.distance_m >= 1000 ? `${(a.distance_m / 1000).toFixed(1)} km` : `${a.distance_m} m`} from home` : ""}` : "no location yet"}</span>
-            <span class="grow"></span>
-            <span class="muted small" ?hidden=${!this.expert}>device_tracker.${slug}_pitterpatter</span></div>
-          ${personRows(this._isAdmin(), { ...section, person: p, name, pet: isPet, expert: !!this.expert })}
-        </div>`;
+    const loose = tracked.filter(([, d]) => !people.includes(owners[d.slug]));
+    const kindOf = (cls) => (PEOPLE_CLASSES.includes(cls) ? "People" : PET_CLASSES.includes(cls) ? "Pets" : "Things");
+    const wifi = slot("personSections").some((r) => r.id === "wifi");
+    return html`<section class="card wide household">
+      <h3><span class="muted small">${this._tracked ? `${tracked.length} tracked` : ""}</span><span class="grow"></span>
+        ${uiButton({ label: "Add", kind: "primary", icon: "mdi:plus", onClick: () => this._openAddWizard() })}</h3>
+      ${["People", "Pets", "Things"].map((kind) => {
+        const persons = people.filter((p) => (this._isPetPerson(p) ? "Pets" : "People") === kind);
+        const rows = loose.filter(([, d]) => kindOf(classes[d.slug]) === kind);
+        return !persons.length && !rows.length ? nothing : html`<h4>${kind}</h4>
+          ${persons.map((p) => this._renderPerson(p, kind === "Pets", tracked.filter(([, d]) => owners[d.slug] === p)))}
+          ${rows.map(([address, d]) => this._renderThing(address, d))}`;
       })}
+      ${tracked.length || people.length ? nothing : html`<p class="muted">${this._loaded ? "Nobody here yet. Press Add." : "Loading…"}</p>`}
+      ${!people.length ? nothing : html`<p class="muted small">${wifi ? "People are placed by what they carry, then Wi-Fi, then GPS." : "People are placed by what they carry, then GPS. Placing them by Wi-Fi comes with the add-on PitterPatter: Wi-Fi."}
+        ${hasPersonRow("gps") ? nothing : "Choosing which GPS trackers place a person comes with the PitterPatter: People add-on."}</p>`}
     </section>`;
   }
 
-  _renderTiles() {
+  /** One owner: where they read as being (their things place them while home, else GPS or Wi-Fi), what an add-on puts under them, and their things. */
+  _renderPerson(p, isPet, things) {
+    const slug = p.split(".", 1)[1] || p.slice(7);
+    const name = this.hass?.states?.[p]?.attributes?.friendly_name || slug;
+    const picture = this.hass?.states?.[p]?.attributes?.entity_picture;
+    const loc = this.hass?.states?.[`sensor.${slug}_pitterpatter_person_location`] || this.hass?.states?.[`sensor.${slug}_pitterpatter_pet_location`];
+    const a = loc?.attributes || {};
+    const source = !this.expert || !a.source ? "" : ` · via ${a.source === "ble" ? (a.with ? `PitterPatter (${thingName(this.data, a.via)} with ${thingName(this.data, a.with)})` : "PitterPatter") : a.source === "held" ? "PitterPatter (last known place)" : a.source === "wifi" ? `Wi-Fi (${this.hass?.states?.[a.via]?.attributes?.friendly_name || a.via} on ${a.access_point || "an access point"})` : a.source === "gps" ? (this.hass?.states?.[a.tracker]?.attributes?.friendly_name || a.tracker) : "nothing usable"}`;
+    return html`<div class="person">
+      <div class="hrow">
+        ${picture ? html`<img class="icon round" src=${picture} alt="">` : html`<ha-icon class="icon" icon=${isPet ? "mdi:paw" : "mdi:account"}></ha-icon>`}
+        <div class="grow"><b>${name}</b><br><span class="muted small">${loc ? html`${loc.state}${source}${a.distance_m != null && a.source === "gps" ? ` · ${a.distance_m >= 1000 ? `${(a.distance_m / 1000).toFixed(1)} km` : `${a.distance_m} m`} from home` : ""}` : "no location yet"}</span></div>
+        <span class="muted small" ?hidden=${!this.expert}>device_tracker.${slug}_pitterpatter</span>
+      </div>
+      <div class="owned">
+        ${things.map(([address, d]) => this._renderThing(address, d))}
+        ${personRows(this._isAdmin(), { ...this._sectionContext(), person: p, name, pet: isPet, expert: !!this.expert })}
+      </div>
+    </div>`;
+  }
+
+  _renderThing(address, d) {
+    const layout = this.data?.layout || {}, slug = d.slug, name = thingName(this.data, slug);
+    const cls = layout.thing_classes?.[slug], icon = layout.thing_icons?.[slug], color = thingColor(slug, layout.thing_colors?.[slug]);
+    const p = (this.positions?.positions || []).find((x) => x.ent === slug);
+    const where = p ? `${p.zone}${p.sub_zone && p.sub_zone !== "unknown" ? ` · ${p.sub_zone}` : ""} · ${p.floor}`
+      : d.last_seen_age != null ? `no position, seen ${fmtAge(d.last_seen_age)} ago` : "not heard yet";
+    const estimator = this.expert && layout.thing_estimators?.[slug];
+    return html`<div class="hrow">
+      <button class="iconpick" title="Change the icon or class of ${name}" @click=${() => this._openWizard(slug, address)}>
+        ${icon ? html`<img class="icon round" src=${icon} alt="" style="box-shadow: 0 0 0 2px ${color}">` : html`<ha-icon class="icon" icon=${classIcon(cls) || "mdi:tag-outline"} style="color: ${color}"></ha-icon>`}
+      </button>
+      <div class="grow"><a href="#" class="name" title="Change ${name}" @click=${(e) => { e.preventDefault(); this._openWizard(slug, address); }}>${name}</a><br>
+        <span class="muted small">${where}${estimator ? ` · ${estimator} only` : ""}</span></div>
+      <button class="iconbtn" title="Edit ${name}" aria-label="Edit ${name}" @click=${() => this._openWizard(slug, address)}><ha-icon icon="mdi:pencil-outline"></ha-icon></button>
+      <button class="iconbtn danger" title="Stop tracking ${name}" aria-label="Stop tracking ${name}" ?disabled=${this._busy} @click=${async () => { if (await confirmAsync(`Stop tracking ${name} (${address})?`, { ok: "Stop tracking", danger: true })) this._track([], [address]); }}><ha-icon icon="mdi:trash-can-outline"></ha-icon></button>
+    </div>`;
+  }
+
+  _renderTiles(only) {
     const t = this._tiles;
     if (!t) return html`<div class="muted">Loading…</div>`;
-    const bindings = Object.entries(t.bindings || {});
-    if (!bindings.length) return html`<div class="muted">No Tiles configured. Track one from the Household page; Tiles show as <span class="pill">Tile</span>.</div>`;
+    const bindings = Object.entries(t.bindings || {}).filter(([id]) => !only || id === only);
+    if (!bindings.length) return html`<div class="muted">No Tiles configured. Add one from Household; Tiles show as <span class="pill">Tile</span>.</div>`;
     // Live, unbound Tile addresses with where they are, for the adopt pickers.
     const index = this._placedIndex();
     const liveTiles = (this._candidates || []).filter((c) => c.kind === "tile" && (c.last_seen_age ?? 1e9) <= 60)
       .map((c) => { const w = this._heardWhere(c, index); return { address: c.address, where: w ? `${w.room || w.floor} · ${w.proxy} (${w.rssi} dBm)` : c.area_name || "unplaced proxies only" }; })
       .sort((a, b) => a.where.localeCompare(b.where));
     return html`
-      <p class="small muted">Click a Tile's name to call it "Kitchen keys"; the map and the Household page use that name. Bermuda follows each Tile across its address rotations by RSSI pattern and remembers where it last was, so it finds it again after a restart; that works while the Tile is not sitting among other Tiles. A Tile marked <span class="pill warn">not heard</span> has rotated away unseen: pick the live address that is where the Tile is and Adopt. On Private ID Tiles the ID readable over Bluetooth rotates too, so it cannot name a tag; probing stays off unless "Tile identity probes" is on above.</p>
+      ${only ? html`<p class="small muted">A Tile changes its address. If this one is marked not heard, pick the live address where it is and press Adopt.</p>` : html`<p class="small muted">Click a Tile's name to call it "Kitchen keys"; the map and the Household page use that name. Bermuda follows each Tile across its address rotations by RSSI pattern and remembers where it last was, so it finds it again after a restart; that works while the Tile is not sitting among other Tiles. A Tile marked <span class="pill warn">not heard</span> has rotated away unseen: pick the live address that is where the Tile is and Adopt. On Private ID Tiles the ID readable over Bluetooth rotates too, so it cannot name a tag; probing stays off unless "Tile identity probes" is on above.</p>`}
       <div class="wrap"><table class="compact p-4 stack">
-        <tr><th>Tile</th><th>Bound address</th><th>This Tile is…</th><th>History</th></tr>
+        <tr>${only ? nothing : html`<th>Tile</th>`}<th>Bound address</th><th>This Tile is…</th>${only ? nothing : html`<th>History</th>`}</tr>
         ${bindings.map(([id, sources]) => { const lost = t.bound_age?.[id] == null || t.bound_age[id] > 300; return html`<tr>
-          <td><a href="#" class="name" title="Name this Tile (and set its class, height and icon)" @click=${(e) => { e.preventDefault(); this._openWizard(id, sources[0]); }}>${thingName(this.data, id)}</a>${this.data?.layout?.thing_names?.[id] ? nothing : html`<br><span class="muted small">click to name it</span>`}${t.uids?.[id] ? html`<br><code class="small">${t.uids[id]}</code>` : nothing}</td>
+          ${only ? nothing : html`<td><a href="#" class="name" title="Name this Tile (and set its class, height and icon)" @click=${(e) => { e.preventDefault(); this._openWizard(id, sources[0]); }}>${thingName(this.data, id)}</a>${this.data?.layout?.thing_names?.[id] ? nothing : html`<br><span class="muted small">click to name it</span>`}${t.uids?.[id] ? html`<br><code class="small">${t.uids[id]}</code>` : nothing}</td>`}
           <td><code>${sources[0] || "—"}</code>${t.bound_age?.[id] != null ? html` <span class="muted small">heard ${fmtAge(t.bound_age[id])} ago</span>` : html` <span class="pill warn">not heard</span>`}</td>
           <td>${liveTiles.length ? html`<div class="row">
             ${uiSelect({ label: lost ? "pick the tag it is now" : "re-point it", value: this._adoptPick[id] || "", options: [{ value: "", label: lost ? "choose a live Tile address…" : "leave as is" }, ...liveTiles.map((c) => ({ value: c.address, label: `${c.address} · ${c.where}` }))], onChange: (v) => { this._adoptPick = { ...this._adoptPick, [id]: v }; }, style: "min-width: 300px" })}
             ${uiButton({ label: "Adopt", kind: lost ? "primary" : "outline", disabled: !this._adoptPick[id], onClick: () => this._adoptTile(id) })}</div>` : html`<span class="muted small">no unbound Tile address heard right now</span>`}</td>
-          <td class="small muted">${sources.slice(1, 4).join(" → ") || "—"}</td>
+          ${only ? nothing : html`<td class="small muted">${sources.slice(1, 4).join(" → ") || "—"}</td>`}
         </tr>`; })}
       </table></div>
-      ${this._options?.tile_identity_probes ? this._renderIdentities(bindings.map(([id]) => id)) : nothing}
-      <p class="small muted">Handovers ${t.handovers ?? 0} (${t.ambiguous_handovers ?? 0} ambiguous) · probes ${t.probes ?? 0}, failed ${t.probe_failures ?? 0}${t.probes_inherited ? `, ${t.probes_inherited} inherited` : ""}${t.probes_pending?.length ? `, pending ${t.probes_pending.length}` : ""}${t.probe_budget_left != null ? ` · ${t.probe_budget_left} connections left this hour` : ""}.
+      ${!only && this._options?.tile_identity_probes ? this._renderIdentities(bindings.map(([id]) => id)) : nothing}
+      <p class="small muted" ?hidden=${!!only}>Handovers ${t.handovers ?? 0} (${t.ambiguous_handovers ?? 0} ambiguous) · probes ${t.probes ?? 0}, failed ${t.probe_failures ?? 0}${t.probes_inherited ? `, ${t.probes_inherited} inherited` : ""}${t.probes_pending?.length ? `, pending ${t.probes_pending.length}` : ""}${t.probe_budget_left != null ? ` · ${t.probe_budget_left} connections left this hour` : ""}.
         ${t.last_handover ? html`Last: ${thingName(this.data, t.last_handover.tile)} → <code>${t.last_handover.to}</code> by ${t.last_handover.reason || "rssi pattern"}${t.last_handover.score != null ? ` (${fmtNum(t.last_handover.score, 1)} dB over ${t.last_handover.scanners} proxies)` : ""}.` : nothing}
         ${t.last_probe?.detail ? html`<br>Last probe of <code>${t.last_probe.address}</code>: ${t.last_probe.error || "ok"} ${t.last_probe.detail}` : nothing}
       </p>`;
@@ -1092,10 +1232,17 @@ class PitterPatterDevices extends LitElement {
   }
 
   static styles = [sharedStyles, widgetStyles, css`
-    .kinds { display: grid; gap: 8px; margin: 10px 0; }
-    .kind { display: flex; align-items: flex-start; gap: 10px; text-align: left; padding: 10px 12px; border: 1px solid var(--divider-color); border-radius: 10px; background: var(--card-background-color); color: inherit; font: inherit; cursor: pointer; }
-    .kind:hover { border-color: var(--primary-color); background: var(--secondary-background-color); }
-    .kind ha-icon { --mdc-icon-size: 24px; color: var(--primary-color); flex: none; margin-top: 2px; }
+    .hrow { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+    .hrow .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .hrow > .icon { margin: 0 3px; }
+    .household h4 { margin: 14px 0 2px; }
+    .household h4 ~ .hrow, .person { border-top: 1px solid var(--divider-color); }
+    .owned { padding-left: 38px; }
+    .nearby { display: grid; gap: 6px; }
+    button.near { display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: left; padding: 8px 12px; border: 1px solid var(--divider-color); border-radius: 10px; background: var(--card-background-color); color: inherit; font: inherit; cursor: pointer; min-width: 0; overflow-wrap: anywhere; }
+    button.near.on { border-color: var(--primary-color); box-shadow: 0 0 0 1px var(--primary-color); }
+    button.near ha-icon { color: var(--primary-color); flex: none; }
+    .classes.kind { grid-template-columns: repeat(3, 1fr); }
     h3 .grow { flex: 1; }
     th button.sort { all: unset; cursor: pointer; font: inherit; color: inherit; }
     th button.sort:hover, th[aria-sort="ascending"] button.sort, th[aria-sort="descending"] button.sort { color: var(--primary-text-color); }
@@ -1106,18 +1253,14 @@ class PitterPatterDevices extends LitElement {
     @media (max-width: 720px) { .cols { grid-template-columns: 1fr; } .row > ha-textfield, .row > ha-input, .row > ha-select, .row > .chips, .row > label.field { width: 100% !important; min-width: 0 !important; box-sizing: border-box; } .card { min-width: 0; overflow-x: hidden; } }
     .card.wide { grid-column: 1 / -1; }
     table.compact th, table.compact td { padding: 5px 8px; }
-    td.who { display: flex; align-items: center; gap: 10px; }
     .icon { width: 28px; height: 28px; object-fit: contain; flex: none; color: var(--secondary-text-color); --mdc-icon-size: 26px; }
     button.iconpick { padding: 2px; border-radius: 50%; border-color: transparent; line-height: 0; }
     button.iconpick:hover { border-color: var(--primary-color); }
     a.name { font-weight: 600; color: var(--primary-text-color); text-decoration: none; border-bottom: 1px dotted var(--secondary-text-color); }
     a.name:hover { color: var(--primary-color); border-bottom-color: var(--primary-color); }
-    td.who > div { min-width: 0; }
     /* The pinned column held a long id on one line and took the whole screen,
        leaving a letter's width of the next column: here it wraps instead. */
     @media (max-width: 720px) { .wrap td:first-child { min-width: 150px; max-width: 46vw; overflow-wrap: anywhere; } }
-    /* A phone shows who and where; the id, height and ref trim are in the dialog the name opens. */
-    @media (max-width: 720px) { .wrap .tracked td:first-child { min-width: 0; max-width: none; } }
     details.heard > summary { cursor: pointer; } details.heard > summary h3 { display: inline-flex; margin: 0; }
     .ponly { display: none; }
     /* p-N: column N is left out on a phone (it is in the dialog, or only detail). */
@@ -1129,7 +1272,6 @@ class PitterPatterDevices extends LitElement {
       .stack tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; border-top: 1px solid var(--divider-color); padding: 6px 0; }
       .stack td { display: block; grid-column: 1; border: 0; }
       .wrap .stack td:first-child { min-width: 0; max-width: none; position: static; background: none; box-shadow: none; border-right: 0; }
-      .stack td.who { display: flex; }
       .stack.act td:last-child:not(:first-child) { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
       /* sortable: the header row stays, as a row of sort buttons */
       .stack.sortable tr:first-child { display: flex; flex-wrap: wrap; gap: 4px 16px; padding-bottom: 6px; }
@@ -1153,6 +1295,8 @@ class PitterPatterDevices extends LitElement {
     .dialog { width: min(640px, 100%); max-height: 90vh; overflow: auto; }
     .dialog.wide { width: min(820px, 100%); }
     .row.end { justify-content: flex-end; margin-top: 12px; }
+    /* The guided add scrolls on a phone; its buttons stay in reach. */
+    .dialog.add .row.end { position: sticky; bottom: -12px; margin-bottom: -12px; padding: 8px 0 12px; background: var(--card-background-color); }
     .classes { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 6px; margin: 4px 0 10px; }
     button.cls { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; font-size: 11px; line-height: 1.1; }
     button.cls ha-icon { --mdc-icon-size: 26px; }

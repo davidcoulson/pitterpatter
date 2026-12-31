@@ -215,7 +215,7 @@ on **Settings → Household**, open the phone and set **Gives the owner's locati
 on a tag, set it to **Yes** (a watch does it already). Your own room sensors
 then follow the watch or tag alone. With
 [PitterPatter: Wi-Fi](https://github.com/davidcoulson/pitterpatter-wifi), also remove the phone, and anything else of yours that
-stays at home, under *Wi-Fi keeps them home* on the People card. With
+stays at home, under *Wi-Fi keeps them home*, under your name in Household. With
 [PitterPatter: People](https://github.com/davidcoulson/pitterpatter-people), do not pick the phone's app as a GPS source.
 
 By Bluetooth alone the message comes about 20 minutes after the watch or tag was

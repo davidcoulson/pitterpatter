@@ -17,7 +17,7 @@ it is drawn on top with a halo, the panel switches to its
 floor, and the side panel shows its room, spot, floor, how long it has been
 there, its battery and its timeline. A thing with no fix shows *seen 40s
 ago* rather than a blank. **Edit** (administrators) opens the
-thing's dialog on the Household page - name, class, colour, photo, height -
+thing's dialog on the Household page - name, class, colour, photo -
 without hunting for it in the list, and two buttons answer the usual
 questions: **Where has it been?** and **That's wrong** (see
 [below](#where-it-has-been-and-thats-wrong)).

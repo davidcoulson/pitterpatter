@@ -67,7 +67,7 @@ function pages() {
     { ent: "tablet", zone: "Office", floor: "F", updated: Date.now() / 1000 }] };
   Object.defineProperty(live, "renderRoot", { value: { querySelector: () => ({ appendChild() {}, children: [] }) } });   // the toasts
   const card = element("pitterpatter-where-card", { _config: { entities: [] } });
-  const things = element("pitterpatter-devices");
+  const things = element("pitterpatter-devices", { expert: true });
   const edit = element("pitterpatter-edit", { floor: "F" });
   edit._map = { setSelection() {}, invalidate() {}, setTool() {}, cancelDraft() {}, setLayerData() {}, destroy() {}, toMap: (p) => p,
     canvas: { getBoundingClientRect: () => ({ left: 0, top: 0 }) } };
@@ -110,7 +110,7 @@ async function visit({ live, card, things, edit, proxies }) {
   await settle();
   out.sections = said(things._sections.render(true));
   things._people = () => ["person.a"];
-  out.people = said(things._renderPeople());
+  out.people = said(things._renderHousehold());
   proxies._sections.load(true);
   await settle();
   out.proxies = said(proxies._sections.render(true));
