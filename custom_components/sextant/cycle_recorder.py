@@ -27,13 +27,13 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.storage import Store
 
 from . import bermuda_source, cycle_log, storage, world
-from .const import DOMAIN, FAMILY
+from .const import DOMAIN, FAMILY, LOG_ROOT
 from .storage import get_layout, get_layout_version
 
 _LOGGER = logging.getLogger(__name__)
 
 STORE_KEY = "sextant_cycle_log"   # {"until", "max_mb"} while a recording is wanted, else empty
-FOLDER = "sextant_cycle_log"      # under the config folder
+FOLDER = "sextant_cycle_log"      # under config/<LOG_ROOT>
 DATA = "sextant_cycle_recorder"   # hass.data: the open Recorder
 STOPS = "sextant_cycle_stops"     # hass.data: how often a stop was asked for, so an opening recording can notice one
 LOCK = "sextant_cycle_lock"       # hass.data: held by a start, a stop and an opening, one at a time
@@ -139,7 +139,7 @@ class Recorder:
             "tz": hass.config.time_zone, "lat": hass.config.latitude, "lon": hass.config.longitude,
             "started": started, "until": self.until, "max_mb": self._max_mb, "readers": readers,
         }
-        self.recording = await hass.async_add_executor_job(self._create, hass.config.path(FOLDER), header)
+        self.recording = await hass.async_add_executor_job(self._create, hass.config.path(LOG_ROOT, FOLDER), header)
         # No await from here on: nothing can be registered or read between the seeds and the listeners.
         if hass.data.get(STOPS, 0) != stops:
             return   # stopped while it was opening: only a header was written
@@ -443,7 +443,7 @@ async def _start(hass, data: dict, reload) -> None:
     if hass.data.get(STARTING) or hass.data.get("sextant_reloading") or hass.data.get("sextant_reload_blocked"):
         raise HomeAssistantError("sextant.record_cycles: Sextant cannot reload now; try again in a minute, or restart Home Assistant",
                                  translation_domain=DOMAIN, translation_key="recording_needs_reload")
-    await hass.async_add_executor_job(_refuse_full, hass.config.path(FOLDER))
+    await hass.async_add_executor_job(_refuse_full, hass.config.path(LOG_ROOT, FOLDER))
     await _window(hass).async_save({"until": time.time() + data.get("hours", 24) * 3600, "max_mb": data.get("max_mb", 4096)})
     hass.data[STARTING] = True
     hass.async_create_task(_reload(hass, reload))

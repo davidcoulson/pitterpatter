@@ -185,7 +185,7 @@ def test_the_election_log_says_which_rules_the_recording_exercised(pair, tmp_pat
     assert _json(*pair)["rules"] is None
     wrong = _report(*pair, "--kept", tmp_path)
     assert wrong.returncode == 2 and "no election log" in wrong.stderr, "not: no rows"
-    folder = tmp_path / "kept" / election_log.LOG_DIRNAME
+    folder = tmp_path / "kept" / ".cache" / "sextant" / election_log.LOG_DIRNAME
     folder.mkdir(parents=True)
     rows = [{"t": 1.0, "settings": {}},
             {"t": 1.0, "ent": "robins_phone", "estimator": "fused", "zone_locked": True, "closed": ["Den"], "anchor": "den_proxy"},

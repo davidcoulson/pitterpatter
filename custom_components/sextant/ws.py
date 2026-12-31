@@ -2203,7 +2203,7 @@ async def ws_radar_targets(hass, connection, msg):
 @websocket_api.require_admin
 @websocket_api.async_response
 async def ws_election_log_clear(hass, connection, msg):
-    """Delete the election log's files (config/sextant_election_log)."""
+    """Delete the election log's files (config/.cache/sextant/sextant_election_log)."""
     from . import election_log  # noqa: PLC0415
 
     files, size = await election_log.clear(election_log.get(hass).dirpath)

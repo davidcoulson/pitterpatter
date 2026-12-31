@@ -12,6 +12,7 @@ import logging
 import time
 
 from . import world
+from .const import LOG_ROOT
 
 _LOGGER = logging.getLogger(__name__)
 HOLY_IOT = "0000180a-0000-1000-8000-00805f9b34fb"
@@ -210,7 +211,7 @@ def _beacons_now(asked) -> dict:
     return out
 
 
-# Diagnostic: a line in config/sextant_collar_log (hourly files, kept 48 h) each time a collar's
+# Diagnostic: a line in config/.cache/sextant/sextant_collar_log (hourly files, kept 48 h) each time a collar's
 # iBeacon minor changes, from a Bluetooth callback, so a Shake or Fall burst shorter than a cycle
 # is still seen. The cycle fills COLLARS with Bermuda's devices.
 # shortcut: no switch; remove it once the motion slots are understood.
@@ -310,7 +311,7 @@ def setup_frame_log(hass):
         timer[0] = None
         if pending:
             rows, pending[:] = list(pending), []
-            hass.async_add_executor_job(person_log_mod.append, hass.config.path(LOG_DIRNAME), rows, LOG_HOURS)
+            hass.async_add_executor_job(person_log_mod.append, hass.config.path(LOG_ROOT, LOG_DIRNAME), rows, LOG_HOURS)
 
     def heard(info):
         if (row := frame_row(info, last, time.time())) is not None:

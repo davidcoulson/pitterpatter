@@ -81,7 +81,7 @@ def recorded(tmp_path_factory):
     home = tmp_path_factory.mktemp("house")
     done = _python(ROOT / "tests" / "cycle_house.py", home, TICKS)
     assert done.returncode == 0, done.stderr
-    (recording,) = (home / "sextant_cycle_log").iterdir()
+    (recording,) = (home / ".cache" / "sextant" / "sextant_cycle_log").iterdir()
     return recording, [json.loads(line) for line in (home / "live.jsonl").read_text().splitlines()]
 
 
@@ -160,7 +160,7 @@ def test_a_thing_named_after_an_old_beacon_id_replays_under_its_stand_in(tmp_pat
     slug = "".join(f"{n:02x}" for n in range(0xC0, 0xD0)) + "_101_20202"   # made up; Bermuda's id for the tag now is a MAC
     done = _python(ROOT / "tests" / "cycle_house.py", tmp_path, 20, slug)
     assert done.returncode == 0, done.stderr
-    (recording,) = (tmp_path / "sextant_cycle_log").iterdir()
+    (recording,) = (tmp_path / ".cache" / "sextant" / "sextant_cycle_log").iterdir()
     assert slug[:32] not in "".join(map(unpacked, recording.iterdir()))
     done, out = run_recording(recording, tmp_path / "out.jsonl")
     assert done.returncode == 0, done.stderr

@@ -56,12 +56,13 @@ except ImportError:  # very old shapely
     shapely_make_valid = None
 from asyncio import wait_for, TimeoutError
 
-from .const import INVALID_RANGE_M
+from .const import INVALID_RANGE_M, LOG_ROOT
 from .const import ADDON_NAMES, ADDON_PAYLOAD, DOMAIN, DEFAULT_UPDATE_INTERVAL, FAMILY, FIT_ATTRIBUTES, OPTION_SHOW_SIDEBAR_PANEL, OPTION_UPDATE_INTERVAL
 from .calibration import DUMP_DEVICES_TIMEOUT_S, _scanner_token
 from .storage import (
     KPI_LOCK,
     maps_dir,
+    migrate_logs_into_cache,
     migrate_maps_out_of_www,
     LAYOUT_LOCK,
     TRUTH_LOCK,
@@ -1269,7 +1270,7 @@ TUNING_SPEC = {
     # client minutes after it left, which made false arrivals. 0 = off.
     "wifi_confirm_secs": (300.0, float, 0.0, 3600.0),
     # Keep a per-person line every cycle (result and inputs: who was heard,
-    # what Wi-Fi said) in config/sextant_person_log for this many hours, to
+    # what Wi-Fi said) in config/.cache/sextant/sextant_person_log for this many hours, to
     # find out why a location or an arrival was wrong. 0 = off. See person_log.py.
     "person_log_hours": (48.0, float, 0.0, 720.0),
     # A room's occupancy stays on this long after its last reading says
@@ -1326,7 +1327,7 @@ TUNING_SPEC = {
     "sensor_stuck_secs": (86400.0, float, 3600.0, 2592000.0),
     # Keep every floor election (each cycle's per-floor candidates, the odds
     # and the winner, per thing) for this many hours in
-    # config/sextant_election_log, for tools/replay_floors.py. 0 = off. About
+    # config/.cache/sextant/sextant_election_log, for tools/replay_floors.py. 0 = off. About
     # 150 MB a day for twenty things; see election_log.py.
     "election_log_hours": (0.0, float, 0.0, 168.0),
     # Hours of position history kept per thing: the history scrubber, the
@@ -6473,7 +6474,7 @@ def _update_person_sensors(state, hass):
         if tracker is not None:
             tracker.set_fix(persons_mod.tracker_fix(presence, gps, _person_visits[person], wifi_home))
     if log_rows:
-        hass.async_add_executor_job(person_log_mod.append, hass.config.path(person_log_mod.LOG_DIRNAME), log_rows,
+        hass.async_add_executor_job(person_log_mod.append, hass.config.path(LOG_ROOT, person_log_mod.LOG_DIRNAME), log_rows,
                                     _tuning(layout, "person_log_hours"))
     told = _told_visits(people)
     # Not while GPS fails for anybody: the last one home may be the one it cannot read.
@@ -10913,6 +10914,7 @@ async def async_setup_entry(hass, entry):
 async def _set_up_entry(hass, entry):
     _LOGGER.info("async_setup_entry called")
     # After an unload (reload_code, an options change) this runs first, and async_setup inside it.
+    await migrate_logs_into_cache(hass)   # before anything opens a log
     await cycle_recorder.async_open(hass, _CODE_VERSION)
     _sync_addons(hass)   # before the first thing asks what there is
     await _start_engine(hass)

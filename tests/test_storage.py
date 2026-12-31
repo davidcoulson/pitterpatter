@@ -247,6 +247,22 @@ def test_maps_move_out_of_www_and_stay_out(tmp_path):
     assert run(st.migrate_maps_out_of_www(hass)) == 0  # and nothing to do without it
 
 
+def test_logs_move_into_cache_which_backups_skip(tmp_path):
+    hass = make_hass(tmp_path)
+    old = Path(hass.config.path("sextant_election_log"))
+    old.mkdir()
+    (old / "2026-12-30T12Z.jsonl.gz").write_bytes(b"x")
+    Path(hass.config.path("sextant_person_log")).mkdir()
+    kept = Path(hass.config.path(".cache", "sextant", "sextant_person_log"))
+    kept.mkdir(parents=True)   # already moved: the new one wins, the old one stays
+
+    run(st.migrate_logs_into_cache(hass))
+    assert (Path(hass.config.path(".cache", "sextant", "sextant_election_log")) / "2026-12-30T12Z.jsonl.gz").exists()
+    assert not old.exists()
+    assert Path(hass.config.path("sextant_person_log")).exists() and kept.exists()
+    run(st.migrate_logs_into_cache(hass))   # nothing left to do
+
+
 def test_tracker_keys_are_renamed_to_thing_on_load(tmp_path):
     """An install from before 3.12.0 keeps its names, colours and heights."""
     hass = make_hass(tmp_path)

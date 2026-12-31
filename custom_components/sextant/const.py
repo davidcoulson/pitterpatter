@@ -1,5 +1,9 @@
 DOMAIN = "sextant"
 
+# Sextant's own log folders sit under config/.cache/sextant: Home Assistant's backups skip config/.cache,
+# and the logs run to gigabytes. storage.migrate_logs_into_cache moves the old config/sextant_* folders.
+LOG_ROOT = ".cache/sextant"
+
 # Config-entry options (config_flow.py edits them, __init__.py reads them).
 OPTION_SHOW_SIDEBAR_PANEL = "show_sidebar_panel"
 OPTION_UPDATE_INTERVAL = "update_interval"

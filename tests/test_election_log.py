@@ -104,7 +104,7 @@ def test_one_log_per_hass_under_the_config_directory(tmp_path):
     hass = make_hass(tmp_path)
     log = el.get(hass)
     assert log is el.get(hass)
-    assert log.dirpath == str(tmp_path / el.LOG_DIRNAME)
+    assert log.dirpath == str(tmp_path / ".cache" / "sextant" / el.LOG_DIRNAME)
 
 
 def test_clear_removes_our_files_and_nothing_else(tmp_path):

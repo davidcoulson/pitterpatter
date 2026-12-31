@@ -9,7 +9,7 @@ only way to keep the cycles was an external subscriber left running overnight
 
 With ``election_log_hours`` set on the Tuning page, Sextant keeps them itself:
 one JSON line per thing per cycle, in hourly files under
-``config/sextant_election_log``, dropped once they are older than the window.
+``config/.cache/sextant/sextant_election_log``, dropped once they are older than the window.
 tools/replay_floors.py reads the directory and replays the elections under
 other settings. Measured at about 6 MB an hour for twenty things at
 fifteen-second cycles (1.2 KB a row, most of it the per-floor candidates),
@@ -42,6 +42,7 @@ import time
 _LOGGER = logging.getLogger(__name__)
 
 LOG_DIRNAME = "sextant_election_log"
+LOG_ROOT = ".cache/sextant"   # const.LOG_ROOT, copied: this module imports nothing from the package
 # What is kept of a published row: everything the replay needs and nothing the
 # panel alone wants (the trilateration circles, the fingerprint telemetry).
 KEEP = (
@@ -324,8 +325,8 @@ async def clear(dirpath: str):
 
 
 def get(hass) -> ElectionLog:
-    """The one log for this hass, under config/sextant_election_log."""
+    """The one log for this hass, under config/.cache/sextant/sextant_election_log."""
     log = hass.data.get("sextant_election_log")
     if log is None:
-        log = hass.data["sextant_election_log"] = ElectionLog(hass.config.path(LOG_DIRNAME))
+        log = hass.data["sextant_election_log"] = ElectionLog(hass.config.path(LOG_ROOT, LOG_DIRNAME))
     return log

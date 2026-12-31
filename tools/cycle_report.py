@@ -310,7 +310,7 @@ def _rules(kept: str) -> dict:
     spec = importlib.util.spec_from_file_location("election_log_of_the_report", HERE.parent / "custom_components" / "sextant" / "election_log.py")
     log = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(log)
-    if not os.path.isdir(folder := os.path.join(kept, log.LOG_DIRNAME)):
+    if not os.path.isdir(folder := os.path.join(kept, ".cache", "sextant", log.LOG_DIRNAME)):
         raise Refused("--kept: there is no election log in that folder. The recorded house had it switched off, or this is not what cycle_run.py --keep left")
     rows, fields = 0, {field: Counter() for field in log.KEEP if field in RULES}
     for row in log.iter_rows(folder):
