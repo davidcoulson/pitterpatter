@@ -17,10 +17,10 @@ from itertools import combinations
 from shapely.geometry import Polygon
 
 SUFFIXES = ("_pitterpatter_room", "_pitterpatter_floor")
-# Older recorder history and saved baselines use the names before the
-# BPS -> PitterPatter rename and before zones became rooms (3.8.0); one sensor
-# under any of these names is the same sensor.
-LEGACY_SUFFIXES = {"_bps_zone": "_pitterpatter_room", "_pitterpatter_zone": "_pitterpatter_room", "_bps_floor": "_pitterpatter_floor"}
+# Older recorder history and saved baselines use the names of their day: BPS, then Sextant (with zones until 3.8.0,
+# then rooms), now PitterPatter. One sensor under any of these names is the same sensor.
+LEGACY_SUFFIXES = {"_bps_zone": "_pitterpatter_room", "_sextant_zone": "_pitterpatter_room", "_sextant_room": "_pitterpatter_room",
+                   "_bps_floor": "_pitterpatter_floor", "_sextant_floor": "_pitterpatter_floor"}
 
 
 def canonical(entity_id):
@@ -32,7 +32,7 @@ def canonical(entity_id):
 
 
 def canonical_group(name):
-    """Summary group name ("pitterpatter_zone" -> "pitterpatter_room")."""
+    """Summary group name ("sextant_zone" -> "pitterpatter_room")."""
     return canonical("_" + name).lstrip("_")
 DEAD_STATES = {"unknown", "unavailable", "", None}
 

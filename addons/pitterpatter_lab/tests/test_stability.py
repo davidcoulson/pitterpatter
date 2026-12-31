@@ -92,7 +92,7 @@ def test_baselines_are_saved_listed_compared_and_deleted(hass):
 
 def test_a_baseline_from_before_things_were_things_still_compares(hass):
     hass._store_backing[STORE_KEY] = {"old": {"saved_at": "2026-09-17", "hours": 12, "entities": {},
-                                              "summary": {"pitterpatter_zone": {"changes_per_tracker_hour": 1.0}}}}
+                                              "summary": {"sextant_zone": {"changes_per_tracker_hour": 1.0}}}}
     out = ask(hass, "pitterpatter/kpi", baseline="old")
     assert "changes_per_thing_hour" in out["deltas"]["summary"]["pitterpatter_room"]
 

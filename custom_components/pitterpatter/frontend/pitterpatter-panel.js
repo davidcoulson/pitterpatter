@@ -43,6 +43,9 @@ import "./pitterpatter-occupancy.js";
 import "./pitterpatter-edit.js";
 import "./pitterpatter-property.js";
 import "./pitterpatter-stack.js";
+import { carryOverSaved } from "./pitterpatter-saved.js";
+
+carryOverSaved(globalThis.localStorage);   // before anything here reads a saved choice
 
 // No advised spots: one array for every render, so the editor does not see a
 // new value (and repaint) each time the clock ticks.

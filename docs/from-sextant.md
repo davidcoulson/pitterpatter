@@ -31,6 +31,10 @@ yourself stays as it is. The dashboard resources of the cards are changed for yo
 ## Good to know
 
 - A room, person or thing whose own name starts with or contains "sextant" may get new sensors without their history.
+- The logs move from `.cache/sextant` to `.cache/pitterpatter` in the configuration folder. They are not copied, so
+  the old folder is gone afterwards; a script of your own that reads them needs the new path.
+- What your browser remembered (the Expert switch, the map's look, auto-save) carries over the first time you open
+  the PitterPatter page in it.
 - The old files stay in place, so you can go back: `custom_components/sextant…`, `.storage/sextant…`,
   `sextant_maps` and `www/sextant_icons` in the configuration folder. Delete them when you are happy.
 - Until the next restart of Home Assistant the old actions (`sextant.…`) are still listed. They do nothing.

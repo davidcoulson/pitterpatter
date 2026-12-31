@@ -46,7 +46,8 @@ from datetime import datetime, timedelta, timezone
 
 SUFFIXES = ("_pitterpatter_room", "_pitterpatter_floor")
 # History and baselines recorded under the older names are the same sensors.
-LEGACY_SUFFIXES = {"_bps_zone": "_pitterpatter_room", "_pitterpatter_zone": "_pitterpatter_room", "_bps_floor": "_pitterpatter_floor"}
+LEGACY_SUFFIXES = {"_bps_zone": "_pitterpatter_room", "_sextant_zone": "_pitterpatter_room", "_sextant_room": "_pitterpatter_room",
+                   "_bps_floor": "_pitterpatter_floor", "_sextant_floor": "_pitterpatter_floor"}
 
 
 def canonical(entity_id):
