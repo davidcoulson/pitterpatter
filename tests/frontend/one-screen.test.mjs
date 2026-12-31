@@ -98,3 +98,21 @@ test("a remembered Occupancy page opens the map's list by room", (t) => {
   panel();
   assert.equal(store["pitterpatter.live.group"], "who");
 });
+
+test("with the map hidden the phone's floor picker goes: it chooses only the map's floor", () => {
+  const el = panel(), floors = [{ name: "Ground" }], bar = () => text(el._renderFloorBar(el._mode, floors));
+  el._data.layout.floor = [{ name: "Ground", scale: 100, receivers: [{ cords: { x: 1, y: 1 } }] }];
+  el._mode = "live";
+  assert.match(bar(), /floor-tabs/);
+  el._noMap = true;
+  assert.doesNotMatch(bar(), /floorbar/);
+  el._expert = true;                       // the cycle stamp stays, the picker is hidden by the bar's class
+  assert.match(bar(), /floorbar narrow-only nomap/);
+  el._expert = false;
+  el._mode = "edit";
+  assert.match(bar(), /floor-tabs/, "other pages keep it");
+  const live = new (elements.get("pitterpatter-live"))(), said = [];
+  live.dispatchEvent = (e) => said.push(e.detail);
+  for (const [open, pin] of [[true, null], [false, null], [false, { step: "where" }]]) { Object.assign(live, { _mapOpen: open, _pin: pin }); live._sayMapOpen(); }
+  assert.deepEqual(said, [true, false, true]);
+});
