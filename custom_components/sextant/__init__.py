@@ -4342,6 +4342,8 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
         room_since, spot_since = ((state.zone_state.get(entity) or {}).get("since"), (state.subzone_state.get(entity) or {}).get("since"))
         if back_at is not None:
             room_since, spot_since = (None if t is None else max(t, back_at) for t in (room_since, spot_since))
+        faint = is_outside and way_out in ("out", "between") and (outside_m or 0.0) <= _tuning(layout, "outside_margin_m")
+        elsewise = anchor or adjusted or faint
         row = {
                 "ent": entity,
                 "cords": [avg_x, avg_y],
@@ -4399,9 +4401,9 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
                 # The model this position is of, when not the standard one (shadow.fit).
                 **({"model": c.model} if c.model else {}),
                 # Shown with the place of a thing set to the 3D model: that model's, or why it is the standard one's.
-                # Neither (None) where the proxy it sits on or a radar gave the spot.
-                "fit_model": None if anchor or adjusted else c.model or (c.why and "standard"),
-                "fit_why": None if anchor or adjusted or c.model else c.why,
+                # Neither (None) where something else says it: the proxy it sits on, a radar, or a dog's faint signal (outside).
+                "fit_model": None if elsewise else c.model or (c.why and "standard"),
+                "fit_why": None if elsewise or c.model else c.why,
                 # This thing's learned range scale (applied only with range_auto_scale).
                 "range_scale": round(_range_scale.get(entity, 1.0), 3),
                 # Fingerprint fusion telemetry: which estimator ran, the
@@ -6323,7 +6325,8 @@ def _update_person_sensors(state, hass):
                     # At least the quiet wait: an opening during the wait must not fall outside the window.
                     _tuning(layout, "exit_door_secs") and max(_tuning(layout, "exit_door_secs"), exit_secs)))):
             _exit_out[person] = last_heard
-            held = {**held, "outside": True, "since": last_heard, "fit_model": None, "fit_why": None}   # no model's word: the door's
+            by_door = {} if held.get("outside") else {"fit_model": None, "fit_why": None}   # no model's word, unless one had them outside already
+            held = {**held, "outside": True, "since": last_heard, **by_door}
         if people.ask(hass, layout, person, presence, best is not None, last_heard):
             # Saved now, not at the next periodic save: a crash in between
             # would ask again for the same spell.

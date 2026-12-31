@@ -52,7 +52,10 @@ test("a thing set to 3D and fitted the standard way says that, and why", () => {
 
 test("a thing without a person has its own", () => {
   const states = { "sensor.tag_sextant_location": { state: "Office", attributes: { room: "Office", floor: "Ground", fit_model: "3d" } } };
-  assert.match(text(details({}, chipDetail(states, "Tag", { Tag: "tag" }), true, false, "Tag")), />3D fit</);
+  const said = () => text(details({}, chipDetail(states, "Tag", { Tag: "tag" }), true, false, "Tag"));
+  assert.match(said(), />3D fit</);
+  states["sensor.tag_sextant_location"].attributes.presence = "away";   // given up on: its last place is no place now
+  assert.doesNotMatch(said(), /3D fit/);
 });
 
 /** The people card's portraits, as text: each badge's place on the right edge and its icon. */

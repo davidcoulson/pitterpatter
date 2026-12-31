@@ -17,7 +17,7 @@ import cycle_standin  # test_cycle_run has put tools/ on the path
 
 import sextant
 from conftest import make_hass
-from sextant import barometer, election_log, shadow, storage, ws
+from sextant import api, barometer, election_log, shadow, storage, ws
 from sextant.const import SHADOW_ANSWERS_ENTITY_ID
 from test_services import _Call, _hass, run
 
@@ -50,7 +50,7 @@ def _live(tmp_path, mode):
 @pytest.fixture(scope="module")
 def evenings(tmp_path_factory):
     folder = tmp_path_factory.mktemp("shadow")
-    return {mode: _live(folder, mode) for mode in ("off", "3d", "upstairs", "enabled", "broken", "silent", "barometer", "upstairs-live", "broken-live", "silent-live", "off-live", "anchored-live", "narrow", "narrow-live")}
+    return {mode: _live(folder, mode) for mode in ("off", "3d", "upstairs", "enabled", "broken", "silent", "barometer", "upstairs-live", "broken-live", "silent-live", "off-live", "anchored-live", "faint-live", "narrow", "narrow-live")}
 
 
 def _published(lines):
@@ -198,6 +198,13 @@ def test_the_location_sensor_says_which_model_placed_a_thing_that_is_set_to_3d(e
 
 def test_a_place_that_is_the_proxys_it_sits_on_is_neither_models(evenings):
     assert _fits(evenings["anchored-live"]["lines"]) == [{}]
+
+
+def test_a_pet_that_is_outside_by_its_faint_signal_is_not_put_there_by_a_model(evenings):
+    lines = [line for line in evenings["faint-live"]["lines"] if line.get("k") == "state" and line["e"] == "sensor.cat_sextant_location"]
+    assert {"fit_model": "3d"} in _fits(evenings["upstairs-live"]["lines"], "sensor.cat_sextant_location")
+    outside = [line for line in lines if line.get("state") == "Outside"]
+    assert outside and not any(FIT[0] in line[SAID] for line in outside)
 
 
 def test_a_persons_location_sensor_says_the_model_of_the_thing_that_speaks_for_them(evenings):
@@ -371,6 +378,10 @@ if __name__ == "__main__":   # test_shadow_cycle.py <folder> <mode>: the evening
         sextant.extract_candidate_floors = _ranked
     if mode == "anchored":
         sextant._elect_anchor = lambda *_a, **_kw: {"slug": "p", "x": 300.0, "y": 200.0}
+    if mode == "faint":
+        sextant._ground_floor = lambda *_a: True
+        pets = sextant._pets
+        sextant._pets = lambda engine: types.SimpleNamespace(**{name: getattr(pets(engine), name) for name in api.PET_CALLS} | {"outside": lambda *_a: "out"})
     if mode in ("upstairs", "narrow", "enabled", "broken", "silent", "anchored"):
         shadow.MODELS["3d"] = lambda *_a, **_kw: _Upstairs(mode)
     if mode == "barometer":   # a phone upstairs, whatever Sextant says

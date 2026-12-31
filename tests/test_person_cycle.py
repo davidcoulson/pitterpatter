@@ -240,6 +240,11 @@ def test_a_held_place_keeps_the_model_that_made_it_and_outside_by_the_door_has_n
     cycle()
     state, attrs = said[LOCATION]
     assert state == "Outside" and "fit_model" not in attrs
+    held, why = sextant._person_last[PERSON]
+    sextant._person_last[PERSON] = ({**held, "outside": True}, why)   # but one the model had put outside is still its own
+    cycle()
+    state, attrs = said[LOCATION]
+    assert (state, attrs["fit_model"]) == ("Outside", "3d")
 
 
 def test_a_door_window_shorter_than_the_quiet_wait_still_sees_an_opening_during_the_wait(tmp_path, monkeypatch):
