@@ -87,6 +87,9 @@ amber. The names are those of the
 [feedback card](recipes.md#which-model-is-right), where you say which is right;
 here they are only shown, to everyone who can see the page.
 
+The history sheet of a person or pet has the same rows under its map, and the
+marks on it, for the tag that places them, to administrators with Expert on.
+
 For a thing [set to the 3D model](positioning.md#publishing-the-3d-model-for-a-thing)
 the two change places: *3D fit (published)* under *Floor*, and a *Standard* row
 and mark. When the 3D model could not fit it, *Standard (published)* is followed by
