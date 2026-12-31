@@ -178,7 +178,7 @@ def test_a_proxy_in_the_slab_has_no_floor_between_it_and_either_storey():
     model = m3.Model(layout, {})
     lamp = model.index["up:0"]
     for floor in model.floors:
-        expected, ln_m = model._expect(floor, 1.0)
+        expected, ln_m, _nearest = model._expect(floor, 1.0)
         assert expected[:, lamp] == pytest.approx(np.interp(ln_m[:, lamp], m3.CURVE_LN_M, m3.SAME_STOREY)), floor.name
 
 
@@ -196,3 +196,46 @@ def test_a_reading_beyond_all_numbers_is_no_reading():
 def test_readings_that_weigh_nothing_say_nothing():
     raw = _at("down", 3, 5)
     assert m3.Model(_layout(), {}).solve(raw, dict.fromkeys(raw, 0.0)) == {}
+
+
+# A long house, one proxy every 4 m on both sides, all of them hearing each other's beacons.
+LONG = [(x, y) for x in range(2, 48, 4) for y in (2, 6)]
+
+
+def _long_house(**proxies):
+    """(layout, vectors); ``proxies``: what to add to a proxy, by its number as n5."""
+    receivers = [{"entity_id": f"p{i}", "address": f"p{i}", "height": 1.0, "cords": {"x": x * PX, "y": y * PX}, **proxies.get(f"n{i}", {})}
+                 for i, (x, y) in enumerate(LONG)]
+    floor = {**_floor("down", 0, [_room("West", 0, 0, 24, 8), _room("East", 24, 0, 48, 8)]), "receivers": receivers}
+    return {"floor": [floor]}, {f"p{i}": {k: m for k, m in _reads(a).items() if k != f"p{i}"} for i, a in enumerate(LONG)}
+
+
+def _reads(spot, hearing=range(len(LONG))):
+    return {f"p{i}": math.exp(float(np.interp(math.log(max(0.3, math.dist(spot, LONG[i]))), m3.CURVE_LN_M, m3.SAME_STOREY))) for i in hearing}
+
+
+def test_weak_readings_all_alike_do_not_put_a_thing_where_nobody_near_hears_it():
+    # A cat curled up on its tag at (5, 4): only the proxies round it hear it, all at much the same range, as from far away.
+    layout, vectors = _long_house()
+    muffled = {k: 5.0 * (m / 5.0) ** 0.4 for k, m in _reads((5.0, 4.0), range(6)).items()}
+    _cost, x, _y, room = m3.Model(layout, vectors).solve(muffled)["down"]
+    assert room == "West" and x < 12
+
+
+def test_some_near_proxies_that_do_not_hear_a_thing_change_nothing(monkeypatch):
+    layout, vectors = _long_house()
+    model, spot = m3.Model(layout, vectors), (10.0, 3.0)
+    raw = {k: v for k, v in _reads(spot, range(12)).items() if k not in ("p3", "p4", "p5")}   # three of the nearest four
+    answer = model.solve(raw)
+    monkeypatch.setattr(m3, "SILENT", 0.0)
+    assert answer == model.solve(raw) and math.dist(answer["down"][1:3], spot) <= 1.0
+
+
+@pytest.mark.parametrize("why", ["not used in positioning", "near only", "hears nobody"])
+def test_a_proxy_nothing_was_to_be_heard_from_is_not_silent(why):
+    quiet = {"not used in positioning": {"solve": False}, "near only": {"near_only_m": 1.0}, "hears nobody": {}}[why]
+    west = range(8)
+    layout, vectors = _long_house(**{f"n{i}": quiet for i in west})
+    if why == "hears nobody":
+        vectors = {b: {k: m for k, m in heard.items() if k not in {f"p{i}" for i in west}} for b, heard in vectors.items()}
+    assert not set(range(8)) & set(m3.Model(layout, vectors)._counted.tolist())
