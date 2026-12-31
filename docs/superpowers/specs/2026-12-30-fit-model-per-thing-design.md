@@ -60,8 +60,19 @@ itself, and stay right there. One that is moved into another frame (an import) d
 
 ## Switching
 
-The live state stays the thing's own, so nothing jumps and nothing warms up: the next fix is of the other model and goes through the
-same filter, odds and room election. The shadow is made again as a copy of the live state at that moment, and goes its own way.
+*Changed 2026-12-31. At first the live state stayed, and the shadow was made again as a copy of it: a parked bag then stayed in the
+room the standard model had locked, though the 3D model had had the right one for minutes.*
+
+At the start of the thing's next cycle the two states change places (`Shadow.switch`): floor, odds, filter, room, lock and its clocks,
+doors. Each model's answer is as if nothing had happened; what is published jumps to where the other already was. The habits' clocks stay,
+as they are of what is published.
+
+- A shadow starts with the live room and its lock. A lock it never earned itself is not handed to the published side.
+- Without a shadow (its class is off the list, the shadow was off) there is no state to take over. The filter and the room start
+  afresh, as on a change of floor; the floor and its odds stay. Going to 3D, the standard state goes on beside it.
+- Set to 3D before the model is built, nothing changes hands until it is, and afresh is from its first spot, not before. When the
+  model fails, the standard fit goes on afresh; while it cannot be made again, from its own state. A shadow that never had a spot of the 3D model counts as none.
+  A restart is no switch: what is restored is taken to be of the model set.
 
 ## Names
 
