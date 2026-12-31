@@ -15,6 +15,14 @@ fail() { echo "::error::$*" >&2; exit 1; }
 # By number, field by field: 2026.12.10.1 is newer than 2026.12.9.1.
 is_last() { [ "$(printf '%s\n' "$1" "$2" | sort -V | tail -n 1)" = "$1" ]; }
 
+# The Marketplace gives people the newest full release, and looks for it among the newest 30. Where it finds none it gives
+# everybody the main branch, so there a pre-release would reach them all. 29 when $version has yet to take its place.
+check_full_release() {
+  [ "$pre" = false ] || [ "$(gh api "repos/$repo/releases?per_page=30" \
+    --jq "(if any(.[]; .tag_name == \"$version\") then . else .[:29] end) | any(.[]; (.draft or .prerelease) | not)")" = true ] \
+    || fail "$repo has no full release among its newest, so everybody would get this pre-release: publish a full Sextant release there first"
+}
+
 [[ $# -eq 4 && "$4" =~ ^([0-9a-f]{40}|--dry-run)$ ]] \
   || fail "usage: tools/publish_addon.sh <addon> <ref> <install checkout> <commit>|--dry-run"
 addon="$1" ref="$2" approved="$4" dry_run=""
@@ -56,10 +64,6 @@ if [ -z "$dry_run" ]; then
     "false true") pre=true ;;
     *) fail "$ref is not a published Sextant release" ;;
   esac
-  # The Marketplace gives people the newest full release, and looks for it among the newest 30. Where it finds none it
-  # gives everybody the main branch, so there a pre-release would reach them all. 29: this publish adds one.
-  [ "$pre" = false ] || [ "$(gh api "repos/$repo/releases?per_page=29" --jq 'any(.[]; (.draft or .prerelease) | not)')" = true ] \
-    || fail "$repo has no full release among its newest, so everybody would get this pre-release: publish a full Sextant release there first"
 fi
 
 # A warning only: the token may not push workflows, so a person has to copy them.
@@ -86,6 +90,7 @@ if [ -n "$pushed" ] && [[ "$source" =~ ^[0-9a-f]{40}$ ]] && git -C "$root" merge
   echo "Nothing new to publish: $addon has not changed since $pushed"
   [ -z "$dry_run" ] || exit 0
   version="$pushed"   # its release may still be missing
+  check_full_release
 else
   if [ "$version" = "$newest" ] || ! is_last "$version" "$newest"; then
     fail "$version is not newer than $newest, which $repo has already"
@@ -97,6 +102,7 @@ else
     echo "Dry run: $addon would be published from $ref ($commit); its newest release is ${newest:-none}"
     exit 0
   fi
+  check_full_release   # before anything is pushed
   # Everything but .github is replaced, so a file the add-on dropped goes from here too.
   git rm -rq --ignore-unmatch -- . ':!.github'
   cp -r "$build/tree/." .

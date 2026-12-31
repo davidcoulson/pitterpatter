@@ -637,6 +637,40 @@ def test_a_pre_release_needs_a_full_one_the_marketplace_sees(publisher, before):
     assert publisher.released() == ["2026.12.2.1"] and "2026.12.2.1" not in publisher.pre()
 
 
+def with_the_full_one_at(publisher, place):
+    """An install repository whose only full release is this far back, behind pre-releases."""
+    publisher.make_install_repository()
+    zipped = [{"name": f"{ADDON}.zip", "state": "uploaded"}]
+    publisher.releases([{"tag_name": f"2026.12.1.{n}", "draft": False, "prerelease": n > 1, "assets": zipped} for n in range(1, place + 1)])
+    publisher.sextant_release(pre=True)
+
+
+@pytest.mark.parametrize("later", [False, True], ids=["the same release", "a later release"])
+@pytest.mark.parametrize("step", ["draft", "half an upload", "upload", "publish"])
+def test_a_pre_release_that_has_its_place_already_needs_no_other(publisher, step, later):
+    with_the_full_one_at(publisher, 29)
+    interrupted(publisher, "2026.12.2.1", step)   # the full one is now the 30th
+    if later:
+        publisher.change("README.md")
+    done = publisher.publish("2026.12.3.1" if later else "2026.12.2.1")
+    assert done.returncode == 0, done.stderr
+    complete(publisher, "2026.12.2.1", publisher.git("rev-parse", "main", cwd=publisher.remote))
+
+
+@pytest.mark.parametrize("new", [False, True], ids=["finished", "new"])
+def test_a_pre_release_never_takes_the_full_ones_place(publisher, new):
+    with_the_full_one_at(publisher, 29)
+    interrupted(publisher, "2026.12.2.1", "draft" if new else "push")
+    if new:   # the draft's place is not one for another version
+        publisher.change(f"{CODE}/const.py")
+    else:   # pushed, but without a release yet, and one more came
+        publisher.releases([*publisher.releases(), {"tag_name": "2026.12.1.30", "draft": False, "prerelease": True, "assets": []}])
+    before = publisher.state(), publisher.releases()
+    done = publisher.publish("2026.12.3.1" if new else "2026.12.2.1")
+    assert done.returncode != 0 and "has no full release" in done.stderr, done.stderr
+    assert (publisher.state(), publisher.releases()) == before
+
+
 @pytest.mark.parametrize("version", ["2026.12.2.1", "2026.12.3.1"], ids=["made full", "a later one"])
 def test_a_full_release_makes_the_pre_release_with_the_same_add_on_full(publisher, version):
     """Else people on full releases would never be offered it: there is nothing new to publish."""
