@@ -59,6 +59,16 @@ test("a click picks what is under it, and one on empty floor or in a room drops 
   }
 });
 
+test("a floor change, or the wheel, while the pointer is down takes its pick back", () => {
+  for (const between of [(map) => map.setFloor({ name: "G", scale: 100, receivers: [], zones: [], subzones: [] }, null), (map) => map._wheel(ev("wheel", 100, 100, { deltaY: -200 }))]) {
+    const { map, picks } = live(PROXY);
+    map._down(ev("pointerdown", 100, 100));
+    between(map);
+    map._up(ev("pointerup", 100, 100));
+    assert.deepEqual(picks, []);
+  }
+});
+
 test("another mouse button changes nothing", () => {
   const { map, picks } = live(null);
   map._down(ev("pointerdown", 100, 100, { button: 2 }));

@@ -737,7 +737,7 @@ export class SextantMap {
         resolveImageUrl(imageUrl, this.authFetch).then((src) => { if (this.imageUrl === imageUrl) img.src = src; }).catch(() => this.invalidate());
       }
     }
-    if (changed) { this.selection = null; this.draft = null; }
+    if (changed) { this.selection = null; this.draft = null; if (this._drag) this._drag.pick = null; }   // a hit found on the other floor means nothing here
     this.invalidate();
   }
 
@@ -1238,6 +1238,7 @@ export class SextantMap {
 
   _wheel(e) {
     e.preventDefault();
+    if (this._drag) this._drag.pick = null;   // the button is down to hold on, not to click
     const p = this._local(e);
     const factor = Math.exp(-e.deltaY * 0.0015);
     const k = Math.max(0.05, Math.min(MAX_ZOOM, this.view.k * factor));
