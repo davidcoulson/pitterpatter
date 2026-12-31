@@ -91,14 +91,16 @@ test("the card: a test tube under the device badge, for a place of the 3D model 
   assert.deepEqual(badges({ fit_model: "3d" }, { state: "unavailable" }).filter((b) => b.includes("test-tube")), []);
 });
 
-test("the card: the badges stack down the right edge, the test tube last", () => {
+test("the card: the badges stack down the right edge from the top place, the test tube last", () => {
+  assert.deepEqual(badges({ fit_model: "3d", via_class: null }), ["r0 fit mdi:test-tube"]);   // no device badge: the first there is takes its place
+  assert.deepEqual(badges({ fit_model: "3d", via_class: null }, { rooms: { mode: "TV" } }), ["r0 mode mdi:television-play", "r1 fit mdi:test-tube"]);
   assert.deepEqual(badges({}, { rooms: { mode: "TV" } }), ["r0 mdi:cellphone", "r1 mode mdi:television-play"]);
   assert.deepEqual(badges({ fit_model: "3d" }, { rooms: { mode: "TV" } }), ["r0 mdi:cellphone", "r1 mode mdi:television-play", "r2 fit mdi:test-tube"]);
 });
 
 test("the card: people as tiles and the pets have it too, a small face has no badges", () => {
   assert.deepEqual(badges({ fit_model: "3d" }, { layout: "tiles" }), ["r0 mdi:cellphone", "r1 fit mdi:test-tube"]);
-  assert.deepEqual(badges({ fit_model: "3d", via_class: "cat" }, { layout: "pets", id: "sensor.david_sextant_pet_location" }), ["r1 fit mdi:test-tube"]);
-  assert.deepEqual(badges({ fit_model: "3d", fit_spot: "proxy", via_class: "cat", activity: "still" }, { layout: "pets", id: "sensor.david_sextant_pet_location" }), ["r1 fit mdi:test-tube"]);
+  assert.deepEqual(badges({ fit_model: "3d", via_class: "cat" }, { layout: "pets", id: "sensor.david_sextant_pet_location" }), ["r0 fit mdi:test-tube"]);
+  assert.deepEqual(badges({ fit_model: "3d", fit_spot: "proxy", via_class: "cat", activity: "still" }, { layout: "pets", id: "sensor.david_sextant_pet_location" }), ["r0 fit mdi:test-tube"]);
   assert.deepEqual(badges({ fit_model: "3d" }, { layout: "strip" }), []);
 });

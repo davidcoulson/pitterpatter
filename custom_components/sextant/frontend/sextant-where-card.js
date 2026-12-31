@@ -235,16 +235,16 @@ class SextantWhereCard extends LitElement {
     const home = r.moving || (device && r.in_use === true) ? "" : device && r.in_use == null ? "var(--grey-color, #9e9e9e)" : "var(--blue-color, #2196f3)";
     const bc = !r.away ? home :r.zone ? "var(--blue-color, #2196f3)" : r.moving ? "var(--orange-color, #ff9800)" : "var(--red-color, #f44336)";
     const k = this._conf(r);
-    // The badges stack down the ring's right edge: the device at its place, then each of the others at the next one.
+    // The badges there are stack down the ring's right edge, from the top place: the device, the room's mode, the fit model.
     // shortcut: three places (.badge.r0 to .r2), add one below them for a fourth badge.
-    const below = [
+    const right = [
+      badge && badgeIcon && { cls: "", icon: badgeIcon, colour: bc },
       mode && { cls: "mode", icon: modeIcon(mode), title: mode },
       r.fit3d && !["sm", "xs"].includes(size) && { cls: "fit", icon: "mdi:test-tube", title: "On the 3D fit model" },
     ].filter(Boolean);
     return html`<span class="ring ${k.cls} ${size}" style=${k.style} title=${k.title}>
       <span class="av">${r.picture ? html`<img src=${r.picture} alt="">` : fallback}</span>
-      ${badge && badgeIcon ? html`<span class="badge r0" style=${bc ? `background:${bc}` : ""}><ha-icon icon=${badgeIcon}></ha-icon></span>` : nothing}
-      ${below.map((b, i) => html`<span class="badge r${i + 1} ${b.cls}" title=${b.title}><ha-icon icon=${b.icon}></ha-icon></span>`)}
+      ${right.map((b, i) => html`<span class="badge r${i} ${b.cls}" style=${b.colour ? `background:${b.colour}` : ""} title=${b.title || nothing}><ha-icon icon=${b.icon}></ha-icon></span>`)}
       ${companyBadges(who).map((b, i) => html`<span class="pb k${i}" role="img" aria-label=${b.title} title=${b.title}>${b.text}</span>`)}${this._badges(r)}</span>`;
   }
 
