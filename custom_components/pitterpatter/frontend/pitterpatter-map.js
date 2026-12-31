@@ -2120,7 +2120,7 @@ export class PitterPatterMap {
     }
   }
 
-  /** The tie-breaker, or the standard model where that is published: a dashed ring round a small cross, empty so that the plan shows through: no dot, which is what PitterPatter says.
+  /** The 3D fit, or the standard model where that is published: a dashed ring round a small cross, empty so that the plan shows through: no dot, which is what PitterPatter says.
    * Raw 3D: a cross alone, smaller and fainter. Not in `things`, so neither can be clicked. */
   _drawModelMarks(ctx) {
     const k = this.view.k;

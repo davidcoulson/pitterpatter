@@ -678,7 +678,7 @@ class PitterPatterLive extends LitElement {
     this._history = null; // {ent, from, to, points:[{t,x,y,f}] }
     this._timeline = null; // {ent, at, stays:[{start,end,floor,room,spot,unheard?,partial?}], last_heard}
     this._timelineAll = false;
-    this._models = null;   // {ent, said, at}: what each floor model says of the selected thing, and where the tie-breaker has it
+    this._models = null;   // {ent, said, at}: what each floor model says of the selected thing, and where the 3D fit has it
     this._scrub = null;   // seconds, absolute
     this._icons = new Map();
     this._optionsOpen = false; // the map-options sheet, phone-width only
@@ -1321,7 +1321,7 @@ class PitterPatterLive extends LitElement {
     return img;
   }
 
-  /** Where the tie-breaker (or the standard model, for a thing on the 3D one) and the raw 3D model have the open thing, each while its floor is the one shown and the map shows now. */
+  /** Where the 3D fit (or the standard model, for a thing on the 3D one) and the raw 3D model have the open thing, each while its floor is the one shown and the map shows now. */
   _modelMarks() {
     const m = this._models, sel = this.positions?.positions?.find((p) => p.ent === this._selected);
     if (!m?.at || !sel || m.ent !== sel.ent || this._state(sel).ghost || (this._history && this._scrub != null)) return [];

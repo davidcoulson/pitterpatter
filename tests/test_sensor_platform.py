@@ -106,7 +106,9 @@ def test_the_shadows_two_floor_sensors_are_there_for_its_classes_while_it_is_on(
     layout = SHADOWED   # turned on while it runs
     sn.ensure_sensors_for_things(hass, ["cat", "purse"])
     assert _extra(hass) == {RAW, TIE}
-    assert hass.data["pitterpatter_sensors"][RAW].name == "cat PitterPatter Raw 3D Floor" and hass.data["pitterpatter_sensors"][TIE].unique_id == "pitterpatter_tie_breaker_floor_cat"
+    assert hass.data["pitterpatter_sensors"][RAW].name == "cat PitterPatter Raw 3D Floor"
+    fit = hass.data["pitterpatter_sensors"][TIE]   # called what the pages call it; its ids are from before, and stay
+    assert (fit.name, fit.entity_id, fit.unique_id) == ("cat PitterPatter 3D Fit Floor", TIE, "pitterpatter_tie_breaker_floor_cat")
     made = hass.data["pitterpatter_sensors"]
     assert [e for e, s in made.items() if getattr(s, "_attr_entity_registry_enabled_default", True) is False] == [RAW], "only the raw floor waits to be enabled"
     for entity_id, kind in ((RAW, "raw_3d_floor"), (TIE, "tie_breaker_floor")):

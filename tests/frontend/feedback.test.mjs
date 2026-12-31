@@ -9,11 +9,11 @@ const GROUND = { floor: "Ground", room: null }, OUTSIDE = { floor: "Outside", ro
 const seen = (said) => answers(said).map((a) => [a.label, a.models]);
 
 test("each distinct answer is one button, with the models that give it", () => {
-  assert.deepEqual(seen({ published: FOYER, shadow: MORNING, raw: MORNING }), [["Foyer", "standard (published)"], ["Morning Room", "tie-breaker, raw 3D"]]);
+  assert.deepEqual(seen({ published: FOYER, shadow: MORNING, raw: MORNING }), [["Foyer", "standard (published)"], ["Morning Room", "3D fit, raw 3D"]]);
 });
 
 test("all agreeing is still one button", () => {
-  assert.deepEqual(seen({ published: FOYER, shadow: FOYER, raw: FOYER }), [["Foyer", "standard (published), tie-breaker, raw 3D"]]);
+  assert.deepEqual(seen({ published: FOYER, shadow: FOYER, raw: FOYER }), [["Foyer", "standard (published), 3D fit, raw 3D"]]);
   assert.deepEqual(seen({ published: FOYER }), [["Foyer", "standard (published)"]]);
 });
 
@@ -37,7 +37,7 @@ test("rooms of one name on two floors are two answers", () => {
 
 // The action pitterpatter.ask_where groups them in Python (test_ask_where.py), from the same table.
 for (const { case: name, said, answers: want } of JSON.parse(readFileSync(new URL("../feedback_answers.json", import.meta.url)))) test(`as the action groups them: ${name}`, () => {
-  const place = ([floor, room]) => ({ floor, room }), names = { published: "standard (published)", shadow: "tie-breaker", raw: "raw 3D", barometer: "barometer" };
+  const place = ([floor, room]) => ({ floor, room }), names = { published: "standard (published)", shadow: "3D fit", raw: "raw 3D", barometer: "barometer" };
   assert.deepEqual(answers(Object.fromEntries(Object.entries(said).map(([model, at]) => [model, place(at)]))),
     want.map(([label, at, models]) => ({ place: place(at), models: models.map((m) => names[m]).join(", "), label })));
 });
@@ -136,13 +136,13 @@ test("a model differs by its floor, or by a room when it has one", () => {
   const differs = (raw, published = FOYERS) => otherModels({ published, raw })[0].differs;
   assert.deepEqual([differs(FOYERS), differs({ floor: "Ground", room: null }), differs({ floor: "Ground", room: "Office" }), differs({ floor: "Second", room: null })], [false, false, true, true]);
   assert.equal(differs(FOYERS, { floor: "Outside", room: null }), true);
-  assert.deepEqual(otherModels({ published: FOYERS, barometer: { floor: "Ground", room: null }, shadow: FOYERS }).map((m) => [m.label, m.text]), [["Tie-breaker", "Ground \u00b7 Foyer"], ["Barometer", "Ground"]]);
+  assert.deepEqual(otherModels({ published: FOYERS, barometer: { floor: "Ground", room: null }, shadow: FOYERS }).map((m) => [m.label, m.text]), [["3D fit", "Ground \u00b7 Foyer"], ["Barometer", "Ground"]]);
   assert.deepEqual([otherModels(undefined), otherModels({})], [[], []]);
 });
 
 test("for a thing on the 3D model the two change places, and each keeps its name", () => {
   const said = { published: MORNING, shadow: FOYER, raw: MORNING };
-  assert.deepEqual(answers(said, "3d").map((a) => [a.label, a.models]), [["Foyer", "standard"], ["Morning Room", "tie-breaker (published), raw 3D"]]);
+  assert.deepEqual(answers(said, "3d").map((a) => [a.label, a.models]), [["Foyer", "standard"], ["Morning Room", "3D fit (published), raw 3D"]]);
   assert.deepEqual(otherModels(said, "3d").map((m) => [m.model, m.label, m.differs]), [["shadow", "Standard", true], ["raw", "Raw 3D", false]]);
   const row = { thing: "collar", t: 5, said, model: "3d" };
   assert.equal(answerMessage(row, FOYER).model, "3d");
@@ -153,7 +153,7 @@ test("for a thing on the 3D model the two change places, and each keeps its name
 test("which model is published, and why not the one that was asked for", () => {
   const said = { published: FOYER, shadow: FOYER };
   assert.equal(fittedBy({ said }), "Standard (published)");
-  assert.equal(fittedBy({ said, model: "3d" }), "Tie-breaker (published)");
+  assert.equal(fittedBy({ said, model: "3d" }), "3D fit (published)");
   assert.equal(fittedBy({ said: { published: FOYER } }), "", "with no other model there is nothing to tell apart");
   for (const why of ["off", "class", "building", "error", "no_spot"]) assert.match(fittedBy({ said: { published: FOYER }, why }), /^Standard \(published\): .*3D model/, why);
 });

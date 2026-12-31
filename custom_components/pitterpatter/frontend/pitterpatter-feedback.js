@@ -1,7 +1,7 @@
 /** What the feedback card and the Live page make of the models' answers. No Lit, so it loads in node tests. */
 
 // In the order of the buttons: the name of each, and what it is in the counts. A barometer knows a floor and never a room.
-const NAMES = [["standard", "standard"], ["tie-breaker", "tie_breaker"], ["raw 3D", "raw"], ["barometer", "barometer"]];
+const NAMES = [["standard", "standard"], ["3D fit", "tie_breaker"], ["raw 3D", "raw"], ["barometer", "barometer"]];
 const OUTSIDE = "Outside";
 // Why a thing set to the 3D model was not fitted by it (shadow.fit).
 const WHY = { off: "the 3D model is switched off", class: "the 3D model does not run for this class", building: "the 3D model is not built yet",
@@ -19,7 +19,7 @@ export function fitSays({ fit, fitWhy, fitSpot }) {
 }
 const whyNot3d = (why) => WHY[why] || "the 3D model gave no answer";
 
-/** [[what `said` has it under, its name]] in that order: of the first two one is published, the tie-breaker when `model` is "3d". */
+/** [[what `said` has it under, its name]] in that order: of the first two one is published, the 3D fit when `model` is "3d". */
 function models(model) {
   const keys = [...(model === "3d" ? ["shadow", "published"] : ["published", "shadow"]), "raw", "barometer"];
   return NAMES.map(([name], i) => [keys[i], keys[i] === "published" ? `${name} (published)` : name]);
