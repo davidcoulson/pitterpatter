@@ -58,6 +58,10 @@ wrong room.
 The integration's options (⋮ on its card) hold the sidebar toggle and the
 positioning interval (15 s by default, 1 to 300).
 
+### Coming from Sextant
+
+PitterPatter is the new name of Sextant, and takes a Sextant install over as it is: see [Coming from Sextant](from-sextant.md).
+
 ### Upgrading from a PitterPatter without add-ons
 
 Earlier versions did by themselves what [add-ons](../README.md#add-ons) do

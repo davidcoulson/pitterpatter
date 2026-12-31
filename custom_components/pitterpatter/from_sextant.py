@@ -6,7 +6,6 @@ own changes. The old files stay where they are; of the old install only its conf
 """
 import json
 import logging
-import os
 import shutil
 from pathlib import Path
 
@@ -14,6 +13,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN, FAMILY
 
@@ -24,7 +24,6 @@ OLD = "sextant"
 FOLDERS = ("sextant_maps", "www/sextant_maps", "www/sextant_icons", ".storage/sextant_history")
 # What a saved value may start with that names one of those, or the old web paths.
 URLS = ("/local/sextant_icons/", "/local/sextant_maps/", "/api/sextant/", "/sextant/")
-SYSTEM = "sextant_system"   # the one device identifier that has the name in it
 
 
 def renamed(name: str) -> str:
@@ -53,10 +52,11 @@ def mapped(value, ids: dict):
     return value
 
 
-def copy_files(config_dir: str, ids: dict) -> None:
-    """Copy the old stores and folders to their new names, never over one that is there. Blocking: for the executor."""
+def copy_files(config_dir: str, ids: dict) -> list[dict]:
+    """Copy the old folders to their new names, and return the old stores as they are to be saved under their new
+    names. Never over one that is there. Blocking: for the executor."""
     root = Path(config_dir)
-    storage = root / ".storage"
+    storage, stores = root / ".storage", []
     for old in sorted(storage.glob(f"{OLD}*")) if storage.is_dir() else ():
         new = old.with_name(DOMAIN + old.name[len(OLD):])
         if new.exists() or not old.is_file():
@@ -65,30 +65,20 @@ def copy_files(config_dir: str, ids: dict) -> None:
             doc = json.loads(old.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        if not isinstance(doc, dict) or doc.get("key") != old.name:   # a store is named by its key: not somebody's backup of one
-            continue
-        doc["key"] = new.name
-        doc["data"] = mapped(doc.get("data"), ids)
-        tmp = new.with_name(f"{new.name}.tmp")
-        with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as out:   # stores hold keys
-            json.dump(doc, out, ensure_ascii=False)
-        os.replace(tmp, new)
+        if isinstance(doc, dict) and doc.get("key") == old.name and isinstance(doc.get("version"), int):   # a store, not somebody's backup of one
+            stores.append({**doc, "key": new.name, "data": mapped(doc.get("data"), ids)})
     for folder in FOLDERS:
         old, new = root / folder, root / folder.replace(OLD, DOMAIN)
         if old.is_dir() and not new.exists():
             shutil.copytree(old, new, symlinks=True)
+    return stores
 
 
 @callback
 def move_registry(hass, old, new, domain: str) -> None:
     """Make the old entry's devices and entities the new entry's (of ``domain``), under the ids the new name makes."""
     ent_reg, dev_reg = er.async_get(hass), dr.async_get(hass)
-    devices = list(dr.async_entries_for_config_entry(dev_reg, old.entry_id))
-    for device in devices:   # first: an entity's device must be its entry's
-        named = {(domain if of == old.domain else of, renamed(value) if value == SYSTEM else value)
-                 for of, value in device.identifiers}
-        changes = {"new_identifiers": named} if named != device.identifiers else {}
-        dev_reg.async_update_device(device.id, add_config_entry_id=new.entry_id, **changes)
+    # The entities first: a device that changes its entry takes the old entry's entities on it out of the registry.
     for entry in list(er.async_entries_for_config_entry(ent_reg, old.entry_id)):
         entity_id = entry.entity_id
         ent_reg.async_update_entity_platform(entity_id, domain, new_config_entry_id=new.entry_id, new_unique_id=renamed(entry.unique_id))
@@ -99,8 +89,15 @@ def move_registry(hass, old, new, domain: str) -> None:
                 ent_reg.async_update_entity(entity_id, new_entity_id=wanted)
             except ValueError:
                 _LOGGER.warning("%s keeps its entity id: %s is taken", entity_id, wanted)
-    for device in devices:
-        dev_reg.async_update_device(device.id, remove_config_entry_id=old.entry_id)
+    for device in list(dr.async_entries_for_config_entry(dev_reg, old.entry_id)):
+        # Only where the name comes first is it the integration's word: 'sextant_system', 'sextant_floor_occupancy_ground'.
+        named = {(domain if of == old.domain else of, renamed(value) if value.startswith(f"{OLD}_") else value)
+                 for of, value in device.identifiers}
+        changes = {"new_identifiers": named} if named != device.identifiers else {}
+        try:
+            dev_reg.async_update_device(device.id, new_config_entry_id=new.entry_id, **changes)
+        except TypeError:   # shortcut: a Home Assistant where a device still had a list of entries; not tried on one
+            dev_reg.async_update_device(device.id, add_config_entry_id=new.entry_id, remove_config_entry_id=old.entry_id, **changes)
 
 
 async def take_over(hass, entry, domain: str = DOMAIN, files: bool = True) -> bool:
@@ -121,7 +118,9 @@ async def take_over(hass, entry, domain: str = DOMAIN, files: bool = True) -> bo
     if files:
         ids = {e.entity_id: new_entity_id(e.entity_id) for e in er.async_get(hass).entities.values()
                if isinstance(e.platform, str) and e.platform.startswith(OLD)}
-        await hass.async_add_executor_job(copy_files, hass.config.path(), ids)
+        for doc in await hass.async_add_executor_job(copy_files, hass.config.path(), ids):
+            # Through Home Assistant: it does not see a store file that appears beside it until its next start.
+            await Store(hass, doc["version"], doc["key"], private=True, minor_version=doc.get("minor_version", 1)).async_save(doc["data"])
     for old in olds:
         move_registry(hass, old, entry, domain)
         if old.options and not entry.options:

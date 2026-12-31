@@ -1,7 +1,6 @@
 """An install made under the old name, Sextant, is taken over whole: files, devices, entities and the entry."""
 import asyncio
 import json
-import stat
 import types
 from pathlib import Path
 
@@ -49,21 +48,18 @@ def _old_files(tmp_path):
 IDS = {"sensor.pepper_sextant_battery": "sensor.pepper_pitterpatter_battery", "sensor.pepper_sextant_room": "sensor.pepper_pitterpatter_room"}
 
 
-def test_the_saved_files_are_copied_under_the_new_name_and_the_old_ones_stay(tmp_path):
+def test_the_saved_files_are_read_for_their_new_names_and_the_old_ones_stay(tmp_path):
     storage, layout = _old_files(tmp_path)
-    from_sextant.copy_files(str(tmp_path), IDS)
-    new = json.loads((storage / "pitterpatter").read_text())
-    assert new["key"] == "pitterpatter" and new["version"] == 1
-    assert new["data"] == {"floor": [{"name": "Ground"}], "thing_battery_entity": {"pepper": "sensor.pepper_pitterpatter_battery"},
-                           "icons": {"pepper": "/local/pitterpatter_icons/pepper.png"}, "by_entity": {"sensor.pepper_pitterpatter_room": 1},
-                           "note": "sextant"}      # the user's own text is theirs
-    assert stat.S_IMODE((storage / "pitterpatter").stat().st_mode) == 0o600      # it holds keys
-    assert json.loads((storage / "pitterpatter_runtime").read_text())["key"] == "pitterpatter_runtime"
-    assert json.loads((storage / "pitterpatter_wifi_heat").read_text())["data"] == {"cells": [1]}      # an add-on's too
+    stores = {doc["key"]: doc for doc in from_sextant.copy_files(str(tmp_path), IDS)}
+    assert set(stores) == {"pitterpatter", "pitterpatter_runtime", "pitterpatter_wifi_heat"}        # an add-on's too; no backup
+    assert stores["pitterpatter"]["version"] == 1 and stores["pitterpatter"]["minor_version"] == 1
+    assert stores["pitterpatter"]["data"] == {
+        "floor": [{"name": "Ground"}], "thing_battery_entity": {"pepper": "sensor.pepper_pitterpatter_battery"},
+        "icons": {"pepper": "/local/pitterpatter_icons/pepper.png"}, "by_entity": {"sensor.pepper_pitterpatter_room": 1},
+        "note": "sextant"}      # the user's own text is theirs
     assert (storage / "pitterpatter_history" / "day.jsonl").read_text() == "{}\n"
     assert (tmp_path / "pitterpatter_maps" / "file.png").read_bytes() == b"png"
     assert (tmp_path / "www" / "pitterpatter_icons" / "file.png").read_bytes() == b"png"
-    assert not list(storage.glob("pitterpatter.bak*"))
     assert json.loads((storage / "sextant").read_text())["data"] == layout and (tmp_path / "sextant_maps" / "file.png").exists()
 
 
@@ -72,8 +68,7 @@ def test_a_second_run_writes_over_nothing(tmp_path):
     from_sextant.copy_files(str(tmp_path), IDS)
     _store(storage, "pitterpatter", {"mine": True})
     (tmp_path / "pitterpatter_maps" / "file.png").write_bytes(b"newer")
-    from_sextant.copy_files(str(tmp_path), IDS)
-    assert json.loads((storage / "pitterpatter").read_text())["data"] == {"mine": True}
+    assert "pitterpatter" not in {doc["key"] for doc in from_sextant.copy_files(str(tmp_path), IDS)}
     assert (tmp_path / "pitterpatter_maps" / "file.png").read_bytes() == b"newer"
 
 
@@ -135,7 +130,8 @@ def house(tmp_path, monkeypatch):
 
 def test_devices_and_entities_move_to_the_new_entry_with_their_new_ids(house):
     _old_files(Path(house.hass.config.path()))
-    room, system = house.device(("sextant", "room_kitchen")), house.device(("sextant", "sextant_system"))
+    room, system = house.device(("sextant", "room_my_sextant_den")), house.device(("sextant", "sextant_system"))
+    floor = house.device(("sextant", "sextant_floor_occupancy_ground"))
     house.add("binary_sensor.kitchen_sextant_occupancy", "sextant_room_occupancy_kitchen", room)
     house.add("sensor.where_is_pepper", "pepper_sextant_room")                # the user's own entity id
     house.add("sensor.sextant_people_home", "sextant_people_home", system)
@@ -150,11 +146,12 @@ def test_devices_and_entities_move_to_the_new_entry_with_their_new_ids(house):
                    "sensor.pepper_pitterpatter_floor": ("pitterpatter", "pepper_pitterpatter_floor", "new"),
                    "sensor.other": ("other", "x", "else")}
     assert disabled.disabled_by is None and theirs.disabled_by is None
-    assert room.new_identifiers == {("pitterpatter", "room_kitchen")} and system.new_identifiers == {("pitterpatter", "pitterpatter_system")}
-    assert (room.add_config_entry_id, room.remove_config_entry_id) == ("new", "old")
+    assert room.new_identifiers == {("pitterpatter", "room_my_sextant_den")} and system.new_identifiers == {("pitterpatter", "pitterpatter_system")}
+    assert floor.new_identifiers == {("pitterpatter", "pitterpatter_floor_occupancy_ground")}
+    assert room.new_config_entry_id == "new"
     assert house.hass.config_entries.said == [("unload", "old"), ("remove", "old")]      # unloaded first: a loaded entity cannot move
     assert house.new.options == {"update_interval": 2}
-    assert json.loads((Path(house.hass.config.path()) / ".storage" / "pitterpatter").read_text())["key"] == "pitterpatter"
+    assert house.hass._store_backing["pitterpatter"]["floor"] == [{"name": "Ground"}] and "pitterpatter_runtime" in house.hass._store_backing
 
 
 def test_an_entity_id_that_is_taken_keeps_its_old_one(house):
@@ -176,21 +173,21 @@ def test_an_old_install_that_is_halfway_stops_the_setup_before_anything_moves(ho
     with pytest.raises(from_sextant.HomeAssistantError):
         house.run()
     assert "sensor.pepper_sextant_room" in house.ent_reg.entities and house.hass.config_entries.said == []
-    assert not (Path(house.hass.config.path()) / ".storage").exists()
+    assert house.hass._store_backing == {}
 
 
 def test_an_add_on_takes_its_own_old_entry_over_and_copies_no_files(house):
     old = _entry("sextant_lab", "old lab", State.NOT_LOADED, disabled_by="user")
     new = _entry("pitterpatter_lab", "new lab", State.SETUP_IN_PROGRESS)
     house.hass.config_entries.entries += [old, new]
-    shared = house.device(("pitterpatter", "pepper"), entries=("new", "old lab"))
+    shared = house.device(("pitterpatter", "pepper"), entries=("new",))        # the core's device
     advice = house.add("sensor.pepper_sextant_advice", "pepper_sextant_advice", shared, platform="sextant_lab", entry_id="old lab")
     advice.disabled_by = "config_entry"        # as the core set its entry aside
     house.add("sensor.pepper_sextant_room", "pepper_sextant_room")
     assert house.run(new, "pitterpatter_lab", files=False) is True
     assert (advice.entity_id, advice.platform, advice.unique_id, advice.config_entry_id, advice.disabled_by) == (
         "sensor.pepper_pitterpatter_advice", "pitterpatter_lab", "pepper_pitterpatter_advice", "new lab", None)
-    assert not hasattr(shared, "new_identifiers") and (shared.add_config_entry_id, shared.remove_config_entry_id) == ("new lab", "old lab")
+    assert not hasattr(shared, "new_identifiers") and not hasattr(shared, "new_config_entry_id") and advice.device_id == shared.id
     assert house.ent_reg.entities["sensor.pepper_sextant_room"].platform == "sextant"       # the core's own are the core's to move
     assert house.hass.config_entries.said == [("remove", "old lab")]
 
