@@ -21,17 +21,17 @@ the BLE filter publishes them), its Wi-Fi - with the
 band, channel and the 802.11 generation it negotiated, where the proxy
 publishes them - its chip and board, and its
 MACs - the Bluetooth one Bermuda tracks, the one it talks on (Wi-Fi, or
-Ethernet on a wired proxy), and the chip's own where it publishes it. Whatever it publishes is what the card shows; a
-**Details** disclosure holds the floor odds, spot shares, confidence,
-estimator telemetry, trust and speed. **Edit** (administrators) opens the
+Ethernet on a wired proxy), and the chip's own where it publishes it. Whatever it publishes is what the card shows. A
+thing's card has, with **Expert** on, a **Confidence** disclosure with the
+floor odds, spot shares, estimator telemetry, trust and speed. **Edit** (administrators) opens the
 thing's dialog on the Things page - name, class, colour, photo, height -
-without hunting for it in the list. A **blend slider** from geometric to
-fingerprint sets how this thing's position is estimated (the two ends
+without hunting for it in the list. A **blend slider** (administrators, with
+**Expert** on) from geometric to fingerprint sets how this thing's position is estimated (the two ends
 are drawn on the map when the fingerprint switch is on), and **It's
-actually here…** records a [location pin](live.md#location-pins). A thing with no fix shows *seen 40s
+actually here…** records a [location pin](live.md#location-pins) (administrators). A thing with no fix shows *seen 40s
 ago* rather than a blank. A row of buttons over the map draws or hides the
-plan image, the labels, the trails, the spots, the proxies, the Wi-Fi
-access points placed on the plan (with the add-on **Sextant: Wi-Fi**), the solver's distance circles and the
+plan image, the labels, the trails (administrators), the spots, the proxies, the Wi-Fi
+access points placed on the plan (with the add-on **Sextant: Wi-Fi**) and, with **Expert** on, the solver's distance circles and the
 fingerprint fix; each lights up while it is on.
 Labels names the rooms and the things (and whichever proxy you point at); a room's name sits at its most open point, so an L-shaped room's label is never in a corner or outside it,
 while Proxies and Wi-Fi (both off by default) draw the proxies and the access
@@ -44,7 +44,7 @@ configured interval by itself; the countdown shows "every 5s" meanwhile, and
 picking "normal" ends it early. The menu also says how long the last cycle
 took. A faster refresh does not make the rooms or floors jumpier: their
 smoothing and hold timers run on seconds, not cycles, so three 5 s cycles
-move them as far as one 15 s cycle did. A history scrubber under
+move them as far as one 15 s cycle did. For administrators, a history scrubber under
 the map replays where a thing has been over the retention window, with a
 room band, playback and a jump-to-time picker.
 
@@ -187,7 +187,7 @@ next under **Pets**, and the rest follow under **Everything else**.
 
 ## Quick actions
 
-Selecting a thing opens a row of buttons inside its row in the list:
+For an administrator, selecting a thing opens a row of buttons inside its row in the list:
 **It's here** (a location pin, with the floor's spots to zoom to),
 **Activity** (where it has spent its time; again to hide it), **History** (scrub it),
 and **Edit**, which opens the thing on the Things page.
@@ -272,7 +272,7 @@ probe nearby get a reference too (`fingerprint_marks` turns that off).
 
 ## Activity
 
-With a thing selected, **Activity** colours the plan by how long
+With a thing selected, an administrator's **Activity** button colours the plan by how long
 it spent in each half-metre square over the last hour, 6 hours, day or
 week, blended into a smooth wash: blue for passing through, red for the
 longest stay. The note beside
