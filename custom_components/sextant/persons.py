@@ -382,8 +382,8 @@ def _iso(stamp, now):
 
 # How far beyond the rooms a fix is, and what the fit looked like, published so
 # "outside the house" can be told from "by a wall".
-# And, for a thing set to the 3D fit model, which model placed it.
-FIT_KEYS = (*FIT_ATTRIBUTES, "fit_model", "fit_why")
+# And, for a thing set to the 3D fit model, which model placed it and what else gave its spot.
+FIT_KEYS = (*FIT_ATTRIBUTES, "fit_model", "fit_why", "fit_spot")
 
 
 def states(best, why=None):

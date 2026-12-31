@@ -7,8 +7,17 @@ const OUTSIDE = "Outside";
 const WHY = { off: "the 3D model is switched off", class: "the 3D model does not run for this class", building: "the 3D model is not built yet",
   error: "the 3D model failed on this thing, and is tried again after a restart", no_spot: "the 3D model had no spot on this floor just now" };
 
-export const FIT_3D = "Placed by the 3D fit model, not the standard one";
-export const whyNot3d = (why) => WHY[why] || "the 3D model gave no answer";
+const FIT_3D = "Placed by the 3D fit model, not the standard one";
+// What gave the spot in place of the model's own fix (the server's fit_spot).
+const FIT_SPOT = { proxy: "The spot comes from the proxy right beside it.", radar: "The spot comes from a radar.", faint: "Outside comes from its faint signal." };
+/** What the popup's fit chip means, from chipDetail's ``d``; null for a thing on the standard model. */
+export function fitSays({ fit, fitWhy, fitSpot }) {
+  const spot = FIT_SPOT[fitSpot];
+  if (!fit) return null;
+  if (fit === "3d") return spot ? `The 3D fit model chose the floor. ${spot}` : FIT_3D;
+  return `Set to the 3D fit model, but placed by the standard one: ${whyNot3d(fitWhy)}${spot ? `. ${spot}` : ""}`;
+}
+const whyNot3d = (why) => WHY[why] || "the 3D model gave no answer";
 
 /** [[what `said` has it under, its name]] in that order: of the first two one is published, the tie-breaker when `model` is "3d". */
 function models(model) {

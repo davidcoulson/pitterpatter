@@ -56,7 +56,6 @@ import * as lit from "./lit.js";
 import { pictureEntities, slot, answered, drawn } from "./sextant-addons.js";
 import "./sextant-addon-box.js";
 import "./sextant-history.js";
-import { FIT_3D } from "./sextant-feedback.js";
 
 const SOURCE_ICONS = { ble: "mdi:bluetooth", wifi: "mdi:wifi", gps: "mdi:map-marker-radius" };
 const LAYOUTS = ["tiles", "rooms", "strip", "rings", "pets", "glance", "faces"];
@@ -240,7 +239,7 @@ class SextantWhereCard extends LitElement {
     // shortcut: three places (.badge.r0 to .r2), add one below them for a fourth badge.
     const below = [
       mode && { cls: "mode", icon: modeIcon(mode), title: mode },
-      r.fit3d && !["sm", "xs"].includes(size) && { cls: "fit", icon: "mdi:test-tube", title: FIT_3D },
+      r.fit3d && !["sm", "xs"].includes(size) && { cls: "fit", icon: "mdi:test-tube", title: "On the 3D fit model" },
     ].filter(Boolean);
     return html`<span class="ring ${k.cls} ${size}" style=${k.style} title=${k.title}>
       <span class="av">${r.picture ? html`<img src=${r.picture} alt="">` : fallback}</span>

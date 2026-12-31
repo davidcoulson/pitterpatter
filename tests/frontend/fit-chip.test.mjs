@@ -50,6 +50,18 @@ test("a thing set to 3D and fitted the standard way says that, and why", () => {
   assert.match(popup({ fit_model: "standard", fit_why: "a later one" }), /the 3D model gave no answer/);
 });
 
+test("the chip does not claim a spot that a proxy, a radar or a faint signal gave", () => {
+  const cat = { fit_model: "3d", via_class: "cat", activity: "still", spot: "Couch" };
+  for (const [by, says] of [["proxy", "The spot comes from the proxy right beside it."], ["radar", "The spot comes from a radar."], ["faint", "Outside comes from its faint signal."]]) {
+    const shown = popup({ ...cat, fit_spot: by });
+    assert.match(shown, />3D fit</);
+    assert.ok(shown.includes(`<div class="why">The 3D fit model chose the floor. ${says}</div>`), shown);
+    assert.ok(popup({ ...cat, fit_spot: by }, false).includes(says), "a tooltip on hover");
+    assert.doesNotMatch(shown, /Placed by the 3D/);
+  }
+  assert.match(popup({ fit_model: "standard", fit_why: "building", fit_spot: "proxy" }), />Standard fit<[^]*The spot comes from the proxy right beside it\./);
+});
+
 test("a thing without a person has its own", () => {
   const states = { "sensor.tag_sextant_location": { state: "Office", attributes: { room: "Office", floor: "Ground", fit_model: "3d" } } };
   const said = () => text(details({}, chipDetail(states, "Tag", { Tag: "tag" }), true, false, "Tag"));
@@ -87,5 +99,6 @@ test("the card: the badges stack down the right edge, the test tube last", () =>
 test("the card: people as tiles and the pets have it too, a small face has no badges", () => {
   assert.deepEqual(badges({ fit_model: "3d" }, { layout: "tiles" }), ["r0 mdi:cellphone", "r1 fit mdi:test-tube"]);
   assert.deepEqual(badges({ fit_model: "3d", via_class: "cat" }, { layout: "pets", id: "sensor.david_sextant_pet_location" }), ["r1 fit mdi:test-tube"]);
+  assert.deepEqual(badges({ fit_model: "3d", fit_spot: "proxy", via_class: "cat", activity: "still" }, { layout: "pets", id: "sensor.david_sextant_pet_location" }), ["r1 fit mdi:test-tube"]);
   assert.deepEqual(badges({ fit_model: "3d" }, { layout: "strip" }), []);
 });

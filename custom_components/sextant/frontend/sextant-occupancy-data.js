@@ -118,7 +118,7 @@ export function chipDetail(states, name, ids, classes) {
     activity: activityOf(a),   // a motion collar's resting / moving / zoomies
     shutIn: !!t.shut_in && !outside && t.room === a.room && t.floor === a.floor,   // its thing is held in this room by the closed door
     // Of a thing set to the 3D model: "3d", or "standard" and why. Not once it is away: its last place is no place now.
-    fit: a.presence !== "away" && a.fit_model || null, fitWhy: a.fit_why || null,
+    fit: a.presence !== "away" && a.fit_model || null, fitWhy: a.fit_why || null, fitSpot: a.fit_spot || null,
     ...boardPlace(states, slug),
   };
 }
