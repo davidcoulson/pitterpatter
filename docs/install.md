@@ -88,7 +88,7 @@ administrators only, and Home Assistant refuses them for anyone else. The one
 exception is a room's
 [force occupied switch](occupancy.md), an ordinary Home Assistant switch
 that any user can turn on and off. On the map,
-where things have been (**Trails**, the heat map and history) is for
+where things have been (**Trails**, and **Where has … been?**) is for
 administrators too.
 
 Any user can switch on **Expert** in Settings to see more of how a

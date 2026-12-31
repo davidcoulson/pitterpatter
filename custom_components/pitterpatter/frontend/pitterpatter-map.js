@@ -684,6 +684,7 @@ export class PitterPatterMap {
     this.pinGhosts = [];
     this.layerData = new Map();   // layer id -> what the host last gave it (setLayerData)
     this.isAdmin = false;    // whether admin-only layers are shown
+    this.expert = true;      // false in Live's simple view: layers marked expert are left out
     this.overlays = [];      // what lies over the plan: [{reg, made}] (setOverlays)
     this.errorMap = null;    // the Advice page's predicted-error map: {grid, err, err_after, bad, stars, after}
     this.hover = null;
@@ -1452,7 +1453,7 @@ export class PitterPatterMap {
     const edit = this.mode === "edit";
     const shown = slot("layers").filter((l) => (l.place === "lines") === lines && (!l.admin || this.isAdmin)
       && (!Array.isArray(l.modes) || l.modes.includes(edit ? "edit" : "live"))
-      && (edit || !l.toggle || this.options[l.toggle.option]));
+      && (edit || (this.expert || !l.expert) && (!l.toggle || this.options[l.toggle.option])));
     return [...shown.filter((l) => l.place !== "live"), ...shown.filter((l) => l.place === "live")];
   }
 

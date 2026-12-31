@@ -12,30 +12,41 @@ The floor plan with every tracked thing drawn as an avatar in its own colour, th
 same colour as its row in the list. Click a thing (row or avatar) to
 focus it: the map zooms to its room, the other things fade and lose their names,
 it is drawn on top with a halo, the panel switches to its
-floor, and the side panel shows its room, spot, floor, the proxy it is
-anchored to if any, and every proxy that hears it with the distance. Click
-a **proxy** instead and a card says what it is and what it is doing: its
-ESPHome release and project version, uptime, how many things it is hearing,
-how many adverts it forwarded and ignored (and the IRKs behind that, where
-the BLE filter publishes them), its Wi-Fi - with the
-band, channel and the 802.11 generation it negotiated, where the proxy
-publishes them - its chip and board, and its
-MACs - the Bluetooth one Bermuda tracks, the one it talks on (Wi-Fi, or
-Ethernet on a wired proxy), and the chip's own where it publishes it. Whatever it publishes is what the card shows. A
-thing's card has, with **Expert** on, a **Confidence** disclosure with the
-floor odds, spot shares, estimator telemetry, trust and speed. **Edit** (administrators) opens the
+floor, and the side panel shows its room, spot, floor, how long it has been
+there, its battery and its timeline. A thing with no fix shows *seen 40s
+ago* rather than a blank. **Edit** (administrators) opens the
 thing's dialog on the Household page - name, class, colour, photo, height -
-without hunting for it in the list. A **blend slider** (administrators, with
-**Expert** on) from geometric to fingerprint sets how this thing's position is estimated (the two ends
-are drawn on the map when the fingerprint switch is on), and **It's
-actually here…** records a [location pin](live.md#location-pins) (administrators). A thing with no fix shows *seen 40s
-ago* rather than a blank. A row of buttons over the map draws or hides the
-plan image, the labels, the trails (administrators), the spots, the proxies, the Wi-Fi
-access points placed on the plan (with the add-on **PitterPatter: Wi-Fi**) and, with **Expert** on, the solver's distance circles and the
-fingerprint fix; each lights up while it is on.
-Labels names the rooms and the things (and whichever proxy you point at); a room's name sits at its most open point, so an L-shaped room's label is never in a corner or outside it,
-while Proxies and Wi-Fi (both off by default) draw the proxies and the access
-points themselves, which a busy plan is often better without. In the corner, a countdown says how many seconds until the
+without hunting for it in the list, and two buttons answer the usual
+questions: **Where has it been?** and **That's wrong** (see
+[below](#where-it-has-been-and-thats-wrong)).
+
+With **Expert** on, the card also has the proxy it is anchored to if any, every
+proxy that hears it with the distance, the other floor models, its location
+pins, **Release**, a **Confidence** disclosure with the floor odds, spot
+shares, estimator telemetry, trust and speed, and (administrators) a **blend
+slider** from geometric to fingerprint that sets how this thing's position is
+estimated (the two ends are drawn on the map when the fingerprint switch is
+on). Click a **proxy**, also with Expert on, and a card says what it is and
+what it is doing: its ESPHome release and project version, uptime, how many
+things it is hearing, how many adverts it forwarded and ignored (and the IRKs
+behind that, where the BLE filter publishes them), its Wi-Fi - with the band,
+channel and the 802.11 generation it negotiated, where the proxy publishes
+them - its chip and board, and its MACs - the Bluetooth one Bermuda tracks,
+the one it talks on (Wi-Fi, or Ethernet on a wired proxy), and the chip's own
+where it publishes it. Whatever it publishes is what the card shows.
+
+Two buttons over the map change how it looks. **3D** draws the floor with
+depth. **Map look** opens a sheet of switches for the plan image, the labels,
+the trails (administrators), the spots and the proxies; in 3D, the walls and
+all floors. Labels names the rooms and the things (and whichever proxy you
+point at); a room's name sits at its most open point, so an L-shaped room's
+label is never in a corner or outside it. Proxies (off by default) draws the
+points themselves, which a busy plan is often better without.
+
+With Expert on, the sheet also has signal lines, all lines, the solver's distance
+circles, the fingerprint fix, a grid and (with the add-on **PitterPatter: Wi-Fi**)
+the Wi-Fi access points and signal map; the map has its scale bar and signal key;
+and under the floor tabs a countdown says how many seconds until the
 next positioning cycle, and falls back to how long ago the last one was
 when a cycle is late. For an admin it is also a menu: pick 5 or 10 seconds
 to watch something move (or 30 or 60 to go easy on the box) and PitterPatter
@@ -44,9 +55,7 @@ configured interval by itself; the countdown shows "every 5s" meanwhile, and
 picking "normal" ends it early. The menu also says how long the last cycle
 took. A faster refresh does not make the rooms or floors jumpier: their
 smoothing and hold timers run on seconds, not cycles, so three 5 s cycles
-move them as far as one 15 s cycle did. For administrators, a history scrubber under
-the map replays where a thing has been over the retention window, with a
-room band, playback and a jump-to-time picker.
+move them as far as one 15 s cycle did.
 
 The map follows the theme: on a dark one the floor plan is inverted, so a
 drawing that is black on white becomes white on black, and the labels take
@@ -67,7 +76,7 @@ survives an update rather than resetting to it. That holds however many
 restarts it has been quiet through: a thing's last sighting stays in the
 saved state until it is heard again.
 
-**What the other floor models say.** Under *Floor*, the focused thing's panel
+**What the other floor models say.** With Expert on, under *Floor*, the focused thing's panel
 names the published model, *Standard (published)*, and has a row for each other model that has something to say
 about it while it is heard: *3D fit* and *Raw 3D* (floor and room, with `shadow_model` on and
 the thing's class in `shadow_classes`) and *Barometer* (a floor, for a thing
@@ -141,10 +150,9 @@ means the stay began before the start of what history keeps, so it is at
 least that long. Stays come from the position history, which records a
 point on every room and spot change.
 
-On a phone those buttons collapse behind a single options button so they
-never force sideways scrolling, the floor picker and the countdown move to
+On a phone the floor picker moves to
 a bar under the page. The page opens on the search box (or, with eight things or fewer, a count) and the list; for an
-administrator a pin button and, under it, a **+** to add a thing float at the
+administrator a **+** to add a thing floats at the
 bottom right. The map takes about half the screen: the map button beside the
 search box, which stays put as the list scrolls, shows and hides it, as does
 the button on the map itself. Picking a thing opens it
@@ -158,7 +166,7 @@ spot underneath.
 A small badge on the disc says what is special about it: a location marker
 for the thing its owner's location is being read from (combined shapes on
 both a phone and the worn watch beside it, while the two place their owner
-together), an hourglass while
+together; these two with Expert on), an hourglass while
 it is late, a ghost once it is away, and a lock on a watch that says it is
 locked (off a wrist, so it does not place its owner; the add-on
 [PitterPatter: Apple Devices](https://github.com/davidcoulson/pitterpatter-people-apple)
@@ -167,7 +175,7 @@ reads that).
 In a thing's details, a lock beside the room means it is held there because it
 has been still, and a locked door means the door shut with it inside. A door
 opened and shut again between two updates is never seen open, so a pet that
-slipped out can stay "in" that room. An administrator's **Release** button beside
+slipped out can stay "in" that room. With Expert on, an administrator's **Release** button beside
 the room lets go of both, and the next update places the thing afresh. The same
 is the `pitterpatter.release` action and each thing's Release button in Home
 Assistant ([automation](automation.md#services)).
@@ -179,37 +187,44 @@ it by name or room.
 
 When things have owners (**Belongs to** on the Household page), each person
 gets a heading in the list - their picture, their name, and under it where
-their own location sensor puts them - and a click on the heading folds the
+their own location sensor puts them (with *watch on wrist* while one of
+theirs says so) - and a click on the heading folds the
 group away. One thing is enough for a section; only a pet - a person
 everything of whose is a cat or dog tag - stays a plain row. Those rows -
 the cats and the dog - come
 next under **Pets**, and the rest follow under **Everything else**.
 
-## Quick actions
+## Where it has been, and "That's wrong"
 
-For an administrator, selecting a thing opens a row of buttons inside its row in the list:
-**It's here** (a location pin, with the floor's spots to zoom to),
-**Activity** (where it has spent its time; again to hide it), **History** (scrub it),
-and **Edit**, which opens the thing on the Household page.
+For an administrator, the card of a selected thing has two buttons at its top:
+
+- **Where has … been?** colours the plan by where it spent its time
+  ([below](#where-it-has-been)), with a choice of the last 6 hours, 24 hours,
+  7 days, or **Replay**: a scrubber under the map that moves it along the
+  floor over the retention window, with a room band, playback and a
+  jump-to-time picker. Press the button again to clear the map.
+- **That's wrong** records a [location pin](#location-pins). A robot vacuum
+  has **Dock** there instead.
+
+A thing that is away also has **Forget**.
 
 ## Location pins
 
 When a thing sits in the wrong place, select it on the Live page, click
-**It's actually here…** and tap the spot on the map where it really is.
+**That's wrong** and tap the spot on the map where it really is.
 The pin goes down when your finger lifts without moving, so panning or
 pinching never places one.
 
-On a phone the **Pin** button at the bottom of the Live page opens a
-two-step wizard instead. First, who: the things PitterPatter places in the
-same room as you come first (you are usually standing next to the one
-you mean), then everyone else. Then, where: the plan fills the screen,
-already zoomed to your room, with a ring fixed at its centre - drag the
+On a phone the same button fills the screen with the plan, already zoomed to
+your room or the thing's, with a ring fixed at its centre - drag the
 plan until the ring is on the thing, or tap a room or spot chip to jump
-there, and press **Pin … here**. Your finger never covers the point. The
-caption under the ring names the room and spot it is over. The result
-shows which setting would have put the thing closest to your pin, with
-**Apply best fit**, **Pin another** and **Undo pin**. A selected thing's
-**Here** quick action opens the same wizard at its map step.
+there, and press **Pin … here**. With more than one floor, the floor chips
+above them change floor when the thing is shown on the wrong one. Your finger never covers the point. The
+caption under the ring names the room and spot it is over. **Undo pin** takes
+it back.
+
+With Expert on, the result also shows which setting would have put the thing
+closest to your pin, with **Apply**.
 PitterPatter keeps the solver inputs of the last few minutes for every
 thing, so it re-solves those cycles under every blend of geometric fit
 and fingerprint match and every reference gain, and shows how far each
@@ -246,7 +261,7 @@ and nothing else: a pin records how one device looks from one place, and
 a watch on a wrist does not look like a phone in a hand
 (`fingerprint_marks_scope`: `own`, `class` or `all`).
 
-A selected thing lists its own pins - which pin, its floor, when it was
+With Expert on, a selected thing lists its own pins - which pin, its floor, when it was
 placed and over how many cycles - each with a bin to forget it.
 
 A pin for something that never moves - a wallet on its hook, a tag on a
@@ -270,10 +285,10 @@ with the settings in force. And each pin becomes a fingerprint reference
 at the pinned point, in the pinning thing's own scale, so rooms with no
 probe nearby get a reference too (`fingerprint_marks` turns that off).
 
-## Activity
+## Where it has been
 
-With a thing selected, an administrator's **Activity** button colours the plan by how long
-it spent in each half-metre square over the last hour, 6 hours, day or
+An administrator's **Where has … been?** button colours the plan by how long
+the thing spent in each half-metre square over the last hour, 6 hours, day or
 week, blended into a smooth wash: blue for passing through, red for the
 longest stay. The note beside
 it gives the time on this floor, the longest stay in one square, and the
@@ -286,7 +301,7 @@ week. Asking for more than is kept says how far back it goes.
 
 ## Signal lines
 
-With a thing selected, **Signal lines** (off by default, an Expert layer) draws a line from it
+With a thing selected, **Signal lines** (off by default, in Map look with Expert on) draws a line from it
 to every proxy the solver used for it this cycle. Each line is green when the
 proxy is close and red by ten metres, labelled with the distance, and thicker
 for the proxies the solver weighted most. With the add-on [PitterPatter: Wi-Fi](https://github.com/davidcoulson/pitterpatter/blob/main/addons/pitterpatter_wifi/README.md#access-points),
@@ -298,7 +313,7 @@ show. The thing's details list the same proxies under **In the solve**: each one
 name, how far it reads the thing, and its share of the weight, the ones that
 count most first, with the line's colour beside it.
 
-**All lines** (off by default) draws one line from every thing on the floor
+**All lines** (off by default, with Expert on) draws one line from every thing on the floor
 to the proxy that heard it best, without selecting anything, in the same
 colours: a glance says which proxy is carrying what, and a proxy with no
 lines to it is one the solver is not leaning on. The selected thing still
@@ -306,15 +321,15 @@ gets its full set.
 
 ## Scale bar
 
-The bottom-left corner of the map has a scale bar, a round length (1, 2 or 5
-metres or feet, or a power of ten of them) that grows and shrinks as you zoom.
-A floor with no scale shows **No scale** there instead; for an admin it opens
-the Edit page, where the Scale tool sets one.
+With Expert on, the bottom-left corner of the map has a scale bar, a round length
+(1, 2 or 5 metres or feet, or a power of ten of them) that grows and shrinks as
+you zoom. A floor with no scale shows an administrator **No scale** there, with
+Expert on or off; it opens the Edit page, where the Scale tool sets one.
 
 ## Wi-Fi signal
 
 With the add-on [PitterPatter: Wi-Fi](https://github.com/davidcoulson/pitterpatter/blob/main/addons/pitterpatter_wifi/README.md#wi-fi-signal-map), the
-**Signal** switch over the map (admins only) shows how strong the Wi-Fi is
+**Signal** switch in Map look (admins only, with Expert on) shows how strong the Wi-Fi is
 across the floor.
 
 ## Property view

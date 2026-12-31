@@ -52,13 +52,14 @@ const flat = (t) => text(t).replace(/\s+/g, " ").replace(/> </g, "><");
 
 const hass = (over = {}) => ({ states: {}, areas: {}, user: { is_admin: true }, config: { unit_system: { length: "m" } }, ...over });
 const NOW_MS = 1_800_000_000_000;   // a clock that stands still, for t.mock.method(Date, "now", ...)
-function live({ row = {}, states = {}, layout = {}, selected = null, admin = true } = {}) {
+function live({ row = {}, states = {}, layout = {}, selected = null, admin = true, expert = true } = {}) {
   const el = new (elements.get("pitterpatter-live"))();
   el.performUpdate = () => {};
   el.hass = hass({ states, user: { is_admin: admin } });
   el.data = { layout, floor: [] };
   el.floor = "Ground";
   el._selected = selected;
+  el.expert = expert;
   el.positions = { positions: [{ ent: "phone", zone: "Office", floor: "Ground", updated: Date.now() / 1000, ...row }] };
   return el;
 }
@@ -291,7 +292,7 @@ test("a robot's dock is marked from the plan and from the phone's ring", async (
   vacuums();
   const fit = { fit: { pairs: [1, 2, 3], rms_m: 0.123 } };
   const { el, seen } = marking({ row: { robot: "vacuum.r" } }, fit);
-  assert.match(flat(el._renderQuick(el.positions.positions[0])), /title=Tap where Phone's dock is .*icon=mdi:home-import-outline><\/ha-icon><span>Dock<\/span>/);
+  assert.match(flat(el._renderQuick(el.positions.positions[0])), /title=Mark the dock: tap where Phone's dock is.*icon=mdi:home-import-outline><\/ha-icon><span>Dock<\/span>/);
   el._marking = true;
   assert.match(flat(el._renderMarkingPrompt("phone")), /Tap where Phone's dock is on the Ground plan \(the robot need not be on it\)\./);
   assert.equal(el._placeMark({ x: 3, y: 4 }), true);
@@ -658,6 +659,7 @@ function thingCard({ admin, expert, age = 0 }) {
   const el = live({ admin, selected: "phone", row: { updated: Date.now() / 1000 - age, radii: [] }, layout: {} });
   el.expert = expert;
   el._links = [];
+  el._optionsOpen = true;
   return flat(el.render()) + flat(el._renderQuick(el.positions.positions[0]));
 }
 
@@ -666,7 +668,7 @@ test("a non-admin gets no control the server refuses, Expert on or off", () => {
     for (const age of [0, 600, 100_000]) {
       const said = thingCard({ admin: false, expert, age });
       const why = `expert ${expert}, ${age} s`;
-      assert.doesNotMatch(said, /mdi:map-marker-check|mdi:delete-outline|mdi:fire|type="range"|Trails/, why);
+      assert.doesNotMatch(said, /mdi:map-marker-check|mdi:delete-outline|mdi:history|type="range"|Trails/, why);
       // the sand timer is also the avatar's "not heard" badge: only the card's button counts
       assert.doesNotMatch(said.match(/<span class="iconbar">.*?<\/h4>/)[0], /mdi:timer-sand/, why);
     }
@@ -676,10 +678,54 @@ test("a non-admin gets no control the server refuses, Expert on or off", () => {
 test("an administrator keeps them, with the estimator slider behind Expert", () => {
   const simple = thingCard({ admin: true, expert: false }), expert = thingCard({ admin: true, expert: true });
   assert.match(simple, /mdi:map-marker-check/);
-  assert.match(simple, /mdi:fire/);
+  assert.match(simple, /Where has Phone been\?/);
   assert.match(simple, /Trails/);
   assert.doesNotMatch(simple, /type="range"/);
   assert.match(expert, /type="range"/);
+});
+
+test("the simple view leaves out what is for measuring, and Expert puts it back", () => {
+  register("layers", { id: "beams", expert: true, draw() {}, toggle: { option: "access_points", label: "Beams", icon: "mdi:wifi" } }, { id: "plain", draw() {} }, { id: "odd", expert: "yes", draw() {} });
+  const states = { "sensor.sam_pitterpatter_person_location": { entity_id: "sensor.sam_pitterpatter_person_location", state: "Office", attributes: { watches: { phone: true }, phones: { phone: "in use" } } } };
+  const see = (expert) => {
+    const el = live({ selected: "phone", states, expert, row: { radii: [] }, layout: { thing_owners: { phone: "person.sam" } } });
+    el._options = { ...el._options, grid: "m", links: true, circles: true, trails: false, access_points: true };
+    el._marks = [{ floor: "Ground", at: 1 }];
+    el._models = { ent: "phone", said: { published: { floor: "Ground" }, raw: { floor: "Ground" } }, at: { raw: { floor: "Ground", cords: [1, 2] } } };
+    el._optionsOpen = true;
+    const pinned = [];
+    el._map = new Proxy({ setMarks: (m) => pinned.push(...m) }, { get: (t, k) => t[k] || (() => {}) });
+    el._pushMarks();
+    return { el, pinned, said: flat(el.render()), shown: el._shown(), layers: el._slot("layers").map((l) => l.id) };
+  };
+  const simple = see(false), expert = see(true);
+  const DETAIL = [/<dt>Proxies<\/dt>/, /<dt>Screen<\/dt>|<dt>Phone<\/dt>/, /mdi:lock-open-variant-outline/, /Signal lines/, /Countdown|Circles/, /Grid/];
+  for (const re of DETAIL.slice(0, 5)) assert.doesNotMatch(simple.said, re);
+  assert.match(expert.said, /<dt>Proxies<\/dt>/);
+  assert.match(expert.said, /Signal lines/);
+  assert.match(simple.said, /<dt>Watch<\/dt><dd>On wrist<\/dd>/);
+  assert.match(simple.said, /That's wrong/);
+  assert.deepEqual([simple.shown.grid, simple.shown.links, simple.shown.circles, simple.shown.trails], ["off", false, false, false]);
+  assert.deepEqual([simple.shown.access_points, expert.shown.access_points], [false, true], "the 2.5D view draws these by option");
+  assert.equal(simple.el._shown(), simple.shown, "one object, so the 2.5D view does not redraw on every render");
+  assert.equal(expert.shown, expert.el._options);
+  assert.deepEqual([simple.pinned.length, expert.pinned.length], [0, 1]);
+  assert.deepEqual([simple.layers, expert.layers], [["plain"], ["beams", "plain"]]);
+  assert.deepEqual(simple.el._modelMarks(), []);
+  assert.equal(expert.el._modelMarks().length, 1);
+});
+
+test("a replay that answers late does not undo a later choice", async () => {
+  const el = live({ selected: "phone", row: { radii: [] }, layout: {} });
+  const answers = [];
+  el.hass.callWS = () => new Promise((done) => answers.push(done));
+  const reply = { t: [1], x_m: [1], y_m: [1], from: 0, to: 2 };
+  const replay = el._loadHistory("phone");
+  const heat = el._loadHeat("phone", 24);
+  for (const done of answers) done(reply);
+  await Promise.all([replay, heat]);
+  assert.equal(el._history ?? null, null);
+  assert.equal(el._heat.hours, 24);
 });
 
 test("Expert off leaves no expert page to come back to", async () => {

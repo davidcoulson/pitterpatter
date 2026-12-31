@@ -38,6 +38,8 @@
 //   id       a non-empty string; of two with one id the later wins, in the earlier one's place, also over a built-in
 //   order    optional number; when absent the replaced one's, else 100. Equal ones stay in registration order
 //   admin    optional true or false (false when absent): for administrators only
+//   expert   optional true or false (false when absent): detail for Live's Expert view. A layer, overlay or
+//            liveDetails with it is left out of Live while Expert is off; the editor draws such a layer either way
 // and these, which must be functions: layers draw; tools, thingsSections, proxySections and liveOverlays create;
 // thingOptions render, read and write; roomOptions, personSections, liveBadges and cardBadges render; liveDetails rows; ownPlaces applies, words and mark. A
 // registration without them, or with a wrong field, is skipped with a warning. Every field is read once, into a frozen copy: register a new object to change one.
@@ -144,8 +146,9 @@
 //                themselves (a robot vacuum, from its own map), while they have a row in positions. The first that
 //                applies is used: Live leaves out what is about proxies, and its button to say where the thing really
 //                is marks this place (a dock) instead.
-//                words answers texts, all of them needed: icon, label and tip (the button), prompt (while the plan
-//                waits for the tap), title and marking (the details' button, before and while), and for a phone
+//                words answers texts, all of them needed: icon and label (the card's button), title and marking (its
+//                tooltip, before and while), tip (a short tooltip, not shown now), prompt (while the plan
+//                waits for the tap), and for a phone
 //                where (the question), ring (what the ring goes on) and place (the button). mark is told the spot
 //                in floor pixels, sends its own message with call(message), which shows an error and answers null,
 //                and answers, or promises, the text to show; nothing means it failed.
@@ -269,7 +272,7 @@ function checkToggle(d) {
 function copy(kind, r) {
   if (!r || typeof r !== "object") return null;
   if (copies[kind].has(r)) return copies[kind].get(r);
-  const must = ["id", "order", "admin", ...REQUIRED[kind]];
+  const must = ["id", "order", "admin", "expert", ...REQUIRED[kind]];
   try {
     const keys = new Set(must);
     for (let o = r; o && o !== Object.prototype; o = Object.getPrototypeOf(o)) Object.getOwnPropertyNames(o).forEach((k) => keys.add(k));
@@ -287,7 +290,8 @@ function copy(kind, r) {
     const d = Object.fromEntries(fields);
     d.order ??= undefined;   // slot() gives it one: that of the registration it replaces, or 100
     d.admin ??= false;
-    if (!(text(d.id) && (d.order === undefined || (typeof d.order === "number" && !Number.isNaN(d.order))) && typeof d.admin === "boolean"
+    d.expert ??= false;
+    if (!(text(d.id) && (d.order === undefined || (typeof d.order === "number" && !Number.isNaN(d.order))) && typeof d.admin === "boolean" && typeof d.expert === "boolean"
       && REQUIRED[kind].every((f) => typeof d[f] === "function"))) throw new Error("a field is missing or wrong");
     if (kind === "layers") checkLayer(d);
     if (kind === "liveOverlays") checkToggle(d);
