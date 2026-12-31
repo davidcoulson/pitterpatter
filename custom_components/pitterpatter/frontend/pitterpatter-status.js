@@ -31,8 +31,8 @@ function proxies({ data, positions, loadedAt, now }) {
     }
   }
   const quiet = placed.filter((p) => offline.has(p.slug)).map((p) => {
-    // Its age when the layout was read, and the time since.
-    const then = data.scanners?.[p.address]?.last_seen_age;
+    // Its age when the layout was read and the time since: only if it was quiet already then.
+    const then = data.offline_receivers?.includes(p.slug) ? data.scanners?.[p.address]?.last_seen_age : null;
     return { ...p, name: proxyName(data, p.address || p.slug), age: typeof then === "number" ? then + Math.max(0, now - (loadedAt || now)) : null };
   });
   // As ws.py's _unplaced_scanners: heard in the last hour, on no floor and not ignored.
@@ -40,17 +40,16 @@ function proxies({ data, positions, loadedAt, now }) {
   return { placed: placed.length, quiet, unplaced };
 }
 
-/** Every thing that has been heard at some time, with when that was last. */
+/** Every thing that has been heard at some time, with when that was last and where. */
 function things({ data, positions, heard }) {
   const rows = new Map((positions?.positions || []).map((p) => [p.ent, p]));
   const tracked = data.entities?.length && !data.entities_partial ? new Set(data.entities) : null;
   const out = [];
-  for (const ent of new Set([...rows.keys(), ...Object.keys(data.last_seen || {})])) {
+  for (const ent of new Set([...rows.keys(), ...Object.keys(data.last_seen || {}), ...Object.keys(heard || {})])) {
     if (tracked && !tracked.has(ent)) continue;
-    const row = rows.get(ent), last = data.last_seen?.[ent];
-    const updated = Math.max(row?.updated || 0, last?.updated || 0, heard?.[ent] || 0);
-    if (!updated) continue;
-    out.push({ ent, updated, zone: row?.zone ?? last?.zone, floor: row?.floor ?? last?.floor });
+    // The newest sighting of the three, so its time and its place belong together.
+    const best = [rows.get(ent), heard?.[ent], data.last_seen?.[ent]].filter((s) => s?.updated > 0).sort((a, b) => b.updated - a.updated)[0];
+    if (best) out.push({ ent, updated: best.updated, zone: best.zone, floor: best.floor });
   }
   return out;
 }
@@ -94,18 +93,21 @@ export function statusOf(input) {
       detail: `Last in ${where || "an unknown room"}.${level === null ? "" : ` Battery last read ${Math.round(level)}%.`}${home ? " It should be home." : ""}` });
   }
 
+  let lowBatteries = 0;
   for (const t of all) {
     const level = batteryLevel(data, hass, t.ent);
-    if (level === null || dead.has(t.ent)) continue;
+    if (level === null || level > BATTERY_LOW) continue;
+    if (dead.has(t.ent)) { lowBatteries++; continue; }   // its own card says the level
     // Its own sensor, not the one read from a tag's adverts, on something that is charged all the time anyway.
     const chosen = parseFloat(hass?.states?.[layout.thing_battery_entity?.[t.ent]]?.state);
     if (Number.isFinite(chosen) && CHARGED_OFTEN.includes(classes[t.ent])) continue;
     const charger = hass?.states?.[layout.thing_charging_entity?.[t.ent]]?.state;
-    if (level > BATTERY_LOW || CHARGER_STATES.includes(String(charger || "").trim().toLowerCase())) continue;
+    if (CHARGER_STATES.includes(String(charger || "").trim().toLowerCase())) continue;
+    lowBatteries++;
     batteries.push({ kind: "battery", title: `${thingName(data, t.ent)}'s battery is low`, show: { thing: t.ent, floor: t.floor },
       detail: `${Math.round(level)}%. Charge it or change the battery.` });
   }
   faults.push(...batteries);
 
-  return { faults, proxies: px, things: { total: all.length, heard: here }, lowBatteries: batteries.length };
+  return { faults, proxies: px, things: { total: all.length, heard: here }, lowBatteries };
 }

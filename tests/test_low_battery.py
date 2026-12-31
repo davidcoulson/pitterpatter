@@ -48,3 +48,18 @@ def test_not_for_a_phones_own_sensor_nor_on_a_charger_nor_beside_the_dead_repair
     hass.data["issues"] = {("pitterpatter", "dead_thing_primrose"): {}, KEY: {}}
     pitterpatter._update_battery_issues(hass, {})
     assert KEY not in hass.data["issues"], "the dead-thing repair says it already"
+
+
+def test_charging_clears_it_with_no_reading_and_nan_is_no_reading():
+    layout = {"thing_charging_entity": {"primrose": "sensor.charger"}}
+    hass, _held = _setup(sensor__charger="Charging")
+    hass.data["issues"] = {KEY: {}}
+    pitterpatter._update_battery_issues(hass, layout)
+    assert KEY not in hass.data["issues"]
+    hass, held = _setup()
+    _level(held, "nan")
+    pitterpatter._update_battery_issues(hass, {})
+    assert not hass.data.get("issues")
+    held["sensor.tag"] = types.SimpleNamespace(state="nan")
+    _level(held, "50")
+    assert pitterpatter._battery_of(hass, "primrose", "sensor.tag") == (50.0, OWN)

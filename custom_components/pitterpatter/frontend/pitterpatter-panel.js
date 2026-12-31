@@ -149,6 +149,7 @@ class PitterPatterPanel extends LitElement {
     this._now = Date.now() / 1000;
     this._floor = null;
     this._unsub = null;
+    this._subError = null;
     this._heard = {};   // when each thing was last in a cycle's rows: newer than the layout's last_seen
     this._error = null;
   }
@@ -232,6 +233,7 @@ class PitterPatterPanel extends LitElement {
     if (!data) return;
     this._data = data;
     this._loadedAt = Date.now() / 1000;
+    if (this._positions.stamp) this._positions = { ...this._positions, offline_receivers: data.offline_receivers || [] };
     const floors = data.layout?.floor || [];
     if (!this._floor || !floors.some((f) => f.name === this._floor)) this._floor = floors[0]?.name || null;
     this._error = null;
@@ -242,10 +244,11 @@ class PitterPatterPanel extends LitElement {
       this,
       (payload) => {
         this._positions = payload;
-        for (const p of payload.positions || []) if (p.updated > 0) this._heard[p.ent] = p.updated;
+        this._subError = null;
+        for (const p of payload.positions || []) if (p.updated > 0) this._heard[p.ent] = { updated: p.updated, zone: p.zone, floor: p.floor };
         this._now = Date.now() / 1000;
       },
-      (e) => { this._error = `live updates: ${e?.message || e}`; },
+      (e) => { this._subError = e?.message || String(e); this._error = `live updates: ${this._subError}`; },
     );
   }
 
@@ -350,8 +353,8 @@ class PitterPatterPanel extends LitElement {
   /** The rows under Expert tools, and the add-ons' other tabs, which Settings lists itself. */
   _listed() {
     const { setup, addon } = this._tabs(), ids = new Set(setup), open = this._modes();
-    // "other": the ones with no row of their own in Settings (Tuning's is under Expert tools).
-    return { tools: open.filter(([id]) => ids.has(id)), other: open.filter(([id]) => addon.has(id) && !ids.has(id) && (!CORE_MODES.has(id) || id === "tuning")) };
+    // "other": the ones with no row of their own in Settings (Proxies' and Tuning's are under Expert tools).
+    return { tools: open.filter(([id]) => ids.has(id)), other: open.filter(([id]) => addon.has(id) && !ids.has(id) && (!CORE_MODES.has(id) || SETUP_MODES.includes(id))) };
   }
 
   _renderSettings() {
@@ -392,12 +395,12 @@ class PitterPatterPanel extends LitElement {
 
   _status() {
     return statusOf({ data: this._data, positions: this._positions, hass: this.hass, heard: this._heard,
-      now: this._now, loadedAt: this._loadedAt, error: this._error, version: PANEL_VERSION });
+      now: this._now, loadedAt: this._loadedAt, error: this._subError, version: PANEL_VERSION });
   }
 
   /** The header's dot: the way to "Is it working?", with how many things need somebody. */
   _renderDot() {
-    const n = this._status().faults.length;
+    const n = this._data ? this._status().faults.length : 1;
     const label = `Is it working? ${n ? `${n} ${n === 1 ? "thing needs" : "things need"} you` : "All is well"}`;
     return html`<button class="headbtn" title=${label} aria-label=${label} @click=${() => this._setMode("status")}><span class="statusdot ${n ? "warn" : ""}">${n || ""}</span></button>`;
   }
@@ -413,6 +416,7 @@ class PitterPatterPanel extends LitElement {
   }
 
   _renderStatus() {
+    if (!this._data) return html`<div class="page menu"><div class="card"><h3 class="warntext">PitterPatter did not load</h3><div class="muted small">${this._error}</div></div>${this._renderReport()}</div>`;
     const { faults, proxies, things, lowBatteries } = this._status();
     const open = new Set(this._modes().map(([id]) => id)), n = faults.length;
     const row = (warn, label, hint, action = nothing) => html`<div class="statusrow"><span class="statusdot ${warn ? "warn" : ""}" aria-hidden="true"></span>
@@ -430,15 +434,19 @@ class PitterPatterPanel extends LitElement {
         ${lowBatteries || !things.total ? nothing : row(false, "No battery needs attention", "")}
         ${this._data?.addons?.includes("pitterpatter_calibration") && open.has("calibration") ? row(false, "Room accuracy", "Measure and correct the proxies", go("calibration", "Improve accuracy")) : nothing}
       </div>
-      <div class="card">
+      ${this._renderReport()}
+    </div>`;
+  }
+
+  _renderReport() {
+    return html`<div class="card">
         <h3>Something wrong?</h3>
         <div class="muted small">A report needs this browser's details, which Home Assistant's diagnostics file does not have, and that file too: Settings → Devices &amp; services → PitterPatter → ⋮ → Download diagnostics. It has counts and timings only, no names, addresses or plan.</div>
         <div class="row">
           ${uiButton({ label: "Report a problem", kind: "outline", icon: "mdi:github", onClick: () => window.open(reportUrl(debugInfo(this.hass, this._data)), "_blank", "noopener") })}
           ${uiButton({ label: "Copy debug info", kind: "text", icon: "mdi:content-copy", onClick: async () => toast(this, (await copyText(debugInfo(this.hass, this._data))) ? "Debug info copied" : "Could not copy: use Report a problem") })}
         </div>
-      </div>
-    </div>`;
+      </div>`;
   }
 
   _renderExtras() {
@@ -463,7 +471,7 @@ class PitterPatterPanel extends LitElement {
         <div class="spacer"></div>
         <div class="wide-only floorstamp">${this._renderFloorAndStamp(floors)}</div>
         ${this._expert ? this._renderExpert() : nothing}
-        ${home && mode && this._data ? this._renderDot() : nothing}
+        ${home && mode && (this._data || this._error) ? this._renderDot() : nothing}
         ${!mode ? nothing : home
           ? html`<button class="headbtn" title="Settings" aria-label="Settings" @click=${() => this._setMode("settings")}><ha-icon icon="mdi:cog-outline"></ha-icon></button>`
           : html`<button class="headbtn" title="Back to the map" aria-label="Back to the map" @click=${() => this._setMode("live")}><ha-icon icon="mdi:close"></ha-icon></button>`}
@@ -624,7 +632,7 @@ class PitterPatterPanel extends LitElement {
     }
     switch (this._mode) {
       case "status":
-        return this._data ? this._renderStatus() : html`<div class="empty">Loading…</div>`;
+        return this._renderStatus();
       case "settings":
         return this._renderSettings();
       case "tools":
@@ -1715,7 +1723,8 @@ class PitterPatterLive extends LitElement {
     // An empty list is Bermuda not answering yet, not "nothing is tracked".
     // Nor is a list Bermuda may not have finished (a FindMy accessory not heard yet).
     const tracked = this.data?.entities?.length && !this.data.entities_partial ? new Set(this.data.entities) : null;
-    const known = Object.keys(this.data?.layout?.thing_classes || {});
+    const known = new Set(Object.keys(this.data?.layout?.thing_classes || {}));
+    if (this._selected && this.data?.last_seen?.[this._selected]) known.add(this._selected);   // picked on the status page, class or none
     for (const ent of known) {
       if (seen.has(ent) || (tracked && !tracked.has(ent))) continue;
       const loc = this.hass?.states?.[`sensor.${ent}_pitterpatter_location`];

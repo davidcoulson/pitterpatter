@@ -23,11 +23,13 @@ const run = (data, { states = {}, positions, ...more } = {}) => statusOf({ data,
 const sensor = (state) => ({ state: String(state) });
 
 test("a quiet proxy is a fault with its age; an ignored or unplaced one is not", () => {
-  const got = run(house(), { positions: { stamp: NOW, positions: [], offline_receivers: ["hall", "shed"] } });
+  const got = run(house({ offline_receivers: ["hall"] }), { positions: { stamp: NOW, positions: [], offline_receivers: ["hall", "shed"] } });
   assert.deepEqual(got.faults.map((f) => [f.kind, f.show.proxy.slug]), [["proxy", "hall"]]);
   assert.match(got.faults[0].detail, /for 20 min/);
   assert.deepEqual([got.proxies.placed, got.proxies.unplaced], [2, 1]);
   assert.deepEqual(run(house()).faults, []);
+  // Quiet since the layout was read: the age from then says nothing.
+  assert.doesNotMatch(run(house(), { positions: { stamp: NOW, positions: [], offline_receivers: ["hall"] } }).faults[0].detail, /for \d/);
 });
 
 test("a thing is unheard by the dead-thing repair's rule", () => {
@@ -37,7 +39,10 @@ test("a thing is unheard by the dead-thing repair's rule", () => {
     { states: { "sensor.keys_pitterpatter_battery": sensor(3), "person.x": { state: "home", last_changed: new Date((NOW - 7200) * 1000).toISOString() } } });
   assert.deepEqual(got.faults.map((f) => [f.kind, f.show.thing]).sort(), [["thing", "bag"], ["thing", "cat"], ["thing", "keys"]]);
   // Heard since the layout was read: the panel remembers it, so it is here.
-  assert.deepEqual(run(house({ last_seen: { cat: seen(25) }, layout: { thing_classes: { cat: "cat" } } }), { heard: { cat: NOW } }).faults, []);
+  assert.deepEqual(run(house({ last_seen: { cat: seen(25) }, layout: { thing_classes: { cat: "cat" } } }), { heard: { cat: { updated: NOW } } }).faults, []);
+  // Heard later than the layout, somewhere else: the newer place goes with the newer time.
+  const moved = run(house({ last_seen: { cat: seen(100) }, layout: { thing_classes: { cat: "cat" } } }), { heard: { cat: { updated: NOW - 90000, zone: "Loft", floor: "Up" } } }).faults[0];
+  assert.deepEqual([moved.show.floor, moved.detail.startsWith("Last in Loft, Up.")], ["Up", true]);
 });
 
 test("a low battery, but not a phone's own, nor one on its charger", () => {
@@ -46,6 +51,9 @@ test("a low battery, but not a phone's own, nor one on its charger", () => {
     { positions, states: { "sensor.collar_pitterpatter_battery": sensor(18), "sensor.p": sensor(5), "sensor.tag_pitterpatter_battery": sensor(10), "sensor.c": sensor("Charging"), "sensor.full_pitterpatter_battery": sensor(21) } });
   assert.deepEqual(got.faults.map((f) => [f.kind, f.show.thing]), [["battery", "collar"]]);
   assert.deepEqual([got.things, got.lowBatteries], [{ total: 4, heard: 4 }, 1]);
+  // Flat and unheard: one card, and still a low battery.
+  const flat = run(house({ last_seen: { keys: { updated: NOW - 7200 } } }), { states: { "sensor.keys_pitterpatter_battery": sensor(3) } });
+  assert.deepEqual([flat.faults.map((f) => f.kind), flat.lowBatteries], [["thing"], 1]);
 });
 
 test("updates, a missing plan and stopped updates are faults", () => {
@@ -70,6 +78,25 @@ test("the dot counts, the page shows the fault, and only an admin gets the proxi
     assert.match(page, /1 of 2 proxies working/);
     assert.doesNotMatch(page, /Bermuda|receiver/i);
   }
+});
+
+test("with no layout the page still reports a problem; a failed subscription outlives a reload", () => {
+  const el = panel(false);
+  Object.assign(el, { _data: null, _error: "boom" });
+  assert.match(text(el._renderDot()), /1 thing needs you/);
+  assert.match(text(el._renderStatus()), /did not load.*boom/s);
+  assert.match(text(el._renderStatus()), /Something wrong/);
+  const up = panel(false, house(), []);
+  Object.assign(up, { _subError: "lost", _error: null });
+  assert.equal(up._status().faults[0].title, "Live updates stopped");
+});
+
+test("a selected thing with no class keeps its row once it is away", () => {
+  const live = new (elements.get("pitterpatter-live"))();
+  Object.assign(live, { performUpdate() {}, requestUpdate() {}, hass: { states: {} }, data: house({ last_seen: { keys: { updated: NOW, zone: "Kitchen", floor: "Ground" } } }) });
+  assert.deepEqual(live._allRows(), []);
+  live._selected = "keys";
+  assert.deepEqual(live._allRows().map((r) => [r.ent, r.zone]), [["keys", "Kitchen"]]);
 });
 
 test("Show it on the map goes to the proxy's floor", async () => {

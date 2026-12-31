@@ -3008,6 +3008,7 @@ async def _cycle_once(hass):
             _update_people(hass)
             api_mod.run_after_cycle(hass)
             _maintain_dead_issues(hass)
+            async_dispatcher_send(hass, SIGNAL_BPS_UPDATE, _push_payload(hass))   # which proxies are quiet, for the panel
             bermuda_source.hold(hass, False)   # not through the backoff
             await asyncio.sleep(10)
             return True  # Skip and start over
@@ -3020,6 +3021,7 @@ async def _cycle_once(hass):
             _update_people(hass)
             api_mod.run_after_cycle(hass)
             _maintain_dead_issues(hass)
+            async_dispatcher_send(hass, SIGNAL_BPS_UPDATE, _push_payload(hass))   # which proxies are quiet, for the panel
             bermuda_source.hold(hass, False)   # not through the backoff
             await asyncio.sleep(10)
             return True  # Skip and start over
@@ -5608,9 +5610,11 @@ def _battery_of(hass, ent, chosen):
     (None, None) when neither has a number."""
     for bid in (chosen, f"sensor.{ent}_pitterpatter_battery"):
         try:
-            return float(world.state(hass, bid).state), bid
+            level = float(world.state(hass, bid).state)
         except (AttributeError, TypeError, ValueError):  # no sensor, or nothing to say
             continue
+        if math.isfinite(level):
+            return level, bid
     return None, None
 
 
@@ -5713,6 +5717,9 @@ def _update_battery_issues(hass, layout):
         issue_id = BATTERY_ISSUE_PREFIX + ent
         if (DOMAIN, DEAD_ISSUE_PREFIX + ent) in issues:
             continue
+        charger = world.state(hass, chargers[ent]) if chargers.get(ent) else None
+        if persons_mod.on_charger(getattr(charger, "state", None)):
+            continue
         level, sensor = _battery_of(hass, ent, chosen.get(ent))
         if level is None:   # unreadable: neither raised nor cleared
             low.add(issue_id)
@@ -5720,9 +5727,6 @@ def _update_battery_issues(hass, layout):
         if level > (LOW_BATTERY_CLEAR_PCT if (DOMAIN, issue_id) in issues else LOW_BATTERY_PCT):
             continue
         if sensor == chosen.get(ent) and classes.get(ent) in CHARGED_OFTEN:
-            continue
-        charger = world.state(hass, chargers[ent]) if chargers.get(ent) else None
-        if persons_mod.on_charger(getattr(charger, "state", None)):
             continue
         low.add(issue_id)
         ir.async_create_issue(
