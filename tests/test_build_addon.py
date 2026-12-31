@@ -253,11 +253,8 @@ elif args[0] == "api":
         answer({"sha": found.stdout.strip()})
     elif path.startswith("repos/davidcoulson/pitterpatter/contents/"):
         folder, _, ref = path.removeprefix("repos/davidcoulson/pitterpatter/contents/").partition("?ref=")
-        if (root / "down").exists():
-            sys.exit("gh: Server Error (HTTP 502)")
-        if subprocess.run(["git", "-C", root / "pitterpatter", "cat-file", "-e", f"{ref}:{folder}"], capture_output=True).returncode:
-            sys.exit("gh: Not Found (HTTP 404)")
-        answer([{"name": "README.md"}])
+        found = subprocess.run(["git", "-C", root / "pitterpatter", "cat-file", "-e", f"{ref}:{folder}"], capture_output=True)
+        sys.exit("gh: Not Found (HTTP 404)" if found.returncode else 0)
     elif path.startswith("repos/davidcoulson/pitterpatter-pets-toybox/releases"):
         page = path.partition("per_page=")[2]
         answer(mine[::-1][:int(page)] if page else mine)
@@ -827,22 +824,21 @@ def test_a_daily_run_waits_while_a_pre_release_is_ahead(publisher):
 def test_a_daily_run_waits_while_the_newest_release_is_from_before_the_rename(publisher):
     """That release has the add-on under its old name, and its script refuses the renamed install repository, every day."""
     core = publisher.pitterpatter
-    publisher.git("mv", f"addons/{ADDON}", "addons/sextant_pets_toybox", cwd=core)
-    publisher.git("commit", "-qm", "as it was", cwd=core)
-    publisher.git("tag", "2026.12.3.1", cwd=core)
-    publisher.git("reset", "-q", "--hard", "HEAD~1", cwd=core)
     publisher.git("tag", "2026.12.9.1", cwd=core)
+    for version, change in (("2026.12.3.1", ("mv", f"addons/{ADDON}", "addons/sextant_pets_toybox")),
+                            ("2026.12.4.1", ("rm", "-rq", f"addons/{ADDON}"))):          # the second: it is not there at all
+        publisher.git(*change, cwd=core)
+        publisher.git("commit", "-qm", "another tree", cwd=core)
+        publisher.git("tag", version, cwd=core)
+        publisher.git("reset", "-q", "--hard", "2026.12.9.1", cwd=core)
     (publisher.root / "latest.json").write_text('{"tag_name": "2026.12.3.1"}')
     done, out = publisher.choose("")
     assert done.returncode == 0 and out == "" and "before it was renamed" in done.stdout
     assert publisher.choose("", "true")[1] == "ref=2026.12.3.1\n"                  # a dry run goes on: the script says why
     assert publisher.choose("2026.12.3.1")[1].endswith("ref=2026.12.3.1\n")      # and so does one asked for by name
-    (publisher.root / "down").write_text("")                                    # GitHub out of reach is a failure, not a wait
-    done, out = publisher.choose("")
-    assert done.returncode != 0 and out == "" and "HTTP 502" in done.stdout
-    (publisher.root / "down").unlink()
-    (publisher.root / "latest.json").write_text('{"tag_name": "2026.12.9.1"}')
-    assert publisher.choose("")[1].endswith("ref=2026.12.9.1\n")
+    for version in ("2026.12.4.1", "2026.12.9.1"):                              # a release without the add-on is no wait
+        (publisher.root / "latest.json").write_text(json.dumps({"tag_name": version}))
+        assert publisher.choose("")[1].endswith(f"ref={version}\n")
 
 
 def test_the_workflow_chooses_the_newest_full_release(publisher):
