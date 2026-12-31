@@ -2,32 +2,52 @@
 
 # Household
 
-The page of everything PitterPatter tracks: **+** on the map, or **Settings → Household**. Administrators only.
+Your household, the people, pets and things PitterPatter tracks, in one list:
+**+** on the map, or **Settings → Household**. Administrators only.
 
-![The Household page: every tracked thing with its class icon and where it is](../img/screenshots/pitterpatter-things.png)
+![The Household page: people, pets and things, and where each one is](../img/screenshots/pitterpatter-things.png)
 
-Bermuda's device management without its options flow. **Add a thing…** asks
-what you are adding, because how a thing is followed depends on whether its
-Bluetooth address stays put:
+A person with a thing of their own is listed by name under **People** (or under
+**Pets**, when all they carry are pet tags), with their things below them. A
+thing that belongs to nobody is listed by its class.
+
+## Add
+
+**Add** (or **+** on the map) asks whether it is a **Person**, a **Pet** or a
+**Thing**, what to call it, and which device it is. For a person you pick who
+they are (a Home Assistant person) and what they carry: a phone, a watch or a
+tag. Hold the device near a proxy: the list is what is heard and not yet
+tracked, the closest first. **Add** tracks it and gives it the name, class and
+owner; the colour and photo are in its dialog. A pet whose name is a
+Home Assistant person's goes to that person, as long as they carry nothing but
+pet tags.
+
+How a device is followed depends on whether its Bluetooth address stays put:
 
 | What | What it needs |
 |---|---|
-| A phone or watch | Its Identity Resolving Key. A phone changes its address every few minutes and only that key follows it. Paste the key here and PitterPatter fills in Home Assistant's own Private BLE Device form, which will only take a key it can watch resolve an address right now — so keep the phone awake and near a proxy. |
-| An AirTag or FindMy tag | Its pairing keys, exported from the Mac it was paired from or from iCloud, depending on the macOS version. Opens the walkthrough on the [Find My and Tiles page](bermuda.md). |
-| A Tile | A binding, on the [Find My and Tiles page](bermuda.md), so one Tile is followed across its rotations. |
-| Anything else | Nothing. An iBeacon, a fitness band or a tag with a fixed address simply appears below once a couple of proxies hear it. |
+| A phone or watch | Its Identity Resolving Key. A phone changes its address every few minutes and only that key follows it. **A phone or watch, by its key**: paste it and PitterPatter fills in Home Assistant's own Private BLE Device form, which will only take a key it can watch resolve an address right now, so keep the phone awake and near a proxy. Then pick it from the list. |
+| An AirTag or FindMy tag | Its pairing keys, exported from the Mac it was paired from or from iCloud, depending on the macOS version. **AirTag or Find My tag** opens the walkthrough. Then pick it from the list. |
+| A Tile | Nothing more: pick it from the list, where it is marked **Tile**. See [Tiles](bermuda.md#tiles-find-my-and-apple-devices). |
+| Anything else | Nothing. An iBeacon, a fitness band or a tag with a fixed address is in the list once a proxy hears it. |
 
-The top list is what
-is tracked, with its class and where it is: click the name or the icon to open the thing dialog and set a
-display name, a class (person, dog, cat, phone, watch, headphones, keys, tag and more,
-each with its icon on the map), pronouns (he, she, they or it: how the panel
-refers to it; left unset, a man is he, a woman she, a device it, and a
-person, child or pet they), who it belongs to (a Home Assistant person),
-a colour used everywhere it is drawn, a
-photo framed in a circle that replaces the icon, the height it is carried
-at, a reference-power trim (with Expert on), and its own position estimator. **Untrack** removes it from Bermuda and
-removes its six PitterPatter sensors and its device with it; a device untracked
-while Home Assistant was down is cleaned up on the next cycle.
+## A thing's dialog
+
+Click a thing's name or its icon to set a display name, a class (person, dog,
+cat, phone, watch, headphones, keys, tag and more, each with its icon on the
+map), who it belongs to (a Home Assistant person), a colour used everywhere it
+is drawn and a photo framed in a circle that replaces the icon. **More
+options** holds pronouns (he, she, they or it: how the panel refers to it; left
+unset, a man is he, a woman she, a device it, and a person, child or pet they),
+the charger, the home tracker and **Always treat as home**. With **Expert** on
+it also holds the battery and pressure sensors, the height it is carried at, a
+reference-power trim and its own position estimator. An AirTag's dialog shows
+whether its keys are finding it and can remove them; a Tile's shows the address
+it is bound to and can **Adopt** another.
+
+**Stop tracking** (the bin) removes it from Bermuda and removes its six
+PitterPatter sensors and its device with it; a device untracked while Home
+Assistant was down is cleaned up on the next cycle.
 
 PitterPatter also learns that trim on its own. Every fix compares the ranges the
 fit settled on with the ranges measured, and a radio that reads long or short
@@ -58,24 +78,6 @@ thing nothing. Robots are never forgotten this way, and nothing is while a
 FindMy accessory set up in Bermuda has not been heard since Bermuda started:
 Bermuda does not count it as tracked until then, and an AirTag that is only
 away must not lose its settings.
-
-Below, folded until you tap it (it opens by itself while nothing is tracked, after **Add a thing…** for a phone or a plain device, or with Find near on), is everything Bermuda hears but does not track, with the kind of
-device (iBeacon, Tile, Apple, IRK, plain address), what it appears to be
-(the Bermuda fork names families the Bluetooth SIG's lists cannot — a Govee
-sensor, a Samsung SmartTag — and says when that kind rotates its address,
-which is why some of them cannot be followed at all), where it is (the room
-of the loudest placed proxy) and the signal there in dBm, and for Apple
-adverts what they are (AirPods and accessories, an iPhone, Watch or Mac
-nearby, a Find My tag). Search by name, address, room, floor, proxy, kind
-or maker. Adverts heard only by unplaced proxies are ignored, and the
-proxies' own probe beacons are hidden. **Track…** opens the same dialog
-first, so you choose the name, class and height before Bermuda is told and
-reloads.
-
-To find which entry is the device in your hand, pick a proxy in **Find
-near** and hold the device against it. The list then shows only what that
-proxy hears, loudest first, and refreshes every 3 seconds, so the device
-rises to the top. Set Find near back to Off when you're done.
 
 ## People
 
@@ -131,13 +133,13 @@ to say never takes a thing out of the running. The location sensor's
 `considered` list marks a thing left out this way with `on_charger`.
 
 
-## The People card
+## Where a person is
 
-Below the things, a **People** card lists each owner: where they read as
-being and how (by their things, or the last place held while unheard).
+Under each person Household says where they read as being (by their things, or
+the last place held while unheard) and, with **Expert** on, what says so.
 With the add-on
 [PitterPatter: People](https://github.com/davidcoulson/pitterpatter/blob/main/addons/pitterpatter_people/README.md#gps)
-a GPS tracker can place them too, and the card lists their GPS sources.
+a GPS tracker can place them too, and their GPS sources are listed there.
 
 ### Wi-Fi
 

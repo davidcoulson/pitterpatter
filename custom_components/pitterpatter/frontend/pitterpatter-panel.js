@@ -8,10 +8,10 @@
  *                is where, listed by thing or by room (pitterpatter-occupancy)
  *   status       "Is it working?", opened by the header's dot (pitterpatter-status)
  *   settings     the way to the pages below, and the Expert switch
- *   things       the household: what Bermuda tracks, and what it hears but does not
+ *   things       the household: people, pets and things, and the guided add
  *   edit         the floor-plan editor
  *   proxies      proxy health, grouped by floor and room (under Expert tools)
- *   bermuda      Find My and Tiles, and Bermuda's global options
+ *   bermuda      what is heard but not tracked, Find My and Tiles, and Bermuda's global options
  *   privacy      forgetting history
  *   extras       the add-ons: what each adds and whether it is installed
  *   tools        expert tools: Proxies, Tuning and the add-ons' tabs
@@ -62,7 +62,7 @@ const MODES = [
 ];
 const CORE_MODES = new Set(MODES.map(([id]) => id));
 // The core's pages under Expert tools; add-ons' tabs with setup: true join them.
-const SETUP_MODES = ["proxies", "tuning"];
+const SETUP_MODES = ["proxies", "bermuda", "tuning"];
 const EXPERT_MODES = ["tuning"];   // pages shown only in expert mode
 // The add-ons, for the Extras page: [domain, repository, name, what it adds].
 const EXTRAS = [
@@ -305,7 +305,7 @@ class PitterPatterPanel extends LitElement {
   /** Switch pages. `target` is a mode id, or {mode, thing} to open that
    * thing's dialog once the destination page has loaded - which is how the
    * Live card's edit button reaches the thing settings without a second
-   * copy of the dialog living here. {add} opens "Add a thing" there, and
+   * copy of the dialog living here. {add} opens the guided add there, and
    * {look} the map's options. */
   /** The editor holds an unsaved draft in the page: ask before anything that
    * would replace it (another floor, another page). True to go ahead. */
@@ -356,7 +356,7 @@ class PitterPatterPanel extends LitElement {
   /** The rows under Expert tools, and the add-ons' other tabs, which Settings lists itself. */
   _listed() {
     const { setup, addon } = this._tabs(), ids = new Set(setup), open = this._modes();
-    // "other": the ones with no row of their own in Settings (Proxies' and Tuning's are under Expert tools).
+    // "other": the ones with no row of their own in Settings (the core's setup pages are under Expert tools).
     return { tools: open.filter(([id]) => ids.has(id)), other: open.filter(([id]) => addon.has(id) && !ids.has(id) && (!CORE_MODES.has(id) || SETUP_MODES.includes(id))) };
   }
 
@@ -369,8 +369,7 @@ class PitterPatterPanel extends LitElement {
     return html`<div class="page menu">
       ${has("status") ? html`<div class="card">${page("status", "What needs a look, and reporting a problem")}</div>` : nothing}
       ${has("things") ? html`<div class="card">${page("things", "People, pets and things")}</div>` : nothing}
-      ${["edit", "bermuda"].some(has) ? html`<div class="card"><h3>Home</h3>
-        ${page("edit", "Floors, rooms and spots")}${page("bermuda", "Find My accessories, Tiles and global settings")}</div>` : nothing}
+      ${has("edit") ? html`<div class="card"><h3>Home</h3>${page("edit", "Floors, rooms and spots")}</div>` : nothing}
       <div class="card">
         ${this._navRow("mdi:layers-outline", "Map look", "Labels, proxies, trails: what the map draws", () => this._setMode({ mode: "live", look: true }))}
         ${page("privacy", "Clear recorded positions")}
@@ -391,7 +390,7 @@ class PitterPatterPanel extends LitElement {
   _renderTools() {
     const { tools } = this._listed();
     return html`<div class="page menu"><div class="card">
-      ${tools.length ? tools.map(([id, label, icon]) => this._navRow(icon, label, this._tabs().addon.has(id) ? "" : { proxies: "Where they are and how they are doing", tuning: "The positioning settings" }[id] || "", () => this._setMode(id)))
+      ${tools.length ? tools.map(([id, label, icon]) => this._navRow(icon, label, this._tabs().addon.has(id) ? "" : { proxies: "Where they are and how they are doing", bermuda: "Everything the proxies hear, Find My keys, Tiles and global settings", tuning: "The positioning settings" }[id] || "", () => this._setMode(id)))
         : html`<div class="muted">Nothing here yet. Tuning appears with Expert on.</div>`}
     </div></div>`;
   }
@@ -2168,7 +2167,7 @@ class PitterPatterLive extends LitElement {
             ${own || !this.expert ? nothing : this._renderLinks(sel.ent)}
           </div>` : nothing}
         ${this._isAdmin() && !this._pin && !sel ? html`
-          <button class="addfab narrow-only" title="Add a thing" aria-label="Add a thing" @click=${() => this._goto({ mode: "things", add: true })}>
+          <button class="addfab narrow-only" title="Add to your household" aria-label="Add to your household" @click=${() => this._goto({ mode: "things", add: true })}>
             <ha-icon icon="mdi:plus"></ha-icon></button>` : nothing}
         ${this._pin?.step === "done" ? this._renderPinDone() : nothing}
     `;

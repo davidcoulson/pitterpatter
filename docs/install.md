@@ -52,7 +52,7 @@ wrong room.
 3. Open **PitterPatter** in the sidebar. In **Settings** (the gear) → **Edit floor plan**, add a floor from a
    floor-plan image, set its scale by measuring a known distance, place the
    proxies (picked from the list Bermuda reports), draw the rooms, Save.
-4. Press **+** on the map (or **Settings → Household**) and pick what to track from everything Bermuda hears.
+4. Press **+** on the map (or **Settings → Household**) and **Add** your people, pets and things.
    Positions appear on the map within a cycle.
 
 The integration's options (⋮ on its card) hold the sidebar toggle and the

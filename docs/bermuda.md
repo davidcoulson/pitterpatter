@@ -2,7 +2,33 @@
 
 # Bermuda
 
-![The Find My and Tiles page: Bermuda's global options, Find My accessories and the Tiles card](../img/screenshots/pitterpatter-bermuda.png)
+**Settings → Expert tools → Find My and Tiles** (administrators)
+has what Bermuda hears, the Find My accessories, the Tiles and Bermuda's global
+options.
+
+## Heard, not tracked
+
+Everything Bermuda hears but does not track, with the kind of device (iBeacon,
+Tile, Apple, IRK, plain address), what it appears to be (the Bermuda fork names
+families the Bluetooth SIG's lists cannot, such as a Govee sensor or a Samsung
+SmartTag, and says when that kind rotates its address, which is why some of
+them cannot be followed at all), where it is (the room of the loudest placed
+proxy) and the signal there in dBm, and for Apple adverts what they are
+(AirPods and accessories, an iPhone, Watch or Mac nearby, a Find My tag).
+Search by name, address, room, floor, proxy, kind or maker. Adverts heard only
+by unplaced proxies are ignored, and the proxies' own probe beacons are hidden.
+**Track…** opens the thing's dialog first, so you choose the name and class
+before Bermuda is told and reloads. [Household → Add](things.md#add) is the
+shorter way for something you have in your hand.
+
+To find which entry is the device in your hand, pick a proxy in **Find near**
+and hold the device against it. The list then shows only what that proxy hears,
+loudest first, and refreshes every 3 seconds, so the device rises to the top.
+Set Find near back to Off when you're done.
+
+## Global options, Find My and Tiles
+
+![Bermuda's global options, Find My accessories and the Tiles card](../img/screenshots/pitterpatter-bermuda.png)
 
 Bermuda's global options (reference power, attenuation, max area radius,
 max velocity, not-home timeout, update interval, smoothing samples, scanner
@@ -21,20 +47,20 @@ tracks a Tile as a metadevice (`tile_<id>`) and follows rotations by
 matching the per-proxy RSSI pattern of the old and new address, which
 needs at least two proxies hearing both. The pattern is remembered, so a
 Tile is found again after a restart. When one is lost anyway (marked *not
-heard*, typically a Tile sitting among other Tiles), the Find My and Tiles page's
-**Adopt** picker lists the live Tile addresses with the room of the
+heard*, typically a Tile sitting among other Tiles), the
+**Adopt** picker (here, or in the Tile's own dialog) lists the live Tile addresses with the room of the
 loudest proxy; pick the one where the Tile is. *Tile identity probes*
 reads each Tile's ID over Bluetooth, but on the Private ID Tiles seen so
 far that ID rotates with the address, so the switch stays off unless your
 Tiles keep a stable ID. Ringing a Tile needs the Tile account's
-authentication and is not possible from here. Name a Tile from the
-Household page ("Kitchen keys") so the map does not show an address.
+authentication and is not possible from here. Name a Tile from
+Household ("Kitchen keys") so the map does not show an address.
 
 **Find My accessories** (AirTags, licensed tags and AirPods - not the Siri
 Remote, which despite tvOS's "find my remote" is not a Find My accessory and
 needs a tag stuck to it) rotate on a key schedule. Export the accessory's pairing keys
 (`master_key`, `skn`, `sks`, `paired_at`) and paste them in the walkthrough
-on the Find My and Tiles page; Bermuda then derives the addresses the tag can be using
+on this page (Household → Add opens the same one); Bermuda then derives the addresses the tag can be using
 and tracks it like an IRK device. Getting those keys is the awkward part and
 depends on your macOS version: on 14 and earlier `tools/findmy_export.py` in
 the Bermuda fork reads them off the Mac; on 15 and later they come from

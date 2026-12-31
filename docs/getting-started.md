@@ -80,19 +80,20 @@ estimate is ([Edit](edit.md)).
 
 ## 3. Track something
 
-Press **+** on the map (or open **Settings → Household**). The bottom list is everything Bermuda hears; the top is
-what PitterPatter tracks.
+Press **+** on the map (or open **Settings → Household** and press **Add**).
+Say whether it is a person, a pet or a thing, name it, hold the device near a
+proxy and pick it from the list, the closest first.
 
 - **An iBeacon or a tag with a fixed address** (pet collars, most fitness
-  tags): find it in the lower list and press **Track…**. The dialog asks
-  for a name, a class (person, cat, dog, keys…) and the height it is
-  carried at - 0.3 m for a cat's collar, 1 m for a phone in a pocket.
+  tags) is in the list as it is. Its dialog has the colour and photo, and with
+  **Expert** on the height it is carried at: 0.3 m for a cat's collar, 1 m for
+  a phone in a pocket.
 - **A phone or a watch** changes its address every few minutes and needs
-  its Identity Resolving Key: **Add a thing… → A phone or watch**.
+  its Identity Resolving Key: **A phone or watch, by its key**.
 - **AirTags, AirPods and other Find My accessories** need their pairing
   keys exported from Apple, which is the awkward part:
   [the walkthrough](https://github.com/davidcoulson/bermuda/blob/main/docs/findmy.md).
-- **A Tile**: bind it on the [Find My and Tiles page](bermuda.md).
+- **A Tile** is in the list, marked **Tile**.
 
 Within a cycle (15 seconds) it appears on the map.
 
@@ -180,7 +181,7 @@ are in [Sensors, card, services and API](automation.md).
 | A thing reads the floor above or below | Its floor odds under **Confidence** on Live (switch on **Expert** in Settings to see it). An open landing or double-height room is the usual cause. **Show floor bias** under **Floor setup** on Edit (also Expert mode) shows where each floor's prior leans; raising `floor_proximity_weight` (Tuning) trusts the nearest proxies more, and [bias fields](positioning.md) shape it place by place. |
 | A thing sits a metre off the table it is on | A proxy near it may carry a calibration stretch; see [close range](positioning.md#close-range). If the proxy is on the furniture, link it to the spot. |
 | A thing flips between two rooms | It is on the boundary. The room holds against small challenges by design; if it still flips, see [Tuning](tuning.md). A spot drawn over the boundary (a sofa against a wall) often fixes it. |
-| Nothing is placed at all | Fewer than three proxies hear it, or Bermuda is not tracking it. Check the proxy list on the map and the Household page. |
+| Nothing is placed at all | Fewer than three proxies hear it, or Bermuda is not tracking it. Check the proxy list on the map and Household. |
 | A proxy shows orange on Edit | Bermuda does not report it any more: renamed, offline, or its address changed. |
 | Everything on one floor is a little off | That floor's scale. Pins will tell you if it is. |
 

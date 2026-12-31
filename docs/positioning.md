@@ -27,7 +27,7 @@ nearest room, unless it stays more than `outside_margin_m` beyond every room for
 `outside_m` in its fix). Only the ground floor (level 0, or a plan's only floor
 when none has a level) has a way out: on any other floor the fix is always snapped into a room.
 With the add-on [PitterPatter: Pets](https://github.com/davidcoulson/pitterpatter-pets) a dog in the garden can read **Outside** even when its fix lands
-in a room. And once no proxy hears a dog at all, one whose GPS tracker (its collar, set on the People card; needs the add-on PitterPatter: People) says home reads **Outside** rather than home. With PitterPatter: Pets a cat never reads **Outside** for where its fix lands; without it a cat is placed like any other thing. A fix in a no-go area is snapped out of it, to the room the
+in a room. And once no proxy hears a dog at all, one whose GPS tracker (its collar, set under the dog's owner in Household; needs the add-on PitterPatter: People) says home reads **Outside** rather than home. With PitterPatter: Pets a cat never reads **Outside** for where its fix lands; without it a cat is placed like any other thing. A fix in a no-go area is snapped out of it, to the room the
 thing is already in while that room's wall is within 1.5 m of the nearest one
 (a fix inside a void is no evidence for either side of it).
 
@@ -54,7 +54,7 @@ thing, because a watch reads weak and a Tile reads hot. It is published
 per fix as `fp.gain`. A match whose scale still disagrees with the thing
 counts for less (`fp.trust`, zero at a factor of three). A floor with only
 one or two proxies can compete on its fingerprint. Any thing can opt out
-from its dialog on the Household page: **Positioning** is the estimator for
+from its dialog on the Household page (with **Expert** on, under More options): **Positioning** is the estimator for
 that thing alone, so a tag the fingerprint makes worse can be geometric
 only. The references are sampled from the proxies' own beacons, and a proxy
 set up to forward those only during a calibration run (it follows
@@ -342,7 +342,7 @@ The popup of a person, a pet or a thing (the Rooms list, the Where card, the roo
 
 ## The barometer floor
 
-A phone has a barometer, and one floor up the air presses about 35 Pa less. Give a thing its pressure sensor (Household → the thing → *Pressure sensor*; the Home Assistant app on a phone has one to switch on) and the house one indoor pressure sensor that never moves (`pressure_reference`, on the Tuning page under Floors), and the thing gets `sensor.<device>_pitterpatter_barometer_floor`: the floor its air pressure says. It is there to check PitterPatter with; it changes no floor, room or position, and works with `shadow_model` off. hPa, inHg, psi and the like are converted.
+A phone has a barometer, and one floor up the air presses about 35 Pa less. Give a thing its pressure sensor (Household → the thing → More options → *Pressure sensor*, with **Expert** on; the Home Assistant app on a phone has one to switch on) and the house one indoor pressure sensor that never moves (`pressure_reference`, on the Tuning page under Floors), and the thing gets `sensor.<device>_pitterpatter_barometer_floor`: the floor its air pressure says. It is there to check PitterPatter with; it changes no floor, room or position, and works with `shadow_model` off. hPa, inHg, psi and the like are converted.
 
 The floor is the one whose height (its *elevation*, at 11.8 Pa a metre) the difference of the two sensors is within 10 Pa of, for 30 seconds. On the stairs, while the thing is outside, or with either reading over three minutes old, it is `unknown`, and after such a silence the 30 seconds start again.
 

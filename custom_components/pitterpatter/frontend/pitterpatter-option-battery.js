@@ -16,6 +16,7 @@ function levelSensors(hass, current, slug) {
 
 builtin("thingOptions", {
   id: "battery",
+  expert: true,
   read: (settings) => settings.battery_entity || "",
   write: (value) => ({ battery_entity: value || null }),
   render: ({ lit: { html }, ui, value, set, thing, hass }) => html`<div class="row">

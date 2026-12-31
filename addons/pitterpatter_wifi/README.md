@@ -68,8 +68,8 @@ idle for 90 s.
 
 ## Whose phone is whose
 
-PitterPatter matches phones and watches to people by itself. The **People** card on
-the Household page shows the result in the row *Wi-Fi keeps them home* (pets have
+PitterPatter matches phones and watches to people by itself. The Household page
+shows the result under each person, in the row *Wi-Fi keeps them home* (pets have
 none, and the row is absent while there is no tracker to choose from).
 
 - While a person is placed by Bluetooth, each Wi-Fi tracker is scored by whether
@@ -133,7 +133,7 @@ client is:
 - **The proxies on the Wi-Fi**, where they are placed. An ESP32's Bluetooth
   address is its Wi-Fi address plus two, which is how each proxy is matched to
   its Wi-Fi client. A proxy on Ethernet adds nothing.
-- **Each person's phone and watch** (the Wi-Fi trackers on the People card),
+- **Each person's phone and watch** (the Wi-Fi trackers under their name in Household),
   where their Bluetooth fix is at the time. A reading is used only when the fix
   is under 15 seconds old, and only when the person has exactly one phone (or one
   watch) with a fix.
