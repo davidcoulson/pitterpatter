@@ -1,11 +1,11 @@
 /** The history sheet: a person's, pet's, room's or floor's last 24 hours as a timeline, up from the bottom
  *  on a phone, a panel on the right when wide. The Occupancy tab and the Where card open it. Read only. */
 import { LitElement, html, css, nothing } from "./lit.js";
-import { sharedStyles, fmtAge, fmtLen, fmtDistance, classIcon, THING_CLASSES, thingName, mapUrlFor, subscribePositions } from "./pitterpatter-ui.js";
+import { sharedStyles, fmtAge, fmtLen, fmtDistance, classIcon, THING_CLASSES, thingName, mapUrlFor, subscribePositions, savedExpert } from "./pitterpatter-ui.js";
 import { chipDetail, WHERE_SOURCE, WHERE_ICON, trackedPeople, staysFromHistory, subjectHistory, joinRepeats, modeStays, modeEntityOf,
   awayPlace, clockAt, confidenceLevel, firstName, SHORT_VISIT_SECS, roomTime, hourModes, modeIcon, MODE_COLOR, personTime, awaySpans, emptySpells, partOfDay, thingGroups, ownName, occupancySensorOf, spotInRoom, heardNow } from "./pitterpatter-occupancy-data.js";
 import { thingColor, PitterPatterMap } from "./pitterpatter-map.js";
-import { fitSays } from "./pitterpatter-feedback.js";
+import { fitSays, otherModels } from "./pitterpatter-feedback.js";
 
 export const HISTORY_HOURS = 24;
 
@@ -119,7 +119,7 @@ export const laneTime = (secs) => (secs < 60 ? "<1m" : secs < 3600 ? `${Math.flo
 
 class PitterPatterHistory extends LitElement {
   static properties = { hass: { attribute: false }, layout: { attribute: false }, _subject: { state: true }, _hist: { state: true },
-    _page: { state: true }, _who: { state: true }, _positions: { state: true }, _mapBig: { state: true }, _allRooms: { state: true } };
+    _page: { state: true }, _who: { state: true }, _positions: { state: true }, _models: { state: true }, _mapBig: { state: true }, _allRooms: { state: true } };
 
   constructor() {
     super();
@@ -131,7 +131,7 @@ class PitterPatterHistory extends LitElement {
   async open(subject, opener = null) {
     this._opener = opener;
     this._subject = subject;
-    this._hist = null; this._page = 0; this._who = null; this._positions = null; this._mapBig = false; this._allRooms = false;
+    this._hist = null; this._page = 0; this._who = null; this._positions = null; this._models = null; this._expert = null; this._modelsAsked = (this._modelsAsked || 0) + 1; this._mapBig = false; this._allRooms = false;
     if (subject.kind === "person") this._subscribe(); else this._unsubscribe();
     const token = (this._token = {});
     const all = trackedPeople(this.hass?.states);
@@ -231,6 +231,21 @@ class PitterPatterHistory extends LitElement {
     if (this._unsub) { this._unsub.then((u) => u()).catch(() => {}); this._unsub = null; }
   }
 
+  /** What the other floor models say of the tag that places them, as Live's details have it: administrators with Expert on. */
+  async _loadModels() {
+    const ent = this._subject?.kind === "person" ? this._thing : null, asked = (this._modelsAsked = (this._modelsAsked || 0) + 1);
+    if (!ent || this.hass?.user?.is_admin === false) return;
+    this._expert ||= savedExpert(this.hass);   // once an opening: the switch is in the panel, behind this sheet
+    let row = null;   // none, rather than old ones, when it cannot be read
+    try { if (await this._expert) row = (await this.hass.callWS({ type: "pitterpatter/feedback/get", things: [ent] })).rows[0]; } catch (e) { /* left out */ }
+    if (asked === this._modelsAsked) this._models = row?.fresh ? { ent, said: row.said, at: row.at, model: row.model } : null;
+  }
+
+  _modelsBlock(thing) {
+    const m = this._models;
+    return m && m.ent === thing ? otherModels(m.said, m.model).map((o) => html`<div class=${o.differs ? "hint warn" : "hint"}>${o.label}: ${o.text}</div>`) : nothing;
+  }
+
   _toggleMap() {
     this._mapBig = !this._mapBig;
     this._subscribe();
@@ -245,7 +260,10 @@ class PitterPatterHistory extends LitElement {
     // A Wi-Fi or GPS place has no thing, so no position: the room alone.
     const row = d.thing ? (this._positions || []).find((p) => p.ent === d.thing && p.floor === d.floor && p.cords) : null;
     const radii = this._mapBig && Array.isArray(row?.radii) ? row.radii : [];
-    return { floor, url: mapUrlFor(floor.name, data?.maps, floor.map_sha), room: d.room, row, radii, scale: floor.scale || null };
+    const m = this._models;
+    const marks = m?.at && m.ent === d.thing ? otherModels(m.said, m.model).filter(({ model }) => m.at[model]?.floor === floor.name)
+      .map(({ model, label }) => ({ model, label, ent: s.name, cords: m.at[model].cords, color: null })) : [];
+    return { floor, url: mapUrlFor(floor.name, data?.maps, floor.map_sha), room: d.room, row, radii, marks, scale: floor.scale || null };
   }
 
   _mapBlock(s, v) {
@@ -315,21 +333,23 @@ class PitterPatterHistory extends LitElement {
     try { src = pic && this.hass.hassUrl(pic); } catch (e) { /* no photo: the initials */ }
     if (src !== this._faceSrc) { this._faceSrc = src; this._face = src ? Object.assign(new Image(), { src, onload: () => this._plan?.invalidate() }) : null; }
     m.setThings(v.row ? [{ ...v.row, ent: s.name, label: s.label || s.name, icon: this._face, radii: v.radii }] : []);
+    m.setModelMarks(v.marks);
     // They sit in the middle, about 4 m each way; a tap widens it to the receivers that heard them, mirrored so they stay in
     // the middle. Re-centred once they are half a metre off it. With no position (Wi-Fi, GPS) or no scale, their room fills the view.
     const c = v.row?.cords, R = 4 * (v.scale || 0), at = c && R ? c : null;
-    const key = `${v.floor.name}|${v.room}|${!!at}|${big}|${heard.map((r) => r.entity_id).join(",")}`;
+    const key = `${v.floor.name}|${v.room}|${!!at}|${big}|${heard.map((r) => r.entity_id).join(",")}|${v.marks.map((x) => x.model)}`;
     const off = at && this._planAt ? Math.hypot(at[0] - this._planAt[0], at[1] - this._planAt[1]) > R / 8 : !!at;
     if (key !== this._planKey || off) {
       this._planKey = key; this._planAt = at;
       if (at) m.setFocusZone(null, 0.1, [{ x: c[0] - R, y: c[1] - R }, { x: c[0] + R, y: c[1] + R },
-        ...heard.flatMap((r) => [r.cords, { x: 2 * c[0] - r.cords.x, y: 2 * c[1] - r.cords.y }])]);
-      else m.setFocusZone(v.room, 0.1, heard.map((r) => r.cords));
+        ...[...heard.map((r) => r.cords), ...v.marks.map(({ cords: [x, y] }) => ({ x, y }))].flatMap((p) => [p, { x: 2 * c[0] - p.x, y: 2 * c[1] - p.y }])]);
+      else m.setFocusZone(v.room, 0.1, [...heard.map((r) => r.cords), ...v.marks.map(({ cords: [x, y] }) => ({ x, y }))]);
     }
   }
 
   updated(changed) {
     this._drawPlan(this._subject || {}, this._view);
+    if (changed.has("_positions")) this._loadModels();
     if (changed.get("_subject") === null && this._subject) {
       const dlg = this.shadowRoot?.querySelector("dialog.sheet");
       if (dlg && !dlg.open) dlg.showModal();
@@ -369,6 +389,7 @@ class PitterPatterHistory extends LitElement {
     .ev.cur .d { color: var(--primary-color); }
     .ev.nowhere .to { color: var(--secondary-text-color); font-style: italic; }
     .lbl { margin: 14px 0 6px; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--secondary-text-color); }
+    .hint.warn { color: var(--warning-color, #ffa600); }
     .lbl.warn { color: var(--warning-color, #ffa600); }
     /* A room's now card: the faces of who is here, overlapping, then how long it has been occupied. */
     .rnow { display: flex; align-items: center; gap: 14px; }
@@ -674,6 +695,7 @@ class PitterPatterHistory extends LitElement {
         ${hidden ? html`<div class="hint">${hidden} short ${who === ":modes" ? (hidden === 1 ? "mode" : "modes") : hidden === 1 ? "visit" : "visits"} under ${SHORT_VISIT_SECS / 60} minutes not shown.</div>` : nothing}`;
     }
     const d = s.kind === "person" ? chipDetail(this.hass?.states, s.name, s.ids, this.layout?.thing_classes) : null;
+    this._thing = d?.thing || null;
     this._view = s.kind === "person" ? this._mapView(s, d) : null;
     return html`<dialog class="sheet" aria-label=${`${title}: history`}
         @cancel=${(e) => { e.preventDefault(); this.close(); }}
@@ -682,7 +704,7 @@ class PitterPatterHistory extends LitElement {
           <button class="iconbtn close" title="Close" aria-label="Close" @click=${() => this.close()}><ha-icon icon="mdi:close"></ha-icon></button></div>
         <div class="sb">
           ${s.kind === "person" ? html`<div class="now">${details(this.hass, d && s.picture ? { ...d, picture: s.picture } : d, s.pet, true, null, null,
-            (room, floor) => this._toRoom(room, floor), s.name)}</div>${this._mapBlock(s, this._view)}${this._awayMapBlock(d?.mapEntity)}` : nothing}
+            (room, floor) => this._toRoom(room, floor), s.name)}</div>${this._mapBlock(s, this._view)}${this._modelsBlock(this._thing)}${this._awayMapBlock(d?.mapEntity)}` : nothing}
           ${s.kind === "person" && h?.people ? this._person(s, h, now) : nothing}
           ${s.kind === "person" && h?.pid ? this._things(s, h, d) : nothing}
           ${filters}
