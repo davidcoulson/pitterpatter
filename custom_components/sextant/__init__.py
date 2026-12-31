@@ -1176,6 +1176,8 @@ TUNING_SPEC = {
     "position_estimator": ("geometric", str, ("geometric", "fingerprint", "fused")),
     "fingerprint_weight": (0.5, float, 0.0, 1.0),
     "fingerprint_floor_weight": (0.5, float, 0.0, 1.0),
+    # On the 3D fit model (shadow._fix): the match's confidence from which it has its full share of the fix. 0: the same share whatever it is.
+    "fingerprint_3d_conf": (0.75, float, 0.0, 1.0),
     "fingerprint_k": (3, int, 1, 8),                    # references averaged per fix
     "fingerprint_missing_m": (12.0, float, 2.0, 50.0),  # "not heard" counts as this far
     "fingerprint_ref_gain": (1.0, float, 0.25, 4.0),    # probe beacons hotter (<1) / cooler (>1) than things
