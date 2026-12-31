@@ -122,7 +122,7 @@ def solve_beside(solve, jobs, question):
 class _Election:
     """One thing's shadow election. Its odds are kept by thing name, as the engine's own steps read them off a state."""
     __slots__ = ("floor_probability", "floor_probability_at", "floor", "since", "challenge", "dark_since", "incumbent",
-                 "answer", "frames", "at", "room", "apart", "leads", "lent")
+                 "answer", "frames", "at", "room", "apart", "leads", "lent", "spotted")
 
     def __init__(self, state, entity, incumbent, leads=False):
         self.leads = leads           # the 3D model is the published one, and this election the standard model's
@@ -137,6 +137,7 @@ class _Election:
         self.at = None               # (floor, x, y): where it was last placed, on that floor's plan
         self.room = None             # the one elected there
         self.lent = None             # where the lock its room election started with was parked: the published model's, not its own
+        self.spotted = False         # the state beside the published one is of the 3D model's spots, not only of the standard fit
         self.apart = None            # [since when the two floors differ, when last seen to, whether it has asked, whether the barometer has answered]
 
 
@@ -305,11 +306,11 @@ class Shadow:
     def question(self, state, layout, entity, incumbent, replay_in):
         """What to ask the model about ``entity`` this cycle, for the executor; None when it has no shadow."""
         core = _core()
+        if self.model is None or entity in self.quiet:
+            return None
         if not runs_for(layout, entity):
             state.shadow.pop(entity, None)
             self.said.pop(entity, None)
-            return None
-        if self.model is None or entity in self.quiet:
             return None
         try:
             raw, quality = (replay_in["raw"], replay_in.get("q")) if replay_in is not None else core._raw_readings(layout)
@@ -364,20 +365,27 @@ class Shadow:
         if layout is None:
             return
         try:
+            runs = runs_for(layout, entity) and entity not in self.quiet and not self._failed
             is_set = leads(layout, entity) and runs_for(layout, entity)
-            to_3d = is_set and entity not in self.quiet
+            to_3d = is_set and runs
             own = state.shadow.get(entity)
             if not to_3d:
                 if own is not None and own.leads:
                     _exchange(state, self.beside, own, entity)
+                    own.spotted = self.led.get(entity, True) is True
                 elif self.led.get(entity, is_set):   # is_set: restored, and the model failed before its first spot
                     _afresh(state, entity)
                 self.led[entity] = False
             elif own is not None and not own.leads and self.model is not None:   # until there is a model the standard fit is published
-                _exchange(state, self.beside, own, entity)
-                self.led[entity] = True
+                if own.spotted:
+                    _exchange(state, self.beside, own, entity)
+                else:
+                    state.shadow.pop(entity)
+                self.led[entity] = own.spotted
             elif entity not in self.led and not (state.zone_state.get(entity) or {}).get("zone"):   # nothing restored
                 self.led[entity] = None
+            if not runs:   # nothing keeps it up to date, so a later switch must not find it
+                state.shadow.pop(entity, None)
         except Exception as e:  # noqa: BLE001 - never no position
             self._quieten(state, entity, e)
 
@@ -549,7 +557,9 @@ class Shadow:
             setattr(beside, table, getattr(c.state, table))
         solved = c.solved[floor]
         scale, polys = solved["scale"], solved["zone_polys"]
-        fix = not own.leads and _fix(solved, own.frames.get(floor), own.answer.get(floor)) or solved["fix"]
+        fix = not own.leads and _fix(solved, own.frames.get(floor), own.answer.get(floor))
+        own.spotted = own.spotted or bool(fix)
+        fix = fix or solved["fix"]
         anchor = core._elect_anchor(beside, entity, floor, core._floor_receivers(layout, floor), layout, now=now)
         if anchor is not None:
             fix = (anchor["x"], anchor["y"])

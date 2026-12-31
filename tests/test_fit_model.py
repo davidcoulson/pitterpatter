@@ -287,28 +287,42 @@ def test_a_lock_the_standard_model_took_along_is_its_own_when_it_is_published_ag
     assert state.zone_state["x"]["locked"] and state.zone_state["x"]["park"] is park
 
 
-@pytest.mark.parametrize("first", ["the model's", "the standard fit's"])
-def test_a_thing_let_go_of_starts_with_no_models_state(running, monkeypatch, first):
-    """Its next cycle's blank state (_start_released) is kept; what the standard fit then makes of it is not the 3D model's."""
+def test_a_thing_let_go_of_starts_with_no_models_state(running, monkeypatch):
+    """What the standard fit makes of it before the model has a spot again is not the 3D model's."""
+    layout = {**ON, **BAGS}
+    _apart_in_rooms(running, layout)
+    state = running[1]
+    monkeypatch.setattr(sextant, "_engine", state)
+    sextant._forget_thing_state("x", keep_sighting=True)
+    for _ in range(30):
+        _live(running, layout=layout, answer={}, F=0.9)
+    assert (state.zone_state["x"]["zone"], state.zone_state["x"]["locked"]) == ("Kitchen", True)
+    _live(running, layout=layout, answer=HALL, F=0.9)
+    assert (state.zone_state["x"]["zone"], state.zone_state["x"]["locked"]) == ("Hall", False)
+
+
+def test_a_shadow_that_never_had_a_spot_of_the_model_is_not_published(running):
+    """It was placed by the standard fit too, so its lock is that one's."""
+    runner, state, _clock = running
+    for _ in range(30):
+        _live(running, layout={**STANDARD, **BAGS}, answer={}, F=0.9)
+    assert (runner.beside.zone_state["x"]["zone"], runner.beside.zone_state["x"]["locked"]) == ("Kitchen", True)
+    _live(running, layout={**ON, **BAGS}, answer=HALL, F=0.9)
+    assert (state.zone_state["x"]["zone"], state.zone_state["x"]["locked"]) == ("Hall", False)
+    assert (runner.beside.zone_state["x"]["zone"], runner.beside.zone_state["x"]["locked"]) == ("Kitchen", True)
+
+
+def test_while_the_model_cannot_be_made_the_standard_state_is_published(running):
     layout = {**ON, **BAGS}
     _apart_in_rooms(running, layout)
     runner, state, _clock = running
-    monkeypatch.setattr(sextant, "_engine", state)
-    sextant._forget_thing_state("x", keep_sighting=True)
-    blank = state.zone_state["x"] = sextant._new_zone_state(None, 1000.0)
-    if first == "the model's":
-        found, elect = [], sextant._room_this_cycle
-        monkeypatch.setattr(sextant, "_room_this_cycle", lambda s, *a, **kw: found.append(s.zone_state.get("x")) or elect(s, *a, **kw))
-        _live(running, layout=layout, answer=HALL, F=0.9)
-        assert found[0] is blank, "so the room election sees a thing arriving, not one seen for the first time"
-    else:
-        _apart_in_rooms(running, layout, cycles=1)
-        sextant._forget_thing_state("x", keep_sighting=True)
-        for _ in range(30):
-            _live(running, layout=layout, answer={}, F=0.9)
-        assert (state.zone_state["x"]["zone"], state.zone_state["x"]["locked"]) == ("Kitchen", True)
-        _live(running, layout=layout, answer=HALL, F=0.9)
-        assert (state.zone_state["x"]["zone"], state.zone_state["x"]["locked"]) == ("Hall", False)
+    kept, model = runner.beside.zone_state["x"], runner.model
+    runner.model, runner._failed = None, True
+    _live(running, layout=layout, answer=None, F=0.9)
+    assert state.zone_state["x"] is kept and kept["zone"] == "Kitchen" and "x" not in state.shadow
+    runner.model, runner._failed = model, False
+    _live(running, layout=layout, answer=HALL, F=0.9)
+    assert (state.zone_state["x"]["zone"], state.shadow["x"].leads) == ("Hall", True)
 
 
 def test_a_shadow_of_before_its_class_was_taken_off_is_not_published(running):
@@ -317,7 +331,7 @@ def test_a_shadow_of_before_its_class_was_taken_off_is_not_published(running):
     _apart_in_rooms(running, before)
     runner, state, _clock = running
     runner.model = None
-    _live(running, layout={**before, "tuning": {**BAGS["tuning"], "shadow_classes": ["cat"]}}, answer=None, F=0.9)
+    runner.switch(state, {**before, "tuning": {**BAGS["tuning"], "shadow_classes": ["cat"]}}, "x")   # unheard: no more of the cycle runs
     assert "x" not in state.shadow
 
 
@@ -503,3 +517,12 @@ def test_a_lean_of_next_to_nothing_is_not_logged_as_nothing(running):
     case, _fix = _live(running, answer={"F": (3.0, 1.0, 1.0, None), "Up": (2.7, 1.0, 1.0, None), "Attic": (0.01, 1.0, 1.0, None)}, F=0.5, Up=0.48)
     assert 0 < case.floor_cands["F"]["lean"] < case.floor_cands["Up"]["lean"] < 1e-4
     assert case.floor_cands["Up"]["lean"] == pytest.approx(case.scores["Up"] / case.standard["Up"], rel=1e-6)
+
+
+def test_switched_there_and_back_and_there_again_the_models_state_is_still_its_own(running):
+    _apart_in_rooms(running, {**STANDARD, **BAGS})
+    runner, state, _clock = running
+    kept = runner.beside.zone_state["x"]
+    for layout, table in (({**ON, **BAGS}, state), ({**STANDARD, **BAGS}, runner.beside), ({**ON, **BAGS}, state)):
+        _live(running, layout=layout, answer=HALL, F=0.9)
+        assert table.zone_state["x"] is kept and kept["locked"]
