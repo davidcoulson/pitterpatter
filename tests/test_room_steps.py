@@ -3,8 +3,8 @@ from copy import deepcopy
 
 import numpy as np
 import pytest
-import sextant
-from sextant import engine_state
+import pitterpatter
+from pitterpatter import engine_state
 import people_addon
 import pets_addon
 from shapely.geometry import Point, Polygon
@@ -27,11 +27,11 @@ def _elect(state, t, x, entity="x", kind=None, tuning=None, kf=None, **given):
     layout = {"thing_classes": {entity: kind} if kind else {},
               "tuning": {"zone_lock_warmup_secs": 0.0, "zone_prob_smoothing": 0.0, "stationary_secs": 600.0, **(tuning or {})}}
     instant = "Kitchen" if x < 100 else "Hall" if x < 400 else "Office"
-    return sextant._elect_zone(state, entity, "F", instant, Point(x, 50), kf, _rooms(), 100.0, layout, now=float(t), **given)[0]
+    return pitterpatter._elect_zone(state, entity, "F", instant, Point(x, 50), kf, _rooms(), 100.0, layout, now=float(t), **given)[0]
 
 
 def test_the_room_steps_and_their_order():
-    assert [step.__name__ for step in sextant.ROOM_STEPS] == [
+    assert [step.__name__ for step in pitterpatter.ROOM_STEPS] == [
         "_room_evidence", "_room_shut_in_ends", "_room_pet_out", "_room_phone_out", "_room_shut_in",
         "_room_barred", "_room_let_in", "_room_best", "_room_first_pick", "_room_put_down",
         "_room_anchor", "_room_clear", "_room_agree", "_room_left", "_room_habits", "_room_still", "_room_lock", "_room_parked",
@@ -250,9 +250,9 @@ def test_a_silence_is_not_time_spent_out_of_the_room(state):
 @pytest.fixture
 def every_minute():
     """The panel's 60 s refresh, over a configured one of a few seconds."""
-    sextant.set_interval_override(60, now=0.0)
+    pitterpatter.set_interval_override(60, now=0.0)
     yield
-    sextant.set_interval_override(None)
+    pitterpatter.set_interval_override(None)
 
 
 def test_a_moving_collar_leaves_its_room_at_the_panels_slowest_refresh(state, every_minute):
@@ -283,7 +283,7 @@ def test_a_shut_room_is_not_the_one_it_went_to(state):
 
 def test_only_the_room_the_fix_is_in_is_taken(state):
     """The fix is in the shut Kitchen; a sliver of its ellipse in the Hall is no reason to say Hall."""
-    kf = {"floor": "F", "x": [95.0, 50.0, 0, 0], "P": sextant.np.diag([400.0, 1.0, 1.0, 1.0])}
+    kf = {"floor": "F", "x": [95.0, 50.0, 0, 0], "P": pitterpatter.np.diag([400.0, 1.0, 1.0, 1.0])}
     for t in (-8, -4):
         _elect(state, t, OFFICE, tuning=CLOCKS)
     for t in range(0, 24, 4):
@@ -293,7 +293,7 @@ def test_only_the_room_the_fix_is_in_is_taken(state):
 def test_time_out_of_the_room_is_not_saved(state):
     assert _left_the_office(state, "shake", until=4) is None
     assert "out" in state.zone_state["x"]
-    assert "out" not in sextant.runtime_mod.snapshot(0.0, zones=state.zone_state)["things"]["x"]["zone"]
+    assert "out" not in pitterpatter.runtime_mod.snapshot(0.0, zones=state.zone_state)["things"]["x"]["zone"]
 
 
 def test_a_lock_gives_way_to_a_moving_collar(state):
@@ -314,7 +314,7 @@ def test_a_moving_collar_off_its_spot_drops_it_at_once(state, slot, x, gone, loc
     layout = {"tuning": {"subzone_switch_secs": 20.0}}
     square = lambda a, b: Polygon([(a, 0), (b, 0), (b, 100), (a, 100)])
     spots = [("Bed", "Hall", square(0, 100), frozenset()), ("Couch", "Hall", square(360, 400), frozenset())]
-    spot = lambda t, at, lock=False: sextant._elect_subzone(state, "x", "F", "Hall", lock, Point(at, 50), None, spots, 100.0, layout, now=float(t), slot=slot)[0]
+    spot = lambda t, at, lock=False: pitterpatter._elect_subzone(state, "x", "F", "Hall", lock, Point(at, 50), None, spots, 100.0, layout, now=float(t), slot=slot)[0]
     for t in range(0, 120, 4):
         spot(t, 50)
     assert spot(120, 50) == "Bed"
@@ -326,7 +326,7 @@ def test_dropping_a_spot_does_not_restart_the_wait_of_the_next(state):
     layout = {"tuning": {"subzone_switch_secs": 20.0, "zone_prob_smoothing": 0.0}}
     square = lambda a, b: Polygon([(a, 0), (b, 0), (b, 100), (a, 100)])
     spots = [("Bed", "Hall", square(0, 100), frozenset()), ("Couch", "Hall", square(250, 400), frozenset())]
-    spot = lambda t, at: sextant._elect_subzone(state, "x", "F", "Hall", False, Point(at, 50), None, spots, 100.0, layout, now=float(t), slot="shake")[0]
+    spot = lambda t, at: pitterpatter._elect_subzone(state, "x", "F", "Hall", False, Point(at, 50), None, spots, 100.0, layout, now=float(t), slot="shake")[0]
     for t in range(-80, 4, 4):
         spot(t, 50)
     assert [spot(t, 300 if t < 20 else 390) for t in range(4, 28, 4)] == ["Bed"] * 4 + ["unknown", "Couch"]

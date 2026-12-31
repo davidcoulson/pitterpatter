@@ -8,7 +8,7 @@ moment it was recorded. What the engine reads through world.py's door is answere
 states it has itself written in this run (see Source). Two runs of the same code over the same recording give the
 same bytes, so two versions of the code can be compared.
 
-Only the ticks and pushes are played. What Home Assistant's setup of Sextant does outside them never happens here:
+Only the ticks and pushes are played. What Home Assistant's setup of PitterPatter does outside them never happens here:
 nothing listens for config entries changing, Bermuda and the add-ons are not checked (so no Repairs of theirs), there
 is no add-on interface object (no after-cycle callback runs), the robot timer sends no push of its own, and the
 cycle interval is the default, not the configured one.
@@ -95,9 +95,9 @@ NOT_PLAYED = {
 
 # The door's readers that answer with a whole store, and its key.
 STORES = {
-    "store.layout": "sextant", "store.truth": "sextant_truth", "store.fp_gains": "sextant_fingerprint_gains",
-    "store.fp_refs": "sextant_fingerprint_refs", "store.wifi_heat": "sextant_wifi_heat", "store.habits": "sextant_habits",
-    "store.runtime": "sextant_runtime", "store.shadow": "sextant_shadow", "store.ids": "sextant_ids",
+    "store.layout": "pitterpatter", "store.truth": "pitterpatter_truth", "store.fp_gains": "pitterpatter_fingerprint_gains",
+    "store.fp_refs": "pitterpatter_fingerprint_refs", "store.wifi_heat": "pitterpatter_wifi_heat", "store.habits": "pitterpatter_habits",
+    "store.runtime": "pitterpatter_runtime", "store.shadow": "pitterpatter_shadow", "store.ids": "pitterpatter_ids",
 }
 
 
@@ -243,7 +243,7 @@ class Source:
 
 def _own_cycle_log():
     """This checkout's cycle_log, as a module of its own: the code under --code may be too old to read the recording."""
-    spec = importlib.util.spec_from_file_location("cycle_log_of_the_runner", HERE.parent / "custom_components" / "sextant" / "cycle_log.py")
+    spec = importlib.util.spec_from_file_location("cycle_log_of_the_runner", HERE.parent / "custom_components" / "pitterpatter" / "cycle_log.py")
     module = sys.modules[spec.name] = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -256,24 +256,24 @@ def damaged(line: dict) -> str:
 
 
 def _load_engine(code: str | None, lines) -> None:
-    """The engine as the package `sextant`, the way tests/conftest.py loads it, from `code` if that is given."""
+    """The engine as the package `pitterpatter`, the way tests/conftest.py loads it, from `code` if that is given."""
     if code:
-        if not (Path(code) / "sextant" / "__init__.py").is_file():
-            raise Refused(f"--code {code}: no sextant package in it")
+        if not (Path(code) / "pitterpatter" / "__init__.py").is_file():
+            raise Refused(f"--code {code}: no pitterpatter package in it")
         sys.path.insert(0, str(Path(code).resolve()))   # before this checkout's, which conftest has put there
     # Compiled from the source as it is now: bytecode beside it may be of an edit of the same size in the same second.
     # Nothing can lie under the null device, so none is read, and none is written.
     kept, sys.pycache_prefix = sys.pycache_prefix, os.devnull
     try:
-        engine = importlib.import_module("sextant")
+        engine = importlib.import_module("pitterpatter")
         for found in pkgutil.iter_modules(engine.__path__):   # all of them now: the clock is to stand in each from the first tick
             try:
-                importlib.import_module(f"sextant.{found.name}")
+                importlib.import_module(f"pitterpatter.{found.name}")
             except Exception as err:  # noqa: BLE001 - its text may be anything
                 lines({"k": "error", "where": f"import {found.name}", "what": type(err).__name__})
     finally:
         sys.pycache_prefix = kept
-    if "sextant.world" not in sys.modules:
+    if "pitterpatter.world" not in sys.modules:
         raise Refused("this code has no world.py: it cannot be replayed")
 
 
@@ -281,9 +281,9 @@ def _set(settings) -> None:
     for setting in settings:
         path, _, value = setting.partition("=")
         module, _, name = path.rpartition(".")
-        target = sys.modules.get("sextant" if module == "sextant" else f"sextant.{module}")
+        target = sys.modules.get("pitterpatter" if module == "pitterpatter" else f"pitterpatter.{module}")
         if target is None or not hasattr(target, name):
-            raise Refused(f"--set {path}: the engine has no such name (write sextant.NAME, or <module>.NAME)")
+            raise Refused(f"--set {path}: the engine has no such name (write pitterpatter.NAME, or <module>.NAME)")
         try:
             setattr(target, name, json.loads(value))
         except ValueError:
@@ -296,7 +296,7 @@ def _watch_restore():
     How old a save may be is the engine's to say, and is not repeated here: its own runtime.restore is asked again as of
     the moment of the save, and has to give the same."""
     # shortcut: a restore whose answer moves with the clock is always refused; compare what it holds when one does.
-    runtime = sys.modules["sextant.runtime"]
+    runtime = sys.modules["pitterpatter.runtime"]
     restore, whole = runtime.restore, []
 
     def watched(data, now, *args, **named):
@@ -336,7 +336,7 @@ def _schedule(reader, limit, restart):
 async def _play(reader, source, hass, lines, step, limit, restart=None, restored=None) -> dict:
     """Every tick and push in the recording's order. Returns, by name, how many were played and the seconds they took.
     `restored` is called once the start of a restart was played."""
-    world, storage = sys.modules["sextant.world"], sys.modules["sextant.storage"]
+    world, storage = sys.modules["pitterpatter.world"], sys.modules["pitterpatter.storage"]
     world.replay(source)
     # The layout the engine's own was last made from. A restart's is in its store already.
     recorded_layout = None if restart is None else copy.deepcopy(dict.get(hass._store_backing, STORES["store.layout"]))
@@ -430,7 +430,7 @@ def _run(args) -> tuple:
         cycle_standin.install(hass, reader.header.get("tz") or "UTC")
         hass.config.latitude, hass.config.longitude = reader.header.get("lat"), reader.header.get("lon")
         _load_engine(args.code, lines)
-        contract = getattr(sys.modules["sextant.world"], "CONTRACT", None)
+        contract = getattr(sys.modules["pitterpatter.world"], "CONTRACT", None)
         if reader.header.get("contract") != contract:
             raise Refused(f"The recording is of contract {reader.header.get('contract')} and this code reads contract {contract}: "
                           "they do not shape their answers alike")
@@ -459,7 +459,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("recording", help="a recording's folder")
     parser.add_argument("--out", required=True, help="where the lines go; private to its owner")
-    parser.add_argument("--code", help="the custom_components folder holding the sextant to run (default: this checkout's)")
+    parser.add_argument("--code", help="the custom_components folder holding the pitterpatter to run (default: this checkout's)")
     parser.add_argument("--ticks", type=int, help="stop after this many ticks and pushes of the recording")
     parser.add_argument("--set", action="append", default=[], metavar="module.NAME=json", help="change a constant of the engine before the run")
     parser.add_argument("--keep", action="store_true", help="keep the folder the engine wrote its own files to")

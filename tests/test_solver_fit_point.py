@@ -6,7 +6,7 @@ import random
 
 import numpy as np
 
-from sextant import solver_numpy
+from pitterpatter import solver_numpy
 
 
 def test_fit_point_matches_the_array_solver():

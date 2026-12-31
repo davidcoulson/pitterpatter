@@ -128,7 +128,7 @@ class Clock:
         if len(sys.modules) != self._modules:
             self._modules = len(sys.modules)
             for name, module in list(sys.modules.items()):
-                if name.partition(".")[0] == "sextant" and getattr(module, "time", None) is time:
+                if name.partition(".")[0] == "pitterpatter" and getattr(module, "time", None) is time:
                     module.time = self
 
 
@@ -424,7 +424,7 @@ def build(config_dir: str, out):
     hass.async_add_executor_job, hass.drain = executor, drain
     hass.add = lambda entities, update_before_add=False: create_task(_add(hass, list(entities)))
     hass.entry = types.SimpleNamespace(
-        entry_id="stand-in", domain="sextant", options={}, data={}, async_on_unload=lambda remove: None,
+        entry_id="stand-in", domain="pitterpatter", options={}, data={}, async_on_unload=lambda remove: None,
         add_update_listener=lambda listener: (lambda: None),
         async_create_background_task=lambda hass, coro, name=None, eager_start=False: create_task(coro))
     return hass
@@ -475,7 +475,7 @@ def install(hass, time_zone: str = "UTC") -> None:
     sys.modules["homeassistant.util.dt"].get_default_time_zone = lambda: zoneinfo.ZoneInfo(time_zone)
     hass.config.time_zone = time_zone
     asyncio.sleep = _at_once   # a quiet pass sleeps ten seconds inside its tick
-    log = logging.getLogger("sextant")
+    log = logging.getLogger("pitterpatter")
     log.addHandler(_Errors(hass))
     log.propagate = False
     # And nothing else Python would print by itself: a warning's or a lost error's text can quote a value.

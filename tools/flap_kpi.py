@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """
-Room-stability KPI for Sextant: how often the published zone/floor sensors change.
+Room-stability KPI for PitterPatter: how often the published zone/floor sensors change.
 
 Positional error in metres is hard to measure on a live install (there is no
 ground truth for a phone in a pocket), but the thing automations actually
 suffer from is easy to measure: a thing that is not moving must not change
-room. This reads the Home Assistant recorder history for every ``_sextant_zone``
-and ``_sextant_floor`` sensor and reports, per sensor:
+room. This reads the Home Assistant recorder history for every ``_pitterpatter_zone``
+and ``_pitterpatter_floor`` sensor and reports, per sensor:
 
   changes/h      state changes per thing-hour (lower is better)
   flip%          share of changes that are an A -> B -> A round trip within
@@ -17,7 +17,7 @@ and ``_sextant_floor`` sensor and reports, per sensor:
 
 Run it BEFORE and AFTER a positioning change on the same window length, and
 compare with ``--baseline``. That is the number every accuracy change should
-move; positional CEP from ``sextant_eval.py`` is the second opinion.
+move; positional CEP from ``pitterpatter_eval.py`` is the second opinion.
 
 Usage::
 
@@ -44,9 +44,9 @@ import urllib.request
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
-SUFFIXES = ("_sextant_room", "_sextant_floor")
+SUFFIXES = ("_pitterpatter_room", "_pitterpatter_floor")
 # History and baselines recorded under the older names are the same sensors.
-LEGACY_SUFFIXES = {"_bps_zone": "_sextant_room", "_sextant_zone": "_sextant_room", "_bps_floor": "_sextant_floor"}
+LEGACY_SUFFIXES = {"_bps_zone": "_pitterpatter_room", "_pitterpatter_zone": "_pitterpatter_room", "_bps_floor": "_pitterpatter_floor"}
 
 
 def canonical(entity_id):
@@ -185,7 +185,7 @@ def _get(url, token, path, params=None):
 
 
 def discover_entities(url, token, include_nearest=False):
-    suffixes = SUFFIXES + tuple(LEGACY_SUFFIXES) + (("_sextant_nearest_room", "_sextant_nearest_zone") if include_nearest else ())
+    suffixes = SUFFIXES + tuple(LEGACY_SUFFIXES) + (("_pitterpatter_nearest_room", "_pitterpatter_nearest_zone") if include_nearest else ())
     states = _get(url, token, "/api/states")
     return sorted(s["entity_id"] for s in states if s["entity_id"].endswith(suffixes))
 
@@ -229,9 +229,9 @@ def _fmt(value, width, suffix=""):
 
 
 def _baseline_entry(base_entities, eid):
-    """The baseline's row for this sensor, across the bps -> sextant rename."""
+    """The baseline's row for this sensor, across the bps -> pitterpatter rename."""
     seen = {eid}
-    for a, b in (("_sextant_room", "_sextant_zone"), ("_sextant_", "_bps_")):
+    for a, b in (("_pitterpatter_room", "_pitterpatter_zone"), ("_pitterpatter_", "_bps_")):
         for c in list(seen):
             seen.add(c.replace(a, b)); seen.add(c.replace(b, a))
     for candidate in seen:
@@ -290,8 +290,8 @@ def main(argv=None):
     ap.add_argument("--url", default=os.environ.get("HASS_URL"), help="HA base URL (or $HASS_URL)")
     ap.add_argument("--token", default=os.environ.get("HASS_TOKEN"), help="long-lived token (or $HASS_TOKEN)")
     ap.add_argument("--hours", type=float, default=12.0, help="window to score (default 12)")
-    ap.add_argument("--entities", nargs="*", help="explicit entity ids (default: every *_sextant_zone / *_sextant_floor)")
-    ap.add_argument("--nearest", action="store_true", help="also score *_sextant_nearest_zone")
+    ap.add_argument("--entities", nargs="*", help="explicit entity ids (default: every *_pitterpatter_zone / *_pitterpatter_floor)")
+    ap.add_argument("--nearest", action="store_true", help="also score *_pitterpatter_nearest_zone")
     ap.add_argument("--json", metavar="FILE", help="write the metrics to FILE")
     ap.add_argument("--baseline", metavar="FILE", help="compare against a run saved with --json")
     ap.add_argument("--from-json", metavar="FILE", help="re-print a saved run instead of querying HA")
@@ -334,7 +334,7 @@ def main(argv=None):
         if not args.history_json:
             entity_ids = args.entities or discover_entities(args.url, args.token, args.nearest)
             if not entity_ids:
-                print("no Sextant zone/floor sensors found", file=sys.stderr)
+                print("no PitterPatter zone/floor sensors found", file=sys.stderr)
                 return 1
             history = fetch_history(args.url, args.token, entity_ids, args.hours, end=end)
     except urllib.error.HTTPError as e:

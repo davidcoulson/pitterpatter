@@ -6,7 +6,7 @@ globalThis.ResizeObserver = class { observe() {} disconnect() {} };
 globalThis.requestAnimationFrame = () => 0;
 globalThis.cancelAnimationFrame = () => {};
 globalThis.window = globalThis.window || { devicePixelRatio: 1 };
-const { SextantMap } = await import("../../custom_components/sextant/frontend/sextant-map.js");
+const { PitterPatterMap } = await import("../../custom_components/pitterpatter/frontend/pitterpatter-map.js");
 
 function fakeCanvas() {
   const ctx = new Proxy({}, { get: () => () => ({ addColorStop() {} }), set: () => true });
@@ -21,7 +21,7 @@ function fakeCanvas() {
 const ev = (type, id, x, y, extra = {}) => ({ type, pointerId: id, clientX: x, clientY: y, button: 0, pointerType: "touch", altKey: false, ...extra });
 
 function mapWith(host = {}) {
-  const map = new SextantMap(fakeCanvas(), host);
+  const map = new PitterPatterMap(fakeCanvas(), host);
   map.floor = { name: "F", scale: 100, receivers: [], zones: [], subzones: [] };
   map.view = { k: 1, tx: 0, ty: 0 };
   map.invalidate = () => {};
@@ -85,7 +85,7 @@ test("zoomTo fills the view with a spot", () => {
 });
 
 test("heatCells adds up time per cell and stops at dropouts and long silences", async () => {
-  const { heatCells } = await import("../../custom_components/sextant/frontend/sextant-map.js");
+  const { heatCells } = await import("../../custom_components/pitterpatter/frontend/pitterpatter-map.js");
   const pts = [
     { t: 0, x: 1.1, y: 1.1, f: "Up" },          // 100 s on the bed
     { t: 100, x: 1.2, y: 1.3, f: "Up" },        // same cell, 50 s
@@ -106,7 +106,7 @@ test("heatCells adds up time per cell and stops at dropouts and long silences", 
 });
 
 test("bias colours: grey when even, green when this floor is favoured less, red when more", async () => {
-  const { biasRgba, heatRgb } = await import("../../custom_components/sextant/frontend/sextant-map.js");
+  const { biasRgba, heatRgb } = await import("../../custom_components/pitterpatter/frontend/pitterpatter-map.js");
   assert.deepEqual(biasRgba(1).slice(0, 3), [140, 140, 140]);
   const less = biasRgba(0.5), more = biasRgba(2);
   assert.ok(less[1] > less[0] && less[1] > less[2]);           // green
@@ -117,7 +117,7 @@ test("bias colours: grey when even, green when this floor is favoured less, red 
 });
 
 test("a room linked to an area gets that area's icon; others do not", () => {
-  const map = new SextantMap(fakeCanvas(), {});
+  const map = new PitterPatterMap(fakeCanvas(), {});
   map.invalidate = () => {};
   map.setAreas({ kitchen: { icon: "mdi:silverware-fork-knife" }, hall: { icon: null }, den: {} });
   assert.deepEqual(map.areaIcons, { kitchen: "mdi:silverware-fork-knife" });
@@ -126,9 +126,9 @@ test("a room linked to an area gets that area's icon; others do not", () => {
 });
 
 test("the map reads light or dark from the page's own background", () => {
-  const map = new SextantMap(fakeCanvas(), {});
+  const map = new PitterPatterMap(fakeCanvas(), {});
   const bg = { value: "#ffffff" };
-  map._css = (name, fallback) => (name === "--sextant-map-bg" ? bg.value : fallback);
+  map._css = (name, fallback) => (name === "--pitterpatter-map-bg" ? bg.value : fallback);
   map._readTheme();
   assert.equal(map.dark, false, "white is light");
   for (const dark of ["#101418", "#000", "rgb(24, 26, 30)", "rgba(16,18,22,1)"]) {

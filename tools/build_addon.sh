@@ -18,10 +18,10 @@ package="$addon/custom_components/$domain"
 # zip would follow one and pack what it points at.
 [ -z "$(find "$addon" -type l)" ] || fail "addons/$domain holds a symbolic link"
 
-minimum="$(sed -n 's/^MIN_SEXTANT = "\([0-9.]*\)"$/\1/p' "$package/const.py")"
-[[ "$minimum" =~ ^[0-9]+(\.[0-9]+)+$ ]] || fail "no MIN_SEXTANT version in addons/$domain's const.py"
+minimum="$(sed -n 's/^MIN_PITTERPATTER = "\([0-9.]*\)"$/\1/p' "$package/const.py")"
+[[ "$minimum" =~ ^[0-9]+(\.[0-9]+)+$ ]] || fail "no MIN_PITTERPATTER version in addons/$domain's const.py"
 [ "$(printf '%s\n' "$minimum" "$version" | sort -V | tail -n 1)" = "$version" ] \
-  || fail "$domain needs Sextant $minimum, which is newer than the version being published, $version"
+  || fail "$domain needs PitterPatter $minimum, which is newer than the version being published, $version"
 
 [ ! -e "$out" ] || fail "$out exists already"
 mkdir -p "$out"
@@ -29,7 +29,7 @@ out="$(cd "$out" && pwd)"
 # Only what git tracks: a file left lying in the folder must not be published.
 (cd "$addon" && git ls-files -z -- "custom_components/$domain" | tar -cf - --null -T -) | tar -xf - -C "$out"
 cp "$addon/hacs.json" "$root/LICENSE" "$out/"
-sed "s/@MIN_SEXTANT@/$minimum/g" "$addon/README.md" > "$out/README.md"
+sed "s/@MIN_PITTERPATTER@/$minimum/g" "$addon/README.md" > "$out/README.md"
 
 cd "$out/custom_components/$domain"
 jq --arg v "$version" '.version = $v' manifest.json > manifest.json.tmp

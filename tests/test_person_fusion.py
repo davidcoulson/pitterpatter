@@ -3,9 +3,9 @@ presence_of_things, fuse, tracker_fix)."""
 import asyncio
 from datetime import datetime, timezone
 
-from sextant import persons
-from sextant import ws
-from sextant import storage as st
+from pitterpatter import persons
+from pitterpatter import ws
+from pitterpatter import storage as st
 from conftest import make_hass
 
 NOW_DT = datetime(2026, 9, 24, 21, 0, tzinfo=timezone.utc)
@@ -32,42 +32,42 @@ def _best():
 def test_here_is_the_room_by_ble_with_gps_alongside():
     gps = {"entity": "device_tracker.robin_smith", "zone": "home", "latitude": 51.5001, "longitude": -0.1001, "accuracy": 10}
     out = persons.fuse(_best(), [], "here", None, gps, [], home=(51.50, -0.10))
-    loc_state, loc = out["sextant_person_location"]
+    loc_state, loc = out["pitterpatter_person_location"]
     assert loc_state == "Robin Room" and loc["source"] == "ble" and loc["presence"] == "here"
     assert loc["zone"] == "home" and loc["tracker"] == "device_tracker.robin_smith" and 0 < loc["distance_m"] < 30
-    assert out["sextant_person_room"][0] == "Robin Room" and out["sextant_person_room"][1]["source"] == "ble"
+    assert out["pitterpatter_person_room"][0] == "Robin Room" and out["pitterpatter_person_room"][1]["source"] == "ble"
 
 
 def test_quiet_holds_the_last_place_they_were_put():
     out = persons.fuse(None, None, "quiet", _best(), None, [], home=None)
-    loc_state, loc = out["sextant_person_location"]
+    loc_state, loc = out["pitterpatter_person_location"]
     assert loc_state == "Robin Room" and loc["source"] == "held" and loc["presence"] == "quiet"
-    assert out["sextant_person_floor"][0] == "Second Floor"
+    assert out["pitterpatter_person_floor"][0] == "Second Floor"
 
 
 def test_away_is_the_gps_zone_and_the_rooms_go_unknown():
     gps = {"entity": "device_tracker.robin_smith", "zone": "Hill Academy", "latitude": 51.60, "longitude": 0.00, "accuracy": 20}
     out = persons.fuse(None, None, "away", None, gps, [{"entity": "device_tracker.robins_iphone", "reason": "no report for 144.0 h"}], home=(51.50, -0.10))
-    loc_state, loc = out["sextant_person_location"]
+    loc_state, loc = out["pitterpatter_person_location"]
     assert loc_state == "Hill Academy" and loc["source"] == "gps" and loc["kind"] == "zone"
     assert loc["distance_m"] > 10000 and loc["gps_ignored"][0]["entity"] == "device_tracker.robins_iphone"
-    assert out["sextant_person_room"] == ("unknown", {"area_id": None, "via": None, "source": "gps", "presence": "away"})
+    assert out["pitterpatter_person_room"] == ("unknown", {"area_id": None, "via": None, "source": "gps", "presence": "away"})
 
 
 def test_away_with_gps_saying_not_home_reads_away():
     gps = {"entity": "device_tracker.t", "zone": "not_home", "latitude": 41.4, "longitude": -81.6, "accuracy": 5}
-    assert persons.fuse(None, None, "away", None, gps, [])["sextant_person_location"][0] == "away"
+    assert persons.fuse(None, None, "away", None, gps, [])["pitterpatter_person_location"][0] == "away"
 
 
 def test_away_with_nothing_usable_says_so():
-    loc_state, loc = persons.fuse(None, None, "away", None, None, [{"entity": "device_tracker.t", "reason": "unavailable"}])["sextant_person_location"]
+    loc_state, loc = persons.fuse(None, None, "away", None, None, [{"entity": "device_tracker.t", "reason": "unavailable"}])["pitterpatter_person_location"]
     assert loc_state == "away" and loc["source"] == "none" and loc["latitude"] is None
 
 
 def test_a_quiet_person_with_nothing_held_falls_through_to_gps():
     """Quiet only holds a place that was ever known; with none, GPS or away."""
     gps = {"entity": "device_tracker.t", "zone": "home", "latitude": 41.3, "longitude": -81.7, "accuracy": 5}
-    assert persons.fuse(None, None, "quiet", None, gps, [])["sextant_person_location"][0] == "home"
+    assert persons.fuse(None, None, "quiet", None, gps, [])["pitterpatter_person_location"][0] == "home"
 
 
 # --- GPS ending the hold early --------------------------------------------------
@@ -126,7 +126,7 @@ def test_the_tracker_reads_not_home_in_a_stationary_zone_but_keeps_the_fix():
     gps = {"entity": "device_tracker.t", "zone": "not_home", "stationary": True, "latitude": 41.312, "longitude": -81.731, "accuracy": 17}
     fix = persons.tracker_fix("away", gps)
     assert fix["location_name"] == "not_home" and fix["latitude"] == 41.312 and fix["source_type"] == "gps"
-    assert persons.fuse(None, [], "away", None, gps, [])["sextant_person_location"][0] == "away"
+    assert persons.fuse(None, [], "away", None, gps, [])["pitterpatter_person_location"][0] == "away"
 
 
 def test_a_visit_starts_at_the_sighting_and_holds_while_home():
@@ -208,7 +208,7 @@ def test_a_fix_down_the_road_after_the_router_last_saw_the_phone_overrules_wifi(
 def test_a_watch_the_router_still_lists_but_stopped_hearing_is_overruled():
     """A departure held home 4 min by a watch: the router listed it until a
     minute before the fix, but had heard nothing from it for 289 s."""
-    from sextant import wifi
+    from pitterpatter import wifi
     raw = {"last_seen": NOW - 20, "idletime": 289}        # last heard NOW - 309, before the fix at NOW - 30
     assert not persons.wifi_outrun(_fix(), raw["last_seen"], HOME)
     assert wifi.seen_for_gps(raw) == NOW - 309 and persons.wifi_outrun(_fix(), wifi.seen_for_gps(raw), HOME)
@@ -228,7 +228,7 @@ def test_wifi_stands_on_an_arrival_or_without_a_last_seen_time():
 
 def test_heard_at_is_last_seen_less_idletime():
     """For the person log: the garage AP reported a watch 3 s ago that it had not heard for minutes."""
-    from sextant import wifi
+    from pitterpatter import wifi
     assert wifi.heard_at({"last_seen": NOW - 3, "idletime": 150}) == NOW - 153
     assert wifi.heard_at({"last_seen": NOW - 3}) == NOW - 3              # no idletime: last_seen as before
     assert wifi.heard_at({"last_seen": NOW - 3, "idletime": -1}) == NOW - 3
@@ -241,7 +241,7 @@ def test_heard_at_is_last_seen_less_idletime():
 
 def test_a_watch_left_on_the_bedside_table_does_not_hold_the_person_home():
     """Eilee walked out with her phone at 11:05 and back at 11:29; the watch stayed
-    on the bedside table, fresh in her room, and Sextant never noticed she had left."""
+    on the bedside table, fresh in her room, and PitterPatter never noticed she had left."""
     watch = {"ent": "watch", "arrived": NOW - 40000}
     phone = {"ent": "phone", "arrived": NOW - 10}  # came to rest after the fix was made
     assert persons.without_left_behind([watch], _fix(), NOW, 120, HOME) == ([], [watch])
@@ -286,7 +286,7 @@ def test_a_visit_under_way_is_carried_on_by_wifi_at_once():
 
 def test_the_person_log_keeps_hours_and_drops_older(tmp_path):
     import os
-    from sextant import person_log
+    from pitterpatter import person_log
     a, ka = person_log.row("jo", 1000.0, "wifi", "away", "home", True, {"ap": "x"}, {"ap": "x"}, 1200.4, "not_home", "Garage", best=None, things=[{"e": "p"}])
     c, kc = person_log.row("jo", 1030.0, "gps", "away", "away", False, None, None, 1230.0, "not_home")
     assert ka != kc and a["ble_age"] == 1200 and a["wifi_used"] is True and a["things"] == [{"e": "p"}]
@@ -299,7 +299,7 @@ def test_the_person_log_keeps_hours_and_drops_older(tmp_path):
 
 
 def test_a_room_change_is_a_change_in_the_person_log():
-    from sextant import person_log
+    from pitterpatter import person_log
     _, a = person_log.row("jo", 1.0, "ble", "here", "Kitchen", True, None, None, 5, None)
     _, b = person_log.row("jo", 2.0, "ble", "here", "Bedroom", True, None, None, 5, None)
     assert a != b

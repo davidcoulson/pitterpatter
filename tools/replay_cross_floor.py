@@ -22,7 +22,7 @@ log has none of the newer rows.
 
 Usage::
 
-    python tools/replay_cross_floor.py config/sextant_election_log --layout config/.storage/sextant
+    python tools/replay_cross_floor.py config/pitterpatter_election_log --layout config/.storage/pitterpatter
     python tools/replay_cross_floor.py log/ --layout layout.json --hours 48 --things
 """
 
@@ -162,7 +162,7 @@ def _pct(v):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("log", help="the election log directory, or one of its files")
-    ap.add_argument("--layout", required=True, help="the layout (config/.storage/sextant or a snapshot)")
+    ap.add_argument("--layout", required=True, help="the layout (config/.storage/pitterpatter or a snapshot)")
     ap.add_argument("--hours", type=float, help="only the last N hours of the log")
     ap.add_argument("--things", action="store_true", help="a line per thing as well as per class")
     args = ap.parse_args(argv)

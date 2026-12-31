@@ -1,4 +1,4 @@
-[Sextant](../README.md) › How positioning works
+[PitterPatter](../README.md) › How positioning works
 
 # How positioning works
 
@@ -26,8 +26,8 @@ nearest room, unless it stays more than `outside_margin_m` beyond every room for
 `outside_secs`, when the thing reads **Outside** instead (`kind: outside`, and
 `outside_m` in its fix). Only the ground floor (level 0, or a plan's only floor
 when none has a level) has a way out: on any other floor the fix is always snapped into a room.
-With the add-on [Sextant: Pets](https://github.com/davidcoulson/sextant-pets) a dog in the garden can read **Outside** even when its fix lands
-in a room. And once no proxy hears a dog at all, one whose GPS tracker (its collar, set on the People card; needs the add-on Sextant: People) says home reads **Outside** rather than home. With Sextant: Pets a cat never reads **Outside** for where its fix lands; without it a cat is placed like any other thing. A fix in a no-go area is snapped out of it, to the room the
+With the add-on [PitterPatter: Pets](https://github.com/davidcoulson/pitterpatter-pets) a dog in the garden can read **Outside** even when its fix lands
+in a room. And once no proxy hears a dog at all, one whose GPS tracker (its collar, set on the People card; needs the add-on PitterPatter: People) says home reads **Outside** rather than home. With PitterPatter: Pets a cat never reads **Outside** for where its fix lands; without it a cat is placed like any other thing. A fix in a no-go area is snapped out of it, to the room the
 thing is already in while that room's wall is within 1.5 m of the nearest one
 (a fix inside a void is no evidence for either side of it).
 
@@ -36,7 +36,7 @@ nearest room (unless it reads Outside, above), which puts it on that room's wall
 the walls means fixes are landing outside the rooms: proxies reading long
 (not calibrated yet), proxy positions that are off, or a floor plan that is
 not lined up with the one above or below. Check the proxies sit where the plan
-says, run [calibration](https://github.com/davidcoulson/sextant-calibration), and add location pins where a thing
+says, run [calibration](https://github.com/davidcoulson/pitterpatter-calibration), and add location pins where a thing
 sits often.
 
 **Fingerprints.** Every proxy that advertises is heard by every other
@@ -58,9 +58,9 @@ from its dialog on the Things page: **Positioning** is the estimator for
 that thing alone, so a tag the fingerprint makes worse can be geometric
 only. The references are sampled from the proxies' own beacons, and a proxy
 set up to forward those only during a calibration run (it follows
-`binary_sensor.sextant_calibrating`) sends none otherwise: a home with such
+`binary_sensor.pitterpatter_calibrating`) sends none otherwise: a home with such
 proxies on the fused or fingerprint estimator wants the add-on
-[Sextant: Calibration](https://github.com/davidcoulson/sextant-calibration) installed, with auto-calibration on.
+[PitterPatter: Calibration](https://github.com/davidcoulson/pitterpatter-calibration) installed, with auto-calibration on.
 Proxies that forward them all the time need no add-on for this.
 
 **Smoothing.** A constant-velocity Kalman filter on the position, in
@@ -131,7 +131,7 @@ publish each candidate fix in house coordinates as well.
 
 A flat field is all ones and changes nothing, to the last digit — lay it
 first, confirm nothing moved, then shape it. Set it with
-[`sextant.set_floor_bias_field`](automation.md#services). Every cycle
+[`pitterpatter.set_floor_bias_field`](automation.md#services). Every cycle
 publishes each contending floor's own fix and score as `floor_cands`, and
 `tools/floor_field_replay.py` re-scores a log of those under a proposed
 field, so a stroke can be graded against what really happened before it
@@ -146,7 +146,7 @@ A truth pin's comparison on the Things page still shows that fit.
 `tools/receiver_report.py` reads the election log and lists, per proxy,
 how often it was in the elected floor's fix and how far its ranges sat
 from that fix (a steady bias means a misplaced or miscalibrated
-proxy), with the placed proxies that never took part. The add-on [Sextant: Lab](https://github.com/davidcoulson/sextant-lab)
+proxy), with the placed proxies that never took part. The add-on [PitterPatter: Lab](https://github.com/davidcoulson/pitterpatter-lab)
 shows the same report under **Proxies against real fixes**. Finished hours of the log are gzipped; the tools
 read both.
 
@@ -189,7 +189,7 @@ not walk it into the next room.
 
 **Agreed.** A phone or watch also moves at once when its fix is in another
 room and the nearest proxy it hears is in that room too, for
-`zone_agree_secs` (4 s; the setting comes with the add-on Sextant: People, and
+`zone_agree_secs` (4 s; the setting comes with the add-on PitterPatter: People, and
 without it this rule is off). The fix wanders 2-3 m and the nearest proxy flips
 between neighbours, but they fail differently, so the two together need no
 lock or dwell. Replayed over 14 hours against Bermuda's area for two phones
@@ -223,7 +223,7 @@ after the usual dwell.
 
 **Across a restart.** A cycle's state - each thing's filter, its room and
 spot elections with their smoothed probabilities and timers, the proxy it
-is anchored to, and when it arrived where it is - is written to `.storage/sextant_runtime` every two
+is anchored to, and when it arrived where it is - is written to `.storage/pitterpatter_runtime` every two
 minutes and again on a clean stop. A restart reads it back and carries on,
 as a starting point the next readings can disagree with, so a thing keeps
 its room and its spot instead of re-earning them and a person does not
@@ -267,7 +267,7 @@ when both proxies have heights) solve a per-proxy multiplier, normalised so
 they never rescale everything at once. A multiplier is exactly a
 per-scanner RSSI offset in Bermuda's model, which is how
 `calibration_target: bermuda` writes it. The runs and the solve are the
-add-on [Sextant: Calibration](https://github.com/davidcoulson/sextant-calibration)'s; Sextant itself matches the
+add-on [PitterPatter: Calibration](https://github.com/davidcoulson/pitterpatter-calibration)'s; PitterPatter itself matches the
 proxies, hands it their ranges and stores the factors it hands back.
 
 ### Close range
@@ -287,7 +287,7 @@ lives inside Bermuda's distances and is not faded.
 
 ## Routine: where a thing usually is
 
-Sextant counts the time each thing spends in each room, by weekday or weekend and hour of the day, from the rooms it is confident about, and forgets with a half-life of three weeks. A thing on the line between two rooms then switches a little more easily into the room it is usually in at that hour and a little less easily out of it (`habit_margin_gain`, 0.1: at most that much on the lead a challenger needs). It never overrides clear evidence, needs about 20 minutes in an hour slot before it says anything, and is kept in `.storage/sextant_habits`. Set `habit_margin_gain` to 0 to turn it off; delete that file to start over.
+PitterPatter counts the time each thing spends in each room, by weekday or weekend and hour of the day, from the rooms it is confident about, and forgets with a half-life of three weeks. A thing on the line between two rooms then switches a little more easily into the room it is usually in at that hour and a little less easily out of it (`habit_margin_gain`, 0.1: at most that much on the lead a challenger needs). It never overrides clear evidence, needs about 20 minutes in an hour slot before it says anything, and is kept in `.storage/pitterpatter_habits`. Set `habit_margin_gain` to 0 to turn it off; delete that file to start over.
 
 The pull is set per class: in a thing's dialog on the Things page, "Routine pull for every <class>" (0 to 0.3). Blank uses `habit_margin_gain`, except pets, which default to none because a tag on a dog or cat has no routine to lean on. Every thing still learns its own history either way.
 
@@ -295,7 +295,7 @@ The same history can weigh the floor election too (`habit_floor_weight`, 0 = off
 
 Spots are counted the same way, inside rooms the room election is sure of. They pull nothing yet; with the rooms and floors they show as the `usual_*` attributes on a thing's sensors (see [automation](automation.md)).
 
-A holiday or a day off is not the routine. `sextant.pause_habits` stops both pulls and the learning until a time (`until`) or for a number of `hours`, for some `things` or `classes` or, with neither, for everything; `sextant.resume_habits` ends every pause. Pauses are stored with the floor plan, so they survive a restart. `sensor.sextant_habit_pauses` counts the pauses running; its `pauses` attribute lists each one's end and the things or classes it covers, and `until` is when the last one ends. An automation can call it from a holiday calendar:
+A holiday or a day off is not the routine. `pitterpatter.pause_habits` stops both pulls and the learning until a time (`until`) or for a number of `hours`, for some `things` or `classes` or, with neither, for everything; `pitterpatter.resume_habits` ends every pause. Pauses are stored with the floor plan, so they survive a restart. `sensor.pitterpatter_habit_pauses` counts the pauses running; its `pauses` attribute lists each one's end and the things or classes it covers, and `until` is when the last one ends. An automation can call it from a holiday calendar:
 
 ```yaml
 triggers:
@@ -303,7 +303,7 @@ triggers:
     event: start
     entity_id: calendar.holidays
 actions:
-  - action: sextant.pause_habits
+  - action: pitterpatter.pause_habits
     data:
       until: "{{ trigger.calendar_event.end }}"
 ```
@@ -316,15 +316,15 @@ With `3d`, a model of the house asks of every floor: from its best spot, how wel
 
 What it gives:
 
-- It runs for the thing classes in `shadow_classes` (cats, dogs, phones, watches and robots). Each such thing gets two sensors: `sensor.<device>_sextant_raw_3d_floor`, the floor the model alone puts first in that update, and `sensor.<device>_sextant_tie_breaker_floor`, the floor elected with its lean (the published one, for a thing on the 3D model). The raw one jumps about, so it is made disabled and costs nothing until you [enable it](automation.md#sensors-card-services-and-api) for a thing you want to watch. Measured in one house, an enabled one is written about 365 times a day for a phone and up to 2,800 for a robot. The election log has the raw floor of every such thing, enabled or not. Both are gone again with `shadow_model` off or the class taken off the list, and after a restart they are `unknown` until Sextant has worked them out.
+- It runs for the thing classes in `shadow_classes` (cats, dogs, phones, watches and robots). Each such thing gets two sensors: `sensor.<device>_pitterpatter_raw_3d_floor`, the floor the model alone puts first in that update, and `sensor.<device>_pitterpatter_tie_breaker_floor`, the floor elected with its lean (the published one, for a thing on the 3D model). The raw one jumps about, so it is made disabled and costs nothing until you [enable it](automation.md#sensors-card-services-and-api) for a thing you want to watch. Measured in one house, an enabled one is written about 365 times a day for a phone and up to 2,800 for a robot. The election log has the raw floor of every such thing, enabled or not. Both are gone again with `shadow_model` off or the class taken off the list, and after a restart they are `unknown` until PitterPatter has worked them out.
 - A `shadow` field in the [election log](tuning.md#tuning-reference), which has the shadow's room too.
-- The event `sextant_shadow_disagrees`, once each time the two floors have differed for five minutes. A thing that is outside is not asked about, nor one whose [barometer](#the-barometer-floor) has settled on one of the two: that is an answer by itself, counted apart as `barometer_published_right` or `barometer_shadow_right`.
-- The action `sextant.shadow_answer`, which keeps what you say, and `sensor.sextant_shadow_answers`, which counts it and is there while the shadow is on. [Automation](automation.md#asking-which-floor-is-right) has a notification to copy.
+- The event `pitterpatter_shadow_disagrees`, once each time the two floors have differed for five minutes. A thing that is outside is not asked about, nor one whose [barometer](#the-barometer-floor) has settled on one of the two: that is an answer by itself, counted apart as `barometer_published_right` or `barometer_shadow_right`.
+- The action `pitterpatter.shadow_answer`, which keeps what you say, and `sensor.pitterpatter_shadow_answers`, which counts it and is there while the shadow is on. [Automation](automation.md#asking-which-floor-is-right) has a notification to copy.
 - The [feedback card](recipes.md#which-model-is-right), which shows what each model says at any time, and takes your word for which is right. Its answers do not wait for a disagreement, cover rooms too, and are counted apart. An automation can [ask the same on a timer](automation.md#asking-whether-a-phone-is-in-the-right-room), with a count of its own.
 
 An answer goes with the question it names, or else with the last one about the thing; a second answer to the same question replaces the first, unless it names none and the two floors now say something else, which it then answers. Saving a truth pin is an answer too, when the shadow has placed the thing within the last minute and an update interval; a pin on the floor both chose counts apart, as `both_right`. Deleting the pin takes its answer back.
 
-What to know before reading the counts: they come from the times the two disagree, so they say which is better at a tie, not how often either is right. The curve of reading against distance and the strength of the lean were measured in one house. The floors have to be [lined up](edit.md#lining-the-floors-up) with each other for the model to compare them; a floor that is not gets no say, and a tie with it is left as it is. In a house where nothing uses the proxies' own readings of each other, the model runs without the per-proxy allowance. It costs about a millisecond per thing per update, away from Home Assistant's event loop. If the model fails for a thing, that is logged once and its shadow stops until Sextant restarts.
+What to know before reading the counts: they come from the times the two disagree, so they say which is better at a tie, not how often either is right. The curve of reading against distance and the strength of the lean were measured in one house. The floors have to be [lined up](edit.md#lining-the-floors-up) with each other for the model to compare them; a floor that is not gets no say, and a tie with it is left as it is. In a house where nothing uses the proxies' own readings of each other, the model runs without the per-proxy allowance. It costs about a millisecond per thing per update, away from Home Assistant's event loop. If the model fails for a thing, that is logged once and its shadow stops until PitterPatter restarts.
 
 ### Publishing the 3D model for a thing
 
@@ -342,10 +342,10 @@ The popup of a person, a pet or a thing (the Occupancy page, the Where card, the
 
 ## The barometer floor
 
-A phone has a barometer, and one floor up the air presses about 35 Pa less. Give a thing its pressure sensor (Things → the thing → *Pressure sensor*; the Home Assistant app on a phone has one to switch on) and the house one indoor pressure sensor that never moves (`pressure_reference`, on the Tuning page under Floors), and the thing gets `sensor.<device>_sextant_barometer_floor`: the floor its air pressure says. It is there to check Sextant with; it changes no floor, room or position, and works with `shadow_model` off. hPa, inHg, psi and the like are converted.
+A phone has a barometer, and one floor up the air presses about 35 Pa less. Give a thing its pressure sensor (Things → the thing → *Pressure sensor*; the Home Assistant app on a phone has one to switch on) and the house one indoor pressure sensor that never moves (`pressure_reference`, on the Tuning page under Floors), and the thing gets `sensor.<device>_pitterpatter_barometer_floor`: the floor its air pressure says. It is there to check PitterPatter with; it changes no floor, room or position, and works with `shadow_model` off. hPa, inHg, psi and the like are converted.
 
 The floor is the one whose height (its *elevation*, at 11.8 Pa a metre) the difference of the two sensors is within 10 Pa of, for 30 seconds. On the stairs, while the thing is outside, or with either reading over three minutes old, it is `unknown`, and after such a silence the 30 seconds start again.
 
-No two sensors read quite the same, so each pair has an offset, and until that is learned the sensor is `unknown` too. Sextant learns it from the published floors of the last day: it takes an hour of readings, ten minutes or more of them on each of two floors at least 1.7 m apart, and four in five of them agreeing. From then on the offset follows the readings' own levels, not the published floors, so a floor Sextant has wrong does not move it; only a whole day of readings that agree on another offset replaces it. It is kept over restarts, and learned again for another sensor or a renamed thing.
+No two sensors read quite the same, so each pair has an offset, and until that is learned the sensor is `unknown` too. PitterPatter learns it from the published floors of the last day: it takes an hour of readings, ten minutes or more of them on each of two floors at least 1.7 m apart, and four in five of them agreeing. From then on the offset follows the readings' own levels, not the published floors, so a floor PitterPatter has wrong does not move it; only a whole day of readings that agree on another offset replaces it. It is kept over restarts, and learned again for another sensor or a renamed thing.
 
 The floors need their elevations. Two floors less than about 1.7 m apart cannot be told from each other everywhere; where they cannot, the sensor is `unknown`.

@@ -4,10 +4,10 @@ address-keyed readings, liveness and calibration matching."""
 import asyncio
 import copy
 
-import sextant
-from sextant import bermuda_source
-from sextant import calibration as cal_mod
-from sextant import storage as st
+import pitterpatter
+from pitterpatter import bermuda_source
+from pitterpatter import calibration as cal_mod
+from pitterpatter import storage as st
 from conftest import make_hass
 
 
@@ -36,7 +36,7 @@ def _layout():
 
 def test_resolver_assigns_addresses_and_relabels_renamed_receivers():
     layout = _layout()
-    changed, unresolved = sextant._resolve_receiver_addresses(layout, DIRECTORY)
+    changed, unresolved = pitterpatter._resolve_receiver_addresses(layout, DIRECTORY)
     recs = {r["cords"]["x"]: r for r in layout["floor"][0]["receivers"]}
     assert changed is True
     assert recs[0]["address"] == "aa:bb:cc:01:02:0a"
@@ -45,7 +45,7 @@ def test_resolver_assigns_addresses_and_relabels_renamed_receivers():
     assert recs[2]["entity_id"] == "foyer_s2224_050608_renamed"           # label follows the rename
     assert "address" not in recs[3] and unresolved == ["ghost_rrn00_000000"]
     # Idempotent: a second pass changes nothing.
-    assert sextant._resolve_receiver_addresses(layout, DIRECTORY) == (False, ["ghost_rrn00_000000"])
+    assert pitterpatter._resolve_receiver_addresses(layout, DIRECTORY) == (False, ["ghost_rrn00_000000"])
 
 
 def test_resolver_never_assigns_one_scanner_to_two_placements():
@@ -53,7 +53,7 @@ def test_resolver_never_assigns_one_scanner_to_two_placements():
         {"entity_id": "robin_bedroom_rrn00_010208", "cords": {"x": 0, "y": 0}},
         {"entity_id": "old_name_rrn00_010208", "cords": {"x": 1, "y": 0}},   # same token, duplicate placement
     ]}]}
-    sextant._resolve_receiver_addresses(layout, DIRECTORY)
+    pitterpatter._resolve_receiver_addresses(layout, DIRECTORY)
     addrs = [r.get("address") for r in layout["floor"][0]["receivers"]]
     assert addrs == ["aa:bb:cc:01:02:0a", None]
 
@@ -63,13 +63,13 @@ def test_async_resolver_persists_only_when_something_changed(monkeypatch, tmp_pa
     run(st.save_layout(hass, _layout()))
     monkeypatch.setattr(bermuda_source, "async_get_scanner_directory", lambda h: DIRECTORY)
     saves_before = len(hass._store_saves)
-    assert run(sextant.async_resolve_receiver_addresses(hass)) is True
+    assert run(pitterpatter.async_resolve_receiver_addresses(hass)) is True
     assert len(hass._store_saves) == saves_before + 1
     assert st.get_layout(hass)["floor"][0]["receivers"][0]["address"] == "aa:bb:cc:01:02:0a"
-    assert run(sextant.async_resolve_receiver_addresses(hass)) is False
+    assert run(pitterpatter.async_resolve_receiver_addresses(hass)) is False
     assert len(hass._store_saves) == saves_before + 1
     monkeypatch.setattr(bermuda_source, "async_get_scanner_directory", lambda h: None)
-    assert run(sextant.async_resolve_receiver_addresses(hass)) is False
+    assert run(pitterpatter.async_resolve_receiver_addresses(hass)) is False
 
 
 def test_readings_by_address_need_no_slug_map(monkeypatch):
@@ -91,7 +91,7 @@ def test_radii_use_the_address_when_the_slug_has_drifted(monkeypatch):
         {"entity_id": "stale_label", "address": "AA:BB:CC:01:02:0A", "cords": {"x": 0, "y": 0}},
         {"entity_id": "unresolved", "cords": {"x": 1, "y": 0}},
     ]}]}
-    run(sextant.update_receiver_radii(hass, {"entity": "e", "data": data}))
+    run(pitterpatter.update_receiver_radii(hass, {"entity": "e", "data": data}))
     r0, r1 = data["floor"][0]["receivers"]
     assert r0["distance"] == 3.0 and r0["cords"]["r"] == 300.0
     assert "distance" not in r1
@@ -120,7 +120,7 @@ def test_stale_rule_runs_with_the_default_estimator(monkeypatch):
         data = {"tuning": tuning, "floor": [{"name": "F", "scale": 100.0, "receivers": [
             {"entity_id": f"p{i}", "address": a, "cords": {"x": i, "y": 0}, "solve": i != no_solve}
             for i, a in enumerate(list(ages)[:1 + fresh])]}]}
-        run(sextant.update_receiver_radii(hass, {"entity": "e", "data": data}))
+        run(pitterpatter.update_receiver_radii(hass, {"entity": "e", "data": data}))
         return data["floor"][0]["receivers"][0]
 
     assert "distance" not in radii({})                               # 20 s old, limit 5 x 1 s floored to 10 s
@@ -157,7 +157,7 @@ def test_stale_rule_at_its_limits(monkeypatch):
         history[:] = [[-60, 100.0 - gap * i] for i in range(8)]
         data = {"tuning": tuning, "reading_max_age": max_age, "floor": [{"name": "F", "scale": 100.0, "receivers": [
             {"entity_id": f"p{i}", "address": f"aa:bb:cc:01:02:0{i}", "cords": {"x": i, "y": 0}} for i in range(4)]}]}
-        run(sextant.update_receiver_radii(hass, {"entity": "e", "data": data}))
+        run(pitterpatter.update_receiver_radii(hass, {"entity": "e", "data": data}))
         return "distance" in data["floor"][0]["receivers"][0]
 
     assert [kept(at, 1.0) for at in (9.9, 10.0, 10.1)] == [True, True, False]                 # 5 x 1 s, floored to 10 s
@@ -171,12 +171,12 @@ def test_diagnostics_do_not_flag_a_placement_identified_by_address(monkeypatch):
     import json
     hass = make_hass()
     monkeypatch.setattr(bermuda_source, "async_get_scanner_directory", lambda h: DIRECTORY)
-    monkeypatch.setattr(sextant, "_scanner_slugs_and_readings", lambda h: ({"robin_bedroom_rrn00_030408"}, set()))
+    monkeypatch.setattr(pitterpatter, "_scanner_slugs_and_readings", lambda h: ({"robin_bedroom_rrn00_030408"}, set()))
     layout = {"floor": [{"name": "F", "receivers": [
         {"entity_id": "old_label", "address": "aa:bb:cc:01:02:0a"},   # linked by address, label stale
         {"entity_id": "ghost_rrn00_000000"},                            # genuinely unmatched
     ]}]}
-    diag = sextant._scanner_diagnostics(hass, json.dumps(layout))
+    diag = pitterpatter._scanner_diagnostics(hass, json.dumps(layout))
     assert [u["entity_id"] for u in diag["unmatched_receivers"]] == ["ghost_rrn00_000000"]
 
 
@@ -203,7 +203,7 @@ def test_resolver_handles_bermudas_mac_suffixed_slugs():
     layout = {"floor": [{"name": "F", "receivers": [
         {"entity_id": "sewing_room_rrn00_01021c_aa_bb_cc_01_02_1e", "cords": {"x": 0, "y": 0}},
     ]}]}
-    changed, unresolved = sextant._resolve_receiver_addresses(layout, directory)
+    changed, unresolved = pitterpatter._resolve_receiver_addresses(layout, directory)
     rec = layout["floor"][0]["receivers"][0]
     assert changed and unresolved == []
     assert rec["address"] == "aa:bb:cc:01:02:1e"
@@ -212,7 +212,7 @@ def test_resolver_handles_bermudas_mac_suffixed_slugs():
     # placement the plain one.
     directory["aa:bb:cc:01:02:1e"]["slug"] = "sewing_room_rrn00_01021c_aa_bb_cc_01_02_1e"
     layout = {"floor": [{"name": "F", "receivers": [{"entity_id": "sewing_room_rrn00_01021c", "cords": {"x": 0, "y": 0}}]}]}
-    assert sextant._resolve_receiver_addresses(layout, directory)[0]
+    assert pitterpatter._resolve_receiver_addresses(layout, directory)[0]
     assert layout["floor"][0]["receivers"][0]["address"] == "aa:bb:cc:01:02:1e"
 
 
@@ -221,6 +221,6 @@ def test_placed_receivers_takes_a_dict_or_a_json_string():
 
     layout = {"floor": [{"name": "G", "receivers": [{"entity_id": "kitchen", "address": "AA:BB", "scanner_uid": "u"}, {"entity_id": ""}, "x"]}]}
     want = [("G", "kitchen", "u", "aa:bb")]
-    assert sextant._placed_receivers(layout) == want
-    assert sextant._placed_receivers(json.dumps(layout)) == want
-    assert sextant._placed_receivers("") == [] and sextant._placed_receivers(None) == [] and sextant._placed_receivers("{bad") == []
+    assert pitterpatter._placed_receivers(layout) == want
+    assert pitterpatter._placed_receivers(json.dumps(layout)) == want
+    assert pitterpatter._placed_receivers("") == [] and pitterpatter._placed_receivers(None) == [] and pitterpatter._placed_receivers("{bad") == []

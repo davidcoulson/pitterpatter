@@ -6,8 +6,8 @@ import pathlib
 import threading
 
 import pets_addon
-import sextant
-from sextant import replay
+import pitterpatter
+from pitterpatter import replay
 from test_engine_state import _Poisoned
 
 SCALE = 100.0
@@ -30,16 +30,16 @@ def _rows(t0=1000.0):
 
 
 def test_a_longer_dwell_replays_as_fewer_bounces_and_leaves_the_live_state_alone():
-    sextant._engine.zone_state.clear()
-    out = replay.compare(sextant, LAYOUT, _rows(), {"zone_switch_secs": 120})
+    pitterpatter._engine.zone_state.clear()
+    out = replay.compare(pitterpatter, LAYOUT, _rows(), {"zone_switch_secs": 120})
     assert out["rows"] == 120 and out["things"] == 1
     assert out["logged"]["bounces"] > 3
     # At the tuning as it is the replay follows the log (a few cycles behind: the log here is the instant room); a 120 s dwell rides the hops out.
     assert out["base"]["agree"] > 0.7 and out["base"]["bounces"] > 3
     assert out["trial"]["switches"] == 0 and out["trial"]["bounces"] == 0
     assert out["things_changed"]["cat"]["trial"] == {"switches": 0, "bounces": 0}
-    assert sextant._engine.zone_state == {}                       # ran on its own state
-    assert replay.compare(sextant, LAYOUT, [], {}) == {"rows": 0}
+    assert pitterpatter._engine.zone_state == {}                       # ran on its own state
+    assert replay.compare(pitterpatter, LAYOUT, [], {}) == {"rows": 0}
 
 
 def test_a_room_drawn_with_a_spike_replays():
@@ -47,13 +47,13 @@ def test_a_room_drawn_with_a_spike_replays():
     spiked = json.loads(json.dumps(LAYOUT))
     spiked["floor"][0]["zones"][1]["cords"][3:3] = [{"x": 650, "y": 350}, {"x": 600, "y": 300}]
     # A dwell longer than the hops: only the clear move, which measures depth on the repaired outline, can switch.
-    out = replay.compare(sextant, spiked, _rows(), {"zone_switch_secs": 120, "zone_clear_secs": 5, "zone_clear_inset_m": 0.5})
+    out = replay.compare(pitterpatter, spiked, _rows(), {"zone_switch_secs": 120, "zone_clear_secs": 5, "zone_clear_inset_m": 0.5})
     assert out["rows"] == 120 and out["trial"]["switches"] > 3
 
 
 def test_load_rows_keeps_the_window_and_skips_what_cannot_be_replayed(tmp_path):
     now = 1795000000.0
-    name = sextant.election_log.file_for(now - 600)
+    name = pitterpatter.election_log.file_for(now - 600)
     good = {"t": now - 600, "ent": "cat", "floor": "F", "cords": [1, 2], "zone_raw": "A", "zone": "A", "radii_n": 4}
     lines = [json.dumps(good), json.dumps({**good, "t": now - 7 * 3600}), json.dumps({**good, "cords": None}), '{"t": 17']
     (tmp_path / name).write_text("\n".join(lines) + "\n")
@@ -124,10 +124,10 @@ def test_a_log_from_before_the_cross_over_went_still_replays():
     lay = {**LAYOUT, "tuning": {**LAYOUT["tuning"], "zone_cross_secs": 4, "zone_cross_floor": True, "zone_cross_stay_secs": 120, "zone_cross_still_secs": 20},
            "thing_classes": {"cat": "phone"}}
     rows = [{**r, "cross": ["F", "B"], "floor_cands": {"F": {"heard": [["p1", 1.0]]}}} for r in _rows()]
-    assert replay.run(sextant, lay, rows) == replay.run(sextant, {**lay, "tuning": LAYOUT["tuning"]}, _rows_heard())
-    out = replay.compare(sextant, lay, rows, {"zone_switch_secs": 120})
+    assert replay.run(pitterpatter, lay, rows) == replay.run(pitterpatter, {**lay, "tuning": LAYOUT["tuning"]}, _rows_heard())
+    out = replay.compare(pitterpatter, lay, rows, {"zone_switch_secs": 120})
     assert out["rows"] == 120 and "cross-over" in out["note"]      # said once, in the result: this log is replayed without it
-    assert "note" not in replay.compare(sextant, LAYOUT, _rows(), {"zone_switch_secs": 120})
+    assert "note" not in replay.compare(pitterpatter, LAYOUT, _rows(), {"zone_switch_secs": 120})
 
 
 def _rows_heard():
@@ -158,33 +158,33 @@ def test_a_replay_never_touches_the_live_engine(monkeypatch):
     """Codex review of PR 427: the walking-pet rule read and wrote the live collar activity, floor odds and window from inside a replay."""
     pets_addon.declare(monkeypatch)
     layout, rows = _door_house()
-    asked, beside, walked = [], sextant._phone_with_watch_out, sextant._pet_door_out
-    monkeypatch.setattr(sextant, "_phone_with_watch_out", lambda state, layout, entity, *a: asked.append(entity) or beside(state, layout, entity, *a))
-    monkeypatch.setattr(sextant, "_pet_door_out", lambda state, entity, *a: asked.append(entity) or walked(state, entity, *a))
-    normal = replay.run(sextant, layout, rows, habits={})
+    asked, beside, walked = [], pitterpatter._phone_with_watch_out, pitterpatter._pet_door_out
+    monkeypatch.setattr(pitterpatter, "_phone_with_watch_out", lambda state, layout, entity, *a: asked.append(entity) or beside(state, layout, entity, *a))
+    monkeypatch.setattr(pitterpatter, "_pet_door_out", lambda state, entity, *a: asked.append(entity) or walked(state, entity, *a))
+    normal = replay.run(pitterpatter, layout, rows, habits={})
     assert set(asked) == {"phone", "socks"}
     rooms = {ent: [room for _t, _floor, room in series] for ent, series in normal.items()}
     assert rooms["phone"] == rooms["watch"] == ["Hall"] * 41       # behind the door; no log says that the watch was worn
     assert rooms["keys"] == ["Hall"] * 6 + ["Office"] * 35         # on the proxy
     assert rooms["socks"][6] == "Hall" and rooms["socks"][-1] == "Office"   # let out
-    monkeypatch.setattr(sextant, "_engine", _Poisoned())
-    assert replay.run(sextant, layout, rows, habits={}) == normal
+    monkeypatch.setattr(pitterpatter, "_engine", _Poisoned())
+    assert replay.run(pitterpatter, layout, rows, habits={}) == normal
 
 
 def test_a_replay_does_not_read_the_panels_refresh(monkeypatch):
     """A collar leaving A, 60 s between its two fixes outside: a silence at the configured refresh, whatever the panel is set to now."""
-    monkeypatch.setattr(sextant, "secToUpdate", 5)
+    monkeypatch.setattr(pitterpatter, "secToUpdate", 5)
     layout = {**LAYOUT, "tuning": {**LAYOUT["tuning"], "zone_switch_secs": 600, "zone_clear_secs": 5, "zone_clear_inset_m": 1.0}}   # by B's wall: no clear move
     rows = [{"t": t, "ent": "cat", "floor": "F", "cords": [x, 280], "zone_raw": "A" if x < 300 else "B", "zone": "A", "activity": "shake", "beacon": None,
              "anchor": None, "rms_m": 0.2, "speed": 0.0} for t, x in ((1000.0, 150), (1005.0, 150), (1010.0, 450), (1070.0, 450))]
-    monkeypatch.setattr(sextant, "_slot_says", lambda activity, beacon: "shake")
-    normal = replay.run(sextant, layout, rows, habits={})
+    monkeypatch.setattr(pitterpatter, "_slot_says", lambda activity, beacon: "shake")
+    normal = replay.run(pitterpatter, layout, rows, habits={})
     assert normal["cat"][-1][2] == "A"
-    sextant.set_interval_override(60, now=1000.0)
+    pitterpatter.set_interval_override(60, now=1000.0)
     try:
-        assert replay.run(sextant, layout, rows, habits={}) == normal
+        assert replay.run(pitterpatter, layout, rows, habits={}) == normal
     finally:
-        sextant.set_interval_override(None)
+        pitterpatter.set_interval_override(None)
 
 
 def test_a_replay_learns_no_habit(monkeypatch):
@@ -192,14 +192,14 @@ def test_a_replay_learns_no_habit(monkeypatch):
     habits = {"keys": {"wd14": {"at": 900.0, "z": {"F|Hall": 100.0}}}}
     was = copy.deepcopy(habits)
     learned = []
-    monkeypatch.setattr(sextant.habits_mod, "learn", lambda *a, **k: learned.append(a))
-    replay.run(sextant, layout, rows, habits=habits)
+    monkeypatch.setattr(pitterpatter.habits_mod, "learn", lambda *a, **k: learned.append(a))
+    replay.run(pitterpatter, layout, rows, habits=habits)
     assert habits == was and learned == []
 
 
 def test_a_replay_works_on_its_own_copy_of_the_habits():
     habits = {"keys": {"wd14": {"at": 900.0, "z": {"F|Hall": 100.0}}}}
-    mine = replay._state(sextant, habits).habits
+    mine = replay._state(pitterpatter, habits).habits
     assert mine == habits
     mine["keys"]["wd14"]["z"]["F|Hall"] = 0.0
     assert habits["keys"]["wd14"]["z"]["F|Hall"] == 100.0
@@ -212,7 +212,7 @@ def test_the_replay_clones_no_code():
 
 def test_two_replays_at_once_do_not_see_each_other():
     layout, rows = _door_house()
-    alone = replay.run(sextant, layout, rows, habits={})
+    alone = replay.run(pitterpatter, layout, rows, habits={})
     together = threading.Barrier(2)
 
     def paced():   # row by row, the two in step
@@ -221,14 +221,14 @@ def test_two_replays_at_once_do_not_see_each_other():
             yield row
 
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
-        both = [pool.submit(replay.run, sextant, layout, paced(), None, {}) for _ in range(2)]
+        both = [pool.submit(replay.run, pitterpatter, layout, paced(), None, {}) for _ in range(2)]
         assert [run.result() for run in both] == [alone, alone]
 
 
 def test_the_phone_beside_watch_window_and_dot_are_not_saved():
     """Codex review of PR 428: a dot is metres in the frame of the day and seconds old at most; the
     window would come back with its shutting as a list, never equal to the restored tuple."""
-    from sextant import runtime
+    from pitterpatter import runtime
     snap = runtime.snapshot(1000.0, zones={"dphone": {"zone": "Office", "floor": "F", "dot": (2.0, 1.0, 990.0),
                                                       "with_watch": ((("F", "Office", None), "dwatch"), 980.0, 990.0, True)}})
     zone = json.dumps(snap)
@@ -245,18 +245,18 @@ def test_the_replay_takes_cross_over_from_the_logs_own_settings_not_todays_layou
     lines = [json.dumps({"t": t0, "settings": {"layout": was}}),
              row(t0 + 1, "phone", cross=["F", "A"]), row(t0 + 2, "phone", cross=None), row(t0 + 3, "cat", cross=None),   # the old code's rows
              row(t0 + 4, "phone")]                                                                                     # after the update, the key still stored
-    (tmp_path / sextant.election_log.file_for(t0)).write_text("\n".join(lines) + "\n")
+    (tmp_path / pitterpatter.election_log.file_for(t0)).write_text("\n".join(lines) + "\n")
     rows = replay.load_rows(str(tmp_path), 6, now=t0 + 600)
     assert [r["crossed"] for r in rows] == [True, True, False, False]     # a cat's room was never the elector's; nor a row written since
-    out = replay.compare(sextant, LAYOUT, rows, {"zone_switch_secs": 120})   # today's layout no longer has the key
+    out = replay.compare(pitterpatter, LAYOUT, rows, {"zone_switch_secs": 120})   # today's layout no longer has the key
     assert out["rows"] == 4 and "2 of 4" in out["note"] and "cross-over" in out["note"]
-    assert "note" not in replay.compare(sextant, was, rows[3:], {"zone_switch_secs": 120})   # stored still, but no row had it
+    assert "note" not in replay.compare(pitterpatter, was, rows[3:], {"zone_switch_secs": 120})   # stored still, but no row had it
     # A log that does not say (rows from before the settings lines): today's layout is the only hint, and the note says so.
-    (tmp_path / sextant.election_log.file_for(t0)).write_text("\n".join(lines[1:]) + "\n")
+    (tmp_path / pitterpatter.election_log.file_for(t0)).write_text("\n".join(lines[1:]) + "\n")
     rows = replay.load_rows(str(tmp_path), 6, now=t0 + 600)
     assert [r["crossed"] for r in rows] == [None, None, None, False]
-    assert "may have been" in replay.compare(sextant, was, rows, {"zone_switch_secs": 120})["note"]
-    assert "note" not in replay.compare(sextant, LAYOUT, rows, {"zone_switch_secs": 120})
+    assert "may have been" in replay.compare(pitterpatter, was, rows, {"zone_switch_secs": 120})["note"]
+    assert "note" not in replay.compare(pitterpatter, LAYOUT, rows, {"zone_switch_secs": 120})
 
 
 def test_the_cross_over_note_needs_the_room_hysteresis_the_elector_needed():
@@ -271,6 +271,6 @@ def test_a_settings_line_that_is_no_dict_does_not_stop_the_log(tmp_path):
     t0 = 1795000000.0
     row = {"t": t0 + 1, "ent": "phone", "floor": "F", "cords": [150, 150], "zone_raw": "A", "zone": "A", "cross": None}
     lines = [{"t": t0, "settings": 5}, row]
-    (tmp_path / sextant.election_log.file_for(t0)).write_text("".join(json.dumps(line) + "\n" for line in lines))
+    (tmp_path / pitterpatter.election_log.file_for(t0)).write_text("".join(json.dumps(line) + "\n" for line in lines))
     assert [r["crossed"] for r in replay.load_rows(str(tmp_path), 6, now=t0 + 600)] == [None]
-    assert list(replay.resolve_rows(sextant, lines)) == []
+    assert list(replay.resolve_rows(pitterpatter, lines)) == []

@@ -1,8 +1,8 @@
-[Sextant](../README.md) › Where Sextant fits
+[PitterPatter](../README.md) › Where PitterPatter fits
 
-# Where Sextant fits
+# Where PitterPatter fits
 
-Sextant is the fourth step in a lineage:
+PitterPatter is the fourth step in a lineage:
 
 1. **[Bermuda](https://github.com/agittins/bermuda)** by [@agittins](https://github.com/agittins)
    reads Bluetooth advertisements through ESPHome and Shelly proxies and
@@ -18,19 +18,19 @@ Sextant is the fourth step in a lineage:
    0.2.0 merged that work upstream, and BPS 0.3.0 (a beta in November
    2026) adds people, a people count per zone, music that follows a
    person and suggestions that learn from the answers.
-4. **Sextant** grew out of BPS-improved and rebuilt the positioning and the
-   panel. It is a new integration domain (`sextant`) with its own sensors
+4. **PitterPatter** grew out of BPS-improved and rebuilt the positioning and the
+   panel. It is a new integration domain (`pitterpatter`) with its own sensors
    and its own panel, developed against
    [a Bermuda fork](https://github.com/davidcoulson/bermuda) that exposes
    the APIs the extra features need.
 
 ### Next to other room-presence projects
 
-Sextant sits alongside other Home Assistant room-presence projects. Some
-do the Bluetooth part, some do the room-occupancy part. Sextant does both,
+PitterPatter sits alongside other Home Assistant room-presence projects. Some
+do the Bluetooth part, some do the room-occupancy part. PitterPatter does both,
 on a floor plan.
 
-| | Sextant | [BPS](https://github.com/Hogster/BPS) | [Bermuda](https://github.com/agittins/bermuda) | [ESPresense](https://espresense.com) | [Magic Areas](https://github.com/jseidl/hass-magic_areas) | [Area Occupancy Detection](https://github.com/Hankanman/Area-Occupancy-Detection) |
+| | PitterPatter | [BPS](https://github.com/Hogster/BPS) | [Bermuda](https://github.com/agittins/bermuda) | [ESPresense](https://espresense.com) | [Magic Areas](https://github.com/jseidl/hass-magic_areas) | [Area Occupancy Detection](https://github.com/Hankanman/Area-Occupancy-Detection) |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|
 | Tracks phones, watches and tags over Bluetooth | ✅ with Bermuda | ✅ with Bermuda | ✅ | ✅ | 🟡 reads other trackers | ❌ |
 | Shows them on your floor plan | ✅ | ✅ | ❌ | ✅ with its Companion app | ❌ | ❌ |
@@ -46,29 +46,29 @@ on a floor plan.
 
 ✅ yes · 🟡 partly · ❌ no. Based on each project's own README in November
 2026, and for BPS on the release notes of its 0.3.0 beta as well. Some of what
-Sextant does here comes from its [add-ons](../README.md#add-ons): mmWave
+PitterPatter does here comes from its [add-ons](../README.md#add-ons): mmWave
 sensors, for one.
 
 Left out on purpose:
 
-1. Sextant says who is in each room and leaves what to do about it to
+1. PitterPatter says who is in each room and leaves what to do about it to
    your automations, or to Magic Areas.
 2. A room is on or off, with the people, pets and sensors that put it
    there, so you can see why. Area Occupancy Detection's learned
    percentage suits people who would rather tune a threshold.
-3. Sextant is built on Home Assistant's own Bluetooth stack and Bermuda,
+3. PitterPatter is built on Home Assistant's own Bluetooth stack and Bermuda,
    and its sensors, panel and services live there.
 
-**Use them together.** Sextant needs [Bermuda](https://github.com/agittins/bermuda)
+**Use them together.** PitterPatter needs [Bermuda](https://github.com/agittins/bermuda)
 to hear the Bluetooth devices. Its room sensors can feed Magic Areas or
 Area Occupancy Detection if you like their lighting and climate
-automations. Sextant began as a fork of BPS and can
+automations. PitterPatter began as a fork of BPS and can
 [take over a BPS setup](install.md#upgrading-from-bps-or-bps-improved).
 The rest of this page goes into the details.
 
 ### Capabilities at a glance
 
-| | Bermuda | BPS | BPS-improved | Sextant |
+| | Bermuda | BPS | BPS-improved | PitterPatter |
 |---|---|---|---|---|
 | Distance per proxy, nearest area | yes | via Bermuda | via Bermuda | via Bermuda |
 | Position on a floor plan | no | trilateration | trilateration, bounded to the floor | trilateration fused with proxy fingerprints |
@@ -78,13 +78,13 @@ The rest of this page goes into the details.
 | Room stability | n/a | none | none | margin, dwell, stationary lock |
 | Near-field anchor | no | no | no | yes |
 | Smoothing | per distance | 3-sample average | Kalman | Kalman |
-| Proxy calibration | manual rssi offset | no | probes calibrate each other | same, with 3D heights, written into Bermuda if you like (the add-on Sextant: Calibration) |
+| Proxy calibration | manual rssi offset | no | probes calibrate each other | same, with 3D heights, written into Bermuda if you like (the add-on PitterPatter: Calibration) |
 | Proxy and thing heights | no | no | proxy heights | proxy heights and per-thing carry heights |
 | No-go areas | no | no | yes | yes |
 | Position history | no | session trail | scrubber, hours to days | scrubber, hours to days |
 | Panel | config flow | iframe with a pasted token | dark iframe panel | native Home Assistant panel |
 | Manage Bermuda from the panel | n/a | no | no | track, untrack, Find My, Tiles, global options |
-| Stability KPI and baselines | no | no | no | with the add-on Sextant: Lab |
+| Stability KPI and baselines | no | no | no | with the add-on PitterPatter: Lab |
 | Live tuning | options flow | no | no | every knob, no restart |
 | Units | metres | metres | metres | Home Assistant's unit system |
 | Map card | no | yes | with proxy status | same renderer as the panel |
@@ -95,23 +95,23 @@ The rest of this page goes into the details.
 The BPS column is BPS before 0.2.0. From 0.2.0 on it also has what the
 BPS-improved column lists.
 
-### BPS 0.3.0 and Sextant
+### BPS 0.3.0 and PitterPatter
 
 BPS 0.3.0 (a beta in November 2026) goes from placing devices to acting on
-where people are. What it adds, and what Sextant has in its place:
+where people are. What it adds, and what PitterPatter has in its place:
 
-| BPS 0.3.0 beta | Sextant |
+| BPS 0.3.0 beta | PitterPatter |
 |---|---|
-| Persons: several trackers per person, the best one first | [People](things.md#people): things with an owner, with Wi-Fi (the add-on Sextant: Wi-Fi) and GPS (the add-on Sextant: People) to fall back on |
+| Persons: several trackers per person, the best one first | [People](things.md#people): things with an owner, with Wi-Fi (the add-on PitterPatter: Wi-Fi) and GPS (the add-on PitterPatter: People) to fall back on |
 | A count of known and unknown people per zone | A [room sensor](occupancy.md) that names the people, pets and things in the room, and counts the radar targets in it that no device accounts for (`unknown`) |
-| Presence sensors and camera person counts linked to a zone | Radars (the add-on Sextant: Radar), presence, motion, door and media sensors and number tests [per room](occupancy.md#every-kind-of-sensor-a-room-can-use) |
+| Presence sensors and camera person counts linked to a zone | Radars (the add-on PitterPatter: Radar), presence, motion, door and media sensors and number tests [per room](occupancy.md#every-kind-of-sensor-a-room-can-use) |
 | Follow me: music moves with a person, after asking | Not built in. [A recipe](recipes.md#music-follows-a-person) does it with an automation |
-| Suggestions that ask before changing lights, and learn from the answers | Not built in. Sextant says who is where and leaves acting on it to your automations |
-| Proxy placement from a model of the expected error, weighted by where people spend time | [Advice](https://github.com/davidcoulson/sextant-lab) (with the add-on Sextant: Lab) from the measured error and how well the proxies cover each room, with each room's share of people's time beside it |
+| Suggestions that ask before changing lights, and learn from the answers | Not built in. PitterPatter says who is where and leaves acting on it to your automations |
+| Proxy placement from a model of the expected error, weighted by where people spend time | [Advice](https://github.com/davidcoulson/pitterpatter-lab) (with the add-on PitterPatter: Lab) from the measured error and how well the proxies cover each room, with each room's share of people's time beside it |
 | Administrators only by default, with a switch to open it to everyone | Everyone can look and administrators change things: [who can see and change what](install.md#who-can-see-and-change-what) |
 | Swedish and English | English |
 
-### What Sextant adds to Bermuda
+### What PitterPatter adds to Bermuda
 
 - A position on the floor plan: trilateration fused with fingerprints the
   proxies build by hearing each other's beacons.
@@ -124,13 +124,13 @@ where people are. What it adds, and what Sextant has in its place:
   floor: shared named points on every plan, fitted into one house frame,
   with misplaced pins found and named and each floor's scale audited.
 - Proxy calibration with 3D heights, written into Bermuda if you like, in
-  the add-on [Sextant: Calibration](https://github.com/davidcoulson/sextant-calibration).
-- Location pins: say where a thing really is and Sextant finds the settings
+  the add-on [PitterPatter: Calibration](https://github.com/davidcoulson/pitterpatter-calibration).
+- Location pins: say where a thing really is and PitterPatter finds the settings
   that fit it, and reports accuracy in metres.
 - People: things given an owner place that person, by whichever of them is
   moving or most recently arrived, with a GPS tracker to fall back on when
-  the house has lost them (the add-on Sextant: People).
-- With the add-on [Sextant: Radar](https://github.com/davidcoulson/sextant-radar),
+  the house has lost them (the add-on PitterPatter: People).
+- With the add-on [PitterPatter: Radar](https://github.com/davidcoulson/pitterpatter-radar),
   mmWave presence sensors (Everything Presence, Apollo R PRO-1 and other
   LD2450 boards) on the plan: a thing near a target is put on it, a still
   target and a still thing make a pin nobody had to tap, and a target no
@@ -138,7 +138,7 @@ where people are. What it adds, and what Sextant has in its place:
   occupancy sensor on.
 - Roborock vacuums placed from their own maps, lined up with the plan by
   the rooms both maps name, with the add-on
-  [Sextant: Vacuums](https://github.com/davidcoulson/sextant-vacuums).
+  [PitterPatter: Vacuums](https://github.com/davidcoulson/pitterpatter-vacuums).
 - Bermuda management from the panel: track, untrack, Find My accessories,
   Tiles followed across address rotation (with the fork).
 - Rooms as sensors: an occupancy binary per room that names the people,

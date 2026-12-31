@@ -22,7 +22,7 @@ jobs:
       - name: Install test dependencies
         run: pip install -r requirements_test.txt
       - name: Byte-compile the integration
-        run: python -m py_compile custom_components/sextant/*.py
+        run: python -m py_compile custom_components/pitterpatter/*.py
       - name: Byte-compile the add-ons
         run: |
           for f in addons/*/custom_components/*/*.py; do [ -e "$f" ] || continue; python -m py_compile "$f"; done
@@ -46,7 +46,7 @@ jobs:
           node-version: "22"
       - name: node --check the frontend
         run: |
-          for f in custom_components/sextant/frontend/sextant-*.js; do node --check "$f"; done
+          for f in custom_components/pitterpatter/frontend/pitterpatter-*.js; do node --check "$f"; done
       - name: node --check the add-on frontends
         run: |
           for f in addons/*/custom_components/*/frontend/*.js; do [ -e "$f" ] || continue; node --check "$f"; done

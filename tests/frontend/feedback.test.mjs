@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { answers, answerMessage, noneMessage, placeText, tallyLine, ago, shownGroups, emptyText, deviceName, who, otherModels, fittedBy } from "../../custom_components/sextant/frontend/sextant-feedback.js";
+import { answers, answerMessage, noneMessage, placeText, tallyLine, ago, shownGroups, emptyText, deviceName, who, otherModels, fittedBy } from "../../custom_components/pitterpatter/frontend/pitterpatter-feedback.js";
 
 const FOYER = { floor: "Ground", room: "Foyer" }, MORNING = { floor: "Ground", room: "Morning Room" }, OFFICE = { floor: "Second", room: "Office" };
 const GROUND = { floor: "Ground", room: null }, OUTSIDE = { floor: "Outside", room: null };
@@ -35,7 +35,7 @@ test("rooms of one name on two floors are two answers", () => {
   assert.deepEqual(seen({ published: { floor: "Ground", room: "Hall" }, raw: { floor: "Second", room: "Hall" } }), [["Hall, Ground", "standard (published)"], ["Hall, Second", "raw 3D"]]);
 });
 
-// The action sextant.ask_where groups them in Python (test_ask_where.py), from the same table.
+// The action pitterpatter.ask_where groups them in Python (test_ask_where.py), from the same table.
 for (const { case: name, said, answers: want } of JSON.parse(readFileSync(new URL("../feedback_answers.json", import.meta.url)))) test(`as the action groups them: ${name}`, () => {
   const place = ([floor, room]) => ({ floor, room }), names = { published: "standard (published)", shadow: "tie-breaker", raw: "raw 3D", barometer: "barometer" };
   assert.deepEqual(answers(Object.fromEntries(Object.entries(said).map(([model, at]) => [model, place(at)]))),
@@ -46,12 +46,12 @@ test("nothing said is no button", () => assert.deepEqual(answers({}), []));
 
 test("an answer is the row as it was read, with the true place", () => {
   const row = { thing: "collar", t: 1000.5, said: { published: FOYER, raw: MORNING }, name: "Primrose" };
-  assert.deepEqual(answerMessage(row, answers(row.said)[1].place), { type: "sextant/feedback/answer", thing: "collar", t: 1000.5, said: { published: FOYER, raw: MORNING }, truth: MORNING, none: false });
+  assert.deepEqual(answerMessage(row, answers(row.said)[1].place), { type: "pitterpatter/feedback/answer", thing: "collar", t: 1000.5, said: { published: FOYER, raw: MORNING }, truth: MORNING, none: false });
 });
 
 test("none of them, with a place or without", () => {
   const row = { thing: "collar", t: 5, said: { published: FOYER } };
-  assert.deepEqual(noneMessage(row, "", ""), { type: "sextant/feedback/answer", thing: "collar", t: 5, said: row.said, truth: { floor: null, room: null }, none: true });
+  assert.deepEqual(noneMessage(row, "", ""), { type: "pitterpatter/feedback/answer", thing: "collar", t: 5, said: row.said, truth: { floor: null, room: null }, none: true });
   assert.deepEqual(noneMessage(row, "Second", "Office").truth, OFFICE);
   assert.deepEqual(noneMessage(row, "Second", "").truth, { floor: "Second", room: null });
 });
@@ -147,7 +147,7 @@ test("for a thing on the 3D model the two change places, and each keeps its name
   const row = { thing: "collar", t: 5, said, model: "3d" };
   assert.equal(answerMessage(row, FOYER).model, "3d");
   assert.equal(answerMessage({ ...row, model: null }, FOYER).model, null, "the standard one, said outright: a page that does not know the field leaves it out");
-  assert.equal("model" in answerMessage({ ...row, model: undefined }, FOYER), false, "a Sextant that does not know the field would refuse it");
+  assert.equal("model" in answerMessage({ ...row, model: undefined }, FOYER), false, "a PitterPatter that does not know the field would refuse it");
 });
 
 test("which model is published, and why not the one that was asked for", () => {

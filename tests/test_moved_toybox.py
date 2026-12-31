@@ -1,24 +1,24 @@
-"""The Repairs notice for a house that used what moved to Sextant: Pets Toybox and has no Toybox entry."""
+"""The Repairs notice for a house that used what moved to PitterPatter: Pets Toybox and has no Toybox entry."""
 import json
 import types
 from pathlib import Path
 
 import pytest
 
-import sextant
-from sextant import storage as st
+import pitterpatter
+from pitterpatter import storage as st
 from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange, ConfigEntryState
-from sextant.const import ADDON_TOYBOX
+from pitterpatter.const import ADDON_TOYBOX
 
 from test_addon_notice import _with_addon
 from test_card_resources import _Resources
 from test_requires import house, issues  # noqa: F401 - house is a fixture
 from test_setup import run
 
-NOTICE = ("sextant", "moved_pets_toybox")
-URL = "https://github.com/davidcoulson/sextant-pets-toybox"
-CAT_BOARD = {"id": "b", "type": "module", "url": "/sextant/v/1.0/sextant-cat-board.js"}
-WHERE = {"id": "a", "type": "module", "url": "/sextant/v/1.0/sextant-where-card.js"}
+NOTICE = ("pitterpatter", "moved_pets_toybox")
+URL = "https://github.com/davidcoulson/pitterpatter-pets-toybox"
+CAT_BOARD = {"id": "b", "type": "module", "url": "/pitterpatter/v/1.0/pitterpatter-cat-board.js"}
+WHERE = {"id": "a", "type": "module", "url": "/pitterpatter/v/1.0/pitterpatter-where-card.js"}
 
 
 class _Dashboard:
@@ -33,7 +33,7 @@ class _Dashboard:
 
 
 def _card(**entry):
-    return {"views": [{"cards": [{"type": "custom:sextant-where-card", "entities": [{"entity": "sensor.p_sextant_pet_location", **entry}]}]}]}
+    return {"views": [{"cards": [{"type": "custom:pitterpatter-where-card", "entities": [{"entity": "sensor.p_pitterpatter_pet_location", **entry}]}]}]}
 
 
 @pytest.fixture
@@ -47,7 +47,7 @@ def home(house, monkeypatch):  # noqa: F811
 
 
 def _start(home):
-    assert run(sextant.async_setup_entry(home.hass, home.entry)) is True
+    assert run(pitterpatter.async_setup_entry(home.hass, home.entry)) is True
     return issues(home.hass).get(NOTICE)
 
 
@@ -64,7 +64,7 @@ def test_a_house_with_the_cat_board_and_no_toybox_is_told_where_it_went(home):
     assert set(home.resources.items) == {"a"}, "the resource of the file that is gone is removed, the where card's stays"
     # The sign went with the resource: the notice must outlive that, and a restart.
     assert notice["is_persistent"] is True
-    run(sextant.async_unload_entry(home.hass, home.entry))
+    run(pitterpatter.async_unload_entry(home.hass, home.entry))
     loads = home.dashboards["lovelace"].loads
     assert _start(home) is notice
     assert home.dashboards["lovelace"].loads == loads, "already said: the dashboards are not read again"
@@ -72,9 +72,9 @@ def test_a_house_with_the_cat_board_and_no_toybox_is_told_where_it_went(home):
 
 @pytest.mark.parametrize("config", [
     _card(christmas_picture="/x.jpg"), _card(new_year_picture="/n.jpg"), _card(away_picture="/a.jpg"),
-    {"views": [{"sections": [{"cards": [{"type": "custom:sextant-cat-board", "span": "week"}]}]}]},
-    {"views": [{"cards": [{"type": "entity", "entity": "sensor.sextant_cat_activity"}]}]},
-    {"views": [{"cards": [{"type": "markdown", "content": "{{ states('sensor.sextant_holiday') }}"}]}]},
+    {"views": [{"sections": [{"cards": [{"type": "custom:pitterpatter-cat-board", "span": "week"}]}]}]},
+    {"views": [{"cards": [{"type": "entity", "entity": "sensor.pitterpatter_cat_activity"}]}]},
+    {"views": [{"cards": [{"type": "markdown", "content": "{{ states('sensor.pitterpatter_holiday') }}"}]}]},
 ])
 def test_a_dashboard_that_uses_one_of_them_is_a_sign(home, config):
     home.dashboards["pets"] = _Dashboard(config)
@@ -82,7 +82,7 @@ def test_a_dashboard_that_uses_one_of_them_is_a_sign(home, config):
 
 
 @pytest.mark.parametrize("config", [
-    {"views": [{"cards": [{"type": "entity", "entity": "sensor.sextant_holiday_countdown"}]}]},     # another sensor
+    {"views": [{"cards": [{"type": "entity", "entity": "sensor.pitterpatter_holiday_countdown"}]}]},     # another sensor
     {"views": [{"cards": [{"type": "markdown", "content": "set away_picture: /x.jpg on an entry"}]}]},   # talk, not a key
     {"views": [{"cards": [{"type": "custom:other", "far_away_picture": "/x.jpg"}]}]},
 ])
@@ -102,7 +102,7 @@ def test_toybox_added_while_the_dashboards_are_read_leaves_no_notice(home):
         async def async_load(self, force):
             added = types.SimpleNamespace(entry_id="toy", domain=ADDON_TOYBOX, state=ConfigEntryState.NOT_LOADED, disabled_by=None)
             home.addons.append(added)
-            sextant.async_dispatcher_send(home.hass, SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange.ADDED, added)
+            pitterpatter.async_dispatcher_send(home.hass, SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange.ADDED, added)
             return await super().async_load(force)
 
     home.dashboards["pets"] = Slow(_card(away_picture="/a.jpg"))
@@ -128,27 +128,27 @@ def test_resources_that_cannot_be_listed_do_not_hide_a_dashboard_s_sign(home):
 ])
 def test_a_cat_whose_points_the_panel_showed_is_a_sign_without_any_dashboard(home, monkeypatch, thing, owner, points, told):
     run(st.save_layout(home.hass, {"thing_classes": {thing: "cat", "rex": "dog"}, "thing_owners": {thing: owner, "rex": "person.rex"}}))
-    monkeypatch.setattr(sextant, "_cat_activity", {thing: points, "rex": {"3600": 9.0}})
-    monkeypatch.setattr(sextant.time, "time", lambda: 7200.0)
+    monkeypatch.setattr(pitterpatter, "_cat_activity", {thing: points, "rex": {"3600": 9.0}})
+    monkeypatch.setattr(pitterpatter.time, "time", lambda: 7200.0)
     assert (_start(home) is not None) is told
 
 
 def test_a_yaml_dashboard_is_not_read_and_a_yaml_resource_is_a_sign(home):
     home.dashboards["pets"] = yaml = _Dashboard(_card(christmas_picture="/x.jpg"), mode="yaml")
     assert _start(home) is None and yaml.loads == 0
-    run(sextant.async_unload_entry(home.hass, home.entry))
+    run(pitterpatter.async_unload_entry(home.hass, home.entry))
     home.hass.data["lovelace"].resources = types.SimpleNamespace(async_items=lambda: [CAT_BOARD])
     assert _start(home) is not None
 
 
 def test_a_lovelace_that_cannot_be_read_fails_no_setup(home, caplog):
     home.hass.data["lovelace"] = types.SimpleNamespace(resources=None, dashboards={"x": _Dashboard(object()), "empty": _Dashboard(None)})   # no JSON
-    with caplog.at_level("DEBUG", logger="sextant"):
+    with caplog.at_level("DEBUG", logger="pitterpatter"):
         assert _start(home) is None
-    said = [r for r in caplog.records if "for what moved to Sextant: Pets Toybox" in r.getMessage()]
+    said = [r for r in caplog.records if "for what moved to PitterPatter: Pets Toybox" in r.getMessage()]
     assert [r.levelname for r in said] == ["DEBUG", "DEBUG"] and all(r.exc_info for r in said), "each skipped dashboard leaves a trace"
     home.hass.data["lovelace"] = None
-    run(sextant.async_unload_entry(home.hass, home.entry))
+    run(pitterpatter.async_unload_entry(home.hass, home.entry))
     assert _start(home) is None
 
 
@@ -165,14 +165,14 @@ def test_installing_toybox_clears_the_notice_without_a_reload_of_the_core(home):
     assert _start(home)
     added = types.SimpleNamespace(entry_id="toy", domain=ADDON_TOYBOX, state=ConfigEntryState.NOT_LOADED, disabled_by=None)
     home.addons.append(added)
-    sextant.async_dispatcher_send(home.hass, SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange.ADDED, added)
+    pitterpatter.async_dispatcher_send(home.hass, SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange.ADDED, added)
     assert NOTICE not in issues(home.hass) and home.reloads == []
 
 
 def test_the_text():
-    text = json.loads((Path(sextant.__file__).parent / "translations/en.json").read_text(encoding="utf-8"))["issues"]["moved_pets_toybox"]
-    assert "Sextant: Pets Toybox" in text["title"].format() and "]({url})" in text["description"]
+    text = json.loads((Path(pitterpatter.__file__).parent / "translations/en.json").read_text(encoding="utf-8"))["issues"]["moved_pets_toybox"]
+    assert "PitterPatter: Pets Toybox" in text["title"].format() and "]({url})" in text["description"]
     assert URL in text["description"].format(url=URL)
-    assert "YAML" in text["description"] and "sextant-cat-board.js" in text["description"] and "refresh" in text["description"].lower()
+    assert "YAML" in text["description"] and "pitterpatter-cat-board.js" in text["description"] and "refresh" in text["description"].lower()
     assert "restart Home Assistant" in text["description"] and "receiver" not in text["description"].lower()
-    assert all(entity_id in text["description"] for entity_id in ("sensor.sextant_cat_activity", "sensor.sextant_holiday"))
+    assert all(entity_id in text["description"] for entity_id in ("sensor.pitterpatter_cat_activity", "sensor.pitterpatter_holiday"))

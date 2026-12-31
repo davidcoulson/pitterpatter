@@ -1,4 +1,4 @@
-"""The mmWave radars live in Sextant: Radar: the core reads none, keeps what is stored of them, and serves the add-on."""
+"""The mmWave radars live in PitterPatter: Radar: the core reads none, keeps what is stored of them, and serves the add-on."""
 import asyncio
 import copy
 import types
@@ -6,9 +6,9 @@ import types
 import pytest
 from homeassistant.config_entries import ConfigEntryState
 
-import sextant
-from sextant import api, sensor, storage, tuning_page, ws
-from sextant.const import ADDON_RADAR, UNTRACKED_ENTITY_ID
+import pitterpatter
+from pitterpatter import api, sensor, storage, tuning_page, ws
+from pitterpatter.const import ADDON_RADAR, UNTRACKED_ENTITY_ID
 
 from test_core_drops_calibration import _Conn, _hass
 from test_radar_handover import OFFICE, house, office  # noqa: F401 - house is a fixture
@@ -16,7 +16,7 @@ from test_requires import issues
 from test_setup import run
 from test_ws import tuning_page as drawn_page, tuning_page_sends
 
-MOVED = ("sextant", "moved_sextant_radar")
+MOVED = ("pitterpatter", "moved_pitterpatter_radar")
 TUNED = {"mmwave_hold_s": 60.0, "mmwave_rooms": False}
 SETTINGS = {"mmwave_fusion": (True, bool), "mmwave_auto_pins": (True, bool), "mmwave_rooms": (True, bool),
             "mmwave_pair_m": (1.5, float, 0.3, 5.0), "mmwave_merge_m": (0.8, float, 0.2, 2.0), "mmwave_tick_s": (0.5, float, 0.2, 15.0),
@@ -37,8 +37,8 @@ def _commands(hass):
         return conn
 
     async def both():
-        return [await ask(ws.ws_radar_devices, {"type": "sextant/radar/devices"}),
-                await ask(ws.ws_radar_targets, {"type": "sextant/radar/targets", "device_id": "dev1", "floor": "Office Floor",
+        return [await ask(ws.ws_radar_devices, {"type": "pitterpatter/radar/devices"}),
+                await ask(ws.ws_radar_targets, {"type": "pitterpatter/radar/targets", "device_id": "dev1", "floor": "Office Floor",
                                                 "x": 500.0, "y": 900.0, "heading": 0.0, "flip": False})]
     return both()
 
@@ -48,9 +48,9 @@ def test_a_room_s_presence_sensor_alone_brings_the_notice(house):  # noqa: F811
         layout = _stored()
         layout["floor"][0].pop("radars")
         layout["floor"][0]["zones"][0] = {**office()["floor"][0]["zones"][0], **zone}
-        house.hass.data["sextant"] = {}
+        house.hass.data["pitterpatter"] = {}
         await storage.save_layout(house.hass, layout)
-        await sextant._check_moved_groups(house.hass)
+        await pitterpatter._check_moved_groups(house.hass)
         return MOVED in issues(house.hass)
     assert run(go(presence_entity="binary_sensor.office")) and not run(go())
 
@@ -59,27 +59,27 @@ def test_a_house_without_the_add_on_cycles_keeps_what_is_stored_and_is_told(hous
     hass = house.hass
 
     async def go():
-        hass.data["sextant"] = {}
+        hass.data["pitterpatter"] = {}
         await storage.save_layout(hass, _stored())
         await house.core_up()
-        assert house.running() == [] and "sextant_radar_task" not in hass.data
-        assert issues(hass)[MOVED]["learn_more_url"].endswith("/sextant-radar")
-        assert not SETTINGS.keys() & set(sextant.TUNING_SPEC) and tuning_page.PAGE["Robots and mmWave"].keys().isdisjoint(SETTINGS)
-        await sextant._cycle_once(hass)
-        assert sextant._push_payload(hass)["radar_targets"] == []
+        assert house.running() == [] and "pitterpatter_radar_task" not in hass.data
+        assert issues(hass)[MOVED]["learn_more_url"].endswith("/pitterpatter-radar")
+        assert not SETTINGS.keys() & set(pitterpatter.TUNING_SPEC) and tuning_page.PAGE["Robots and mmWave"].keys().isdisjoint(SETTINGS)
+        await pitterpatter._cycle_once(hass)
+        assert pitterpatter._push_payload(hass)["radar_targets"] == []
         for conn in await _commands(hass):
-            assert conn.results == [] and conn.errors == [(1, "sextant_error", "Sextant: Radar is not installed, or not running")]
+            assert conn.results == [] and conn.errors == [(1, "pitterpatter_error", "PitterPatter: Radar is not installed, or not running")]
 
         # The panel's save sends the floor it was given, with another thing changed.
         layout = copy.deepcopy(storage.get_layout(hass))
         layout["floor"][0]["zones"][0]["cords"][2] = {"x": 900, "y": 1000}
         conn = _Conn()
-        await ws.ws_layout_save(hass, conn, {"id": 2, "type": "sextant/layout/save", "layout": layout})
+        await ws.ws_layout_save(hass, conn, {"id": 2, "type": "pitterpatter/layout/save", "layout": layout})
         assert conn.errors == []
         drawn = drawn_page(hass)
         assert await tuning_page_sends(hass, drawn, {"zone_switch_secs": 12.0}) == {**TUNED, "zone_switch_secs": 12.0}
         await house.core_down()
-        hass.data["sextant"].pop("layout", None)   # a restart reads the file
+        hass.data["pitterpatter"].pop("layout", None)   # a restart reads the file
         await house.core_up()
         after = storage.get_layout(hass)
         assert after["floor"][0]["radars"] == _stored()["floor"][0]["radars"]
@@ -99,21 +99,21 @@ def test_a_house_without_the_add_on_cycles_keeps_what_is_stored_and_is_told(hous
     asyncio.run(go())
 
 
-@pytest.mark.parametrize("owner", ["sextant", ADDON_RADAR])
+@pytest.mark.parametrize("owner", ["pitterpatter", ADDON_RADAR])
 def test_the_core_makes_no_untracked_sensor_and_leaves_its_registry_entry_alone(tmp_path, monkeypatch, owner):
     hass = _hass(tmp_path)[0]
     registry = sensor.er.async_get(hass)
-    old = registry.add(UNTRACKED_ENTITY_ID, owner, "sextant_untracked_people", None)
+    old = registry.add(UNTRACKED_ENTITY_ID, owner, "pitterpatter_untracked_people", None)
     monkeypatch.setattr(sensor, "get_filtered_entities", lambda _hass: [])
     hass.bus.async_listen = lambda *_a: lambda: None
     added = []
     entry = types.SimpleNamespace(entry_id="core", options={}, async_on_unload=lambda f: None)
     run(sensor.async_setup_entry(hass, entry, lambda new, *_a, **_k: added.extend(new)))
-    assert added and UNTRACKED_ENTITY_ID not in [e.entity_id for e in added] and UNTRACKED_ENTITY_ID not in hass.data["sextant_sensors"]
+    assert added and UNTRACKED_ENTITY_ID not in [e.entity_id for e in added] and UNTRACKED_ENTITY_ID not in hass.data["pitterpatter_sensors"]
     for _ in range(2):   # what is gone twice over is swept
         sensor.prune_sensors_for_untracked(hass, {"phone"})
     assert registry.entities[UNTRACKED_ENTITY_ID] is old and old.platform == owner
-    run(api.SextantApi(hass).release_entities([UNTRACKED_ENTITY_ID]))   # as the add-on asks before it takes the entry
+    run(api.PitterPatterApi(hass).release_entities([UNTRACKED_ENTITY_ID]))   # as the add-on asks before it takes the entry
     assert registry.entities[UNTRACKED_ENTITY_ID] is old
 
 
@@ -125,11 +125,11 @@ def test_the_published_add_on_is_served_all_it_uses(house):  # noqa: F811
         assert house.running() == ["add-on"]
         assert {kind for addon, kind, _ in api.addon_hooks(house.hass) if addon == ADDON_RADAR} == {
             "adjust_fix", "forget", "floor_moved", "payload"}
-        assert all(ADDON_RADAR in sextant._engine.hooks[kind] for kind in ("adjust_fix", "forget", "floor_moved", "payload"))
+        assert all(ADDON_RADAR in pitterpatter._engine.hooks[kind] for kind in ("adjust_fix", "forget", "floor_moved", "payload"))
         for conn in await _commands(house.hass):
             assert conn.errors == [] and len(conn.results) == 1
         # Its release registers no settings: the core declares them for it.
-        assert SETTINGS.items() <= sextant.TUNING_SPEC.items() and list(tuning_page.PAGE["Robots and mmWave"]) == list(SETTINGS)
+        assert SETTINGS.items() <= pitterpatter.TUNING_SPEC.items() and list(tuning_page.PAGE["Robots and mmWave"]) == list(SETTINGS)
         assert api.get(house.hass).tuning("mmwave_tick_s") == 0.5
         a_later_release = api.get(house.hass).register_tuning(ADDON_RADAR, [
             ("Robots and mmWave", None, {"mmwave_tick_s": ((1.0, float, 0.2, 15.0), "Read", "how often")})])
@@ -147,20 +147,20 @@ def test_an_add_on_that_is_there_and_not_running_is_waited_for(house, disabled):
     hass = house.hass
 
     async def go():
-        hass.data["sextant"] = {}
+        hass.data["pitterpatter"] = {}
         await storage.save_layout(hass, _stored())
         await house.core_up()
         house.install()
         house.entry.disabled_by, house.entry.state = disabled, ConfigEntryState.NOT_LOADED
-        assert house.running() == [] and SETTINGS.keys() <= set(sextant.TUNING_SPEC)
-        await sextant._cycle_once(hass)
-        assert sextant._push_payload(hass)["radar_targets"] == []
+        assert house.running() == [] and SETTINGS.keys() <= set(pitterpatter.TUNING_SPEC)
+        await pitterpatter._cycle_once(hass)
+        assert pitterpatter._push_payload(hass)["radar_targets"] == []
         for conn in await _commands(hass):
-            assert conn.errors == [(1, "sextant_error", "Sextant: Radar is not installed, or not running")]
+            assert conn.errors == [(1, "pitterpatter_error", "PitterPatter: Radar is not installed, or not running")]
         await house.core_down()
-        hass.data["sextant_radar_rooms"] = {OFFICE: {"count": 1, "held": 0}}
+        hass.data["pitterpatter_radar_rooms"] = {OFFICE: {"count": 1, "held": 0}}
         await house.core_up()
-        assert bool(hass.data.get("sextant_radar_rooms")) is not bool(disabled), "a late one's last word is kept a while"
+        assert bool(hass.data.get("pitterpatter_radar_rooms")) is not bool(disabled), "a late one's last word is kept a while"
         assert MOVED not in issues(hass)
         await house.core_down()
 
@@ -168,8 +168,8 @@ def test_an_add_on_that_is_there_and_not_running_is_waited_for(house, disabled):
 
 
 def test_forgetting_a_thing_forgets_its_declined_pins(monkeypatch):
-    monkeypatch.setattr(sextant, "_auto_pin_declined", {"phone": [{}], "watch": [{}]})
-    sextant._forget_thing_state("phone")
-    assert sextant._auto_pin_declined == {"watch": [{}]}
-    sextant._set_truth_marks([])
-    assert sextant._auto_pin_declined == {}
+    monkeypatch.setattr(pitterpatter, "_auto_pin_declined", {"phone": [{}], "watch": [{}]})
+    pitterpatter._forget_thing_state("phone")
+    assert pitterpatter._auto_pin_declined == {"watch": [{}]}
+    pitterpatter._set_truth_marks([])
+    assert pitterpatter._auto_pin_declined == {}

@@ -1,7 +1,7 @@
-// The Sextant conditional card's model, on the shapes Sextant's sensors really have.
+// The PitterPatter conditional card's model, on the shapes PitterPatter's sensors really have.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { personForUser, placeOf, shows, testsPlace, choices } from "../../custom_components/sextant/frontend/sextant-conditional.js";
+import { personForUser, placeOf, shows, testsPlace, choices } from "../../custom_components/pitterpatter/frontend/pitterpatter-conditional.js";
 
 const st = (state, attributes) => ({ state, attributes });
 const states = {
@@ -9,11 +9,11 @@ const states = {
   "person.michelle_bauer": st("home", { user_id: "u-michelle", friendly_name: "Michelle Bauer" }),
   "person.sherry_wayne": st("not_home", { friendly_name: "Sherry Wayne" }),
   "person.meg": st("home", { friendly_name: "Meg" }),
-  "sensor.david_coulson_sextant_person_location": st("Home Theater", { kind: "room", room: "Home Theater", floor: "Basement", presence: "here" }),
-  "sensor.michelle_bauer_sextant_person_location": st("away", { kind: "zone", room: "unknown", floor: "unknown", presence: "away" }),
-  "sensor.meg_sextant_pet_location": st("Meg's Cafe", { kind: "spot", room: "Catwalk", floor: "Second Floor" }),
-  "binary_sensor.kitchen_sextant_occupancy": st("off", { room: "Kitchen", floor: "Ground Floor" }),
-  "binary_sensor.home_theater_sextant_occupancy": st("on", { room: "Home Theater", floor: "Basement" }),
+  "sensor.david_coulson_pitterpatter_person_location": st("Home Theater", { kind: "room", room: "Home Theater", floor: "Basement", presence: "here" }),
+  "sensor.michelle_bauer_pitterpatter_person_location": st("away", { kind: "zone", room: "unknown", floor: "unknown", presence: "away" }),
+  "sensor.meg_pitterpatter_pet_location": st("Meg's Cafe", { kind: "spot", room: "Catwalk", floor: "Second Floor" }),
+  "binary_sensor.kitchen_pitterpatter_occupancy": st("off", { room: "Kitchen", floor: "Ground Floor" }),
+  "binary_sensor.home_theater_pitterpatter_occupancy": st("on", { room: "Home Theater", floor: "Basement" }),
 };
 
 test("the viewer's person comes from the user id", () => {

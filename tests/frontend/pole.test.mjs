@@ -1,7 +1,7 @@
-// Room label placement: the pole of inaccessibility (sextant-map.js). Run: node --test tests/frontend
+// Room label placement: the pole of inaccessibility (pitterpatter-map.js). Run: node --test tests/frontend
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { polygonPole, polygonCentroid, pointInPolygon } from "../../custom_components/sextant/frontend/sextant-map.js";
+import { polygonPole, polygonCentroid, pointInPolygon } from "../../custom_components/pitterpatter/frontend/pitterpatter-map.js";
 
 const P = (pts) => pts.map(([x, y]) => ({ x, y }));
 const wallDistance = (p, pts) => {

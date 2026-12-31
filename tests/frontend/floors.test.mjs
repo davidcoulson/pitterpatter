@@ -1,7 +1,7 @@
 // Floors in the order a reader expects for each place they are shown.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sortFloors } from "../../custom_components/sextant/frontend/sextant-floors.js";
+import { sortFloors } from "../../custom_components/pitterpatter/frontend/pitterpatter-floors.js";
 
 const FLOORS = [
   { name: "Ground Floor", level: 0 },

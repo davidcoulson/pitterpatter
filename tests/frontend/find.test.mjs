@@ -1,7 +1,7 @@
-// Type-to-find in device pickers (optionMatches, sextant-find.js). Run: node --test tests/frontend/*.test.mjs
+// Type-to-find in device pickers (optionMatches, pitterpatter-find.js). Run: node --test tests/frontend/*.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { optionMatches, optionMatcher } from "../../custom_components/sextant/frontend/sextant-find.js";
+import { optionMatches, optionMatcher } from "../../custom_components/pitterpatter/frontend/pitterpatter-find.js";
 
 const apollo = { value: "d1", label: "Apollo R_PRO-1 eeec00 · R-PRO-1-W", find: "AA:BB:CC:EE:EC:00" };
 const puck = { value: "d2", label: "Flex Puck · Respeaker XVF3800 Satellite", find: "30:30:f9:f5:ef:f0" };

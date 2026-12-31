@@ -2,7 +2,7 @@
 
 The log has no Kalman covariance, so the filter's uncertainty is stood in for by a circle of
 sigma_k * rms_m; the first run checks how well that reproduces the published rooms at the live settings.
-usage: replay_rooms.py <sextant __init__.py> <layout.json> <log dir>
+usage: replay_rooms.py <pitterpatter __init__.py> <layout.json> <log dir>
 """
 import ast, glob, gzip, json, math, runpy, sys, types, statistics
 import numpy as np

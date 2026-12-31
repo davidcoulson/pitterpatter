@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   release-zip:
-    name: Build and attach sextant.zip
+    name: Build and attach pitterpatter.zip
     runs-on: ubuntu-latest
     permissions:
       contents: write   # to attach the zip
@@ -24,18 +24,18 @@ jobs:
         run: |
           version="${TAG#v}"
           [[ "$version" =~ ^[0-9]+(\.[0-9]+)+$ ]] || { echo "Release tag $TAG is not a version"; exit 1; }
-          cd custom_components/sextant
+          cd custom_components/pitterpatter
           jq --arg v "$version" '.version = $v' manifest.json > manifest.json.tmp && mv manifest.json.tmp manifest.json
-          sed -i "s/^export const VERSION = \".*\";/export const VERSION = \"${version}\";/" frontend/sextant-version.js
+          sed -i "s/^export const VERSION = \".*\";/export const VERSION = \"${version}\";/" frontend/pitterpatter-version.js
           grep -q "\"version\": \"${version}\"" manifest.json
-          grep -q "^export const VERSION = \"${version}\";" frontend/sextant-version.js
+          grep -q "^export const VERSION = \"${version}\";" frontend/pitterpatter-version.js
 
-      - name: Create sextant.zip
+      - name: Create pitterpatter.zip
         run: |
-          cd custom_components/sextant
-          zip -r "$GITHUB_WORKSPACE/sextant.zip" . -x '*/__pycache__/*' '__pycache__/*'
+          cd custom_components/pitterpatter
+          zip -r "$GITHUB_WORKSPACE/pitterpatter.zip" . -x '*/__pycache__/*' '__pycache__/*'
 
-      - name: Upload sextant.zip to release
+      - name: Upload pitterpatter.zip to release
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
-          files: sextant.zip
+          files: pitterpatter.zip

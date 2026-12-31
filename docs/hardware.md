@@ -1,15 +1,15 @@
-[Sextant](../README.md) › Hardware
+[PitterPatter](../README.md) › Hardware
 
 # Hardware
 
-Sextant wants many proxies. Three per floor is the floor, not the target,
+PitterPatter wants many proxies. Three per floor is the floor, not the target,
 and the difference between a room fix and a spot fix is usually one more
 proxy in the right place. That runs into a practical problem: a purpose-
 built BLE proxy is a box with a wall wart, and nobody wants twenty of those.
 
 The way out is that every room already has mains-powered devices screwed into
 the walls. This page is about turning those into proxies. None of it is
-required to run Sextant, and none of it is Sextant's code - it is what the
+required to run PitterPatter, and none of it is PitterPatter's code - it is what the
 test-bed house actually does, written down because the question comes up.
 
 > **Mains voltage, and a soldering iron inside a device that plugs into it.**
@@ -117,7 +117,7 @@ each node includes the same BLE package, which sets:
   That window is airtime taken from WiFi, and it is the knob to turn down
   first if a node becomes unstable.
 - **An iBeacon advertisement**, every 500 to 1000 ms. This is what makes
-  [calibration](https://github.com/davidcoulson/sextant-calibration) possible: the proxies range each other, and
+  [calibration](https://github.com/davidcoulson/pitterpatter-calibration) possible: the proxies range each other, and
   comparing those proxy-to-proxy distances against their placed positions is
   what exposes each proxy's error. A proxy that does not beacon is a
   proxy calibration cannot measure.
@@ -127,6 +127,6 @@ each node includes the same BLE package, which sets:
 ## Choosing where they go
 
 Placement beats hardware. The **Advice** page (with the add-on
-[Sextant: Lab](https://github.com/davidcoulson/sextant-lab)) ranks rooms by how
+[PitterPatter: Lab](https://github.com/davidcoulson/pitterpatter-lab)) ranks rooms by how
 badly their proxies serve them and says where one more would help, which is
 a better guide than adding another outlet to a room that already has three.

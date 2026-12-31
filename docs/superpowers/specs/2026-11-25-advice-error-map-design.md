@@ -18,7 +18,7 @@ averages a bad half of a big room into one median; a map shows which half.
 - A per-floor map at the top of the Advice page: every half-metre square
   coloured by the **predicted** position error, green (under 1 m) to red
   (4 m and over), with a legend `<1 m, 2 m, 3 m, 4 m+`.
-- **Purple squares** where Sextant has **measured** a consistently bad
+- **Purple squares** where PitterPatter has **measured** a consistently bad
   spot, drawn in the plan like the heat (no icons). Clicking one shows the
   evidence: what was seen, how often, over how long.
 - **Stars** at up to two wall spots per floor where one more proxy cuts the
@@ -27,7 +27,7 @@ averages a bad half of a big room into one median; a map shows which half.
   starred proxies were installed.
 - Clicking a room shows the numbers its Advice row already has (issue,
   self-test median, third-proxy distance, time here, bounces, note).
-- Admin-only, like the rest of the Advice page: `sextant/advice` is
+- Admin-only, like the rest of the Advice page: `pitterpatter/advice` is
   `require_admin` because it is a heavy job (commit 8c0917c, "Require admin
   on heavy jobs"), and the map rides on it. (Builder's call; see the
   calls list at the end.)
@@ -63,7 +63,7 @@ averages a bad half of a big room into one median; a map shows which half.
 
 ## How it works
 
-### Prediction (pure module `custom_components/sextant/error_map.py`)
+### Prediction (pure module `custom_components/pitterpatter/error_map.py`)
 
 Port of Hogster/BPS `custom_components/bps/placement.py` (MIT; keep the
 attribution in the module docstring), adapted:
@@ -121,7 +121,7 @@ setting. Weights come from the same history, not from `room_usage`.
 
 ### Server
 
-`sextant/advice` grows `maps` and `model`, computed in the executor after
+`pitterpatter/advice` grows `maps` and `model`, computed in the executor after
 `advise()` (the pin re-solves are awaited before it): `model: {a, b,
 pairs, calibrated}` once, and `maps: {floor name: {grid: {x0, y0, step,
 w, h} in plan px, err: [metres rounded to 0.1, row-major, null outside
@@ -137,11 +137,11 @@ adds one proxy at a time and may find no gain. Then `stars` is empty and
 
 ### Frontend
 
-- Advice page (`sextant-health.js`, `_renderAdvice`): a floor switcher (today's floor order, worst first) above a
-  `SextantMap` embedded the way `sextant-map-card.js` does it (canvas,
+- Advice page (`pitterpatter-health.js`, `_renderAdvice`): a floor switcher (today's floor order, worst first) above a
+  `PitterPatterMap` embedded the way `pitterpatter-map-card.js` does it (canvas,
   `setFloor`, `destroy` on teardown). The room table stays below.
 - A new map layer for the error grid, a sibling of `buildWifiRaster` and
-  `_drawWifiHeat` in `sextant-map.js` (bilinear upsampling, clipped to room
+  `_drawWifiHeat` in `pitterpatter-map.js` (bilinear upsampling, clipped to room
   polygons; that one is hard-wired to dBm, so share what is shared rather
   than fake an access point): hue 120 to 0 over
   0.5..4 m, about 55% opacity. Purple squares and numbered stars drawn on
@@ -159,7 +159,7 @@ adds one proxy at a time and may find no gain. Then `stars` is empty and
   the field (centre of a square of proxies beats one-sided; under 3
   proxies hits the cap), the stars (an empty corner gets the pick; weight
   moves it), and each purple detector including the "consistently" rule.
-- `sextant/advice` returns `maps`; existing advice tests still pass.
+- `pitterpatter/advice` returns `maps`; existing advice tests still pass.
 - Heat layer, purple, stars, legend, toggle and click cards on the Advice
   page; a node test for the colour bins if the colour function is pure.
 - `docs/advice.md` gains an "Error map" section and a screenshot.
@@ -175,7 +175,7 @@ adds one proxy at a time and may find no gain. Then `stars` is empty and
 ## Calls made without David (check these)
 
 1. The map is admin-only, like the rest of Advice, because the analysis is
-   a heavy job. Opening it to every user means opening `sextant/advice`.
+   a heavy job. Opening it to every user means opening `pitterpatter/advice`.
 2. Two sets of suggestions: the map's stars (model, per floor) and the room
    table's spots (rules, per room) both stay. The table is untouched.
 3. Pins count as purple from one cheap re-solve per pin.

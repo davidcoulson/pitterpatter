@@ -1,9 +1,9 @@
-"""sextant.get_map (export.py): the plan and who is where, in metres."""
+"""pitterpatter.get_map (export.py): the plan and who is where, in metres."""
 import types
 
 import pytest
 
-from sextant import export
+from pitterpatter import export
 
 
 def rect(name, x0, y0, x1, y1, **extra):
@@ -102,8 +102,8 @@ def test_a_legacy_rectangle_is_ordered_around_its_centre():
 
 def test_people_from_states_reads_the_person_and_pet_sensors():
     states = {
-        "sensor.alex_sextant_person_location": types.SimpleNamespace(state="Table", attributes={"floor": "Ground", "room": "Kitchen", "spot": "Table", "presence": "here", "via": "phone", "source": "ble"}),
-        "sensor.meg_sextant_pet_location": types.SimpleNamespace(state="Hall", attributes={"floor": "Ground", "room": "Hall", "spot": None, "presence": "quiet", "via": "cat_tag"}),
+        "sensor.alex_pitterpatter_person_location": types.SimpleNamespace(state="Table", attributes={"floor": "Ground", "room": "Kitchen", "spot": "Table", "presence": "here", "via": "phone", "source": "ble"}),
+        "sensor.meg_pitterpatter_pet_location": types.SimpleNamespace(state="Hall", attributes={"floor": "Ground", "room": "Hall", "spot": None, "presence": "quiet", "via": "cat_tag"}),
         "person.alex": types.SimpleNamespace(state="home", attributes={"friendly_name": "Alex C"}),
     }
     out = export.people_from_states(states.get, layout())

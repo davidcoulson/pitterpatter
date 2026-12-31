@@ -12,7 +12,7 @@ globalThis.ResizeObserver = class { observe() {} disconnect() {} };
 globalThis.requestAnimationFrame = () => 0;
 globalThis.cancelAnimationFrame = () => {};
 globalThis.window = globalThis.window || { devicePixelRatio: 1 };
-const { SextantMap } = await import("../../custom_components/sextant/frontend/sextant-map.js");
+const { PitterPatterMap } = await import("../../custom_components/pitterpatter/frontend/pitterpatter-map.js");
 
 function fakeCanvas() {
   const ctx = new Proxy({}, { get: () => () => ({ addColorStop() {} }), set: () => true });
@@ -32,7 +32,7 @@ const rect = (x0, y0, x1, y1) => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y
 
 function editMap(remarks) {
   const changes = [];
-  const map = new SextantMap(fakeCanvas(), { onChange: (kind, index) => changes.push([kind, index]) });
+  const map = new PitterPatterMap(fakeCanvas(), { onChange: (kind, index) => changes.push([kind, index]) });
   map.floor = {
     name: "Second Floor", scale: 100, receivers: [], zones: [],
     subzones: [
@@ -77,7 +77,7 @@ test("the second note on a floor leaves the second spot alone too", () => {
 
 test("destroy takes the canvas listeners off again", () => {
   const canvas = fakeCanvas();
-  const map = new SextantMap(canvas, {});
+  const map = new PitterPatterMap(canvas, {});
   assert.ok(canvas.listeners.size > 0);
   map.destroy();
   assert.equal(canvas.listeners.size, 0);

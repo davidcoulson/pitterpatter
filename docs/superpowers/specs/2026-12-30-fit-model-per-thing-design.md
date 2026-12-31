@@ -11,7 +11,7 @@ it published for that pet, and keep the rest as they are. This is the first of t
 ## The setting
 
 `thing_fit_models: {thing: "3d"}` in the layout; a thing that is not in it is on **standard**. Set on the Edit page with a thing's
-other settings, and by `sextant/thing/tune` (`fit_model`: `standard`, `3d` or null).
+other settings, and by `pitterpatter/thing/tune` (`fit_model`: `standard`, `3d` or null).
 
 ## What a thing on 3D gets
 
@@ -68,16 +68,16 @@ same filter, odds and room election. The shadow is made again as a copy of the l
 Everywhere a person reads one, a model goes by its own name: **Standard**, **Tie-breaker**, **Raw 3D**, **Barometer**, and the
 published one has "(published)" after it.
 
-In what is stored, `published` and `shadow` keep their meaning (what Sextant showed, and the other of the two), and a field `model`
+In what is stored, `published` and `shadow` keep their meaning (what PitterPatter showed, and the other of the two), and a field `model`
 says which model was published: `"3d"`, the tie-breaker; **absent, the standard one**. That is how all that was stored before this
 is read, and it is right: only the standard model has been published until now. The field is on the election log's rows, the card's
-answers and their log lines, the answers to a question and the questions, and the event `sextant_shadow_disagrees`. The card sends
+answers and their log lines, the answers to a question and the questions, and the event `pitterpatter_shadow_disagrees`. The card sends
 back the `model` it was showing, as it does the answers. A cycle fitted the standard way is recorded as standard.
 
 Counts: `published_*` and `shadow_*` stay as they are, and `standard_*` and `tie_breaker_*` count per model across a switch. The
 card's own line shows the counts per model.
 
-`sensor.<thing>_sextant_tie_breaker_floor` stays the tie-breaker's floor: for a thing on 3D it is the published one.
+`sensor.<thing>_pitterpatter_tie_breaker_floor` stays the tie-breaker's floor: for a thing on 3D it is the published one.
 
 ## The election log
 

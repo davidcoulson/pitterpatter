@@ -1,8 +1,8 @@
-[Sextant](../README.md) › Bermuda
+[PitterPatter](../README.md) › Bermuda
 
 # Bermuda
 
-![The Bermuda page: Bermuda's global options, Find My accessories and the Tiles card](../img/screenshots/sextant-bermuda.png)
+![The Bermuda page: Bermuda's global options, Find My accessories and the Tiles card](../img/screenshots/pitterpatter-bermuda.png)
 
 Bermuda's global options (reference power, attenuation, max area radius,
 max velocity, not-home timeout, update interval, smoothing samples, scanner
@@ -60,6 +60,6 @@ heard list labels other Apple adverts by type so you can tell AirPods from
 an iPhone from a Find My tag before tracking anything.
 
 Bermuda's own *Select Devices* list skips Private BLE devices on purpose, so
-a phone added by its IRK (through Home Assistant's form or Sextant's
+a phone added by its IRK (through Home Assistant's form or PitterPatter's
 Things → Add, which runs the same one) will not be in it. That is expected:
-if the phone has a position in Sextant, it is being tracked.
+if the phone has a position in PitterPatter, it is being tracked.

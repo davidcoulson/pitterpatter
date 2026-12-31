@@ -1,4 +1,4 @@
-"""sextant/thing/forget: a thing whose identity has gone stops haunting the list.
+"""pitterpatter/thing/forget: a thing whose identity has gone stops haunting the list.
 
 Two zombie Tiles and a pre-IRK-swap phone lived on as "away" rows for ever,
 held only by their entries in the layout's thing_* maps (the Live page lists
@@ -6,10 +6,10 @@ every key of thing_classes), with nothing in the UI able to remove them.
 """
 import asyncio
 
-import sextant
-from sextant import ws
-from sextant import storage as st
-from sextant import bermuda_source
+import pitterpatter
+from pitterpatter import ws
+from pitterpatter import storage as st
+from pitterpatter import bermuda_source
 from conftest import make_hass
 
 
@@ -42,16 +42,16 @@ def _hass(tmp_path, monkeypatch, tracked_slugs):
 
     async def _noop(h):
         return None
-    monkeypatch.setattr(sextant, "_save_runtime", _noop)
-    sextant._last_seen["tile_dead"] = {"zone": "Office", "updated": 1.0}
-    sextant._last_seen["tile_live"] = {"zone": "Office", "updated": 2.0}
-    sextant._engine.zone_state["tile_dead"] = {"zone": "Office"}
+    monkeypatch.setattr(pitterpatter, "_save_runtime", _noop)
+    pitterpatter._last_seen["tile_dead"] = {"zone": "Office", "updated": 1.0}
+    pitterpatter._last_seen["tile_live"] = {"zone": "Office", "updated": 2.0}
+    pitterpatter._engine.zone_state["tile_dead"] = {"zone": "Office"}
     return hass
 
 
 def _forget(hass, ent):
     conn = _Conn()
-    run(ws.ws_thing_forget(hass, conn, {"id": 1, "type": "sextant/thing/forget", "entity": ent}))
+    run(ws.ws_thing_forget(hass, conn, {"id": 1, "type": "pitterpatter/thing/forget", "entity": ent}))
     assert not conn.errors, conn.errors
     return conn.results[0][1]
 
@@ -64,7 +64,7 @@ def test_a_dead_identity_is_purged_from_every_thing_map(tmp_path, monkeypatch):
     lay = st.get_layout(hass)
     assert "tile_dead" not in lay["thing_names"] and "tile_dead" not in lay["thing_classes"]
     assert lay["thing_names"]["tile_live"] == "Office Tile", "the live twin keeps its name"
-    assert "tile_dead" not in sextant._last_seen and "tile_dead" not in sextant._engine.zone_state
+    assert "tile_dead" not in pitterpatter._last_seen and "tile_dead" not in pitterpatter._engine.zone_state
 
 
 def test_a_tracked_thing_that_is_only_away_keeps_its_settings(tmp_path, monkeypatch):
@@ -74,7 +74,7 @@ def test_a_tracked_thing_that_is_only_away_keeps_its_settings(tmp_path, monkeypa
     assert r["settings_dropped"] == []
     lay = st.get_layout(hass)
     assert lay["thing_names"]["tile_live"] == "Office Tile"
-    assert "tile_live" not in sextant._last_seen, "but its remembered sighting is gone"
+    assert "tile_live" not in pitterpatter._last_seen, "but its remembered sighting is gone"
 
 
 def test_the_pre_swap_phone_goes_from_owners_too(tmp_path, monkeypatch):
@@ -86,7 +86,7 @@ def test_the_pre_swap_phone_goes_from_owners_too(tmp_path, monkeypatch):
 
 
 def test_forgetting_is_a_save_so_it_leaves_a_snapshot(tmp_path, monkeypatch):
-    from sextant import snapshots
+    from pitterpatter import snapshots
     hass = _hass(tmp_path, monkeypatch, tracked_slugs=[])
     _forget(hass, "tile_dead")
     assert run(snapshots.listing(hass)), "the plan before the forget is kept"
@@ -95,19 +95,19 @@ def test_forgetting_is_a_save_so_it_leaves_a_snapshot(tmp_path, monkeypatch):
 def test_an_empty_name_is_refused(tmp_path, monkeypatch):
     hass = _hass(tmp_path, monkeypatch, tracked_slugs=[])
     conn = _Conn()
-    run(ws.ws_thing_forget(hass, conn, {"id": 1, "type": "sextant/thing/forget", "entity": "  "}))
+    run(ws.ws_thing_forget(hass, conn, {"id": 1, "type": "pitterpatter/thing/forget", "entity": "  "}))
     assert conn.errors
 
 
 def test_a_thing_gone_quiet_keeps_its_radar_pin_times(tmp_path, monkeypatch):
     hass = _hass(tmp_path, monkeypatch, tracked_slugs=["tile_live"])
     told = []
-    monkeypatch.setitem(sextant._engine.hooks["forget"], "test", lambda ent: told.append((ent, ent in sextant._last_seen)))
-    monkeypatch.setattr(sextant, "apitricords", [{"ent": "tile_live", "updated": 1.0}])
-    monkeypatch.setitem(sextant._auto_pin_declined, "tile_live", [{}])
-    run(sextant.prune_stale_positions(sextant._engine, hass))
-    assert sextant.apitricords == [], "it went quiet"
-    assert told == [] and "tile_live" in sextant._auto_pin_declined
+    monkeypatch.setitem(pitterpatter._engine.hooks["forget"], "test", lambda ent: told.append((ent, ent in pitterpatter._last_seen)))
+    monkeypatch.setattr(pitterpatter, "apitricords", [{"ent": "tile_live", "updated": 1.0}])
+    monkeypatch.setitem(pitterpatter._auto_pin_declined, "tile_live", [{}])
+    run(pitterpatter.prune_stale_positions(pitterpatter._engine, hass))
+    assert pitterpatter.apitricords == [], "it went quiet"
+    assert told == [] and "tile_live" in pitterpatter._auto_pin_declined
     _forget(hass, "tile_live")
     assert told == [("tile_live", False)], "once the core has forgotten it"
-    assert "tile_live" not in sextant._auto_pin_declined
+    assert "tile_live" not in pitterpatter._auto_pin_declined

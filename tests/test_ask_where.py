@@ -1,4 +1,4 @@
-"""sextant.ask_where and answer_where: an automation asks what the feedback card asks, and its answers are counted apart."""
+"""pitterpatter.ask_where and answer_where: an automation asks what the feedback card asks, and its answers are counted apart."""
 import json
 import types
 from pathlib import Path
@@ -6,9 +6,9 @@ from pathlib import Path
 import pytest
 from homeassistant.exceptions import HomeAssistantError, Unauthorized
 
-import sextant
-from sextant import election_log, feedback, shadow, storage, ws
-from sextant.sensor import remove_sensors_for_things
+import pitterpatter
+from pitterpatter import election_log, feedback, shadow, storage, ws
+from pitterpatter.sensor import remove_sensors_for_things
 from test_feedback import DOG, FOYER, GROUND, LAYOUT, MORNING, NOW, OFFICE, OUTSIDE, _get, _hear, _lay, _says, _tap, house, run  # noqa: F401 - house is a fixture
 
 TABLE = json.loads((Path(__file__).parent / "feedback_answers.json").read_text())
@@ -20,7 +20,7 @@ def actions(house):
     hass, runner, clock = house
     handlers = {}
     hass.services = types.SimpleNamespace(async_register=lambda _domain, name, handler, schema=None, **_kw: handlers.__setitem__(name, handler))
-    sextant._register_calibration_services(hass)
+    pitterpatter._register_calibration_services(hass)
 
     async def get_user(user_id):
         return {"boss": types.SimpleNamespace(is_admin=True), "guest": types.SimpleNamespace(is_admin=False)}.get(user_id)
@@ -106,7 +106,7 @@ def test_an_answer_goes_with_the_thing_that_was_asked_about(actions):
     """Set up for two, either could answer what the other was asked."""
     call, runner, _clock, hass = actions
     _hear(runner, "watch", {"published": OFFICE})
-    _says(hass, "sensor.david_sextant_person_location", via="watch", source="ble", presence="here")
+    _says(hass, "sensor.david_pitterpatter_person_location", via="watch", source="ble", presence="here")
     collar, david = (call("ask_where", thing=thing)["question"] for thing in ("collar", "person.david"))
     for question, thing in ((david, "collar"), (collar, "watch"), (collar, "person.david"), (collar, "person.other")):
         with pytest.raises(HomeAssistantError, match="not about"):
@@ -213,7 +213,7 @@ def test_there_is_no_question_about_a_thing_the_card_has_no_button_for(actions, 
     call, runner, _clock, _hass = actions
     _hear(runner, "collar", DOG, NOW - 400)
     if seen:
-        monkeypatch.setattr(sextant, "_last_seen", {"collar": {"updated": NOW - seen}})
+        monkeypatch.setattr(pitterpatter, "_last_seen", {"collar": {"updated": NOW - seen}})
     asked = call("ask_where", thing="collar")
     assert (asked["question"], asked["answers"], asked["word"], asked["expires"], asked["expires_in"]) == (None, [], word, None, None)
     assert runner.feedback.questions == {}
@@ -223,7 +223,7 @@ def test_a_person_is_asked_about_through_the_thing_that_speaks_for_them(actions)
     call, runner, _clock, hass = actions
     _hear(runner, "watch", {"published": OFFICE})
     _hear(runner, "phone", {"published": FOYER})
-    _says(hass, "sensor.david_sextant_person_location", via="watch", source="ble", presence="here")
+    _says(hass, "sensor.david_pitterpatter_person_location", via="watch", source="ble", presence="here")
     asked = call("ask_where", thing="person.david")
     assert (asked["thing"], asked["person"], asked["name"], [a["label"] for a in asked["answers"]]) == ("watch", "person.david", "David", ["Office"])
     call("answer_where", question=asked["question"], thing="person.david", answer="1")
@@ -234,7 +234,7 @@ def test_a_person_is_asked_about_through_the_thing_that_speaks_for_them(actions)
 def test_a_person_nothing_speaks_for_is_not_asked_about(actions, tracker, word):
     call, runner, _clock, hass = actions
     _hear(runner, "phone", {"published": FOYER})   # left at home: the card has its line, and it does not say where they are
-    _says(hass, "device_tracker.david_sextant", tracker)
+    _says(hass, "device_tracker.david_pitterpatter", tracker)
     asked = call("ask_where", thing="person.david")
     assert (asked["question"], asked["thing"], asked["name"], asked["word"], asked["answers"]) == (None, None, "David", word, [])
 
@@ -242,8 +242,8 @@ def test_a_person_nothing_speaks_for_is_not_asked_about(actions, tracker, word):
 @pytest.mark.parametrize(("tracker", "word"), [("not_home", "away"), ("home", "not placed")])
 def test_a_person_whose_phone_is_heard_but_not_placed(actions, monkeypatch, tracker, word):
     call, _runner, _clock, hass = actions
-    monkeypatch.setattr(sextant, "_last_seen", {"phone": {"updated": NOW - 3}})
-    _says(hass, "device_tracker.david_sextant", tracker)
+    monkeypatch.setattr(pitterpatter, "_last_seen", {"phone": {"updated": NOW - 3}})
+    _says(hass, "device_tracker.david_pitterpatter", tracker)
     assert call("ask_where", thing="person.david")["word"] == word
 
 
@@ -255,7 +255,7 @@ def test_a_person_with_only_gps_is_known_and_not_asked_about(actions):
 
 
 @pytest.mark.parametrize("thing", ["nobody", "person.nobody"])
-def test_a_thing_sextant_does_not_know_is_an_error(actions, thing):
+def test_a_thing_pitterpatter_does_not_know_is_an_error(actions, thing):
     call, *_ = actions
     with pytest.raises(HomeAssistantError, match=f"does not track.*{thing}"):
         call("ask_where", thing=thing)
@@ -263,7 +263,7 @@ def test_a_thing_sextant_does_not_know_is_an_error(actions, thing):
 
 def test_a_thing_known_but_never_placed_since_the_start_is_no_error(actions):
     call, _runner, _clock, hass = actions
-    hass.data["sextant_sensors"] = {"sensor.phone_sextant_room": object()}
+    hass.data["pitterpatter_sensors"] = {"sensor.phone_pitterpatter_room": object()}
     assert call("ask_where", thing="phone")["word"] == "not heard"
 
 
@@ -282,11 +282,11 @@ def test_its_answers_are_counted_apart_from_the_taps_and_survive_a_restart(actio
     assert (tap["answers"], tap["published"]["room_right"], asked["answers"], asked["published"]["room_wrong"]) == (1, 1, 1, 1)
     assert _get(hass, things=["collar"])["tally"] == tap
     shown = []
-    monkeypatch.setattr(sextant, "update_sextant_sensor_state", lambda _h, _e, state, attrs: shown.append((state, attrs)))
+    monkeypatch.setattr(pitterpatter, "update_pitterpatter_sensor_state", lambda _h, _e, state, attrs: shown.append((state, attrs)))
     runner.show(hass)
     assert shown[0][0] == 0 and (shown[0][1]["card"], shown[0][1]["asked_where"]) == (tap, asked)
     stored = run(storage.load_shadow(hass))
-    assert [len(stored[k]) for k in ("card", "asked_where")] == [1, 1], "a Sextant from before this would take them for taps"
+    assert [len(stored[k]) for k in ("card", "asked_where")] == [1, 1], "a PitterPatter from before this would take them for taps"
     again = shadow.Shadow()
     run(again.load(hass))
     assert (again.feedback.answers, again.feedback.tally, again.feedback.asked) == (runner.feedback.answers, tap, asked)

@@ -4,19 +4,19 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
-import * as settings from "../../custom_components/sextant/frontend/sextant-settings.js";
-import "../../custom_components/sextant/frontend/sextant-option-battery.js";
-import "../../custom_components/sextant/frontend/sextant-option-pressure.js";
-import { slot } from "../../custom_components/sextant/frontend/sextant-addons.js";
+import * as settings from "../../custom_components/pitterpatter/frontend/pitterpatter-settings.js";
+import "../../custom_components/pitterpatter/frontend/pitterpatter-option-battery.js";
+import "../../custom_components/pitterpatter/frontend/pitterpatter-option-pressure.js";
+import { slot } from "../../custom_components/pitterpatter/frontend/pitterpatter-addons.js";
 
-const frontend = (file) => readFileSync(new URL(`../../custom_components/sextant/frontend/${file}`, import.meta.url), "utf8");
+const frontend = (file) => readFileSync(new URL(`../../custom_components/pitterpatter/frontend/${file}`, import.meta.url), "utf8");
 const html = (strings, ...values) => ({ strings, values });
 const toasts = [];
 const ui = {
   uiSelect: (o) => o, uiField: (o) => o, uiSwitch: (o) => o, uiButton: (o) => o,
   callWS: (host, hass, message) => hass.callWS(message), toast: (host, message) => toasts.push(message), fmtNum: String, confirmAsync: async () => true,
 };
-const Page = runInNewContext(frontend("sextant-devices.js").replace(/^import .*;$/gm, "") + "\nSextantDevices;", {
+const Page = runInNewContext(frontend("pitterpatter-devices.js").replace(/^import .*;$/gm, "") + "\nPitterPatterDevices;", {
   ...ui, ...settings, slot, lit: { html, nothing: "" }, ui, html, nothing: "", css: () => "",
   LitElement: class { connectedCallback() {} disconnectedCallback() {} }, customElements: { get: () => true, define() {} },
   window: { addEventListener() {}, removeEventListener() {} }, setInterval: () => 0, clearInterval() {}, setTimeout, clearTimeout,
@@ -57,22 +57,22 @@ test("the fit model is offered once the 3D model is on, or the thing is set to i
   assert.equal(page._pendingTrack.settings.fit_model, "3d");
 });
 
-test("a house with a vacuum and no Sextant: Vacuums is told what places it, where its section would be", () => {
+test("a house with a vacuum and no PitterPatter: Vacuums is told what places it, where its section would be", () => {
   const page = (states, is_admin = true) => said(Object.assign(new Page(), { hass: { user: { is_admin }, states } })._vacuumsHint());
   const rocky = { "vacuum.rocky": { state: "docked" } };
-  assert.match(page(rocky), /Robot vacuums are placed by the add-on .*Sextant: Vacuums/);
+  assert.match(page(rocky), /Robot vacuums are placed by the add-on .*PitterPatter: Vacuums/);
   assert.equal(page({ "light.den": {} }), "");
   assert.equal(page(rocky, false), "");
-  globalThis.sextantAddons = { interface: 1, thingsSections: [{ id: "robots", create: () => ({}) }] };
+  globalThis.pitterpatterAddons = { interface: 1, thingsSections: [{ id: "robots", create: () => ({}) }] };
   assert.equal(page(rocky), "");
-  delete globalThis.sextantAddons;
+  delete globalThis.pitterpatterAddons;
 });
 
 test("the People card says where choosing GPS trackers comes from while nothing registers it", () => {
   const page = Object.assign(new Page(), { hass: { user: { is_admin: true }, states: {} }, data: { layout: { thing_owners: { ph: "person.a", wa: "person.b" } } }, requestUpdate() {} });
   page._people = () => ["person.a", "person.b"];
   const card = () => said(page._renderPeople());
-  assert.equal(card().match(/comes with the Sextant: People add-on/g)?.length, 1, "once, not under each person");
-  globalThis.sextantAddons = { interface: 1, personSections: [{ id: "gps", order: 5, render: () => "the add-on's row" }] };
-  try { assert.doesNotMatch(card(), /comes with the Sextant: People/); } finally { delete globalThis.sextantAddons; }
+  assert.equal(card().match(/comes with the PitterPatter: People add-on/g)?.length, 1, "once, not under each person");
+  globalThis.pitterpatterAddons = { interface: 1, personSections: [{ id: "gps", order: 5, render: () => "the add-on's row" }] };
+  try { assert.doesNotMatch(card(), /comes with the PitterPatter: People/); } finally { delete globalThis.pitterpatterAddons; }
 });

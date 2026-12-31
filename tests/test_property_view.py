@@ -1,8 +1,8 @@
 """The Property view's geometry (property_view.py)."""
 import math
 
-import sextant  # noqa: F401
-from sextant import property_view
+import pitterpatter  # noqa: F401
+from pitterpatter import property_view
 
 S = 100.0
 

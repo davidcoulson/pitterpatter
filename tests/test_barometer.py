@@ -4,8 +4,8 @@ import types
 
 import pytest
 
-import sextant
-from sextant import barometer
+import pitterpatter
+from pitterpatter import barometer
 
 PHONE, HOUSE = "sensor.phone_pressure", "sensor.robot_pressure"
 LEVELS = {"Basement": -2.708, "F": 0.0, "Up": 3.042}   # as metres; +32, 0 and -36 Pa
@@ -202,6 +202,6 @@ def test_it_says_when_there_is_something_to_store(known):
 
 
 def test_the_reference_is_a_sensors_name_or_nothing():
-    assert sextant._coerce_tuning("pressure_reference", HOUSE, None) == HOUSE and sextant._coerce_tuning("pressure_reference", "", None) == ""
+    assert pitterpatter._coerce_tuning("pressure_reference", HOUSE, None) == HOUSE and pitterpatter._coerce_tuning("pressure_reference", "", None) == ""
     for bad in ("light.kitchen", "sensor.", 3, None, ["sensor.a"]):
-        assert sextant._coerce_tuning("pressure_reference", bad, None) is None
+        assert pitterpatter._coerce_tuning("pressure_reference", bad, None) is None

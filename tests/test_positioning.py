@@ -1,4 +1,4 @@
-"""Regression tests for the positioning maths, run against the real `sextant`
+"""Regression tests for the positioning maths, run against the real `pitterpatter`
 module (Home Assistant stubbed by conftest). Covers the pieces most likely to
 regress silently: the trilateration solver, receiver mount-height slant
 correction, 3D calibration ground truth, and the floor hypothesis-competition
@@ -10,9 +10,9 @@ import math
 
 import pytest
 
-import sextant
-from sextant import api as api_mod
-from sextant import calibration as cal_mod
+import pitterpatter
+from pitterpatter import api as api_mod
+from pitterpatter import calibration as cal_mod
 import people_addon
 import pets_addon
 from conftest import make_hass
@@ -30,13 +30,13 @@ def run(coro):
 def test_trilaterate_recovers_known_point():
     d = math.hypot(5, 5)
     pts = [(0, 0, d), (10, 0, d), (0, 10, d)]
-    x, y = sextant.trilaterate(pts)
+    x, y = pitterpatter.trilaterate(pts)
     assert abs(x - 5) < 0.05 and abs(y - 5) < 0.05
 
 
 def test_trilaterate_zero_radius_survives():
     # Regression: a 0 radius must not divide-by-zero and abort the solve.
-    res = sextant.trilaterate([(0, 0, 0.0), (10, 0, 10.0), (0, 10, 10.0)])
+    res = pitterpatter.trilaterate([(0, 0, 0.0), (10, 0, 10.0), (0, 10, 10.0)])
     assert res is not None
 
 
@@ -46,12 +46,12 @@ def test_stable_hint_solves_once_instead_of_the_full_battery():
     d = math.hypot(5, 5)
     pts = [(0, 0, d), (10, 0, d), (0, 10, d)]
     calls = []
-    real_least_squares = sextant.fit_point
+    real_least_squares = pitterpatter.fit_point
     try:
-        sextant.fit_point = lambda *a, **kw: calls.append(1) or real_least_squares(*a, **kw)
-        x, y = sextant.trilaterate(pts, stable_hint=(5.0, 5.0))
+        pitterpatter.fit_point = lambda *a, **kw: calls.append(1) or real_least_squares(*a, **kw)
+        x, y = pitterpatter.trilaterate(pts, stable_hint=(5.0, 5.0))
     finally:
-        sextant.fit_point = real_least_squares
+        pitterpatter.fit_point = real_least_squares
     assert len(calls) == 1
     assert abs(x - 5) < 0.05 and abs(y - 5) < 0.05
 
@@ -62,7 +62,7 @@ def test_stable_hint_falls_back_to_full_battery_when_it_fails():
     were given, not the failed hint solve's own (unreliable) answer."""
     d = math.hypot(5, 5)
     pts = [(0, 0, d), (10, 0, d), (0, 10, d)]
-    real_least_squares = sextant.fit_point
+    real_least_squares = pitterpatter.fit_point
     calls = []
 
     def fake(*a, **kw):
@@ -73,13 +73,13 @@ def test_stable_hint_falls_back_to_full_battery_when_it_fails():
         return r
 
     try:
-        sextant.fit_point = fake
-        x_hint, y_hint = sextant.trilaterate(pts, stable_hint=(5.0, 5.0))
+        pitterpatter.fit_point = fake
+        x_hint, y_hint = pitterpatter.trilaterate(pts, stable_hint=(5.0, 5.0))
     finally:
-        sextant.fit_point = real_least_squares
+        pitterpatter.fit_point = real_least_squares
 
     assert len(calls) > 1  # fell through to the full battery, not just the hint
-    x_plain, y_plain = sextant.trilaterate(pts)
+    x_plain, y_plain = pitterpatter.trilaterate(pts)
     assert abs(x_hint - x_plain) < 1e-6 and abs(y_hint - y_plain) < 1e-6
 
 
@@ -93,8 +93,8 @@ def test_min_weight_radius_tames_a_spuriously_short_reading():
     liar = (100.0, 100.0, 0.01)          # claims the thing is basically on it
     honest = (140.0, 140.0, 20.0)        # 0.5 m at 40 px/m, corroborated
     pts = far + [liar, honest]
-    d_unclamped = math.dist(sextant.trilaterate(pts), truth)
-    d_clamped = math.dist(sextant.trilaterate(pts, min_weight_radius=20.0), truth)
+    d_unclamped = math.dist(pitterpatter.trilaterate(pts), truth)
+    d_clamped = math.dist(pitterpatter.trilaterate(pts, min_weight_radius=20.0), truth)
     assert d_clamped < d_unclamped - 15.0  # the clamp pulls the fit off the liar
 
 
@@ -102,18 +102,18 @@ def test_min_weight_radius_tames_a_spuriously_short_reading():
 # Thing height + slant correction
 # --------------------------------------------------------------------------- #
 def test_thing_height_default_and_override():
-    assert sextant._thing_height({}) == sextant.THING_HEIGHT_M
-    assert sextant._thing_height({"thing_height": 0.3}) == 0.3
-    assert sextant._thing_height({"thing_height": 99}) == sextant.THING_HEIGHT_M  # out of range
+    assert pitterpatter._thing_height({}) == pitterpatter.THING_HEIGHT_M
+    assert pitterpatter._thing_height({"thing_height": 0.3}) == 0.3
+    assert pitterpatter._thing_height({"thing_height": 99}) == pitterpatter.THING_HEIGHT_M  # out of range
 
 
 def test_thing_height_robot_default():
     """A thing classed as a robot vacuum sits on the floor unless a height is set."""
     layout = {"thing_classes": {"robot_x": "robot", "phone": "phone"}, "thing_height": 0.7}
-    assert sextant._thing_height(layout, "robot_x") == sextant.ROBOT_HEIGHT_M
-    assert sextant._thing_height(layout, "phone") == 0.7
+    assert pitterpatter._thing_height(layout, "robot_x") == pitterpatter.ROBOT_HEIGHT_M
+    assert pitterpatter._thing_height(layout, "phone") == 0.7
     layout["thing_heights"] = {"robot_x": 0.4}
-    assert sextant._thing_height(layout, "robot_x") == 0.4   # a set height still wins
+    assert pitterpatter._thing_height(layout, "robot_x") == 0.4   # a set height still wins
 
 
 def _run_radii(state, unit="m", height=None, thing_height=None):
@@ -131,7 +131,7 @@ def _run_radii(state, unit="m", height=None, thing_height=None):
     data = {"floor": [{"name": "F", "scale": SCALE, "receivers": [rec]}]}
     if thing_height is not None:
         data["thing_height"] = thing_height
-    run(sextant.update_receiver_radii(Hass(), {"entity": "phone", "data": data}))
+    run(pitterpatter.update_receiver_radii(Hass(), {"entity": "phone", "data": data}))
     return rec
 
 
@@ -154,7 +154,7 @@ def test_height_underneath_floors_radius_at_min_weight_radius():
     # behind the 1.7.0 regression. Now floored at MIN_WEIGHT_RADIUS_M (0.5 m).
     # (A leg of 1 m or more drops such a reading instead; see test_bermuda_source.)
     r = _run_radii("0.5", height=1.9)
-    assert abs(r["cords"]["r"] - sextant.MIN_WEIGHT_RADIUS_M * SCALE) < 1e-9
+    assert abs(r["cords"]["r"] - pitterpatter.MIN_WEIGHT_RADIUS_M * SCALE) < 1e-9
 
 
 def test_nan_and_out_of_range_height_ignored():
@@ -189,47 +189,47 @@ def test_true_distance_3d_when_both_heights_present():
 def test_score_rewards_agreement_and_coverage():
     good = [(x, y, math.hypot(x - 400, y - 400), 1.0)
             for (x, y) in [(0, 0), (800, 0), (0, 800), (800, 800), (400, 0)]]
-    conf, rms, cov = sextant._score_floor_fit((400.0, 400.0), good, SCALE)
+    conf, rms, cov = pitterpatter._score_floor_fit((400.0, 400.0), good, SCALE)
     assert rms < 1e-6 and cov == 1.0 and conf > 0.99
 
     bad = [(0, 0, 40.0, 1.0), (800, 0, 40.0, 1.0), (0, 800, 40.0, 1.0)]
-    conf_bad, rms_bad, _ = sextant._score_floor_fit((400.0, 400.0), bad, SCALE)
+    conf_bad, rms_bad, _ = pitterpatter._score_floor_fit((400.0, 400.0), bad, SCALE)
     assert rms_bad > 5.0 and conf_bad < conf
 
 
 def test_probabilities_converge_and_drop_renamed():
-    sextant._engine.floor_probability.clear()
+    pitterpatter._engine.floor_probability.clear()
     for _ in range(30):
-        probs = sextant._update_floor_probabilities(sextant._engine, "e", {"a": 0.8, "b": 0.2})
+        probs = pitterpatter._update_floor_probabilities(pitterpatter._engine, "e", {"a": 0.8, "b": 0.2})
     assert abs(probs["a"] - 0.8) < 0.02
-    probs = sextant._update_floor_probabilities(sextant._engine, "e", {"c": 1.0}, valid_floors={"c"})
+    probs = pitterpatter._update_floor_probabilities(pitterpatter._engine, "e", {"c": 1.0}, valid_floors={"c"})
     assert "a" not in probs and "b" not in probs
 
 
 def test_elect_hysteresis_and_dwell():
     # No incumbent: adopt the best immediately.
-    floor, ch = sextant._elect_floor({"a": 0.6, "b": 0.4}, None, {"a", "b"}, None, now=0.0)
+    floor, ch = pitterpatter._elect_floor({"a": 0.6, "b": 0.4}, None, {"a", "b"}, None, now=0.0)
     assert floor == "a" and ch is None
     # Incumbent holds within the margin.
-    floor, _ = sextant._elect_floor({"a": 0.52, "b": 0.48}, "b", {"a", "b"}, None, now=0.0)
+    floor, _ = pitterpatter._elect_floor({"a": 0.52, "b": 0.48}, "b", {"a", "b"}, None, now=0.0)
     assert floor == "b"
     # A leading challenger must persist for switch_secs of WALL CLOCK before
     # switching - however many cycles that takes.
     ch, incumbent = None, "b"
     seen = []
     for t in (0.0, 10.0, 20.0, 59.0, 60.0, 70.0):
-        incumbent, ch = sextant._elect_floor({"a": 0.7, "b": 0.3}, incumbent, {"a", "b"}, ch, now=t, switch_secs=60.0)
+        incumbent, ch = pitterpatter._elect_floor({"a": 0.7, "b": 0.3}, incumbent, {"a", "b"}, ch, now=t, switch_secs=60.0)
         seen.append(incumbent)
     assert seen == ["b", "b", "b", "b", "a", "a"]
     # A lapse in the lead ends the challenge; the clock restarts.
     ch = None
-    _, ch = sextant._elect_floor({"a": 0.7, "b": 0.3}, "b", {"a", "b"}, ch, now=0.0, switch_secs=60.0)
-    _, ch = sextant._elect_floor({"a": 0.5, "b": 0.5}, "b", {"a", "b"}, ch, now=30.0, switch_secs=60.0)
+    _, ch = pitterpatter._elect_floor({"a": 0.7, "b": 0.3}, "b", {"a", "b"}, ch, now=0.0, switch_secs=60.0)
+    _, ch = pitterpatter._elect_floor({"a": 0.5, "b": 0.5}, "b", {"a", "b"}, ch, now=30.0, switch_secs=60.0)
     assert ch is None
-    floor, ch = sextant._elect_floor({"a": 0.7, "b": 0.3}, "b", {"a", "b"}, ch, now=61.0, switch_secs=60.0)
+    floor, ch = pitterpatter._elect_floor({"a": 0.7, "b": 0.3}, "b", {"a", "b"}, ch, now=61.0, switch_secs=60.0)
     assert floor == "b" and ch["since"] == 61.0
     # A wider margin (incumbent tenure bonus) can hold off the same lead.
-    floor, ch = sextant._elect_floor({"a": 0.56, "b": 0.44}, "b", {"a", "b"}, None, now=0.0, margin=0.15)
+    floor, ch = pitterpatter._elect_floor({"a": 0.56, "b": 0.44}, "b", {"a", "b"}, None, now=0.0, margin=0.15)
     assert floor == "b" and "since" not in ch
 
 
@@ -237,19 +237,19 @@ def test_a_still_thing_in_a_locked_room_keeps_its_floor_against_a_small_lead():
     # Fry on the catwalk: Ground led by 0.01-0.08 and won the floor every few minutes.
     small, ch = {"a": 0.44, "b": 0.36}, None
     for t in (0.0, 240.0, 299.0):
-        floor, ch = sextant._elect_floor(small, "b", {"a", "b"}, ch, now=t, switch_secs=60.0, margin=0.10, held=True)
+        floor, ch = pitterpatter._elect_floor(small, "b", {"a", "b"}, ch, now=t, switch_secs=60.0, margin=0.10, held=True)
         assert floor == "b"
     # Moving (the lock gone), the lead that has lasted all along wins at once.
-    assert sextant._elect_floor(small, "b", {"a", "b"}, ch, now=290.0, switch_secs=60.0, margin=0.10)[0] == "a"
+    assert pitterpatter._elect_floor(small, "b", {"a", "b"}, ch, now=290.0, switch_secs=60.0, margin=0.10)[0] == "a"
     # Held, a lead that lasts 5 min still wins: David's watch, up from the basement, read Basement for 9 min at 15.
-    assert sextant._elect_floor(small, "b", {"a", "b"}, ch, now=300.0, switch_secs=60.0, margin=0.10, held=True)[0] == "a"
+    assert pitterpatter._elect_floor(small, "b", {"a", "b"}, ch, now=300.0, switch_secs=60.0, margin=0.10, held=True)[0] == "a"
     # A small lead that has lasted and then grows past the margin wins at once, as before.
-    assert sextant._elect_floor({"a": 0.6, "b": 0.4}, "b", {"a", "b"}, ch, now=290.0, switch_secs=60.0,
+    assert pitterpatter._elect_floor({"a": 0.6, "b": 0.4}, "b", {"a", "b"}, ch, now=290.0, switch_secs=60.0,
                                 margin=0.10, held=True)[0] == "a"
     # A lead over the margin still wins while held.
     big, ch = {"a": 0.6, "b": 0.4}, None
     for t in (0.0, 60.0):
-        floor, ch = sextant._elect_floor(big, "b", {"a", "b"}, ch, now=t, switch_secs=60.0, margin=0.10, held=True)
+        floor, ch = pitterpatter._elect_floor(big, "b", {"a", "b"}, ch, now=t, switch_secs=60.0, margin=0.10, held=True)
     assert floor == "a"
 
 
@@ -257,54 +257,54 @@ def test_a_parked_thing_keeps_its_floor_against_a_small_lead_for_a_quarter_hour(
     # The MacBook on the Kitchen peninsula: Second Floor led by 0.02 for up to 7 min, and won.
     small, ch = {"a": 0.38, "b": 0.36}, None
     for t in (0.0, 300.0, 899.0):
-        floor, ch = sextant._elect_floor(small, "b", {"a", "b"}, ch, now=t, switch_secs=60.0, margin=0.10,
+        floor, ch = pitterpatter._elect_floor(small, "b", {"a", "b"}, ch, now=t, switch_secs=60.0, margin=0.10,
                                          held=True, parked=True)
         assert floor == "b"
-    assert sextant._elect_floor(small, "b", {"a", "b"}, ch, now=900.0, switch_secs=60.0, margin=0.10,
+    assert pitterpatter._elect_floor(small, "b", {"a", "b"}, ch, now=900.0, switch_secs=60.0, margin=0.10,
                                 held=True, parked=True)[0] == "a"
     # One noisy cycle over the margin after a long weak lead waits out the dwell first.
     big = {"a": 0.6, "b": 0.4}
-    _, ch2 = sextant._elect_floor(small, "b", {"a", "b"}, None, now=0.0, switch_secs=60.0, margin=0.10, parked=True)
-    assert sextant._elect_floor(big, "b", {"a", "b"}, ch2, now=600.0, switch_secs=60.0, margin=0.10, parked=True)[0] == "b"
+    _, ch2 = pitterpatter._elect_floor(small, "b", {"a", "b"}, None, now=0.0, switch_secs=60.0, margin=0.10, parked=True)
+    assert pitterpatter._elect_floor(big, "b", {"a", "b"}, ch2, now=600.0, switch_secs=60.0, margin=0.10, parked=True)[0] == "b"
     # A lead over the margin (carried upstairs) still wins after the dwell.
     big, ch = {"a": 0.6, "b": 0.4}, None
     for t in (0.0, 60.0):
-        floor, ch = sextant._elect_floor(big, "b", {"a", "b"}, ch, now=t, switch_secs=60.0, margin=0.10, parked=True)
+        floor, ch = pitterpatter._elect_floor(big, "b", {"a", "b"}, ch, now=t, switch_secs=60.0, margin=0.10, parked=True)
     assert floor == "a"
 
 
 def test_a_small_lead_that_lasts_wins_the_floor():
     probs, ch, seen = {"a": 0.46, "b": 0.40}, None, []
     for t in (0.0, 100.0, 239.0, 240.0):
-        floor, ch = sextant._elect_floor(probs, "b", {"a", "b"}, ch, now=t, switch_secs=60.0, margin=0.15)
+        floor, ch = pitterpatter._elect_floor(probs, "b", {"a", "b"}, ch, now=t, switch_secs=60.0, margin=0.15)
         seen.append(floor)
     assert seen == ["b", "b", "b", "a"]   # 4 x switch_secs of unbroken lead
     # Any lapse restarts the clock.
-    _, ch = sextant._elect_floor(probs, "b", {"a", "b"}, None, now=0.0, switch_secs=60.0, margin=0.15)
-    _, ch = sextant._elect_floor({"a": 0.4, "b": 0.46}, "b", {"a", "b"}, ch, now=200.0, switch_secs=60.0, margin=0.15)
-    floor, ch = sextant._elect_floor(probs, "b", {"a", "b"}, ch, now=250.0, switch_secs=60.0, margin=0.15)
+    _, ch = pitterpatter._elect_floor(probs, "b", {"a", "b"}, None, now=0.0, switch_secs=60.0, margin=0.15)
+    _, ch = pitterpatter._elect_floor({"a": 0.4, "b": 0.46}, "b", {"a", "b"}, ch, now=200.0, switch_secs=60.0, margin=0.15)
+    floor, ch = pitterpatter._elect_floor(probs, "b", {"a", "b"}, ch, now=250.0, switch_secs=60.0, margin=0.15)
     assert floor == "b" and ch["led"] == 250.0
     # A short switch_secs still waits FLOOR_LASTING_LEAD_MIN_S; the scores must agree.
-    _, ch = sextant._elect_floor(probs, "b", {"a", "b"}, None, now=0.0, switch_secs=0.0, margin=0.15)
-    assert sextant._elect_floor(probs, "b", {"a", "b"}, ch, now=60.0, switch_secs=0.0, margin=0.15)[0] == "b"
-    floor, vetoed = sextant._elect_floor(probs, "b", {"a", "b"}, ch, now=120.0, switch_secs=0.0, margin=0.15,
+    _, ch = pitterpatter._elect_floor(probs, "b", {"a", "b"}, None, now=0.0, switch_secs=0.0, margin=0.15)
+    assert pitterpatter._elect_floor(probs, "b", {"a", "b"}, ch, now=60.0, switch_secs=0.0, margin=0.15)[0] == "b"
+    floor, vetoed = pitterpatter._elect_floor(probs, "b", {"a", "b"}, ch, now=120.0, switch_secs=0.0, margin=0.15,
                                          scores={"a": 0.5, "b": 0.6})
     assert floor == "b" and "since" not in vetoed   # a vetoed small lead must not hold the room
-    assert sextant._elect_floor(probs, "b", {"a", "b"}, ch, now=120.0, switch_secs=0.0, margin=0.15)[0] == "a"
+    assert pitterpatter._elect_floor(probs, "b", {"a", "b"}, ch, now=120.0, switch_secs=0.0, margin=0.15)[0] == "a"
     # Two challengers trading first place: the incumbent has still been behind all along.
     ch, three = None, {"a", "b", "c"}
     for t, p in ((0.0, {"a": 0.40, "b": 0.34, "c": 0.26}), (100.0, {"a": 0.33, "b": 0.30, "c": 0.37}),
                  (239.0, {"a": 0.40, "b": 0.34, "c": 0.26})):
-        floor, ch = sextant._elect_floor(p, "b", three, ch, now=t, switch_secs=60.0, margin=0.15)
+        floor, ch = pitterpatter._elect_floor(p, "b", three, ch, now=t, switch_secs=60.0, margin=0.15)
         assert floor == "b"
-    assert sextant._elect_floor({"a": 0.40, "b": 0.34, "c": 0.26}, "b", three, ch, now=240.0, switch_secs=60.0, margin=0.15)[0] == "a"
+    assert pitterpatter._elect_floor({"a": 0.40, "b": 0.34, "c": 0.26}, "b", three, ch, now=240.0, switch_secs=60.0, margin=0.15)[0] == "a"
 
 
 # --------------------------------------------------------------------------- #
 # Receiver leave-one-out self-localization (run_selftest)
 # --------------------------------------------------------------------------- #
 def _hass_with(receivers, samples, scale=SCALE, floor="F"):
-    """Fake hass carrying a Sextant layout + calibration samples for run_selftest."""
+    """Fake hass carrying a PitterPatter layout + calibration samples for run_selftest."""
     hass = make_hass()
     recs = []
     for r in receivers:
@@ -312,10 +312,10 @@ def _hass_with(receivers, samples, scale=SCALE, floor="F"):
         if len(r) > 3 and r[3] is not None:
             d["height"] = r[3]
         recs.append(d)
-    hass.data.setdefault("sextant", {})["layout"] = {
+    hass.data.setdefault("pitterpatter", {})["layout"] = {
         "floor": [{"name": floor, "scale": scale, "receivers": recs}]
     }
-    api_mod._registered(hass, "window")[object()] = lambda: samples   # as Sextant: Calibration gives its window
+    api_mod._registered(hass, "window")[object()] = lambda: samples   # as PitterPatter: Calibration gives its window
     return hass
 
 
@@ -341,14 +341,14 @@ SQUARE = [("r1", 0, 0), ("r2", 100, 0), ("r3", 0, 100), ("r4", 100, 100)]
 
 
 def test_selftest_recovers_receivers():
-    res = sextant.run_selftest(_hass_with(SQUARE, _exact_samples(SQUARE)))
+    res = pitterpatter.run_selftest(_hass_with(SQUARE, _exact_samples(SQUARE)))
     assert res["counts"]["solved"] == 4
     assert all(r["error_m"] < 0.5 for r in res["receivers"])
 
 
 def test_selftest_recovers_with_mount_heights():
     recs = [("r1", 0, 0, 1.0), ("r2", 100, 0, 3.0), ("r3", 0, 100, 2.0), ("r4", 100, 100, 3.0)]
-    res = sextant.run_selftest(_hass_with(recs, _exact_samples(recs)))
+    res = pitterpatter.run_selftest(_hass_with(recs, _exact_samples(recs)))
     assert res["counts"]["solved"] == 4          # slant correction round-trips
     assert all(r["error_m"] < 0.5 for r in res["receivers"])
 
@@ -358,19 +358,19 @@ def test_selftest_names_the_proxy_drawn_in_the_wrong_place():
     real = [("r1", 0, 0), ("r2", 10 * SCALE, 0), ("r3", 0, 10 * SCALE), ("r4", 10 * SCALE, 10 * SCALE),
             ("r5", 5 * SCALE, 0), ("r6", 0, 5 * SCALE), ("r7", 5 * SCALE, 5 * SCALE)]
     drawn = real[:6] + [("r7", 5 * SCALE, 11 * SCALE)]
-    res = sextant.run_selftest(_hass_with(drawn, _exact_samples(real)))
+    res = pitterpatter.run_selftest(_hass_with(drawn, _exact_samples(real)))
     flagged = [r for r in res["receivers"] if r.get("misplaced")]
     assert [r["entity"] for r in flagged] == ["r7"]
     r7 = flagged[0]
     assert math.hypot(r7["est"][0] - 5 * SCALE, r7["est"][1] - 5 * SCALE) / SCALE < 1.0
     assert r7["fit_m"] < r7["placed_fit_m"]
     # Placed right, nothing is flagged.
-    assert not any(r.get("misplaced") for r in sextant.run_selftest(_hass_with(real, _exact_samples(real)))["receivers"])
+    assert not any(r.get("misplaced") for r in pitterpatter.run_selftest(_hass_with(real, _exact_samples(real)))["receivers"])
 
 
 def test_selftest_unsolved_when_too_few_neighbors():
     recs = SQUARE + [("r5", 200, 200)]           # r5 has no samples at all
-    res = sextant.run_selftest(_hass_with(recs, _exact_samples(SQUARE)))
+    res = pitterpatter.run_selftest(_hass_with(recs, _exact_samples(SQUARE)))
     solved = {r["entity"] for r in res["receivers"]}
     unsolved = {u["entity"] for u in res["unsolved"]}
     assert solved == {"r1", "r2", "r3", "r4"} and "r5" in unsolved
@@ -380,14 +380,14 @@ def test_selftest_error_grows_with_bad_distance():
     s = _exact_samples(SQUARE)
     for o in ("r2", "r3", "r4"):                  # inflate only r1's incoming links
         s[f"r1|{o}"] = [v * 1.6 for v in s[f"r1|{o}"]]
-    res = sextant.run_selftest(_hass_with(SQUARE, s))
+    res = pitterpatter.run_selftest(_hass_with(SQUARE, s))
     err = {r["entity"]: r["error_m"] for r in res["receivers"]}
     # Only the distorted receiver is dragged off; the others still solve clean.
     assert err["r1"] > 0.2 and max(err["r2"], err["r3"], err["r4"]) < 0.05
 
 
 def test_selftest_empty_layout_is_safe():
-    res = sextant.run_selftest(make_hass())
+    res = pitterpatter.run_selftest(make_hass())
     assert res["counts"]["placed"] == 0 and res["counts"]["solved"] == 0
 
 
@@ -396,7 +396,7 @@ def test_selftest_bounds_include_left_out_perimeter_receiver():
     # the solver bounds cover ALL placed receivers (mirroring the live path), not
     # just the ones feeding this solve — otherwise it would clamp and over-report.
     recs = [("a", 0, 0), ("b", 50, 0), ("c", 0, 50), ("r", 200, 200)]
-    res = sextant.run_selftest(_hass_with(recs, _exact_samples(recs)))
+    res = pitterpatter.run_selftest(_hass_with(recs, _exact_samples(recs)))
     err = {x["entity"]: x["error_m"] for x in res["receivers"]}
     assert err["r"] < 0.5   # not clamped to the a/b/c bounding box
 
@@ -410,7 +410,7 @@ def test_selftest_summary_reports_cep_and_worst():
         ],
         "unsolved": [{"entity": "c"}],
     }
-    state, attrs = sextant._selftest_summary(result)
+    state, attrs = pitterpatter._selftest_summary(result)
     assert abs(state - attrs["cep95_m"]) < 1e-9        # state is CEP95
     assert abs(attrs["cep50_m"] - 2.0) < 1e-9          # median of [1, 3]
     assert abs(attrs["max_m"] - 3.0) < 1e-9 and abs(attrs["mean_m"] - 2.0) < 1e-9
@@ -420,14 +420,14 @@ def test_selftest_summary_reports_cep_and_worst():
 
 
 def test_selftest_summary_unknown_when_none_solved():
-    state, attrs = sextant._selftest_summary(
+    state, attrs = pitterpatter._selftest_summary(
         {"counts": {"placed": 4, "solved": 0, "unsolved": 4}, "receivers": [], "unsolved": []})
     assert state is None and "cep95_m" not in attrs and attrs["solved"] == 0
 
 
 def test_selftest_summary_end_to_end_near_zero():
-    res = sextant.run_selftest(_hass_with(SQUARE, _exact_samples(SQUARE)))
-    state, attrs = sextant._selftest_summary(res)
+    res = pitterpatter.run_selftest(_hass_with(SQUARE, _exact_samples(SQUARE)))
+    state, attrs = pitterpatter._selftest_summary(res)
     assert state is not None and state < 0.5 and attrs["solved"] == 4
 
 
@@ -435,7 +435,7 @@ def test_selftest_accepts_explicit_samples_snapshot():
     # The executor path passes a pre-snapshotted samples dict; run_selftest must
     # use it instead of reading the (possibly concurrently-mutated) live deques.
     hass = _hass_with(SQUARE, {})            # empty LIVE samples
-    res = sextant.run_selftest(hass, samples=_exact_samples(SQUARE))
+    res = pitterpatter.run_selftest(hass, samples=_exact_samples(SQUARE))
     assert res["counts"]["solved"] == 4      # solved from the snapshot, not live state
 
 
@@ -465,7 +465,7 @@ def test_robust_loss_beats_linear_on_an_outlier():
     good = [(0.0, 200.0, 200.0), (400.0, 200.0, 200.0),
             (200.0, 0.0, 200.0), (200.0, 400.0, 200.0)]
     pts = good + [(400.0, 400.0, 141.0)]
-    d_soft = math.dist(sextant.trilaterate(pts), truth)
+    d_soft = math.dist(pitterpatter.trilaterate(pts), truth)
     d_linear = math.dist(_linear_fit(pts), truth)
     assert d_soft < d_linear              # robust loss helps...
     assert d_soft < 0.75 * d_linear       # ...by a clear margin (here ~0.62x)
@@ -487,17 +487,17 @@ def test_collapsed_radius_cannot_hijamie_the_fix():
             (80, 80), (340, 100), (100, 340), (360, 300)]
     honest = [(x, y, math.dist((x, y), truth)) for (x, y) in recs]
     liar_at = (360.0, 360.0)
-    r_floor = sextant.MIN_WEIGHT_RADIUS_M * SCALE   # collapsed projection (20 px)
+    r_floor = pitterpatter.MIN_WEIGHT_RADIUS_M * SCALE   # collapsed projection (20 px)
     slant_px = 1.5 * SCALE                      # measured slant ~ dz = 1.5 m
-    min_wr = sextant.MIN_WEIGHT_RADIUS_M * SCALE
+    min_wr = pitterpatter.MIN_WEIGHT_RADIUS_M * SCALE
 
     old = [(x, y, r, 1.0) for (x, y, r) in honest]
     old.append((liar_at[0], liar_at[1], r_floor, 1.0))            # weight from projection
     new = [(x, y, r, 1.0, r) for (x, y, r) in honest]             # honest: slant == radius
     new.append((liar_at[0], liar_at[1], r_floor, 1.0, slant_px))  # weight from slant
 
-    d_old = math.dist(sextant.trilaterate(old, min_weight_radius=min_wr), truth)
-    d_new = math.dist(sextant.trilaterate(new, min_weight_radius=min_wr), truth)
+    d_old = math.dist(pitterpatter.trilaterate(old, min_weight_radius=min_wr), truth)
+    d_new = math.dist(pitterpatter.trilaterate(new, min_weight_radius=min_wr), truth)
     assert d_old > 2.0 * SCALE      # the old weighting really was hijacked (~3 m)
     assert d_new < 1.0 * SCALE      # the fix now stays within 1 m of truth
 
@@ -505,22 +505,22 @@ def test_collapsed_radius_cannot_hijamie_the_fix():
 def test_jump_weight_ignores_sub_clamp_noise():
     min_wr = 20.0  # 0.5 m at 40 px/m
     # First sighting: fully trusted.
-    assert sextant._jump_weight(10.0, None, min_wr) == 1.0
+    assert pitterpatter._jump_weight(10.0, None, min_wr) == 1.0
     # Steady radius: fully trusted (above or below the clamp).
-    assert sextant._jump_weight(100.0, 100.0, min_wr) == 1.0
-    assert sextant._jump_weight(2.0, 2.0, min_wr) == 1.0
+    assert pitterpatter._jump_weight(100.0, 100.0, min_wr) == 1.0
+    assert pitterpatter._jump_weight(2.0, 2.0, min_wr) == 1.0
     # Sub-clamp bouncing is RSSI noise, not motion: a thing genuinely next
     # to a receiver (readings jittering 0.05 <-> 0.45 m) must keep its most
     # informative receiver at full weight — the clamp exists to protect this.
     # (The slant-collapse case needs no gate: the projection floor keeps a
     # collapsed radius constant, and the slant weight radius bounds its pull.)
-    assert sextant._jump_weight(2.0, 18.0, min_wr) == 1.0
-    assert sextant._jump_weight(0.0, 18.0, min_wr) == 1.0
+    assert pitterpatter._jump_weight(2.0, 18.0, min_wr) == 1.0
+    assert pitterpatter._jump_weight(0.0, 18.0, min_wr) == 1.0
     # Genuine above-clamp jumps register as before.
-    assert sextant._jump_weight(100.0, 150.0, min_wr) < 1.0
-    assert sextant._jump_weight(100.0, 102.0, min_wr) > 0.9
+    assert pitterpatter._jump_weight(100.0, 150.0, min_wr) < 1.0
+    assert pitterpatter._jump_weight(100.0, 102.0, min_wr) > 0.9
     # A sub-clamp <-> far transition still reads as a big jump.
-    assert sextant._jump_weight(10.0, 200.0, min_wr) < 0.05
+    assert pitterpatter._jump_weight(10.0, 200.0, min_wr) < 0.05
 
 
 def test_projection_floor_never_exceeds_raw_slant():
@@ -536,20 +536,20 @@ def test_projection_floor_never_exceeds_raw_slant():
 def test_thing_height_per_thing_precedence():
     data = {"thing_height": 0.7, "thing_heights": {"ankle": 0.1, "bogus": 99}}
     # Per-thing entry wins over the global override.
-    assert sextant._thing_height(data, "ankle") == 0.1
+    assert pitterpatter._thing_height(data, "ankle") == 0.1
     # Unknown / no entity falls back to the global override.
-    assert sextant._thing_height(data, "phone") == 0.7
-    assert sextant._thing_height(data) == 0.7
+    assert pitterpatter._thing_height(data, "phone") == 0.7
+    assert pitterpatter._thing_height(data) == 0.7
     # Out-of-range per-thing value falls through to the global.
-    assert sextant._thing_height(data, "bogus") == 0.7
+    assert pitterpatter._thing_height(data, "bogus") == 0.7
     # Nothing configured at all: the 1.0 m default.
-    assert sextant._thing_height({}, "ankle") == sextant.THING_HEIGHT_M
-    assert sextant._thing_height({"thing_heights": "junk"}, "ankle") == sextant.THING_HEIGHT_M
+    assert pitterpatter._thing_height({}, "ankle") == pitterpatter.THING_HEIGHT_M
+    assert pitterpatter._thing_height({"thing_heights": "junk"}, "ankle") == pitterpatter.THING_HEIGHT_M
     # Bools are ints in Python: a hand-edited true/false must fall through,
     # not read as a valid 1.0/0.0 m height (frontend rejects them too).
-    assert sextant._thing_height({"thing_height": 0.7,
+    assert pitterpatter._thing_height({"thing_height": 0.7,
                                 "thing_heights": {"x": False}}, "x") == 0.7
-    assert sextant._thing_height({"thing_height": True}) == sextant.THING_HEIGHT_M
+    assert pitterpatter._thing_height({"thing_height": True}) == pitterpatter.THING_HEIGHT_M
 
 
 def test_per_thing_height_feeds_slant_correction():
@@ -566,7 +566,7 @@ def test_per_thing_height_feeds_slant_correction():
         rec = {"entity_id": "probe", "cords": {"x": 0, "y": 0}, "height": 2.2}
         d = dict(data)
         d["floor"] = [{"name": "F", "scale": SCALE, "receivers": [rec]}]
-        run(sextant.update_receiver_radii(Hass(), {"entity": "ankle", "data": d}))
+        run(pitterpatter.update_receiver_radii(Hass(), {"entity": "ankle", "data": d}))
         return rec["cords"]["r"]
 
     r_default = radius({})                                   # dz = 1.2
@@ -581,21 +581,21 @@ def test_per_thing_height_feeds_slant_correction():
 # --------------------------------------------------------------------------- #
 def test_ref_offset_reads_and_validates():
     data = {"thing_ref_offsets": {"cat": -6.0, "big": 99, "boolish": True, "txt": "3"}}
-    assert sextant._thing_ref_offset(data, "cat") == -6.0
-    assert sextant._thing_ref_offset(data, "big") == 0.0        # out of range
-    assert sextant._thing_ref_offset(data, "boolish") == 0.0    # bool is not a number here
-    assert sextant._thing_ref_offset(data, "txt") == 0.0        # wrong type
-    assert sextant._thing_ref_offset(data, "unknown") == 0.0    # no entry
-    assert sextant._thing_ref_offset({}, "cat") == 0.0
-    assert sextant._thing_ref_offset({"thing_ref_offsets": "junk"}, "cat") == 0.0
+    assert pitterpatter._thing_ref_offset(data, "cat") == -6.0
+    assert pitterpatter._thing_ref_offset(data, "big") == 0.0        # out of range
+    assert pitterpatter._thing_ref_offset(data, "boolish") == 0.0    # bool is not a number here
+    assert pitterpatter._thing_ref_offset(data, "txt") == 0.0        # wrong type
+    assert pitterpatter._thing_ref_offset(data, "unknown") == 0.0    # no entry
+    assert pitterpatter._thing_ref_offset({}, "cat") == 0.0
+    assert pitterpatter._thing_ref_offset({"thing_ref_offsets": "junk"}, "cat") == 0.0
 
 
 def test_ref_offset_distance_factor_matches_path_loss_model():
     # delta dB scales distance by 10 ** (delta / (10 * attenuation)).
-    n = sextant.PATH_LOSS_EXPONENT
-    assert sextant._thing_distance_factor({}, "cat") == 1.0     # unset = no-op
-    f_up = sextant._thing_distance_factor({"thing_ref_offsets": {"cat": 6.0}}, "cat")
-    f_dn = sextant._thing_distance_factor({"thing_ref_offsets": {"cat": -6.0}}, "cat")
+    n = pitterpatter.PATH_LOSS_EXPONENT
+    assert pitterpatter._thing_distance_factor({}, "cat") == 1.0     # unset = no-op
+    f_up = pitterpatter._thing_distance_factor({"thing_ref_offsets": {"cat": 6.0}}, "cat")
+    f_dn = pitterpatter._thing_distance_factor({"thing_ref_offsets": {"cat": -6.0}}, "cat")
     assert abs(f_up - 10 ** (6.0 / (10 * n))) < 1e-12
     assert f_up > 1.0 and f_dn < 1.0                          # + reads farther, - nearer
     assert abs(f_up * f_dn - 1.0) < 1e-12                     # symmetric in dB
@@ -616,12 +616,12 @@ def test_ref_trim_scales_the_live_radius():
         data = {"floor": [{"name": "F", "scale": SCALE, "receivers": [rec]}]}
         if offsets is not None:
             data["thing_ref_offsets"] = offsets
-        run(sextant.update_receiver_radii(Hass(), {"entity": "cat", "data": data}))
+        run(pitterpatter.update_receiver_radii(Hass(), {"entity": "cat", "data": data}))
         return rec
 
     plain = run_with(None)
     trimmed = run_with({"cat": -6.0})
-    factor = 10 ** (-6.0 / (10 * sextant.PATH_LOSS_EXPONENT))
+    factor = 10 ** (-6.0 / (10 * pitterpatter.PATH_LOSS_EXPONENT))
     assert abs(plain["cords"]["r"] - 4.0 * SCALE) < 1e-6
     assert abs(trimmed["cords"]["r"] - 4.0 * factor * SCALE) < 1e-6
     assert abs(trimmed["distance"] - 4.0 * factor) < 1e-9
@@ -658,7 +658,7 @@ def _run_radii_aged(state, age_secs, max_age=None, stamp_attr="last_updated"):
     data = {"floor": [{"name": "F", "scale": SCALE, "receivers": [rec]}]}
     if max_age is not None:
         data["reading_max_age"] = max_age
-    run(sextant.update_receiver_radii(Hass(), {"entity": "cat", "data": data}))
+    run(pitterpatter.update_receiver_radii(Hass(), {"entity": "cat", "data": data}))
     return rec
 
 
@@ -671,7 +671,7 @@ def test_fresh_reading_is_used():
 def test_stuck_reading_is_dropped_from_the_solve():
     # Older than READING_MAX_AGE_SECS: no "distance" key, so
     # extract_candidate_floors leaves this receiver out of the fix entirely.
-    rec = _run_radii_aged("3.0", age_secs=sextant.READING_MAX_AGE_SECS + 10)
+    rec = _run_radii_aged("3.0", age_secs=pitterpatter.READING_MAX_AGE_SECS + 10)
     assert "distance" not in rec
 
 
@@ -680,7 +680,7 @@ def test_stale_receiver_is_excluded_from_candidates():
     stale = {"entity_id": "b", "cords": {"x": 80, "y": 0, "r": 40.0}}  # gate popped it
     data = [{"entity": "cat", "data": {"floor": [
         {"name": "F", "scale": SCALE, "receivers": [fresh, stale]}]}}]
-    cands = sextant.extract_candidate_floors(data, "cat")
+    cands = pitterpatter.extract_candidate_floors(data, "cat")
     assert len(cands) == 1 and len(cands[0]["cords"]) == 1   # only the fresh one
 
 
@@ -708,7 +708,7 @@ def test_age_falls_back_to_last_changed_and_fails_open():
         states = type("S", (), {"get": staticmethod(lambda _eid: St())})()
 
     rec = {"entity_id": "probe", "cords": {"x": 0, "y": 0}}
-    run(sextant.update_receiver_radii(
+    run(pitterpatter.update_receiver_radii(
         Hass(), {"entity": "cat", "data": {"floor": [
             {"name": "F", "scale": SCALE, "receivers": [rec]}]}}))
     assert rec["distance"] == 3.0
@@ -724,7 +724,7 @@ def _weighted_cost(pts, x, y, min_weight_radius=1e-3):
     residual scaled by f_scale.
     """
     total = 0.0
-    fs = sextant.SOLVER_ROBUST_F_SCALE
+    fs = pitterpatter.SOLVER_ROBUST_F_SCALE
     for pt in pts:
         xi, yi, ri = pt[0], pt[1], pt[2]
         wi = pt[3] if len(pt) > 3 else 1.0
@@ -749,7 +749,7 @@ def test_the_fit_is_a_local_minimum_of_the_weighted_cost():
          (600.0, 300.0, 400.0), (120.0, 300.0, 130.0)],
     ]
     for pts in cases:
-        got = sextant.trilaterate(pts)
+        got = pitterpatter.trilaterate(pts)
         assert got is not None
         x, y = got
         here = _weighted_cost(pts, x, y)
@@ -764,7 +764,7 @@ def test_a_fit_sitting_exactly_on_a_receiver_is_finite():
     # receiver, which is 0 when the fit lands exactly on one. Without the floor
     # that row is NaN and poisons the whole step.
     pts = [(100.0, 100.0, 0.0), (300.0, 100.0, 200.0), (100.0, 300.0, 200.0)]
-    got = sextant.trilaterate(pts)
+    got = pitterpatter.trilaterate(pts)
     assert got is not None
     x, y = got
     assert math.isfinite(x) and math.isfinite(y)
@@ -779,8 +779,8 @@ def test_the_weight_radius_override_still_governs_the_weight():
     # slant was large must not be allowed to dominate.
     hijack = truth + [(600.0, 500.0, 0.001, 1.0, 400.0)]
     naive = truth + [(600.0, 500.0, 0.001)]
-    with_override = sextant.trilaterate(hijack)
-    without = sextant.trilaterate(naive)
+    with_override = pitterpatter.trilaterate(hijack)
+    without = pitterpatter.trilaterate(naive)
     assert with_override is not None and without is not None
     # Without the override the fit is dragged onto the collapsed receiver.
     assert math.hypot(without[0] - 600.0, without[1] - 500.0) < \
@@ -815,7 +815,7 @@ def test_multistart_never_worse_than_centroid_only_and_sometimes_better():
         meas[rng.choice(len(recv), size=2, replace=False)] *= rng.uniform(2.5, 6.0)
         known = [(float(p[0]), float(p[1]), float(r)) for p, r in zip(recv, meas)]
 
-        got = sextant.trilaterate(known, bounds=bounds, min_weight_radius=0.5 * 100)
+        got = pitterpatter.trilaterate(known, bounds=bounds, min_weight_radius=0.5 * 100)
         assert got is not None
 
         # Rebuild the same residual to score both fits on one objective.
@@ -837,15 +837,15 @@ def test_multistart_never_worse_than_centroid_only_and_sometimes_better():
         # apples to apples, or a solver's own convergence tolerance (scipy's
         # trf polishes ~1e-5 tighter than the numpy LM) masquerades as a
         # multi-start regression.
-        single = sextant.solver_numpy.least_squares_bounded_soft_l1(
+        single = pitterpatter.solver_numpy.least_squares_bounded_soft_l1(
             obj, centroid, jac,
             ([bounds[0], bounds[1]], [bounds[2], bounds[3]]),
-            f_scale=sextant.SOLVER_ROBUST_F_SCALE, xtol=sextant.SOLVER_XTOL,
+            f_scale=pitterpatter.SOLVER_ROBUST_F_SCALE, xtol=pitterpatter.SOLVER_XTOL,
         )
 
         def cost(res):
-            z = (res / sextant.SOLVER_ROBUST_F_SCALE) ** 2
-            return 0.5 * float(np.sum(sextant.SOLVER_ROBUST_F_SCALE ** 2
+            z = (res / pitterpatter.SOLVER_ROBUST_F_SCALE) ** 2
+            return 0.5 * float(np.sum(pitterpatter.SOLVER_ROBUST_F_SCALE ** 2
                                       * 2.0 * (np.sqrt(1.0 + z) - 1.0)))
 
         c_multi = cost(obj(np.array(got)))
@@ -881,17 +881,17 @@ def test_sensor_state_write_skips_an_entity_without_hass():
     so it has no hass; writing to it raised every self-test cycle."""
     hass = make_hass()
     dead, live = _FakeSensor(False), _FakeSensor(True)
-    hass.data["sextant_sensors"] = {"sensor.dead": dead, "sensor.live": live}
+    hass.data["pitterpatter_sensors"] = {"sensor.dead": dead, "sensor.live": live}
 
-    sextant.update_sextant_sensor_state(hass, "sensor.dead", 1.5, {"a": 1})
-    sextant.update_sextant_sensor_state(hass, "sensor.live", 2.5)
+    pitterpatter.update_pitterpatter_sensor_state(hass, "sensor.dead", 1.5, {"a": 1})
+    pitterpatter.update_pitterpatter_sensor_state(hass, "sensor.live", 2.5)
 
     assert dead.writes == 0
     assert dead._state == 1.5 and dead._attrs == {"a": 1}  # kept for a later enable
     assert live.writes == 1 and live._state == 2.5
-    assert sextant._sensor_is_live(hass, "sensor.dead") is False
-    assert sextant._sensor_is_live(hass, "sensor.live") is True
-    assert sextant._sensor_is_live(hass, "sensor.missing") is False
+    assert pitterpatter._sensor_is_live(hass, "sensor.dead") is False
+    assert pitterpatter._sensor_is_live(hass, "sensor.live") is True
+    assert pitterpatter._sensor_is_live(hass, "sensor.missing") is False
 
 
 def test_registry_device_iteration_handles_both_registry_shapes():
@@ -899,14 +899,14 @@ def test_registry_device_iteration_handles_both_registry_shapes():
     yielded device ids from a mapping. Both must produce entries."""
     entry_a, entry_b = object(), object()
     new_style = types.SimpleNamespace(devices=[entry_a, entry_b])
-    assert list(sextant._iter_registry_devices(new_style)) == [entry_a, entry_b]
+    assert list(pitterpatter._iter_registry_devices(new_style)) == [entry_a, entry_b]
 
     old_style = types.SimpleNamespace(devices={"id-a": entry_a, "id-b": entry_b})
-    assert list(sextant._iter_registry_devices(old_style)) == [entry_a, entry_b]
+    assert list(pitterpatter._iter_registry_devices(old_style)) == [entry_a, entry_b]
 
 
 # ---------------------------------------------------------------------------
-# Tuning knobs (sextant.set_tuning)
+# Tuning knobs (pitterpatter.set_tuning)
 # ---------------------------------------------------------------------------
 
 
@@ -917,32 +917,32 @@ def test_tuning_reads_validated_values_and_falls_back():
         "stationary_speed": True,         # bool is not a number -> default
         "median_min_samples": "3",        # wrong type -> default
     }}
-    assert sextant._tuning(layout, "zone_switch_secs") == 45.0
-    assert isinstance(sextant._tuning(layout, "zone_switch_secs"), float)
-    assert sextant._tuning(layout, "distance_estimator") == "median"
-    assert sextant._tuning(layout, "zone_hysteresis") is False
-    assert sextant._tuning(layout, "solver_max_receivers") == 8
-    assert sextant._tuning(layout, "stationary_speed") == 0.3
-    assert sextant._tuning(layout, "median_min_samples") == 3
-    assert sextant._tuning([], "floor_switch_secs") == 60.0
-    assert sextant._tuning({"tuning": "junk"}, "floor_switch_secs") == 60.0
-    assert sextant._coerce_tuning("distance_estimator", "mean", None) is None
-    assert sextant._coerce_tuning("zone_hysteresis", False, None) is False
+    assert pitterpatter._tuning(layout, "zone_switch_secs") == 45.0
+    assert isinstance(pitterpatter._tuning(layout, "zone_switch_secs"), float)
+    assert pitterpatter._tuning(layout, "distance_estimator") == "median"
+    assert pitterpatter._tuning(layout, "zone_hysteresis") is False
+    assert pitterpatter._tuning(layout, "solver_max_receivers") == 8
+    assert pitterpatter._tuning(layout, "stationary_speed") == 0.3
+    assert pitterpatter._tuning(layout, "median_min_samples") == 3
+    assert pitterpatter._tuning([], "floor_switch_secs") == 60.0
+    assert pitterpatter._tuning({"tuning": "junk"}, "floor_switch_secs") == 60.0
+    assert pitterpatter._coerce_tuning("distance_estimator", "mean", None) is None
+    assert pitterpatter._coerce_tuning("zone_hysteresis", False, None) is False
 
 
 def test_median_window_per_class():
     layout = {"thing_classes": {"p": "phone", "c": "cat", "t": "tag"},
               "tuning": {"median_window_secs": 20, "median_window_class_secs": {"phone": 10, "paw": 30}}}
-    assert sextant._median_window(layout, "p") == 10.0   # its own class
-    assert sextant._median_window(layout, "c") == 30.0   # its family
-    assert sextant._median_window(layout, "t") == 20.0   # not named
-    assert sextant._median_window(layout, "unclassed") == 20.0
+    assert pitterpatter._median_window(layout, "p") == 10.0   # its own class
+    assert pitterpatter._median_window(layout, "c") == 30.0   # its family
+    assert pitterpatter._median_window(layout, "t") == 20.0   # not named
+    assert pitterpatter._median_window(layout, "unclassed") == 20.0
     layout["tuning"]["median_window_class_secs"]["cat"] = 12
-    assert sextant._median_window(layout, "c") == 12.0   # class beats family
-    assert sextant._coerce_tuning("median_window_class_secs", {"phone": 1}, None) is None
-    assert sextant._coerce_tuning("median_window_class_secs", {"phone": True}, None) is None
-    assert sextant._coerce_tuning("median_window_class_secs", [10], None) is None
-    assert sextant._median_window({"tuning": {"median_window_class_secs": "junk"}}, "p") == 15.0
+    assert pitterpatter._median_window(layout, "c") == 12.0   # class beats family
+    assert pitterpatter._coerce_tuning("median_window_class_secs", {"phone": 1}, None) is None
+    assert pitterpatter._coerce_tuning("median_window_class_secs", {"phone": True}, None) is None
+    assert pitterpatter._coerce_tuning("median_window_class_secs", [10], None) is None
+    assert pitterpatter._median_window({"tuning": {"median_window_class_secs": "junk"}}, "p") == 15.0
 
 
 # ---------------------------------------------------------------------------
@@ -955,23 +955,23 @@ def _entries(*distances):
 
 
 def test_select_receivers_keeps_near_plus_nearest_k_and_drops_far():
-    kept, heard = sextant._select_receivers(_entries(1, 2, 2.5, 4, 5, 6, 7, 9, 14, 20), 4, 12.0, 3.0)
+    kept, heard = pitterpatter._select_receivers(_entries(1, 2, 2.5, 4, 5, 6, 7, 9, 14, 20), 4, 12.0, 3.0)
     assert [p[1] for p in kept] == [1, 2, 2.5, 4]           # near-always + nearest 4
-    kept, heard = sextant._select_receivers(_entries(0.5, 2.9, 2.95, 4, 5, 6), 3, 12.0, 3.0)
+    kept, heard = pitterpatter._select_receivers(_entries(0.5, 2.9, 2.95, 4, 5, 6), 3, 12.0, 3.0)
     assert [p[1] for p in kept] == [0.5, 2.9, 2.95]          # K coincides with the near set
-    kept, heard = sextant._select_receivers(_entries(9, 14, 20, 30), 8, 12.0, 3.0)
+    kept, heard = pitterpatter._select_receivers(_entries(9, 14, 20, 30), 8, 12.0, 3.0)
     assert [p[1] for p in kept] == [9, 14, 20]               # never starved below three
-    kept, heard = sextant._select_receivers(_entries(1, 2, 3, 14, 20), 8, 12.0, 3.0)
+    kept, heard = pitterpatter._select_receivers(_entries(1, 2, 3, 14, 20), 8, 12.0, 3.0)
     assert [p[1] for p in kept] == [1, 2, 3]                 # beyond range dropped once 3 kept
-    kept, heard = sextant._select_receivers(_entries(5, 4, 3, 2, 1), 0, 0.0, 0.0)
+    kept, heard = pitterpatter._select_receivers(_entries(5, 4, 3, 2, 1), 0, 0.0, 0.0)
     assert [p[1] for p in kept] == [1, 2, 3, 4, 5]           # 0 = unlimited, sorted nearest-first
-    kept, heard = sextant._select_receivers(_entries(1, 2, 3, 4, 5), 1, 0.0, 0.0)
+    kept, heard = pitterpatter._select_receivers(_entries(1, 2, 3, 4, 5), 1, 0.0, 0.0)
     assert [p[1] for p in kept] == [1, 2, 3]                 # K clamps to the solver minimum
     # Which proxy said what rides along with the points it kept, nearest-first:
     # the points are anonymous coordinates, and a floor election that goes
     # wrong is diagnosed by who stopped being heard.
     assert heard == [("proxy_1", 1.0), ("proxy_2", 2.0), ("proxy_3", 3.0)]
-    kept, heard = sextant._select_receivers([(2.0, ("pt", 2.0))], 0, 0.0, 0.0)
+    kept, heard = pitterpatter._select_receivers([(2.0, ("pt", 2.0))], 0, 0.0, 0.0)
     assert heard == [(None, 2.0)]                            # a pair with no name still works
 
 
@@ -981,7 +981,7 @@ def test_extract_candidate_floors_applies_the_cap_and_carries_quality():
         floor["receivers"].append({"entity_id": f"r{i}", "cords": {"x": i * 100.0, "y": 0.0, "r": d * SCALE},
                                    "distance": d, "quality": 0.5 if i == 0 else None})
     layout = {"floor": [floor], "tuning": {"solver_max_receivers": 4, "solver_max_range": 12.0}}
-    cands = sextant.extract_candidate_floors([{"entity": "e", "data": layout}], "e")
+    cands = pitterpatter.extract_candidate_floors([{"entity": "e", "data": layout}], "e")
     assert len(cands) == 1 and cands[0]["nearest_m"] == 1.0
     pts = cands[0]["cords"]
     assert [p[0] for p in pts] == [0.0, 100.0, 200.0, 300.0]
@@ -1000,51 +1000,51 @@ def _reading(history, age=1.0, ref_power=-55.0, attenuation=3.0, offset=0):
 
 def test_median_distance_matches_bermudas_path_loss_model():
     hist = [[-65, 100.0], [-67, 99.0], [-63, 98.0], [-90, 97.0], [-65, 96.5]]
-    dist, quality = sextant._median_distance(_reading(hist), 15.0, 3)
+    dist, quality = pitterpatter._median_distance(_reading(hist), 15.0, 3)
     # median rssi is -65 -> 10 ** ((-55 + 65) / 30)
     assert abs(dist - 10 ** (10 / 30)) < 1e-9
     assert quality == 1.0                                    # 5 samples saturate
     # The per-scanner rssi offset is added before conversion, like Bermuda.
-    dist_off, _ = sextant._median_distance(_reading(hist, offset=2), 15.0, 3)
+    dist_off, _ = pitterpatter._median_distance(_reading(hist, offset=2), 15.0, 3)
     assert abs(dist_off - 10 ** ((-55 + 63) / 30)) < 1e-9
 
 
 def test_median_distance_ignores_androids_127_no_rssi():
     hist = [[127, 100.0], [-65, 99.5], [127, 99.0], [-65, 98.5], [-65, 98.0]]
-    dist, _q = sextant._median_distance(_reading(hist), 15.0, 3)
+    dist, _q = pitterpatter._median_distance(_reading(hist), 15.0, 3)
     assert abs(dist - 10 ** (10 / 30)) < 1e-9
-    assert sextant._median_distance(_reading([[127, 100.0], [127, 99.0], [-65, 98.0]]), 15.0, 2) is None
+    assert pitterpatter._median_distance(_reading([[127, 100.0], [127, 99.0], [-65, 98.0]]), 15.0, 2) is None
 
 
 def test_median_distance_respects_window_and_minimum():
     # age 1 s; samples at 100, 99 are fresh, 80 is 21 s old.
     hist = [[-60, 100.0], [-62, 99.0], [-99, 80.0]]
-    assert sextant._median_distance(_reading(hist), 15.0, 3) is None          # only 2 fresh
-    dist, quality = sextant._median_distance(_reading(hist), 15.0, 2)
+    assert pitterpatter._median_distance(_reading(hist), 15.0, 3) is None          # only 2 fresh
+    dist, quality = pitterpatter._median_distance(_reading(hist), 15.0, 2)
     assert abs(dist - 10 ** ((-55 + 61) / 30)) < 1e-9                    # median of -60,-62
     assert quality == 2 / 5
-    assert sextant._median_distance(_reading([]), 15.0, 1) is None
-    assert sextant._median_distance({"history": hist, "age": 0}, 15.0, 1) is None  # no parameters
+    assert pitterpatter._median_distance(_reading([]), 15.0, 1) is None
+    assert pitterpatter._median_distance({"history": hist, "age": 0}, 15.0, 1) is None  # no parameters
 
 
 def test_median_quality_falls_with_a_jumpy_signal_but_not_one_glitch():
     tight = [[-65, 100.0], [-67, 99.0], [-63, 98.0], [-90, 97.0], [-65, 96.5]]   # one glitch
     jumpy = [[-55, 100.0], [-75, 99.0], [-62, 98.0], [-80, 97.0], [-66, 96.5]]
-    assert sextant._median_distance(_reading(tight), 15.0, 3)[1] == 1.0
-    _, q = sextant._median_distance(_reading(jumpy), 15.0, 3)
+    assert pitterpatter._median_distance(_reading(tight), 15.0, 3)[1] == 1.0
+    _, q = pitterpatter._median_distance(_reading(jumpy), 15.0, 3)
     assert 0.2 < q < 0.6
 
 
 def test_stale_limit_follows_how_often_the_proxy_hears_the_thing():
     every_second = _reading([[-60, 100.0 - i] for i in range(8)])
     every_ten = _reading([[-60, 100.0 - 10 * i] for i in range(4)])
-    assert sextant._stale_limit(every_second, 45.0, 5.0) == 10.0      # 5 x 1 s, floored
-    assert sextant._stale_limit(every_ten, 45.0, 5.0) == 45.0         # 5 x 10 s, capped
-    assert sextant._stale_limit(_reading([[-60, 100.0 - 3 * i] for i in range(5)]), 45.0, 5.0) == 15.0
-    assert sextant._stale_limit(every_second, 45.0, 0) == 45.0        # off
-    assert sextant._stale_limit(None, 45.0, 5.0) == 45.0              # entity path, no history
-    assert sextant._stale_limit(_reading([[-60, 100.0]]), 45.0, 5.0) == 45.0  # too thin
-    assert sextant._stale_limit(every_second, 0, 5.0) == 0            # max age disabled
+    assert pitterpatter._stale_limit(every_second, 45.0, 5.0) == 10.0      # 5 x 1 s, floored
+    assert pitterpatter._stale_limit(every_ten, 45.0, 5.0) == 45.0         # 5 x 10 s, capped
+    assert pitterpatter._stale_limit(_reading([[-60, 100.0 - 3 * i] for i in range(5)]), 45.0, 5.0) == 15.0
+    assert pitterpatter._stale_limit(every_second, 45.0, 0) == 45.0        # off
+    assert pitterpatter._stale_limit(None, 45.0, 5.0) == 45.0              # entity path, no history
+    assert pitterpatter._stale_limit(_reading([[-60, 100.0]]), 45.0, 5.0) == 45.0  # too thin
+    assert pitterpatter._stale_limit(every_second, 0, 5.0) == 0            # max age disabled
 
 
 # ---------------------------------------------------------------------------
@@ -1072,7 +1072,7 @@ def _elect(entity, x, t, vx=0.0, layout=None, sigma=10.0):
     # These tests start the clock at 0; the warm-up has its own test below.
     tuning = {"zone_lock_warmup_secs": 0.0, **(layout.get("tuning") or {})}
     layout = {**layout, "tuning": tuning}
-    zone, locked, _speed = sextant._elect_zone(sextant._engine,
+    zone, locked, _speed = pitterpatter._elect_zone(pitterpatter._engine,
         entity, "F", "Kitchen" if x < 100 else "Dining", Point(x, 50.0),
         _kf(x, 50.0, vx=vx, sigma_px=sigma), _two_rooms(), 100.0, layout, now=t,
     )
@@ -1080,7 +1080,7 @@ def _elect(entity, x, t, vx=0.0, layout=None, sigma=10.0):
 
 
 def test_zone_election_ignores_a_brief_excursion_and_follows_a_sustained_one():
-    sextant._engine.zone_state.clear()
+    pitterpatter._engine.zone_state.clear()
     layout = {"tuning": {"stationary_secs": 600.0}}  # keep the lock out of this test
     assert _elect("e", 50, 0.0, layout=layout) == ("Kitchen", False)
     # One cycle across the line: not published.
@@ -1092,14 +1092,14 @@ def test_zone_election_ignores_a_brief_excursion_and_follows_a_sustained_one():
 
 
 def test_zone_election_off_publishes_the_instant_zone():
-    sextant._engine.zone_state.clear()
+    pitterpatter._engine.zone_state.clear()
     layout = {"tuning": {"zone_hysteresis": False}}
     assert _elect("e", 50, 0.0, layout=layout) == ("Kitchen", False)
     assert _elect("e", 130, 10.0, layout=layout) == ("Dining", False)
 
 
 def test_stationary_lock_holds_the_zone_and_releases_when_clearly_away():
-    sextant._engine.zone_state.clear()
+    pitterpatter._engine.zone_state.clear()
     assert _elect("e", 90, 0.0)[0] == "Kitchen"          # resting 10 cm from the boundary
     for t in (10.0, 20.0, 30.0):
         zone, locked = _elect("e", 90, t)
@@ -1117,7 +1117,7 @@ def test_stationary_lock_holds_the_zone_and_releases_when_clearly_away():
 
 
 def test_stationary_lock_releases_when_the_thing_keeps_moving():
-    sextant._engine.zone_state.clear()
+    pitterpatter._engine.zone_state.clear()
     for t in (0.0, 10.0, 20.0, 30.0):
         zone, locked = _elect("e", 50, t)
     assert locked is True
@@ -1137,28 +1137,28 @@ def test_a_zone_election_survives_a_trip_through_the_restart_store():
     """
     import json
 
-    sextant._engine.zone_state.clear()
+    pitterpatter._engine.zone_state.clear()
     for t in (0.0, 10.0, 20.0, 30.0):
         zone, locked = _elect("e", 90, t)
     assert (zone, locked) == ("Kitchen", True)
-    since, born = sextant._engine.zone_state["e"]["since"], sextant._engine.zone_state["e"]["born"]
+    since, born = pitterpatter._engine.zone_state["e"]["since"], pitterpatter._engine.zone_state["e"]["born"]
 
     def round_trip(at, now):
-        saved = json.loads(json.dumps(sextant.runtime_mod.snapshot(at, zones=sextant._engine.zone_state)))
-        back = sextant.runtime_mod.restore(saved, now)
-        sextant._engine.zone_state.clear()
+        saved = json.loads(json.dumps(pitterpatter.runtime_mod.snapshot(at, zones=pitterpatter._engine.zone_state)))
+        back = pitterpatter.runtime_mod.restore(saved, now)
+        pitterpatter._engine.zone_state.clear()
         for entity, state in back["zone"].items():
-            sextant._engine.zone_state[entity] = {**sextant._new_zone_state(state.get("floor"), now), **state}
+            pitterpatter._engine.zone_state[entity] = {**pitterpatter._new_zone_state(state.get("floor"), now), **state}
 
     round_trip(30.0, 40.0)
     # Back on its shelf 10 cm from the boundary, still locked, still since then.
     assert _elect("e", 90, 50.0) == ("Kitchen", True)
-    assert sextant._engine.zone_state["e"]["since"] == since and sextant._engine.zone_state["e"]["born"] == born
+    assert pitterpatter._engine.zone_state["e"]["since"] == since and pitterpatter._engine.zone_state["e"]["born"] == born
 
     # And the other way round: carried through the door when the snapshot was
     # taken, put down after the restart. That is the case that actually broke -
     # a thing on the move has no still_since to write.
-    sextant._engine.zone_state.clear()
+    pitterpatter._engine.zone_state.clear()
     _elect("e", 50, 100.0, vx=100.0)
     _elect("e", 50, 110.0, vx=100.0)
     round_trip(110.0, 120.0)
@@ -1178,19 +1178,19 @@ def _three_rooms():
 def _elect3(entity, x, t, layout=None):
     layout = {"tuning": {"zone_lock_warmup_secs": 0.0, "zone_prob_smoothing": 0.0, **((layout or {}).get("tuning") or {})}}
     instant = "Kitchen" if x < 100 else "Hall" if x < 400 else "Office"
-    return sextant._elect_zone(sextant._engine, entity, "F", instant, Point(x, 50.0), _kf(x, 50.0, sigma_px=5.0), _three_rooms(), 100.0, layout, now=t)[0]
+    return pitterpatter._elect_zone(pitterpatter._engine, entity, "F", instant, Point(x, 50.0), _kf(x, 50.0, sigma_px=5.0), _three_rooms(), 100.0, layout, now=t)[0]
 
 
 def test_a_floor_challenge_holds_the_room_but_not_its_clock():
     """On the way from the bedroom to the office below, the room election on
     the old floor switched to the landing 16 s before the floor flipped: a
     room the thing was about to lose anyway."""
-    sextant._engine.zone_state.clear()
+    pitterpatter._engine.zone_state.clear()
     layout = {"tuning": {"zone_lock_warmup_secs": 0.0, "zone_prob_smoothing": 0.0}}
 
     def elect(x, t, hold):
         instant = "Kitchen" if x < 100 else "Hall"
-        return sextant._elect_zone(sextant._engine, "e", "F", instant, Point(x, 50.0), _kf(x, 50.0, sigma_px=5.0), _three_rooms(), 100.0,
+        return pitterpatter._elect_zone(pitterpatter._engine, "e", "F", instant, Point(x, 50.0), _kf(x, 50.0, sigma_px=5.0), _three_rooms(), 100.0,
                                    layout, now=t, hold=hold)[0]
 
     assert elect(50, 0.0, False) == "Kitchen"
@@ -1201,21 +1201,21 @@ def test_a_floor_challenge_holds_the_room_but_not_its_clock():
 
 def test_far_move_detection_uses_the_kpi_reach():
     polys = _three_rooms()
-    assert sextant._far_move(polys, "Kitchen", "Office", 100.0)
-    assert not sextant._far_move(polys, "Kitchen", "Hall", 100.0)
-    assert not sextant._far_move(polys, "Kitchen", "Office", None)      # no scale: no judgement
-    assert not sextant._far_move(polys, "Kitchen", "Kitchen", 100.0)
+    assert pitterpatter._far_move(polys, "Kitchen", "Office", 100.0)
+    assert not pitterpatter._far_move(polys, "Kitchen", "Hall", 100.0)
+    assert not pitterpatter._far_move(polys, "Kitchen", "Office", None)      # no scale: no judgement
+    assert not pitterpatter._far_move(polys, "Kitchen", "Kitchen", 100.0)
 
 
 def test_a_far_move_waits_longer_than_a_move_next_door():
-    sextant._engine.zone_state.clear()
+    pitterpatter._engine.zone_state.clear()
     assert _elect3("e", 50, 0.0) == "Kitchen"
     # Next door: the ordinary 20 s dwell.
     for t in (1.0, 10.0, 19.0):
         assert _elect3("e", 250, t) == "Kitchen"
     assert _elect3("e", 250, 21.0) == "Hall"
     # Back to the Kitchen, settled.
-    sextant._engine.zone_state.clear()
+    pitterpatter._engine.zone_state.clear()
     assert _elect3("e", 50, 100.0) == "Kitchen"
     # Straight to the Office, three metres off: held through 20 s, switches at 45.
     for t in (101.0, 121.0, 140.0):
@@ -1227,16 +1227,16 @@ def test_a_far_challenger_with_an_ordinary_lead_never_wins(monkeypatch):
     # The shares are pinned: the challenger leads by 0.2 - past the ordinary
     # 0.15 margin, short of the far-move 0.3. Next door that switches after
     # the dwell; three metres away it never does, however long it is held.
-    real = sextant._zone_membership
+    real = pitterpatter._zone_membership
     pinned = {}
-    monkeypatch.setattr(sextant, "_zone_membership", lambda polys, samples: dict(pinned) or real(polys, samples))
-    sextant._engine.zone_state.clear()
+    monkeypatch.setattr(pitterpatter, "_zone_membership", lambda polys, samples: dict(pinned) or real(polys, samples))
+    pitterpatter._engine.zone_state.clear()
     assert _elect3("e", 50, 0.0) == "Kitchen"
     pinned.update({"Kitchen": 0.4, "Office": 0.6})
     for t in (1.0, 30.0, 60.0, 300.0):
         assert _elect3("e", 450, t) == "Kitchen"
     pinned.clear()
-    sextant._engine.zone_state.clear()
+    pitterpatter._engine.zone_state.clear()
     assert _elect3("e", 50, 0.0) == "Kitchen"
     pinned.update({"Kitchen": 0.4, "Hall": 0.6})
     _elect3("e", 250, 1.0)
@@ -1244,7 +1244,7 @@ def test_a_far_challenger_with_an_ordinary_lead_never_wins(monkeypatch):
 
 
 def test_far_move_penalty_off_at_zero():
-    sextant._engine.zone_state.clear()
+    pitterpatter._engine.zone_state.clear()
     layout = {"tuning": {"far_move_secs": 0.0, "far_move_margin": 0.0}}
     assert _elect3("e", 50, 0.0, layout) == "Kitchen"
     _elect3("e", 450, 1.0, layout)
@@ -1252,11 +1252,11 @@ def test_far_move_penalty_off_at_zero():
 
 
 def test_zone_election_resets_on_floor_change_and_prune():
-    sextant._engine.zone_state.clear()
+    pitterpatter._engine.zone_state.clear()
     _elect("e", 50, 0.0)
-    assert sextant._engine.zone_state["e"]["floor"] == "F"
-    zone, _, _ = sextant._elect_zone(sextant._engine, "e", "G", "Dining", Point(150, 50), _kf(150, 50, floor="G"), _two_rooms(), 100.0, {}, now=10.0)
-    assert zone == "Dining" and sextant._engine.zone_state["e"]["floor"] == "G"
+    assert pitterpatter._engine.zone_state["e"]["floor"] == "F"
+    zone, _, _ = pitterpatter._elect_zone(pitterpatter._engine, "e", "G", "Dining", Point(150, 50), _kf(150, 50, floor="G"), _two_rooms(), 100.0, {}, now=10.0)
+    assert zone == "Dining" and pitterpatter._engine.zone_state["e"]["floor"] == "G"
 
 
 # ---------------------------------------------------------------------------
@@ -1309,56 +1309,56 @@ def _cycle(hass, layout, x_m, y_m):
         rx["distance"] = d
         rx["cords"]["r"] = d * 100.0
     ngd = [{"entity": "e", "data": data}]
-    run(sextant.update_trilateration_and_zone(sextant._engine, hass, ngd, "e"))
-    return next(item for item in sextant.apitricords if item["ent"] == "e")
+    run(pitterpatter.update_trilateration_and_zone(pitterpatter._engine, hass, ngd, "e"))
+    return next(item for item in pitterpatter.apitricords if item["ent"] == "e")
 
 
 def _reset_thing_state():
-    sextant._engine.clear()
-    for d in (sextant._engine.zone_state, sextant._engine.subzone_state, sextant._last_seen):
+    pitterpatter._engine.clear()
+    for d in (pitterpatter._engine.zone_state, pitterpatter._engine.subzone_state, pitterpatter._last_seen):
         d.clear()
-    sextant.apitricords = []
+    pitterpatter.apitricords = []
 
 
 def test_full_cycle_publishes_a_stable_zone_and_the_raw_one(monkeypatch):
     _reset_thing_state()
     hass = make_hass()
-    sensors = {f"sensor.e_sextant_{k}": _Sensor() for k in ("room", "nearest_room", "floor", "spot")}
-    hass.data["sextant_sensors"] = sensors
+    sensors = {f"sensor.e_pitterpatter_{k}": _Sensor() for k in ("room", "nearest_room", "floor", "spot")}
+    hass.data["pitterpatter_sensors"] = sensors
     layout = _square_layout({"stationary_secs": 600.0})
     # Pin the clock so the dwell is deterministic: each cycle is 10 s.
     clock = {"t": 1000.0}
-    monkeypatch.setattr(sextant.time, "time", lambda: clock["t"])
+    monkeypatch.setattr(pitterpatter.time, "time", lambda: clock["t"])
 
     entry = _cycle(hass, layout, 2.0, 5.0)
     assert entry["floor"] == "F" and entry["zone"] == "Kitchen" and entry["zone_raw"] == "Kitchen"
     assert entry["zone_locked"] is False and "speed" in entry
-    assert sensors["sensor.e_sextant_room"]._state == "Kitchen"
-    assert sensors["sensor.e_sextant_floor"]._state == "F"
+    assert sensors["sensor.e_pitterpatter_room"]._state == "Kitchen"
+    assert sensors["sensor.e_pitterpatter_floor"]._state == "F"
 
     # One cycle 1.5 m over the line: raw says Dining, published stays Kitchen.
     clock["t"] += 10
     entry = _cycle(hass, layout, 6.5, 5.0)
     assert entry["zone_raw"] == "Dining" and entry["zone"] == "Kitchen"
-    assert sensors["sensor.e_sextant_nearest_room"]._state == "Dining"   # raw sensor still instant
+    assert sensors["sensor.e_pitterpatter_nearest_room"]._state == "Dining"   # raw sensor still instant
 
     # Sustained on the Dining side: published follows after the dwell.
     for _ in range(6):
         clock["t"] += 10
         entry = _cycle(hass, layout, 8.0, 5.0)
     assert entry["zone"] == "Dining"
-    assert sensors["sensor.e_sextant_room"]._state == "Dining"
-    assert sensors["sensor.e_sextant_spot"]._attrs["room"] == "Dining"
-    assert sensors["sensor.e_sextant_spot"]._attrs["presence"] == "here"   # just heard
+    assert sensors["sensor.e_pitterpatter_room"]._state == "Dining"
+    assert sensors["sensor.e_pitterpatter_spot"]._attrs["room"] == "Dining"
+    assert sensors["sensor.e_pitterpatter_spot"]._attrs["presence"] == "here"   # just heard
 
 
 def test_full_cycle_with_hysteresis_off_publishes_instantly(monkeypatch):
     _reset_thing_state()
     hass = make_hass()
-    hass.data["sextant_sensors"] = {f"sensor.e_sextant_{k}": _Sensor() for k in ("zone", "nearest_zone", "floor", "sub_zone")}
+    hass.data["pitterpatter_sensors"] = {f"sensor.e_pitterpatter_{k}": _Sensor() for k in ("zone", "nearest_zone", "floor", "sub_zone")}
     layout = _square_layout({"zone_hysteresis": False})
     clock = {"t": 1000.0}
-    monkeypatch.setattr(sextant.time, "time", lambda: clock["t"])
+    monkeypatch.setattr(pitterpatter.time, "time", lambda: clock["t"])
     assert _cycle(hass, layout, 2.0, 5.0)["zone"] == "Kitchen"
     clock["t"] += 10
     entry = _cycle(hass, layout, 8.0, 5.0)
@@ -1370,16 +1370,16 @@ def test_full_cycle_with_hysteresis_off_publishes_instantly(monkeypatch):
 def test_proximity_weighting_favours_the_floor_with_the_nearest_receiver():
     scores = {"Ground": 0.85, "Second": 0.86}
     nearest = {"Ground": 1.5, "Second": 3.5}
-    out = sextant._proximity_weighted_scores(scores, nearest, 0.5)
+    out = pitterpatter._proximity_weighted_scores(scores, nearest, 0.5)
     assert out["Ground"] == 0.85                       # nearest floor: unchanged
     assert abs(out["Second"] - 0.86 * (0.5 + 0.5 * 1.5 / 3.5)) < 1e-12
     assert out["Ground"] > out["Second"]
     # Weight 0, a single floor, or unusable distances pass straight through.
-    assert sextant._proximity_weighted_scores(scores, nearest, 0.0) == scores
-    assert sextant._proximity_weighted_scores({"Ground": 0.85}, nearest, 0.5) == {"Ground": 0.85}
-    assert sextant._proximity_weighted_scores(scores, {"Ground": None, "Second": float("inf")}, 0.5) == scores
+    assert pitterpatter._proximity_weighted_scores(scores, nearest, 0.0) == scores
+    assert pitterpatter._proximity_weighted_scores({"Ground": 0.85}, nearest, 0.5) == {"Ground": 0.85}
+    assert pitterpatter._proximity_weighted_scores(scores, {"Ground": None, "Second": float("inf")}, 0.5) == scores
     # A floor with no usable distance is not penalised, only the others are ranked.
-    out = sextant._proximity_weighted_scores(scores, {"Ground": 2.0, "Second": None}, 0.5)
+    out = pitterpatter._proximity_weighted_scores(scores, {"Ground": 2.0, "Second": None}, 0.5)
     assert out == scores
 
 
@@ -1392,27 +1392,27 @@ def test_a_floor_heard_only_by_non_voting_proxies_is_scored_on_their_ranges():
     floor = {"name": "Basement", "scale": SCALE, "receivers": [
         {"entity_id": f"l{i}", "cords": {"x": i * 100.0, "y": 0.0, "r": d * SCALE}, "distance": d, "floor_vote": False}
         for i, d in enumerate([3.3, 3.4, 3.6])]}
-    (cand,) = sextant.extract_candidate_floors([{"entity": "e", "data": {"floor": [floor], "tuning": {}}}], "e")
+    (cand,) = pitterpatter.extract_candidate_floors([{"entity": "e", "data": {"floor": [floor], "tuning": {}}}], "e")
     assert cand["near_k_m"] == cand["nearest_m"] == float("inf")
     assert abs(cand["near_k_any_m"] - 3.4333) < 1e-3
     scores = {"Second Floor": 0.4844, "Ground Floor": 0.6024, "Basement": 0.5333}
     nearest = {"Second Floor": 1.64, "Ground Floor": 2.98, "Basement": cand["near_k_m"]}
     stand_in = {"Second Floor": 1.64, "Ground Floor": 2.98, "Basement": cand["near_k_any_m"]}
     for blend in ("geometric", "gated"):
-        out = sextant._proximity_weighted_scores(scores, nearest, 0.5, blend, stand_in)
+        out = pitterpatter._proximity_weighted_scores(scores, nearest, 0.5, blend, stand_in)
         assert max(out, key=out.get) == "Second Floor", blend
     # A thing really in the basement, heard only by its ceiling lights nearby,
     # still wins against a floor whose proxies are further away ...
-    out = sextant._proximity_weighted_scores({"Ground": 0.4, "Basement": 0.5}, {"Ground": 3.0, "Basement": math.inf},
+    out = pitterpatter._proximity_weighted_scores({"Ground": 0.4, "Basement": 0.5}, {"Ground": 3.0, "Basement": math.inf},
                                              0.5, "geometric", {"Basement": 1.2})
     assert out["Basement"] > out["Ground"]
     # ... but a through-slab 1 m stand-in never marks down the floor it is under.
-    out = sextant._proximity_weighted_scores({"Bedroom": 0.6, "Basement": 0.55}, {"Bedroom": 2.0, "Basement": math.inf},
+    out = pitterpatter._proximity_weighted_scores({"Bedroom": 0.6, "Basement": 0.55}, {"Bedroom": 2.0, "Basement": math.inf},
                                              0.5, "gated", {"Basement": 1.0})
     assert out == {"Bedroom": 0.6, "Basement": 0.55}
     # No voting distance anywhere: stand-ins never become the baseline.
     sc = {"A": 0.5, "B": 0.6}
-    assert sextant._proximity_weighted_scores(sc, {"A": math.inf, "B": math.inf}, 0.5, "gated", {"A": 1.0, "B": 4.0}) == sc
+    assert pitterpatter._proximity_weighted_scores(sc, {"A": math.inf, "B": math.inf}, 0.5, "gated", {"A": 1.0, "B": 4.0}) == sc
 
 
 def test_geometric_blend_lets_the_nearest_proxies_outweigh_a_poor_fit():
@@ -1422,18 +1422,18 @@ def test_geometric_blend_lets_the_nearest_proxies_outweigh_a_poor_fit():
     Gated, the poor fit caps her floor (0.27 against 0.56); geometric at the
     same weight, the nearer proxies carry it (0.77 against 0.73)."""
     scores, nearest = {"Second": 0.273, "Ground": 0.717}, {"Second": 2.4, "Ground": 3.3}
-    gated = sextant._proximity_weighted_scores(scores, nearest, 0.8, "gated")
+    gated = pitterpatter._proximity_weighted_scores(scores, nearest, 0.8, "gated")
     assert gated["Ground"] > gated["Second"]
-    geo = sextant._proximity_weighted_scores(scores, nearest, 0.8, "geometric")
+    geo = pitterpatter._proximity_weighted_scores(scores, nearest, 0.8, "geometric")
     assert geo["Second"] > geo["Ground"]
     assert abs(geo["Second"] - 0.273 ** 0.2) < 1e-9, "prox 1 on the nearest floor: conf^(1-w)"
     assert abs(geo["Ground"] - 0.717 ** 0.2 * (2.4 / 3.3) ** 0.8) < 1e-9
     # Weight 0 and a lone floor pass through under either blend; a negative
     # confidence (never produced, but never a complex number either) is floored.
-    assert sextant._proximity_weighted_scores(scores, nearest, 0.0, "geometric") == scores
-    assert sextant._proximity_weighted_scores({"Ground": 0.5}, nearest, 0.7, "geometric") == {"Ground": 0.5}
-    assert sextant._proximity_weighted_scores({"A": -0.1, "B": 0.5}, {"A": 1.0, "B": 2.0}, 0.5, "geometric")["A"] == 0.0
-    assert sextant.TUNING_SPEC["floor_proximity_blend"][0] == "gated", "the default is unchanged"
+    assert pitterpatter._proximity_weighted_scores(scores, nearest, 0.0, "geometric") == scores
+    assert pitterpatter._proximity_weighted_scores({"Ground": 0.5}, nearest, 0.7, "geometric") == {"Ground": 0.5}
+    assert pitterpatter._proximity_weighted_scores({"A": -0.1, "B": 0.5}, {"A": 1.0, "B": 2.0}, 0.5, "geometric")["A"] == 0.0
+    assert pitterpatter.TUNING_SPEC["floor_proximity_blend"][0] == "gated", "the default is unchanged"
 
 
 def test_full_cycle_floor_switches_on_proximity_when_fits_tie(monkeypatch):
@@ -1441,7 +1441,7 @@ def test_full_cycle_floor_switches_on_proximity_when_fits_tie(monkeypatch):
     whose receivers are nearest must win the election within the dwell."""
     _reset_thing_state()
     hass = make_hass()
-    hass.data["sextant_sensors"] = {f"sensor.e_sextant_{k}": _Sensor() for k in ("zone", "nearest_zone", "floor", "sub_zone")}
+    hass.data["pitterpatter_sensors"] = {f"sensor.e_pitterpatter_{k}": _Sensor() for k in ("zone", "nearest_zone", "floor", "sub_zone")}
     import copy
     layout = _square_layout({"stationary_secs": 600.0, "floor_switch_secs": 60.0})
     # Second floor: same geometry, same zone names suffixed, placed 3 m "above".
@@ -1450,7 +1450,7 @@ def test_full_cycle_floor_switches_on_proximity_when_fits_tie(monkeypatch):
         z["entity_id"] += " Up"; z["zone_id"] += "u"
     layout["floor"].append(up)
     clock = {"t": 1000.0}
-    monkeypatch.setattr(sextant.time, "time", lambda: clock["t"])
+    monkeypatch.setattr(pitterpatter.time, "time", lambda: clock["t"])
 
     def cycle(x_m, y_m, near_floor):
         data = copy.deepcopy(layout)
@@ -1461,8 +1461,8 @@ def test_full_cycle_floor_switches_on_proximity_when_fits_tie(monkeypatch):
                     d = math.hypot(d, 3.0)   # through-slab: 3 m of extra slant
                 rx["distance"] = d
                 rx["cords"]["r"] = d * 100.0
-        run(sextant.update_trilateration_and_zone(sextant._engine, hass, [{"entity": "e", "data": data}], "e"))
-        return next(i for i in sextant.apitricords if i["ent"] == "e")
+        run(pitterpatter.update_trilateration_and_zone(pitterpatter._engine, hass, [{"entity": "e", "data": data}], "e"))
+        return next(i for i in pitterpatter.apitricords if i["ent"] == "e")
 
     # Start upstairs, settle there.
     for _ in range(3):
@@ -1487,7 +1487,7 @@ def test_class_floor_settings_switch_a_phone_sooner(monkeypatch):
     def cycles_to_switch(classes, tuning):
         _reset_thing_state()
         hass = make_hass()
-        hass.data["sextant_sensors"] = {f"sensor.e_sextant_{k}": _Sensor() for k in ("zone", "nearest_zone", "floor", "sub_zone")}
+        hass.data["pitterpatter_sensors"] = {f"sensor.e_pitterpatter_{k}": _Sensor() for k in ("zone", "nearest_zone", "floor", "sub_zone")}
         layout = _square_layout({"stationary_secs": 600.0, "floor_switch_secs": 60.0, **tuning})
         layout["thing_classes"] = classes
         up = copy.deepcopy(layout["floor"][0]); up["name"] = "U"
@@ -1495,7 +1495,7 @@ def test_class_floor_settings_switch_a_phone_sooner(monkeypatch):
             z["entity_id"] += " Up"; z["zone_id"] += "u"
         layout["floor"].append(up)
         clock = {"t": 1000.0}
-        monkeypatch.setattr(sextant.time, "time", lambda: clock["t"])
+        monkeypatch.setattr(pitterpatter.time, "time", lambda: clock["t"])
 
         def cycle(near_floor):
             data = copy.deepcopy(layout)
@@ -1506,8 +1506,8 @@ def test_class_floor_settings_switch_a_phone_sooner(monkeypatch):
                         d = math.hypot(d, 3.0)
                     rx["distance"] = d
                     rx["cords"]["r"] = d * 100.0
-            run(sextant.update_trilateration_and_zone(sextant._engine, hass, [{"entity": "e", "data": data}], "e"))
-            return next(i for i in sextant.apitricords if i["ent"] == "e")["floor"]
+            run(pitterpatter.update_trilateration_and_zone(pitterpatter._engine, hass, [{"entity": "e", "data": data}], "e"))
+            return next(i for i in pitterpatter.apitricords if i["ent"] == "e")["floor"]
 
         for _ in range(3):
             clock["t"] += 15
@@ -1536,32 +1536,32 @@ def test_floor_odds_keep_a_scored_floor_under_one_percent():
     solved incumbent would lose its standing (and skip the dwell), at 0.95 a
     challenger's first small steps would be wiped every cycle."""
     _reset_thing_state()
-    sextant._update_floor_probabilities(sextant._engine, "a", {"U": 1.0}, now=0.0, smoothing=0.0)
-    probs = sextant._update_floor_probabilities(sextant._engine, "a", {"U": 0.001, "F": 1.0}, now=4.0, smoothing=0.0)
+    pitterpatter._update_floor_probabilities(pitterpatter._engine, "a", {"U": 1.0}, now=0.0, smoothing=0.0)
+    probs = pitterpatter._update_floor_probabilities(pitterpatter._engine, "a", {"U": 0.001, "F": 1.0}, now=4.0, smoothing=0.0)
     assert "U" in probs
     _reset_thing_state()
-    sextant._update_floor_probabilities(sextant._engine, "b", {"U": 1.0}, now=0.0, smoothing=0.95)
-    probs = sextant._update_floor_probabilities(sextant._engine, "b", {"U": 0.1, "F": 0.9}, now=1.0, smoothing=0.95)
+    pitterpatter._update_floor_probabilities(pitterpatter._engine, "b", {"U": 1.0}, now=0.0, smoothing=0.95)
+    probs = pitterpatter._update_floor_probabilities(pitterpatter._engine, "b", {"U": 0.1, "F": 0.9}, now=1.0, smoothing=0.95)
     assert 0 < probs["F"] < 0.01
-    probs = sextant._update_floor_probabilities(sextant._engine, "b", {"U": 0.1, "F": 0.9}, now=2.0, smoothing=0.95)
+    probs = pitterpatter._update_floor_probabilities(pitterpatter._engine, "b", {"U": 0.1, "F": 0.9}, now=2.0, smoothing=0.95)
     assert probs["F"] > 0.005
     # A floor with no score still decays out.
-    probs = sextant._update_floor_probabilities(sextant._engine, "b", {"U": 1.0}, now=3.0, smoothing=0.95)
+    probs = pitterpatter._update_floor_probabilities(pitterpatter._engine, "b", {"U": 1.0}, now=3.0, smoothing=0.95)
     assert "F" not in probs
 
 
 def test_class_tuning_lookup():
     layout = {"thing_classes": {"p": "phone", "c": "cat"},
               "tuning": {"floor_switch_secs": 25, "floor_switch_class_secs": {"phone": 10, "paw": 40}}}
-    secs = lambda e: sextant._class_tuning(layout, e, "floor_switch_class_secs", sextant._tuning(layout, "floor_switch_secs"))
+    secs = lambda e: pitterpatter._class_tuning(layout, e, "floor_switch_class_secs", pitterpatter._tuning(layout, "floor_switch_secs"))
     assert (secs("p"), secs("c"), secs("x")) == (10.0, 40.0, 25.0)
-    assert sextant._coerce_tuning("floor_switch_class_margin", {"phone": 0.6}, None) is None
-    assert sextant._coerce_tuning("floor_smoothing_class", {"phone": 1.0}, None) is None
-    assert sextant._coerce_tuning("shadow_classes", ["cat", "dog", "cat"], None) == ["cat", "dog"]
-    assert sextant._coerce_tuning("shadow_classes", [], None) == []
+    assert pitterpatter._coerce_tuning("floor_switch_class_margin", {"phone": 0.6}, None) is None
+    assert pitterpatter._coerce_tuning("floor_smoothing_class", {"phone": 1.0}, None) is None
+    assert pitterpatter._coerce_tuning("shadow_classes", ["cat", "dog", "cat"], None) == ["cat", "dog"]
+    assert pitterpatter._coerce_tuning("shadow_classes", [], None) == []
     for bad in ("cat", ["Cats"], [1], [""], {"cat": 1}):
-        assert sextant._coerce_tuning("shadow_classes", bad, None) is None
-    assert sextant._coerce_tuning("floor_smoothing_class", {"phone": 0.5}, None) == {"phone": 0.5}
+        assert pitterpatter._coerce_tuning("shadow_classes", bad, None) is None
+    assert pitterpatter._coerce_tuning("floor_smoothing_class", {"phone": 0.5}, None) == {"phone": 0.5}
 
 
 def _void_election(monkeypatch, shape):
@@ -1569,10 +1569,10 @@ def _void_election(monkeypatch, shape):
     SAME distances (no slab between them), so fit and proximity tie exactly
     and the election has nothing to go on. Returns every cycle's payload."""
     import copy
-    from sextant import floor_field
+    from pitterpatter import floor_field
     _reset_thing_state()
     hass = make_hass()
-    hass.data["sextant_sensors"] = {f"sensor.e_sextant_{k}": _Sensor() for k in ("zone", "nearest_zone", "floor", "sub_zone")}
+    hass.data["pitterpatter_sensors"] = {f"sensor.e_pitterpatter_{k}": _Sensor() for k in ("zone", "nearest_zone", "floor", "sub_zone")}
     layout = _square_layout({"stationary_secs": 600.0, "floor_switch_secs": 60.0})
     up = copy.deepcopy(layout["floor"][0]); up["name"] = "U"
     for z in up["zones"]:
@@ -1580,7 +1580,7 @@ def _void_election(monkeypatch, shape):
     layout["floor"].append(up)
     shape(layout, floor_field)
     clock = {"t": 1000.0}
-    monkeypatch.setattr(sextant.time, "time", lambda: clock["t"])
+    monkeypatch.setattr(pitterpatter.time, "time", lambda: clock["t"])
     out = []
     for n in range(16):
         clock["t"] += 15   # the real cycle: smoothing is per 15 s of wall clock
@@ -1592,8 +1592,8 @@ def _void_election(monkeypatch, shape):
                 d = math.hypot(rx["cords"]["x"] / 100.0 - 2.0, rx["cords"]["y"] / 100.0 - 5.0)
                 rx["distance"] = d
                 rx["cords"]["r"] = d * 100.0
-        run(sextant.update_trilateration_and_zone(sextant._engine, hass, [{"entity": "e", "data": data}], "e"))
-        entry = next(i for i in sextant.apitricords if i["ent"] == "e")
+        run(pitterpatter.update_trilateration_and_zone(pitterpatter._engine, hass, [{"entity": "e", "data": data}], "e"))
+        entry = next(i for i in pitterpatter.apitricords if i["ent"] == "e")
         out.append({k: copy.deepcopy(entry[k]) for k in ("floor", "floors", "floor_cands", "cords")})
     return out
 
@@ -1652,7 +1652,7 @@ def test_solves_run_through_the_executor(monkeypatch):
     the loop (they touch hass state)."""
     _reset_thing_state()
     hass = make_hass()
-    hass.data["sextant_sensors"] = {f"sensor.e_sextant_{k}": _Sensor() for k in ("zone", "nearest_zone", "floor", "sub_zone")}
+    hass.data["pitterpatter_sensors"] = {f"sensor.e_pitterpatter_{k}": _Sensor() for k in ("zone", "nearest_zone", "floor", "sub_zone")}
     calls = []
     real = hass.async_add_executor_job
 
@@ -1680,10 +1680,10 @@ class _Conn:
 
 def test_websocket_subscribe_streams_each_cycle_and_unsubscribes():
     hass = make_hass()
-    hass.data[sextant.DOMAIN] = {"apitricords": [{"ent": "e", "zone": "Kitchen"}], "rl_offline": ["dead_rx"]}
+    hass.data[pitterpatter.DOMAIN] = {"apitricords": [{"ent": "e", "zone": "Kitchen"}], "rl_offline": ["dead_rx"]}
     conn = _Conn()
 
-    run(sextant._ws_subscribe(hass, conn, {"id": 7, "type": "sextant/subscribe"}))
+    run(pitterpatter._ws_subscribe(hass, conn, {"id": 7, "type": "pitterpatter/subscribe"}))
 
     # Result first, then an immediate event carrying the current state.
     assert conn.sent[0]["type"] == "result" and conn.sent[0]["id"] == 7
@@ -1694,12 +1694,12 @@ def test_websocket_subscribe_streams_each_cycle_and_unsubscribes():
     assert "stamp" in first["event"]
 
     # A cycle's push reaches the subscriber.
-    sextant.async_dispatcher_send(hass, sextant.SIGNAL_BPS_UPDATE, {"stamp": 1, "positions": [], "offline_receivers": []})
+    pitterpatter.async_dispatcher_send(hass, pitterpatter.SIGNAL_BPS_UPDATE, {"stamp": 1, "positions": [], "offline_receivers": []})
     assert len(conn.sent) == 3 and conn.sent[2]["event"]["stamp"] == 1
 
     # Unsubscribing (what HA's unsubscribe_events does) stops the stream.
     conn.subscriptions[7]()
-    sextant.async_dispatcher_send(hass, sextant.SIGNAL_BPS_UPDATE, {"stamp": 2})
+    pitterpatter.async_dispatcher_send(hass, pitterpatter.SIGNAL_BPS_UPDATE, {"stamp": 2})
     assert len(conn.sent) == 3
 
 
@@ -1707,28 +1707,28 @@ def test_push_rounds_cords_and_radii_on_a_copy_and_detail_false_sends_slim_rows(
     row = {"ent": "e", "zone": "K", "sub_zone": None, "floor": "G", "conf": 0.9, "updated": 5.0, "outside": False,
            "cords": [10.123456, 20.987654], "radii": [[1.11111, 2.22222, 3.33333, 0.123456]], "floors": {"G": 1.0}, "fp": {"x": 1}}
     hass = make_hass()
-    hass.data[sextant.DOMAIN] = {"apitricords": [row]}
-    sent = sextant._push_payload(hass)["positions"][0]
+    hass.data[pitterpatter.DOMAIN] = {"apitricords": [row]}
+    sent = pitterpatter._push_payload(hass)["positions"][0]
     assert sent["cords"] == [10.12, 20.99] and sent["radii"] == [[1.11, 2.22, 3.33, 0.12]]
     assert row["cords"] == [10.123456, 20.987654] and row["radii"][0][0] == 1.11111   # stored row untouched
 
     conn = _Conn()
-    run(sextant._ws_subscribe(hass, conn, {"id": 3, "type": "sextant/subscribe", "detail": False}))
+    run(pitterpatter._ws_subscribe(hass, conn, {"id": 3, "type": "pitterpatter/subscribe", "detail": False}))
     slim = conn.sent[1]["event"]["positions"][0]
     assert set(slim) == {"ent", "zone", "sub_zone", "floor", "conf", "updated", "outside", "cords"}
     assert conn.sent[1]["event"]["offline_receivers"] == []
     full = _Conn()
-    run(sextant._ws_subscribe(hass, full, {"id": 4, "type": "sextant/subscribe"}))
+    run(pitterpatter._ws_subscribe(hass, full, {"id": 4, "type": "pitterpatter/subscribe"}))
     assert "radii" in full.sent[1]["event"]["positions"][0]
 
 
 def test_websocket_command_is_registered_once(monkeypatch):
     hass = make_hass()
-    sextant._register_websocket(hass)
-    sextant._register_websocket(hass)
-    from sextant import ws as ws_module
+    pitterpatter._register_websocket(hass)
+    pitterpatter._register_websocket(hass)
+    from pitterpatter import ws as ws_module
     commands = hass.data["_ws_commands"]
-    assert commands[0] is sextant._ws_subscribe
+    assert commands[0] is pitterpatter._ws_subscribe
     assert len(commands) == 1 + len(ws_module.COMMANDS)          # every panel command, once
     assert all(hasattr(c, "_ws_schema") for c in commands)          # each carries its schema
 
@@ -1736,24 +1736,24 @@ def test_websocket_command_is_registered_once(monkeypatch):
 def test_sensors_are_created_for_a_thing_added_after_setup(monkeypatch):
     """A device added to Bermuda while HA runs is positioned from the next
     cycle; its zone/floor sensors must appear then too, not at the next restart."""
-    import sextant.sensor as sensor_mod
+    import pitterpatter.sensor as sensor_mod
     hass = make_hass()
     added = []
-    hass.data["sextant_sensors"] = {}
-    hass.data["sextant_add_entities"] = lambda ents, update_before_add=False: added.extend(ents)
+    hass.data["pitterpatter_sensors"] = {}
+    hass.data["pitterpatter_add_entities"] = lambda ents, update_before_add=False: added.extend(ents)
     monkeypatch.setattr(sensor_mod, "find_bermuda_via_device", lambda *a, **k: None)
-    monkeypatch.setattr(sensor_mod, "normalize_sextant_registry_entity_ids_from_cache", lambda *a, **k: None)
+    monkeypatch.setattr(sensor_mod, "normalize_pitterpatter_registry_entity_ids_from_cache", lambda *a, **k: None)
     sensor_mod.ensure_sensors_for_things(hass, ["tile_24d1093b0211"])
-    assert sorted(hass.data["sextant_sensors"]) == sorted(
+    assert sorted(hass.data["pitterpatter_sensors"]) == sorted(
         f"sensor.tile_24d1093b0211_{suffix}" for suffix, _ in sensor_mod.SENSOR_KINDS)
     assert len(added) == len(sensor_mod.SENSOR_KINDS)
     # Steady state: nothing new, nothing added, no registry work.
     sensor_mod.ensure_sensors_for_things(hass, ["tile_24d1093b0211"])
     assert len(added) == len(sensor_mod.SENSOR_KINDS)
     # Without the callback (platform not set up yet) it is a no-op.
-    hass.data.pop("sextant_add_entities")
+    hass.data.pop("pitterpatter_add_entities")
     sensor_mod.ensure_sensors_for_things(hass, ["other"])
-    assert "sensor.other_sextant_room" not in hass.data["sextant_sensors"]
+    assert "sensor.other_pitterpatter_room" not in hass.data["pitterpatter_sensors"]
 
 
 # ---------------------------------------------------------------------------
@@ -1775,7 +1775,7 @@ def _sofa_polys():
 def _sub(entity, point, now, *, zone="Living", locked=False, layout=None, scale=100.0, fp=None):
     from shapely.geometry import Point
     layout = layout or {"tuning": {"subzone_switch_secs": 20.0, "zone_prob_smoothing": 0.6}}
-    return sextant._elect_subzone(sextant._engine, entity, "F", zone, locked, Point(*point), None, _sofa_polys(), scale, layout, now=now, fp=fp)
+    return pitterpatter._elect_subzone(pitterpatter._engine, entity, "F", zone, locked, Point(*point), None, _sofa_polys(), scale, layout, now=now, fp=fp)
 
 
 # The two ways a spot went wrong on 2026-09-19, end to end through the
@@ -1784,7 +1784,7 @@ def _sub(entity, point, now, *, zone="Living", locked=False, layout=None, scale=
 def test_a_still_thing_keeps_a_small_spot_while_its_fix_wanders():
     """Alex's watch on a 0.7 x 0.5 m bedside table: the fix wandered one to
     two metres all night, and 3.17.49 dropped it off the spot."""
-    sextant._engine.subzone_state.clear()
+    pitterpatter._engine.subzone_state.clear()
     t = 1000.0
     # The watch's real spread on 2026-09-20: 1.0 to 2.4 m from a spot 0.7 m wide.
     wander = [(300, 250), (250, 380), (380, 450), (300, 540), (120, 260), (300, 250),
@@ -1800,10 +1800,10 @@ def test_a_still_thing_keeps_a_small_spot_while_its_fix_wanders():
 def test_a_pin_in_a_spot_gets_a_blocked_thing_in_but_not_one_across_the_room():
     """A cat on the couch blocks the couch's own proxies, so its pins carry
     it in; the same pins must not hold another cat that walked away."""
-    sextant._engine.subzone_state.clear()
+    pitterpatter._engine.subzone_state.clear()
     t = 2000.0
     # One pin in the middle of the sofa, matched perfectly.
-    sextant._set_truth_marks([{"id": 7, "entity": "cat", "floor": "F", "x": 300.0, "y": 250.0,
+    pitterpatter._set_truth_marks([{"id": 7, "entity": "cat", "floor": "F", "x": 300.0, "y": 250.0,
                                "samples": [{"t": 1.0, "gain": 1.0, "estimator": "fingerprint",
                                             "thing_vec": {"aa": 2.0}, "raw_vec": {"aa": 2.0}, "floors": {}}] * 3}])
     try:
@@ -1817,11 +1817,11 @@ def test_a_pin_in_a_spot_gets_a_blocked_thing_in_but_not_one_across_the_room():
             got = _sub("cat", (300, 900), t + dt, fp=fp)
         assert got == ("unknown", "Living")
     finally:
-        sextant._set_truth_marks([])
+        pitterpatter._set_truth_marks([])
 
 
 def test_subzone_needs_smoothed_membership_and_dwell_to_enter():
-    sextant._engine.subzone_state.clear()
+    pitterpatter._engine.subzone_state.clear()
     t = 1000.0
     assert _sub("e", (300, 250), t) == ("unknown", "Living")        # share 0.4 after one cycle: not yet
     assert _sub("e", (300, 250), t + 10) == ("unknown", "Living")   # 0.64 >= 0.5: pending
@@ -1830,7 +1830,7 @@ def test_subzone_needs_smoothed_membership_and_dwell_to_enter():
 
 
 def test_subzone_is_left_only_beyond_the_margin_and_after_the_dwell():
-    sextant._engine.subzone_state.clear()
+    pitterpatter._engine.subzone_state.clear()
     t = 1000.0
     for dt in (0, 10, 30, 31):
         out = _sub("e", (300, 250), t + dt)
@@ -1845,7 +1845,7 @@ def test_subzone_is_left_only_beyond_the_margin_and_after_the_dwell():
 
 
 def test_subzone_holds_while_the_zone_is_locked_and_follows_the_zone():
-    sextant._engine.subzone_state.clear()
+    pitterpatter._engine.subzone_state.clear()
     t = 1000.0
     for dt in (0, 10, 30, 31):
         _sub("e", (300, 250), t + dt)
@@ -1873,11 +1873,11 @@ def test_a_locked_spot_gives_way_to_a_neighbour_the_fix_sits_in():
     """Two bedside tables 1.8 m apart are both inside subzone_lock_release_m,
     so a fix that settles on the other table must still move the spot."""
     from shapely.geometry import Point, Polygon
-    sextant._engine.subzone_state.clear()
+    pitterpatter._engine.subzone_state.clear()
     polys = [("Alex", "Bed", Polygon([(463, 461), (533, 461), (533, 511), (463, 511)]), frozenset()),
              ("Sam", "Bed", Polygon([(217, 460), (287, 460), (287, 510), (217, 510)]), frozenset())]
     layout = {"tuning": {"subzone_switch_secs": 20.0, "zone_prob_smoothing": 0.6}}
-    sub = lambda point, now, locked: sextant._elect_subzone(sextant._engine, "e", "F", "Bed", locked, Point(*point), None, polys, 100.0, layout, now=now)
+    sub = lambda point, now, locked: pitterpatter._elect_subzone(pitterpatter._engine, "e", "F", "Bed", locked, Point(*point), None, polys, 100.0, layout, now=now)
     t = 1000.0
     for dt in (0, 10, 30, 31):
         sub((500, 480), t + dt, False)
@@ -1889,7 +1889,7 @@ def test_a_locked_spot_gives_way_to_a_neighbour_the_fix_sits_in():
 
 
 def test_subzone_switches_to_a_clearly_better_neighbour():
-    sextant._engine.subzone_state.clear()
+    pitterpatter._engine.subzone_state.clear()
     t = 1000.0
     for dt in (0, 10, 30, 31):
         _sub("e", (300, 250), t + dt)
@@ -1910,12 +1910,12 @@ def test_candidates_carry_the_mean_of_the_k_nearest_slants():
         if k is not None:
             lay["tuning"] = {"floor_proximity_k": k}
         return lay
-    cand = sextant.extract_candidate_floors([{"entity": "e", "data": layout()}], "e")[0]
+    cand = pitterpatter.extract_candidate_floors([{"entity": "e", "data": layout()}], "e")[0]
     assert cand["nearest_m"] == 1.0
     assert abs(cand["near_k_m"] - 2.0) < 1e-9            # default k = 3: (1 + 2 + 3) / 3
-    cand = sextant.extract_candidate_floors([{"entity": "e", "data": layout(1)}], "e")[0]
+    cand = pitterpatter.extract_candidate_floors([{"entity": "e", "data": layout(1)}], "e")[0]
     assert cand["near_k_m"] == 1.0                        # k = 1 is the old nearest-only behaviour
-    cand = sextant.extract_candidate_floors([{"entity": "e", "data": layout(8)}], "e")[0]
+    cand = pitterpatter.extract_candidate_floors([{"entity": "e", "data": layout(8)}], "e")[0]
     assert abs(cand["near_k_m"] - 4.0) < 1e-9             # more than the floor has: all of them
 
 
@@ -1929,7 +1929,7 @@ def test_a_receiver_within_floor_proximity_near_m_is_the_floors_proximity_alone(
         ]} for name, dists in (("Up", up), ("Down", down))]}
         if tuning:
             lay["tuning"] = tuning
-        return {c["name"]: c for c in sextant.extract_candidate_floors([{"entity": "e", "data": lay}], "e")}
+        return {c["name"]: c for c in pitterpatter.extract_candidate_floors([{"entity": "e", "data": lay}], "e")}
     c = cands((0.4, 3.1, 3.7), (1.8, 2.2, 3.4))
     assert c["Up"]["near_k_m"] == 0.4
     # The stand-in for a floor heard only by position-only proxies keeps the mean:
@@ -1945,20 +1945,20 @@ def test_a_receiver_within_floor_proximity_near_m_is_the_floors_proximity_alone(
 
 def test_floor_bias_reads_the_layout_and_ignores_junk():
     layout = {"floor": [{"name": "Ground", "bias": 1.2}, {"name": "Up", "bias": "hot"}, {"name": "Down", "bias": 0}, {"name": "Attic"}]}
-    assert sextant._floor_bias(layout, "Ground") == 1.2
-    assert sextant._floor_bias(layout, "Up") == 1.0
-    assert sextant._floor_bias(layout, "Down") == 1.0
-    assert sextant._floor_bias(layout, "Attic") == 1.0
-    assert sextant._floor_bias(layout, "Nowhere") == 1.0
-    assert sextant._floor_bias([], "Ground") == 1.0
+    assert pitterpatter._floor_bias(layout, "Ground") == 1.2
+    assert pitterpatter._floor_bias(layout, "Up") == 1.0
+    assert pitterpatter._floor_bias(layout, "Down") == 1.0
+    assert pitterpatter._floor_bias(layout, "Attic") == 1.0
+    assert pitterpatter._floor_bias(layout, "Nowhere") == 1.0
+    assert pitterpatter._floor_bias([], "Ground") == 1.0
 
 
 def test_subzone_probs_come_from_the_election_state():
-    sextant._engine.subzone_state.pop("e", None)
-    assert sextant._subzone_probs(sextant._engine, "e") is None
-    sextant._engine.subzone_state["e"] = {"floor": "F", "zone": "Z", "value": ("Couch", "Z"), "probs": {"Couch": 0.66666, "unknown": 0.33334}, "pending": None}
-    assert sextant._subzone_probs(sextant._engine, "e") == {"Couch": 0.667, "unknown": 0.333}
-    sextant._engine.subzone_state.pop("e", None)
+    pitterpatter._engine.subzone_state.pop("e", None)
+    assert pitterpatter._subzone_probs(pitterpatter._engine, "e") is None
+    pitterpatter._engine.subzone_state["e"] = {"floor": "F", "zone": "Z", "value": ("Couch", "Z"), "probs": {"Couch": 0.66666, "unknown": 0.33334}, "pending": None}
+    assert pitterpatter._subzone_probs(pitterpatter._engine, "e") == {"Couch": 0.667, "unknown": 0.333}
+    pitterpatter._engine.subzone_state.pop("e", None)
 
 
 # --- Near-field anchor -----------------------------------------------------------
@@ -1971,21 +1971,21 @@ def test_anchor_snaps_a_thing_sitting_on_one_proxy_and_releases_with_hysteresis(
             {"entity_id": "wall", "cords": {"x": 400.0, "y": 100.0}, "distance": far},
             {"entity_id": "door", "cords": {"x": 100.0, "y": 500.0}, "distance": third},
         ]
-    sextant._engine.anchor_state.pop("w", None)
+    pitterpatter._engine.anchor_state.pop("w", None)
     t = 1000.0
-    assert sextant._elect_anchor(sextant._engine, "w", "F", rx(0.5), layout, now=t) is None          # first sighting: pending
-    assert sextant._elect_anchor(sextant._engine, "w", "F", rx(0.5), layout, now=t + 10) is None     # dwell not met
-    a = sextant._elect_anchor(sextant._engine, "w", "F", rx(0.6), layout, now=t + 21)
+    assert pitterpatter._elect_anchor(pitterpatter._engine, "w", "F", rx(0.5), layout, now=t) is None          # first sighting: pending
+    assert pitterpatter._elect_anchor(pitterpatter._engine, "w", "F", rx(0.5), layout, now=t + 10) is None     # dwell not met
+    a = pitterpatter._elect_anchor(pitterpatter._engine, "w", "F", rx(0.6), layout, now=t + 21)
     assert a == {"slug": "bedside", "x": 100.0, "y": 100.0}
     # Reads open to 1.2 m (under the 1.5 m release): still anchored.
-    assert sextant._elect_anchor(sextant._engine, "w", "F", rx(1.2), layout, now=t + 30)["slug"] == "bedside"
+    assert pitterpatter._elect_anchor(pitterpatter._engine, "w", "F", rx(1.2), layout, now=t + 30)["slug"] == "bedside"
     # Past the release distance, but only for a moment: held.
-    assert sextant._elect_anchor(sextant._engine, "w", "F", rx(2.0), layout, now=t + 40)["slug"] == "bedside"
-    assert sextant._elect_anchor(sextant._engine, "w", "F", rx(1.0), layout, now=t + 45)["slug"] == "bedside"
+    assert pitterpatter._elect_anchor(pitterpatter._engine, "w", "F", rx(2.0), layout, now=t + 40)["slug"] == "bedside"
+    assert pitterpatter._elect_anchor(pitterpatter._engine, "w", "F", rx(1.0), layout, now=t + 45)["slug"] == "bedside"
     # Past the release distance for the whole dwell: released.
-    assert sextant._elect_anchor(sextant._engine, "w", "F", rx(2.0), layout, now=t + 50)["slug"] == "bedside"
-    assert sextant._elect_anchor(sextant._engine, "w", "F", rx(2.0), layout, now=t + 71) is None
-    assert "w" not in sextant._engine.anchor_state
+    assert pitterpatter._elect_anchor(pitterpatter._engine, "w", "F", rx(2.0), layout, now=t + 50)["slug"] == "bedside"
+    assert pitterpatter._elect_anchor(pitterpatter._engine, "w", "F", rx(2.0), layout, now=t + 71) is None
+    assert "w" not in pitterpatter._engine.anchor_state
 
 
 def test_anchor_on_a_near_only_proxy_lets_go_as_soon_as_its_reading_drops():
@@ -1996,11 +1996,11 @@ def test_anchor_on_a_near_only_proxy_lets_go_as_soon_as_its_reading_drops():
             panel["distance"] = near
         return [panel, {"entity_id": "wall", "cords": {"x": 400.0, "y": 100.0}, "distance": 2.0},
                 {"entity_id": "door", "cords": {"x": 100.0, "y": 500.0}, "distance": 2.5}]
-    sextant._engine.anchor_state.pop("p", None)
-    assert sextant._elect_anchor(sextant._engine, "p", "F", rx(0.3), layout, now=1000.0)["slug"] == "panel"
+    pitterpatter._engine.anchor_state.pop("p", None)
+    assert pitterpatter._elect_anchor(pitterpatter._engine, "p", "F", rx(0.3), layout, now=1000.0)["slug"] == "panel"
     # Past its cut-off update_receiver_radii drops the reading: released at once, no dwell.
-    assert sextant._elect_anchor(sextant._engine, "p", "F", rx(None), layout, now=1005.0) is None
-    assert "p" not in sextant._engine.anchor_state
+    assert pitterpatter._elect_anchor(pitterpatter._engine, "p", "F", rx(None), layout, now=1005.0) is None
+    assert "p" not in pitterpatter._engine.anchor_state
 
 
 def test_anchor_lets_go_when_another_proxy_reads_closer():
@@ -2012,30 +2012,30 @@ def test_anchor_lets_go_when_another_proxy_reads_closer():
             {"entity_id": "tablet", "cords": {"x": 0.0, "y": 0.0}, "distance": tablet},
             {"entity_id": "kitchen", "cords": {"x": 200.0, "y": 0.0}, "distance": kitchen},
         ]
-    sextant._engine.anchor_state.pop("w", None)
-    sextant._elect_anchor(sextant._engine, "w", "F", rx(0.5, 1.5), layout, now=0.0)
-    assert sextant._elect_anchor(sextant._engine, "w", "F", rx(0.6, 1.5), layout, now=21.0)["slug"] == "tablet"
-    assert sextant._elect_anchor(sextant._engine, "w", "F", rx(0.60, 0.59), layout, now=25.0)["slug"] == "tablet"  # a near-tie is not beaten
-    assert sextant._engine.anchor_state["w"]["away_since"] is None
-    assert sextant._elect_anchor(sextant._engine, "w", "F", rx(1.0, 0.9), layout, now=30.0)["slug"] == "tablet"   # beaten, held for the dwell
-    assert sextant._elect_anchor(sextant._engine, "w", "F", rx(1.0, 1.2), layout, now=35.0)["slug"] == "tablet"   # nearest again: away clock resets
-    assert sextant._elect_anchor(sextant._engine, "w", "F", rx(1.0, 0.9), layout, now=40.0)["slug"] == "tablet"
-    assert sextant._elect_anchor(sextant._engine, "w", "F", rx(1.0, 0.9), layout, now=61.0) is None
-    assert "w" not in sextant._engine.anchor_state
+    pitterpatter._engine.anchor_state.pop("w", None)
+    pitterpatter._elect_anchor(pitterpatter._engine, "w", "F", rx(0.5, 1.5), layout, now=0.0)
+    assert pitterpatter._elect_anchor(pitterpatter._engine, "w", "F", rx(0.6, 1.5), layout, now=21.0)["slug"] == "tablet"
+    assert pitterpatter._elect_anchor(pitterpatter._engine, "w", "F", rx(0.60, 0.59), layout, now=25.0)["slug"] == "tablet"  # a near-tie is not beaten
+    assert pitterpatter._engine.anchor_state["w"]["away_since"] is None
+    assert pitterpatter._elect_anchor(pitterpatter._engine, "w", "F", rx(1.0, 0.9), layout, now=30.0)["slug"] == "tablet"   # beaten, held for the dwell
+    assert pitterpatter._elect_anchor(pitterpatter._engine, "w", "F", rx(1.0, 1.2), layout, now=35.0)["slug"] == "tablet"   # nearest again: away clock resets
+    assert pitterpatter._elect_anchor(pitterpatter._engine, "w", "F", rx(1.0, 0.9), layout, now=40.0)["slug"] == "tablet"
+    assert pitterpatter._elect_anchor(pitterpatter._engine, "w", "F", rx(1.0, 0.9), layout, now=61.0) is None
+    assert "w" not in pitterpatter._engine.anchor_state
     # The live purse readings: beaten, then jittering near equal (the tablet
     # even leading by a hair). The near-ties keep the release clock running.
-    sextant._elect_anchor(sextant._engine, "w", "F", rx(0.5, 1.5), layout, now=100.0)
-    assert sextant._elect_anchor(sextant._engine, "w", "F", rx(0.5, 1.5), layout, now=121.0)["slug"] == "tablet"
+    pitterpatter._elect_anchor(pitterpatter._engine, "w", "F", rx(0.5, 1.5), layout, now=100.0)
+    assert pitterpatter._elect_anchor(pitterpatter._engine, "w", "F", rx(0.5, 1.5), layout, now=121.0)["slug"] == "tablet"
     for t, (tab, kit) in zip((130, 136, 141, 147), ((1.04, 0.93), (1.03, 1.0), (1.03, 1.11), (1.02, 0.93))):
-        assert sextant._elect_anchor(sextant._engine, "w", "F", rx(tab, kit), layout, now=float(t))["slug"] == "tablet"
-    assert sextant._elect_anchor(sextant._engine, "w", "F", rx(1.02, 0.95), layout, now=151.0) is None
+        assert pitterpatter._elect_anchor(pitterpatter._engine, "w", "F", rx(tab, kit), layout, now=float(t))["slug"] == "tablet"
+    assert pitterpatter._elect_anchor(pitterpatter._engine, "w", "F", rx(1.02, 0.95), layout, now=151.0) is None
     # A clock the release distance started does not survive a tie once the
     # reading is back under it.
-    sextant._elect_anchor(sextant._engine, "w", "F", rx(0.5, 1.5), layout, now=200.0)
-    assert sextant._elect_anchor(sextant._engine, "w", "F", rx(0.5, 1.5), layout, now=221.0)["slug"] == "tablet"
-    assert sextant._elect_anchor(sextant._engine, "w", "F", rx(1.60, 1.65), layout, now=225.0)["slug"] == "tablet"  # far: clock starts
-    assert sextant._elect_anchor(sextant._engine, "w", "F", rx(1.00, 1.04), layout, now=230.0)["slug"] == "tablet"  # back, tied: clock stops
-    assert sextant._elect_anchor(sextant._engine, "w", "F", rx(1.00, 1.04), layout, now=250.0)["slug"] == "tablet"
+    pitterpatter._elect_anchor(pitterpatter._engine, "w", "F", rx(0.5, 1.5), layout, now=200.0)
+    assert pitterpatter._elect_anchor(pitterpatter._engine, "w", "F", rx(0.5, 1.5), layout, now=221.0)["slug"] == "tablet"
+    assert pitterpatter._elect_anchor(pitterpatter._engine, "w", "F", rx(1.60, 1.65), layout, now=225.0)["slug"] == "tablet"  # far: clock starts
+    assert pitterpatter._elect_anchor(pitterpatter._engine, "w", "F", rx(1.00, 1.04), layout, now=230.0)["slug"] == "tablet"  # back, tied: clock stops
+    assert pitterpatter._elect_anchor(pitterpatter._engine, "w", "F", rx(1.00, 1.04), layout, now=250.0)["slug"] == "tablet"
 
 
 def test_anchor_needs_a_clear_nearest_and_can_be_disabled():
@@ -2044,34 +2044,34 @@ def test_anchor_needs_a_clear_nearest_and_can_be_disabled():
         {"entity_id": "a", "cords": {"x": 0.0, "y": 0.0}, "distance": 0.5},
         {"entity_id": "b", "cords": {"x": 100.0, "y": 0.0}, "distance": 0.8},   # not twice as far: ambiguous
     ]
-    sextant._engine.anchor_state.pop("w", None)
-    assert sextant._elect_anchor(sextant._engine, "w", "F", two_close, layout, now=1.0) is None
+    pitterpatter._engine.anchor_state.pop("w", None)
+    assert pitterpatter._elect_anchor(pitterpatter._engine, "w", "F", two_close, layout, now=1.0) is None
     clear = [{"entity_id": "a", "cords": {"x": 0.0, "y": 0.0}, "distance": 0.5}, {"entity_id": "b", "cords": {"x": 100.0, "y": 0.0}, "distance": 1.6}]
-    assert sextant._elect_anchor(sextant._engine, "w", "F", clear, layout, now=2.0)["slug"] == "a"      # anchor_secs 0: at once
+    assert pitterpatter._elect_anchor(pitterpatter._engine, "w", "F", clear, layout, now=2.0)["slug"] == "a"      # anchor_secs 0: at once
     # A second proxy earning the anchor takes over immediately.
     swapped = [{"entity_id": "a", "cords": {"x": 0.0, "y": 0.0}, "distance": 1.6}, {"entity_id": "b", "cords": {"x": 100.0, "y": 0.0}, "distance": 0.4}]
-    assert sextant._elect_anchor(sextant._engine, "w", "F", swapped, layout, now=3.0)["slug"] == "b"
+    assert pitterpatter._elect_anchor(pitterpatter._engine, "w", "F", swapped, layout, now=3.0)["slug"] == "b"
     # A floor change forgets the anchor.
-    assert sextant._elect_anchor(sextant._engine, "w", "G", swapped, layout, now=4.0)["slug"] == "b" and sextant._engine.anchor_state["w"]["floor"] == "G"
+    assert pitterpatter._elect_anchor(pitterpatter._engine, "w", "G", swapped, layout, now=4.0)["slug"] == "b" and pitterpatter._engine.anchor_state["w"]["floor"] == "G"
     off = {"floor": layout["floor"], "tuning": {"anchor_max_m": 0}}
-    assert sextant._elect_anchor(sextant._engine, "w", "G", swapped, off, now=5.0) is None and "w" not in sextant._engine.anchor_state
+    assert pitterpatter._elect_anchor(pitterpatter._engine, "w", "G", swapped, off, now=5.0) is None and "w" not in pitterpatter._engine.anchor_state
 
 
 def test_selftest_reports_rooms_and_the_breakdown_by_floor_and_room():
     recs = SQUARE + [("r5", 300, 300)]            # r5 has no samples: unsolved
     hass = _hass_with(recs, _exact_samples(SQUARE))
-    hass.data["sextant"]["layout"]["floor"][0]["zones"] = [
+    hass.data["pitterpatter"]["layout"]["floor"][0]["zones"] = [
         {"zone_id": "z1", "entity_id": "West", "poly": True, "cords": [{"x": -10, "y": -10}, {"x": 50, "y": -10}, {"x": 50, "y": 110}, {"x": -10, "y": 110}]},
         {"zone_id": "z2", "entity_id": "East", "poly": True, "cords": [{"x": 50, "y": -10}, {"x": 110, "y": -10}, {"x": 110, "y": 110}, {"x": 50, "y": 110}]},
         {"zone_id": "z3", "entity_id": "Empty", "poly": True, "cords": [{"x": 200, "y": 0}, {"x": 250, "y": 0}, {"x": 250, "y": 50}, {"x": 200, "y": 50}]},
         {"zone_id": "z4", "entity_id": "Void", "no_go": True, "poly": True, "cords": [{"x": 290, "y": 290}, {"x": 310, "y": 290}, {"x": 310, "y": 310}, {"x": 290, "y": 310}]},
     ]
-    res = sextant.run_selftest(hass)
+    res = pitterpatter.run_selftest(hass)
     assert {r["entity"]: r["room"] for r in res["receivers"]} == {"r1": "West", "r3": "West", "r2": "East", "r4": "East"}
     assert res["unsolved"] and res["unsolved"][0]["entity"] == "r5" and res["unsolved"][0]["room"] is None  # a no-go area is not a room
     assert res["floors"] == ["F"] and res["rooms"] == {"F": ["West", "East", "Empty"]}
 
-    bd = sextant.selftest_breakdown(res)
+    bd = pitterpatter.selftest_breakdown(res)
     assert [f["floor"] for f in bd["floors"]] == ["F"]
     assert bd["floors"][0]["solved"] == 4 and bd["floors"][0]["unsolved"] == 1 and bd["floors"][0]["cep95_m"] < 0.5
     by_room = {(r["floor"], r["room"]): r for r in bd["rooms"]}
@@ -2082,32 +2082,32 @@ def test_selftest_reports_rooms_and_the_breakdown_by_floor_and_room():
     # Rooms with proxies come before the empty one.
     assert [r["room"] for r in bd["rooms"]][-2:] == ["Empty", None] or [r["room"] for r in bd["rooms"]][-1] == "Empty"
 
-    state, attrs = sextant._selftest_summary(res)
+    state, attrs = pitterpatter._selftest_summary(res)
     assert state == attrs["cep95_m"] and set(attrs["per_room_cep95_m"]) == {"F / West", "F / East"}
     assert attrs["per_floor_cep95_m"] == {"F": attrs["cep95_m"]}
 
 
 def test_selftest_breakdown_of_an_empty_result_is_empty():
-    assert sextant.selftest_breakdown({"receivers": [], "unsolved": [], "counts": {}}) == {"floors": [], "rooms": []}
+    assert pitterpatter.selftest_breakdown({"receivers": [], "unsolved": [], "counts": {}}) == {"floors": [], "rooms": []}
 
 
 def test_legacy_rectangle_zone_corners_are_ordered_before_the_point_test():
     # Scan-order corners (a bow tie if joined as stored) still make a rectangle.
     coords = {"floor": [{"name": "F", "scale": 1, "receivers": [], "zones": [
         {"entity_id": "R", "poly": False, "cords": [{"x": 0, "y": 0}, {"x": 10, "y": 10}, {"x": 10, "y": 0}, {"x": 0, "y": 10}]}]}]}
-    rooms = sextant._selftest_rooms(coords)
-    assert sextant._room_at(rooms["F"], 5, 5) == "R" and sextant._room_at(rooms["F"], 15, 5) is None
+    rooms = pitterpatter._selftest_rooms(coords)
+    assert pitterpatter._room_at(rooms["F"], 5, 5) == "R" and pitterpatter._room_at(rooms["F"], 15, 5) is None
 
 
 def test_selftest_takes_candidate_corrections_and_a_floor_filter():
-    base = sextant.run_selftest(_hass_with(SQUARE, _exact_samples(SQUARE)))
+    base = pitterpatter.run_selftest(_hass_with(SQUARE, _exact_samples(SQUARE)))
     assert max(r["error_m"] for r in base["receivers"]) < 0.05
     # A candidate that inflates every reading r2 takes moves the others off (never written anywhere).
-    skewed = sextant.run_selftest(_hass_with(SQUARE, _exact_samples(SQUARE)), corrections={"r2": 1.6})
+    skewed = pitterpatter.run_selftest(_hass_with(SQUARE, _exact_samples(SQUARE)), corrections={"r2": 1.6})
     assert max(r["error_m"] for r in skewed["receivers"]) > 0.2
     hass = _hass_with(SQUARE, _exact_samples(SQUARE))
-    hass.data["sextant"]["layout"]["floor"].append({"name": "Up", "scale": SCALE, "receivers": [{"entity_id": "u1", "cords": {"x": 0, "y": 0}}]})
-    only = sextant.run_selftest(hass, floors={"F"})
+    hass.data["pitterpatter"]["layout"]["floor"].append({"name": "Up", "scale": SCALE, "receivers": [{"entity_id": "u1", "cords": {"x": 0, "y": 0}}]})
+    only = pitterpatter.run_selftest(hass, floors={"F"})
     assert {r["entity"] for r in only["receivers"]} == {"r1", "r2", "r3", "r4"} and not any(u["entity"] == "u1" for u in only["unsolved"])
 
 
@@ -2131,10 +2131,10 @@ LAYOUT_CLASSES = {
 
 def _settle(entity, point, polys, layout=LAYOUT_CLASSES, t=1000.0):
     from shapely.geometry import Point
-    sextant._engine.subzone_state.pop(entity, None)
+    pitterpatter._engine.subzone_state.pop(entity, None)
     out = None
     for dt in (0, 10, 20, 31, 41):
-        out = sextant._elect_subzone(sextant._engine, entity, "F", "Bedroom", False, Point(*point), None,
+        out = pitterpatter._elect_subzone(pitterpatter._engine, entity, "F", "Bedroom", False, Point(*point), None,
                                      polys, 100.0, layout, now=t + dt)
     return out
 
@@ -2196,40 +2196,40 @@ def test_person_takes_what_stands_for_a_person():
         assert _settle(entity, BEDSIDE, sofa, layout) == ("Sofa", "Bedroom"), entity
     for entity in ("pauls_keys", "lone_phone", "meg"):
         assert _settle(entity, BEDSIDE, sofa, layout) == ("unknown", "Bedroom"), entity
-    assert sextant.spot_accepts(frozenset({"man"}), "phone", True) is False
-    assert sextant.spot_accepts(frozenset({"phone"}), "phone", True) is True
+    assert pitterpatter.spot_accepts(frozenset({"man"}), "phone", True) is False
+    assert pitterpatter.spot_accepts(frozenset({"phone"}), "phone", True) is True
 
 
 def test_a_specific_class_is_not_satisfied_by_the_family():
     """A spot asking for Man is not met by something classed merely Person."""
-    assert sextant.spot_accepts(frozenset({"man"}), "person") is False
-    assert sextant.spot_accepts(frozenset({"person"}), "man") is True
-    assert sextant.spot_accepts(frozenset({"paw"}), "cat") is True
-    assert sextant.spot_accepts(frozenset({"cat"}), "paw") is False
-    assert sextant.spot_accepts(frozenset({"person"}), "cat") is False
+    assert pitterpatter.spot_accepts(frozenset({"man"}), "person") is False
+    assert pitterpatter.spot_accepts(frozenset({"person"}), "man") is True
+    assert pitterpatter.spot_accepts(frozenset({"paw"}), "cat") is True
+    assert pitterpatter.spot_accepts(frozenset({"cat"}), "paw") is False
+    assert pitterpatter.spot_accepts(frozenset({"person"}), "cat") is False
     # A hook or a shelf drawn for Bag takes the backpack, the purse and the
     # suitcase; a spot drawn for Luggage takes only luggage.
-    assert sextant.spot_accepts(frozenset({"bag"}), "purse") is True
-    assert sextant.spot_accepts(frozenset({"bag"}), "luggage") is True
-    assert sextant.spot_accepts(frozenset({"bag"}), "backpack") is True
-    assert sextant.spot_accepts(frozenset({"luggage"}), "bag") is False
-    assert sextant.spot_accepts(frozenset({"bag"}), "keys") is False
+    assert pitterpatter.spot_accepts(frozenset({"bag"}), "purse") is True
+    assert pitterpatter.spot_accepts(frozenset({"bag"}), "luggage") is True
+    assert pitterpatter.spot_accepts(frozenset({"bag"}), "backpack") is True
+    assert pitterpatter.spot_accepts(frozenset({"luggage"}), "bag") is False
+    assert pitterpatter.spot_accepts(frozenset({"bag"}), "keys") is False
     # The families are exactly the three documented ones.
-    assert set(sextant.CLASS_FAMILIES) == {"person", "paw", "bag"}
+    assert set(pitterpatter.CLASS_FAMILIES) == {"person", "paw", "bag"}
 
 
 def test_spot_class_helpers():
-    assert sextant.spot_classes({"classes": ["cat", "dog"]}) == frozenset({"cat", "dog"})
-    assert sextant.spot_classes({"classes": []}) == frozenset()
-    assert sextant.spot_classes({}) == frozenset() and sextant.spot_classes(None) == frozenset()
-    assert sextant.spot_classes({"classes": "cat"}) == frozenset()          # a bad shape is "any"
-    assert sextant.spot_classes({"classes": ["cat", "", 7]}) == frozenset({"cat"})
-    assert sextant.spot_accepts(frozenset(), "anything") is True            # unrestricted
-    assert sextant.spot_accepts(frozenset({"cat"}), "cat") is True
-    assert sextant.spot_accepts(frozenset({"cat"}), "phone") is False
-    assert sextant.thing_class({"thing_classes": {"meg": "cat"}}, "meg") == "cat"
-    assert sextant.thing_class({"thing_classes": {}}, "meg") == ""
-    assert sextant.thing_class(None, "meg") == "" and sextant.thing_class({}, "meg") == ""
+    assert pitterpatter.spot_classes({"classes": ["cat", "dog"]}) == frozenset({"cat", "dog"})
+    assert pitterpatter.spot_classes({"classes": []}) == frozenset()
+    assert pitterpatter.spot_classes({}) == frozenset() and pitterpatter.spot_classes(None) == frozenset()
+    assert pitterpatter.spot_classes({"classes": "cat"}) == frozenset()          # a bad shape is "any"
+    assert pitterpatter.spot_classes({"classes": ["cat", "", 7]}) == frozenset({"cat"})
+    assert pitterpatter.spot_accepts(frozenset(), "anything") is True            # unrestricted
+    assert pitterpatter.spot_accepts(frozenset({"cat"}), "cat") is True
+    assert pitterpatter.spot_accepts(frozenset({"cat"}), "phone") is False
+    assert pitterpatter.thing_class({"thing_classes": {"meg": "cat"}}, "meg") == "cat"
+    assert pitterpatter.thing_class({"thing_classes": {}}, "meg") == ""
+    assert pitterpatter.thing_class(None, "meg") == "" and pitterpatter.thing_class({}, "meg") == ""
 
 
 def test_a_fix_resting_on_the_unlock_margin_still_releases():
@@ -2242,7 +2242,7 @@ def test_a_fix_resting_on_the_unlock_margin_still_releases():
     sensor read foyer for as long as the bag sat there, and the map drew the
     bag in the laundry room the whole time.
     """
-    sextant._engine.zone_state.clear()
+    pitterpatter._engine.zone_state.clear()
     for t in (0.0, 10.0, 20.0, 30.0):
         zone, locked = _elect("e", 90, t)
     assert (zone, locked) == ("Kitchen", True)
@@ -2264,7 +2264,7 @@ def test_a_wrong_first_guess_is_not_locked_in():
     so the lock froze that guess 20 s later, and the fix sitting half a metre
     into the right room could never release it (inside the 1 m margin).
     """
-    sextant._engine.zone_state.clear()
+    pitterpatter._engine.zone_state.clear()
     assert _elect("e", 60, 0.0)[0] == "Kitchen"        # one noisy first fit
     seen = [_elect("e", 150, t) for t in (10.0, 20.0, 30.0, 40.0, 50.0, 60.0, 70.0)]   # really 0.5 m into Dining, still
     assert ("Kitchen", True) not in seen, f"a guess the evidence contradicts must not lock: {seen}"
@@ -2278,7 +2278,7 @@ def test_a_lock_yields_when_the_evidence_has_left_it_even_inside_the_margin():
     """Parked 0.7 m into the next room - inside the 1 m unlock margin, so the
     distance rule never fires - with the locked room holding almost none of
     the evidence. That is a thing that moved, not a thing jittering."""
-    sextant._engine.zone_state.clear()
+    pitterpatter._engine.zone_state.clear()
     for t in (0.0, 10.0, 20.0, 30.0):
         zone, locked = _elect("e", 50, t)
     assert (zone, locked) == ("Kitchen", True)
@@ -2291,7 +2291,7 @@ def test_a_lock_yields_when_the_evidence_has_left_it_even_inside_the_margin():
 
 def test_boundary_jitter_well_inside_the_margin_still_holds_the_lock():
     """The hysteresis must not cost the protection it was added around."""
-    sextant._engine.zone_state.clear()
+    pitterpatter._engine.zone_state.clear()
     for t in (0.0, 10.0, 20.0, 30.0):
         zone, locked = _elect("e", 90, t)
     assert locked is True
@@ -2308,7 +2308,7 @@ def test_boundary_jitter_well_inside_the_margin_still_holds_the_lock():
 
 def test_location_publishes_the_spot_when_there_is_one():
     """In a spot, the state is the spot and the room is still available."""
-    state, attrs = sextant._location_state("Master Bedroom", "Alex Bedside Table", "Master Bedroom", "Second Floor")
+    state, attrs = pitterpatter._location_state("Master Bedroom", "Alex Bedside Table", "Master Bedroom", "Second Floor")
     assert state == "Alex Bedside Table"
     assert attrs == {
         "kind": "spot",
@@ -2322,7 +2322,7 @@ def test_location_publishes_the_spot_when_there_is_one():
 
 def test_location_falls_back_to_the_room():
     """Out of any spot, the room is the finest answer there is."""
-    state, attrs = sextant._location_state("Kitchen", "unknown", "unknown", "Ground Floor")
+    state, attrs = pitterpatter._location_state("Kitchen", "unknown", "unknown", "Ground Floor")
     assert state == "Kitchen"
     assert attrs["kind"] == "room" and attrs["room"] == "Kitchen" and attrs["spot"] is None
 
@@ -2334,7 +2334,7 @@ def test_location_takes_a_spots_room_from_its_parent():
     The two disagree for a cycle or two while a thing crosses a boundary, and
     publishing "Couch" with the room it is not in is worse than lagging.
     """
-    state, attrs = sextant._location_state("Dining Room", "Couch", "Great Room", "Ground Floor")
+    state, attrs = pitterpatter._location_state("Dining Room", "Couch", "Great Room", "Ground Floor")
     assert state == "Couch" and attrs["room"] == "Great Room"
 
 
@@ -2342,20 +2342,20 @@ def test_a_spot_with_no_parent_room_still_reports_the_room_the_thing_is_in():
     """A spot drawn outside every room has no parent. The thing's room is
     still known from the election, and "unknown" would be a worse answer."""
     for orphan in (None, "unknown", ""):
-        state, attrs = sextant._location_state("Foyer", "Shoe Rack", orphan, "Ground Floor")
+        state, attrs = pitterpatter._location_state("Foyer", "Shoe Rack", orphan, "Ground Floor")
         assert state == "Shoe Rack" and attrs["kind"] == "spot" and attrs["room"] == "Foyer"
 
 
 def test_location_is_unknown_when_nothing_is_known():
     """A thing that has gone dark reads unknown, not blank."""
-    state, attrs = sextant._location_state("unknown", "unknown", "unknown", "unknown")
+    state, attrs = pitterpatter._location_state("unknown", "unknown", "unknown", "unknown")
     assert state == "unknown"
     assert attrs == {"kind": "room", "room": "unknown", "spot": None, "floor": "unknown", "area_id": None, "floor_id": None}
 
 
 def test_location_never_publishes_an_empty_state():
     """Missing values must not reach the state machine as an empty string."""
-    state, attrs = sextant._location_state(None, None, None, None)
+    state, attrs = pitterpatter._location_state(None, None, None, None)
     assert state == "unknown" and attrs["room"] == "unknown" and attrs["floor"] == "unknown"
 
 
@@ -2367,7 +2367,7 @@ def test_location_never_publishes_an_empty_state():
 def test_a_things_working_copy_isolates_what_the_cycle_writes_and_shares_the_rest():
     layout = _square_layout({"zone_switch_secs": 30})
     layout["floor"][0]["bias_field"] = {"cell_m": 1.0, "x0": 0, "y0": 0, "values": [[1.0] * 10] * 10}
-    a, b = sextant._thing_layout(layout), sextant._thing_layout(layout)
+    a, b = pitterpatter._thing_layout(layout), pitterpatter._thing_layout(layout)
     rx = a["floor"][0]["receivers"][0]
     rx["distance"], rx["quality"], rx["cords"]["r"] = 2.5, 0.8, 250.0     # everything a cycle writes
     for other in (layout, b):
@@ -2379,7 +2379,7 @@ def test_a_things_working_copy_isolates_what_the_cycle_writes_and_shares_the_res
     assert a["tuning"] is layout["tuning"]
     # A receiver without coordinates (hand-edited file) must not break it.
     odd = {"floor": [{"name": "F", "receivers": [{"entity_id": "x"}, {"entity_id": "y", "cords": None}]}]}
-    assert [r["entity_id"] for r in sextant._thing_layout(odd)["floor"][0]["receivers"]] == ["x", "y"]
+    assert [r["entity_id"] for r in pitterpatter._thing_layout(odd)["floor"][0]["receivers"]] == ["x", "y"]
 
 
 def test_the_cycle_gives_the_event_loop_a_turn_between_things(monkeypatch):
@@ -2391,7 +2391,7 @@ def test_the_cycle_gives_the_event_loop_a_turn_between_things(monkeypatch):
     async def fake_single(state, hass, data, eids):
         order.append(eids["entity"])        # no await inside: the worst case, a thing with nothing to solve
 
-    monkeypatch.setattr(sextant, "process_single_entity", fake_single)
+    monkeypatch.setattr(pitterpatter, "process_single_entity", fake_single)
 
     async def bystander():
         for _ in range(3):
@@ -2400,7 +2400,7 @@ def test_the_cycle_gives_the_event_loop_a_turn_between_things(monkeypatch):
 
     async def main():
         other = asyncio.ensure_future(bystander())
-        await sextant.process_entities(sextant._engine, None, [{"entity": e} for e in ("a", "b", "c", "d")])
+        await pitterpatter.process_entities(pitterpatter._engine, None, [{"entity": e} for e in ("a", "b", "c", "d")])
         await other
 
     run(main())
@@ -2411,7 +2411,7 @@ def test_the_cycle_gives_the_event_loop_a_turn_between_things(monkeypatch):
 def test_a_failing_thing_is_named_not_dumped_and_rate_limited(monkeypatch, caplog):
     """One thing's bad data must not stop the rest - and its log line must not
     print the thing's working copy of the layout (tens of KB) every cycle."""
-    monkeypatch.setattr(sextant, "_thing_error_counts", {}, raising=False)
+    monkeypatch.setattr(pitterpatter, "_thing_error_counts", {}, raising=False)
     done = []
 
     async def fake_single(state, hass, data, eids):
@@ -2419,13 +2419,13 @@ def test_a_failing_thing_is_named_not_dumped_and_rate_limited(monkeypatch, caplo
             raise ValueError("broken reading")
         done.append(eids["entity"])
 
-    monkeypatch.setattr(sextant, "process_single_entity", fake_single)
+    monkeypatch.setattr(pitterpatter, "process_single_entity", fake_single)
     marker = "LAYOUT-PAYLOAD-" + "x" * 200
     batch = [{"entity": "bad", "data": {"floor": [{"name": marker}]}}, {"entity": "good", "data": {}}]
     caplog.set_level("ERROR")
-    cycles = sextant.CYCLE_ERROR_REPEAT_EVERY + 1
+    cycles = pitterpatter.CYCLE_ERROR_REPEAT_EVERY + 1
     for _ in range(cycles):
-        run(sextant.process_entities(sextant._engine, None, batch))
+        run(pitterpatter.process_entities(pitterpatter._engine, None, batch))
 
     assert done == ["good"] * cycles, "the good thing still ran every cycle"
     lines = [r for r in caplog.records if "Positioning failed" in r.getMessage()]
@@ -2433,16 +2433,16 @@ def test_a_failing_thing_is_named_not_dumped_and_rate_limited(monkeypatch, caplo
     assert all("bad" in r.getMessage() and marker not in r.getMessage() for r in lines)
 
     # Recovering resets the count, so a fresh failure is reported straight away.
-    monkeypatch.setattr(sextant, "process_single_entity", lambda *a: asyncio.sleep(0))
-    run(sextant.process_entities(sextant._engine, None, batch))
-    assert "bad" not in sextant._thing_error_counts
+    monkeypatch.setattr(pitterpatter, "process_single_entity", lambda *a: asyncio.sleep(0))
+    run(pitterpatter.process_entities(pitterpatter._engine, None, batch))
+    assert "bad" not in pitterpatter._thing_error_counts
 
 
 # --------------------------------------------------------------------------- #
 # Close-range fade of a stretching calibration correction
 # --------------------------------------------------------------------------- #
 def test_close_range_fade_shape():
-    f = sextant._close_range_correction
+    f = pitterpatter._close_range_correction
     assert f(1.7, 0.5, {}) == 1.0            # beside the proxy: no stretch
     assert f(1.7, 1.0, {}) == 1.0
     assert f(1.7, 2.5, {}) == 1.7            # across the room: all of it
@@ -2459,10 +2459,10 @@ def test_close_range_fade_shape():
 def test_close_range_fade_with_hoisted_parameters_matches_the_per_call_read():
     for data in ({}, {"tuning": {"correction_close_fade": False}},
                  {"tuning": {"correction_fade_near_m": 0.2, "correction_fade_far_m": 0.6}}):
-        fade = sextant._close_fade_params(data)
+        fade = pitterpatter._close_fade_params(data)
         for raw in (0.1, 0.5, 1.0, 1.75, 3.0):
             for corr in (0.8, 1.7):
-                assert sextant._close_range_correction(corr, raw, data, fade) == sextant._close_range_correction(corr, raw, data)
+                assert pitterpatter._close_range_correction(corr, raw, data, fade) == pitterpatter._close_range_correction(corr, raw, data)
 
 
 def _radii_with_correction(state, correction, tuning=None):
@@ -2478,7 +2478,7 @@ def _radii_with_correction(state, correction, tuning=None):
     data = {"floor": [{"name": "F", "scale": SCALE, "receivers": [rec]}]}
     if tuning is not None:
         data["tuning"] = tuning
-    run(sextant.update_receiver_radii(Hass(), {"entity": "watch", "data": data}))
+    run(pitterpatter.update_receiver_radii(Hass(), {"entity": "watch", "data": data}))
     return rec
 
 
@@ -2500,16 +2500,16 @@ def test_mark_references_follow_a_change_of_correction():
          "raw_vec": {"aa": 4.0, "bb": 3.0},
          "floors": {"F": {"weighted": [[0.0, 0.0, 320.0, 1.0, 320.0], [100.0, 0.0, 120.0, 1.0, 120.0]],
                           "bounds": None, "min_wr": 20.0, "scale": SCALE}}}] * 3}
-    sextant._set_truth_marks([mark])
+    pitterpatter._set_truth_marks([mark])
     try:
-        assert sextant._mark_refs(layout)[0]["vector"]["aa"] == 8.0
+        assert pitterpatter._mark_refs(layout)[0]["vector"]["aa"] == 8.0
         recal = copy.deepcopy(layout)
         recal["floor"][0]["receivers"][0]["correction"] = 1.25
-        assert sextant._mark_refs(recal)[0]["vector"]["aa"] == 5.0
+        assert pitterpatter._mark_refs(recal)[0]["vector"]["aa"] == 5.0
         # Only the reading itself carries the fade: 4 m is past it, so no change there.
-        assert sextant._mark_refs(recal)[0]["vector"]["bb"] == 3.0
+        assert pitterpatter._mark_refs(recal)[0]["vector"]["bb"] == 3.0
     finally:
-        sextant._set_truth_marks([])
+        pitterpatter._set_truth_marks([])
 
 
 # --- a proxy on the spot, and a spot's own entry share ---------------------- #
@@ -2517,7 +2517,7 @@ def test_spot_proxy_evidence_fades_with_distance_and_with_a_close_runner_up():
     def lay(mine, other):
         return {"floor": [{"name": "F", "receivers": [
             {"entity_id": "table", "distance": mine}, {"entity_id": "wall", "distance": other}]}]}
-    ev = sextant._spot_proxy_evidence
+    ev = pitterpatter._spot_proxy_evidence
     assert ev(lay(1.0, 3.0), "table") == 1.0                 # close, clearly nearest
     assert abs(ev(lay(1.6, 4.0), "table") - 0.5) < 1e-9      # halfway out of 1.2..2.0 m
     assert ev(lay(3.0, 9.0), "table") == 0.0                 # nearest, but ten feet away
@@ -2534,13 +2534,13 @@ def _spot_layout(mine, other, **spot):
 
 def test_a_proxy_on_the_spot_puts_a_thing_there_that_the_estimate_misses():
     # The fix sits 0.2 m off the sofa: on geometry alone, never the sofa.
-    sextant._engine.subzone_state.clear()
+    pitterpatter._engine.subzone_state.clear()
     lay = _spot_layout(0.9, 3.0, proxy="sofa_px")
     t = 1000.0
     outs = [_sub("e", (300, 320), t + dt, layout=lay) for dt in (0, 10, 31)]
     assert outs[-1] == ("Sofa", "Living")
     # The same, with the sofa's proxy three metres off: nothing.
-    sextant._engine.subzone_state.clear()
+    pitterpatter._engine.subzone_state.clear()
     far = _spot_layout(3.0, 6.0, proxy="sofa_px")
     assert all(_sub("e", (300, 320), t + dt, layout=far) == ("unknown", "Living") for dt in (0, 10, 31, 60))
 
@@ -2548,11 +2548,11 @@ def test_a_proxy_on_the_spot_puts_a_thing_there_that_the_estimate_misses():
 def test_a_spot_can_set_its_own_entry_share():
     # Half the sofa proxy's evidence (1.6 m): 0.5 smoothed up to ~0.39 over three
     # cycles - short of the default 0.5, enough for a spot that asks for 0.3.
-    sextant._engine.subzone_state.clear()
+    pitterpatter._engine.subzone_state.clear()
     t = 1000.0
     default = _spot_layout(1.6, 5.0, proxy="sofa_px")
     assert all(_sub("e", (300, 320), t + dt, layout=default) == ("unknown", "Living") for dt in (0, 10, 31, 60))
-    sextant._engine.subzone_state.clear()
+    pitterpatter._engine.subzone_state.clear()
     own = _spot_layout(1.6, 5.0, proxy="sofa_px", enter_prob=0.3)
     outs = [_sub("e", (300, 320), t + dt, layout=own) for dt in (0, 10, 20, 31, 45)]
     assert outs[-1] == ("Sofa", "Living")
@@ -2563,18 +2563,18 @@ def test_two_proxies_on_one_spot_are_not_each_others_runner_up():
     lay = {"floor": [{"name": "F", "receivers": [
         {"entity_id": "left", "distance": 0.9}, {"entity_id": "right", "distance": 1.1},
         {"entity_id": "wall", "distance": 3.0}]}]}
-    ev = sextant._spot_proxy_evidence
+    ev = pitterpatter._spot_proxy_evidence
     assert ev(lay, "left") == 0.0                   # alone, "right" is its close rival
     assert ev(lay, ("left", "right")) == 1.0        # together, only "wall" is a rival
     assert ev(lay, ["right", "left"]) == 1.0
-    assert sextant._spot_proxies({"proxy": ["a", "", 3, "b"]}) == ("a", "b")
-    assert sextant._spot_proxies({"proxy": "a"}) == ("a",) and sextant._spot_proxies({}) == ()
+    assert pitterpatter._spot_proxies({"proxy": ["a", "", 3, "b"]}) == ("a", "b")
+    assert pitterpatter._spot_proxies({"proxy": "a"}) == ("a",) and pitterpatter._spot_proxies({}) == ()
 
 
 def test_no_lock_in_the_first_minutes_after_a_start():
     # A phone on a kitchen counter against the foyer wall was locked into the
     # foyer by the wandering first fixes after a restart.
-    sextant._engine.zone_state.clear()
+    pitterpatter._engine.zone_state.clear()
     warm = {"tuning": {"zone_lock_warmup_secs": 120.0}}
     for t in (0.0, 10.0, 20.0, 30.0, 60.0, 110.0):
         assert _elect("e", 90, t, layout=warm) == ("Kitchen", False)
@@ -2588,12 +2588,12 @@ def test_marks_guide_their_own_thing_and_its_class_not_everything():
               "floor": [{"name": "F", "scale": SCALE, "receivers": []}]}
     sample = {"t": 1.0, "gain": 1.0, "estimator": "fingerprint", "thing_vec": {"aa": 2.0, "bb": 3.0},
               "raw_vec": {"aa": 2.0, "bb": 3.0}, "floors": {}}
-    sextant._set_truth_marks([
+    pitterpatter._set_truth_marks([
         {"id": 1, "entity": "m_phone", "floor": "F", "x": 10.0, "y": 0.0, "samples": [sample] * 3},
         {"id": 2, "entity": "meg", "floor": "F", "x": 50.0, "y": 0.0, "samples": [sample] * 3},
     ])
     try:
-        slugs = lambda ent, lay=layout: sorted(r["slug"] for r in (sextant._mark_refs(lay, ent) or []))  # noqa: E731
+        slugs = lambda ent, lay=layout: sorted(r["slug"] for r in (pitterpatter._mark_refs(lay, ent) or []))  # noqa: E731
         assert slugs("m_phone") == ["mark:1"]          # its own
         assert slugs("d_phone") == ["mark:1"]          # same class
         assert slugs("d_watch") == []                  # a different kind of device
@@ -2604,7 +2604,7 @@ def test_marks_guide_their_own_thing_and_its_class_not_everything():
         everyone = {**layout, "tuning": {"fingerprint_marks_scope": "all"}}
         assert slugs("d_watch", everyone) == ["mark:1", "mark:2"]
     finally:
-        sextant._set_truth_marks([])
+        pitterpatter._set_truth_marks([])
 
 
 def test_a_room_linked_to_an_area_publishes_its_area_and_floor_ids():
@@ -2613,13 +2613,13 @@ def test_a_room_linked_to_an_area_publishes_its_area_and_floor_ids():
         {"entity_id": "Hall"},
         {"entity_id": "Void", "no_go": True, "area_id": "nope"},
     ]}]}
-    assert sextant.room_area(layout, "Ground Floor", "Kitchen") == ("kitchen", "ground")
-    assert sextant.room_area(layout, "Ground Floor", "Hall") == (None, "ground")      # unlinked room
-    assert sextant.room_area(layout, "Ground Floor", "Void") == (None, "ground")      # a no-go area is nowhere
-    assert sextant.room_area(layout, "Attic", "Kitchen") == (None, None)
-    assert sextant.room_area(None, "Ground Floor", "Kitchen") == (None, None)
+    assert pitterpatter.room_area(layout, "Ground Floor", "Kitchen") == ("kitchen", "ground")
+    assert pitterpatter.room_area(layout, "Ground Floor", "Hall") == (None, "ground")      # unlinked room
+    assert pitterpatter.room_area(layout, "Ground Floor", "Void") == (None, "ground")      # a no-go area is nowhere
+    assert pitterpatter.room_area(layout, "Attic", "Kitchen") == (None, None)
+    assert pitterpatter.room_area(None, "Ground Floor", "Kitchen") == (None, None)
     # On a spot, the area is the spot's room's.
-    _state, attrs = sextant._location_state("Hall", "Peninsula", "Kitchen", "Ground Floor", layout)
+    _state, attrs = pitterpatter._location_state("Hall", "Peninsula", "Kitchen", "Ground Floor", layout)
     assert attrs["room"] == "Kitchen" and attrs["area_id"] == "kitchen" and attrs["floor_id"] == "ground"
 
 
@@ -2631,7 +2631,7 @@ def test_a_pin_speaks_only_for_a_thing_that_is_there():
     couch = Polygon([(0, 0), (300, 0), (300, 300), (0, 300)])   # 100 px per metre
     pins = {"mark:1": ("Ground", 150.0, 150.0)}
     refs = [("mark:1", 0.5)]
-    ev = lambda at: sextant.spot_pin_evidence({"refs": refs}, "Ground", couch, pins, at=at, margin_px=100.0)  # noqa: E731
+    ev = lambda at: pitterpatter.spot_pin_evidence({"refs": refs}, "Ground", couch, pins, at=at, margin_px=100.0)  # noqa: E731
     assert ev((150.0, 150.0)) == 1.0          # on the couch
     assert ev((320.0, 150.0)) == 0.8          # 0.2 m outside, nearly all of it
     assert ev((350.0, 150.0)) == 0.5          # half a metre outside, half
@@ -2639,7 +2639,7 @@ def test_a_pin_speaks_only_for_a_thing_that_is_there():
     # Leela's case: 2.86 m from the couch while its pins still match.
     assert ev((586.0, 150.0)) == 0.0
     # No position given: the old behaviour, evidence wherever the match is.
-    assert sextant.spot_pin_evidence({"refs": refs}, "Ground", couch, pins) == 1.0
+    assert pitterpatter.spot_pin_evidence({"refs": refs}, "Ground", couch, pins) == 1.0
 
 
 def test_pins_inside_a_spot_are_evidence_of_being_in_it():
@@ -2648,7 +2648,7 @@ def test_pins_inside_a_spot_are_evidence_of_being_in_it():
     couch = Polygon([(0, 0), (300, 0), (300, 300), (0, 300)])   # pixels
     pins = {"mark:1": ("Ground", 150.0, 150.0), "mark:2": ("Ground", 900.0, 900.0),
             "mark:3": ("Second", 150.0, 150.0)}
-    ev = lambda refs: sextant.spot_pin_evidence({"refs": refs}, "Ground", couch, pins)  # noqa: E731
+    ev = lambda refs: pitterpatter.spot_pin_evidence({"refs": refs}, "Ground", couch, pins)  # noqa: E731
     # The only match is a pin on the couch: all of the fix came from it.
     assert ev([("mark:1", 0.5)]) == 1.0
     # A proxy of the same quality alongside it: about half.
@@ -2660,37 +2660,37 @@ def test_pins_inside_a_spot_are_evidence_of_being_in_it():
     assert ev([("mark:2", 0.3)]) == 0.0
     assert ev([("mark:3", 0.3)]) == 0.0
     assert ev([("great_room_rrn00", 0.3)]) == 0.0
-    assert sextant.spot_pin_evidence(None, "Ground", couch, pins) == 0.0
-    assert sextant.spot_pin_evidence({"refs": []}, "Ground", couch, pins) == 0.0
-    assert sextant.spot_pin_evidence({"refs": [("mark:1", "bad")]}, "Ground", couch, pins) == 0.0
+    assert pitterpatter.spot_pin_evidence(None, "Ground", couch, pins) == 0.0
+    assert pitterpatter.spot_pin_evidence({"refs": []}, "Ground", couch, pins) == 0.0
+    assert pitterpatter.spot_pin_evidence({"refs": [("mark:1", "bad")]}, "Ground", couch, pins) == 0.0
 
 
 def test_a_spot_remembers_when_it_was_entered():
     """The Live list says how long a thing has been where it is, and that has
     to survive a restart - so it comes from the election, not a sensor."""
-    sextant._engine.subzone_state.clear()
+    pitterpatter._engine.subzone_state.clear()
     t = 6000.0
     for i in range(4):
         _sub("e", (300, 250), t + i * 10)
     assert _sub("e", (300, 250), t + 60) == ("Sofa", "Living")
-    entered = sextant._engine.subzone_state["e"]["since"]
+    entered = pitterpatter._engine.subzone_state["e"]["since"]
     assert t <= entered <= t + 60
     # Still there a while later: the time it arrived does not move.
     for dt in (100, 200, 300):
         _sub("e", (300, 250), t + dt)
-    assert sextant._engine.subzone_state["e"]["since"] == entered
+    assert pitterpatter._engine.subzone_state["e"]["since"] == entered
     # Off the sofa, and it is a new answer with a new time.
     for dt in (400, 420, 440, 460, 480, 500):
         got = _sub("e", (300, 900), t + dt)
     assert got == ("unknown", "Living")
-    assert sextant._engine.subzone_state["e"]["since"] > entered
+    assert pitterpatter._engine.subzone_state["e"]["since"] > entered
 
 
 def test_the_floor_switch_margin_is_tunable():
     """A near-tie between two floors drifted on a half-hour period at 0.05;
     the margin has to be settable without a release."""
-    assert sextant.TUNING_SPEC["floor_switch_margin"][0] == sextant.FLOOR_SWITCH_MARGIN == 0.05
-    assert sextant._tuning({"tuning": {"floor_switch_margin": 0.1}}, "floor_switch_margin") == 0.1
+    assert pitterpatter.TUNING_SPEC["floor_switch_margin"][0] == pitterpatter.FLOOR_SWITCH_MARGIN == 0.05
+    assert pitterpatter._tuning({"tuning": {"floor_switch_margin": 0.1}}, "floor_switch_margin") == 0.1
 
 
 # --- "Use in positioning" off -------------------------------------------------
@@ -2712,31 +2712,31 @@ def _solve_layout(idle_slug=None):
 def test_a_proxy_kept_out_of_positioning_is_not_a_solver_input_nor_the_nearest():
     """The kitchen Shelly: placed and heard at 1 m, self-tested 9 m from its
     plug. Off, the solve and the proximity term no longer see it."""
-    on = sextant.extract_candidate_floors([{"entity": "e", "data": _solve_layout()}], "e")[0]
+    on = pitterpatter.extract_candidate_floors([{"entity": "e", "data": _solve_layout()}], "e")[0]
     assert len(on["cords"]) == 3 and on["nearest_m"] == 1.0
-    off = sextant.extract_candidate_floors([{"entity": "e", "data": _solve_layout("a")}], "e")[0]
+    off = pitterpatter.extract_candidate_floors([{"entity": "e", "data": _solve_layout("a")}], "e")[0]
     assert len(off["cords"]) == 2 and off["nearest_m"] == 2.0
     assert [h[0] for h in off["heard"]] == ["b", "c"]
 
 
 def test_a_proxy_kept_out_of_positioning_gives_no_spot_or_anchor_evidence():
     layout = _solve_layout("a")
-    assert sextant._spot_proxy_evidence(layout, "a") == 0.0, "its own spot gets nothing from it"
+    assert pitterpatter._spot_proxy_evidence(layout, "a") == 0.0, "its own spot gets nothing from it"
     layout_on = _solve_layout()
-    assert sextant._spot_proxy_evidence(layout_on, "a") > 0.0
-    sextant._engine.anchor_state.pop("w", None)
+    assert pitterpatter._spot_proxy_evidence(layout_on, "a") > 0.0
+    pitterpatter._engine.anchor_state.pop("w", None)
     rxs = [{"entity_id": "a", "cords": {"x": 100.0, "y": 100.0}, "distance": 0.5, "solve": False},
            {"entity_id": "b", "cords": {"x": 400.0, "y": 100.0}, "distance": 2.0},
            {"entity_id": "c", "cords": {"x": 100.0, "y": 500.0}, "distance": 2.5}]
     lay = {"floor": [{"name": "F", "scale": 100.0, "zones": [], "subzones": [], "receivers": rxs}], "tuning": {"anchor_secs": 20}}
     for dt in (0, 10, 21, 30):
-        assert sextant._elect_anchor(sextant._engine, "w", "F", rxs, lay, now=1000.0 + dt) is None, "never anchors to a proxy that is off"
-    sextant._engine.anchor_state.pop("w", None)
-    assert sextant._solves({"entity_id": "x"}) and sextant._solves({"solve": True}) and not sextant._solves({"solve": False})
+        assert pitterpatter._elect_anchor(pitterpatter._engine, "w", "F", rxs, lay, now=1000.0 + dt) is None, "never anchors to a proxy that is off"
+    pitterpatter._engine.anchor_state.pop("w", None)
+    assert pitterpatter._solves({"entity_id": "x"}) and pitterpatter._solves({"solve": True}) and not pitterpatter._solves({"solve": False})
 
 
 def test_outside_needs_distance_and_time(monkeypatch):
-    import sextant as s
+    import pitterpatter as s
     s._engine.outside_state.clear()
     assert s._outside_election(s._engine, "a", 5.0, 2.0, 45.0, 0.0) is False
     assert s._outside_election(s._engine, "a", 5.0, 2.0, 45.0, 46.0) is True
@@ -2751,7 +2751,7 @@ def test_outside_needs_distance_and_time(monkeypatch):
 
 def test_only_the_ground_floor_has_a_way_outside():
     """Jack, 2026-11-27: a phone fix 1.06 m past his Second Floor bedroom wall read Outside."""
-    import sextant as s
+    import pitterpatter as s
     layout = {"floor": [{"name": "Ground Floor", "level": 0}, {"name": "Second Floor", "level": 1},
                         {"name": "Basement", "level": -1}, {"name": "Flat"}]}
     assert s._ground_floor(layout, "Ground Floor") is True
@@ -2768,7 +2768,7 @@ def test_only_the_ground_floor_has_a_way_outside():
 
 
 def test_a_faint_dog_reads_outside_with_its_fix_in_a_room_and_comes_back_near_a_proxy():
-    import sextant as s
+    import pitterpatter as s
     s._engine.outside_state.clear()
     assert s._outside_election(s._engine, "dog", 0.0, 1.0, 45.0, 0.0, "out") is False
     assert s._outside_election(s._engine, "dog", 0.0, 1.0, 45.0, 46.0, "out") is True
@@ -2788,64 +2788,64 @@ def test_a_faint_dog_reads_outside_with_its_fix_in_a_room_and_comes_back_near_a_
 
 
 def test_a_habit_tips_a_close_room_switch_but_a_clear_one_needs_nothing():
-    from sextant import habits
+    from pitterpatter import habits
     base = 1_800_000_000.0
     layout = {"tuning": {"zone_lock_warmup_secs": 0.0, "zone_prob_smoothing": 0.0, "stationary_secs": 600.0,
                          "zone_switch_margin": 0.6, "zone_switch_secs": 5.0, "habit_margin_gain": 0.3}}
 
     def run(entity, x_end):
-        sextant._engine.zone_state.clear()
+        pitterpatter._engine.zone_state.clear()
         zone = None
         for i in range(30):
             x = 50.0 if i < 5 else x_end
             instant = "Kitchen" if x < 100 else "Dining"
-            zone = sextant._elect_zone(sextant._engine, entity, "F", instant, Point(x, 50.0), _kf(x, 50.0, sigma_px=10.0), _two_rooms(), 100.0,
+            zone = pitterpatter._elect_zone(pitterpatter._engine, entity, "F", instant, Point(x, 50.0), _kf(x, 50.0, sigma_px=10.0), _two_rooms(), 100.0,
                                        layout, now=base + i * 2.0)[0]
         return zone
 
-    sextant._engine.habits.clear()
+    pitterpatter._engine.habits.clear()
     assert run("p", 103.0) == "Kitchen"                      # a close call, no routine: the incumbent holds
     for i in range(80):                                      # this hour is usually spent in the Dining room
-        habits.learn(sextant._engine.habits, "p", sextant._habit_zone("F", "Dining"), base + 30 * (i + 1), base + 30 * i, sextant._local_tz)
+        habits.learn(pitterpatter._engine.habits, "p", pitterpatter._habit_zone("F", "Dining"), base + 30 * (i + 1), base + 30 * i, pitterpatter._local_tz)
     assert run("p", 103.0) == "Dining"
-    sextant._engine.habits.clear()
+    pitterpatter._engine.habits.clear()
     for i in range(80):
-        habits.learn(sextant._engine.habits, "p", sextant._habit_zone("F", "Kitchen"), base + 30 * (i + 1), base + 30 * i, sextant._local_tz)
+        habits.learn(pitterpatter._engine.habits, "p", pitterpatter._habit_zone("F", "Kitchen"), base + 30 * (i + 1), base + 30 * i, pitterpatter._local_tz)
     assert run("p", 140.0) == "Dining"                       # clear evidence beats the routine
-    sextant._engine.habits.clear()
+    pitterpatter._engine.habits.clear()
 
 
 def test_a_habit_never_makes_a_unanimous_challenger_unable_to_win():
-    from sextant import habits
+    from pitterpatter import habits
     base = 1_800_000_000.0
     layout = {"tuning": {"zone_lock_warmup_secs": 0.0, "zone_prob_smoothing": 0.0, "stationary_secs": 600.0,
                          "zone_switch_margin": 0.8, "zone_switch_secs": 5.0, "habit_margin_gain": 0.3}}
-    sextant._engine.zone_state.clear(); sextant._engine.habits.clear()
+    pitterpatter._engine.zone_state.clear(); pitterpatter._engine.habits.clear()
     for i in range(80):
-        habits.learn(sextant._engine.habits, "p", sextant._habit_zone("F", "Kitchen"), base + 30 * (i + 1), base + 30 * i, sextant._local_tz)
+        habits.learn(pitterpatter._engine.habits, "p", pitterpatter._habit_zone("F", "Kitchen"), base + 30 * (i + 1), base + 30 * i, pitterpatter._local_tz)
     zone = None
     for i in range(30):
         x = 50.0 if i < 5 else 300.0
-        zone = sextant._elect_zone(sextant._engine, "p", "F", "Kitchen" if x < 100 else "Dining", Point(x, 50.0), _kf(x, 50.0, sigma_px=5.0),
+        zone = pitterpatter._elect_zone(pitterpatter._engine, "p", "F", "Kitchen" if x < 100 else "Dining", Point(x, 50.0), _kf(x, 50.0, sigma_px=5.0),
                                    _two_rooms(), 100.0, layout, now=base + i * 2.0)[0]
-    sextant._engine.habits.clear()
+    pitterpatter._engine.habits.clear()
     assert zone == "Dining"
 
 
 def test_a_stale_smoothed_lead_does_not_win_the_floor_when_this_cycles_scores_disagree():
     # One cycle scored the incumbent 0, so the smoothed odds still favour the challenger after the scores recover.
     probs = {"a": 0.64, "b": 0.36}
-    _, ch = sextant._elect_floor(probs, "b", {"a", "b"}, None, now=0.0, switch_secs=15.0, margin=0.15, scores={"a": 0.8, "b": 0.0})
+    _, ch = pitterpatter._elect_floor(probs, "b", {"a", "b"}, None, now=0.0, switch_secs=15.0, margin=0.15, scores={"a": 0.8, "b": 0.0})
     assert ch is not None
-    floor, ch = sextant._elect_floor(probs, "b", {"a", "b"}, ch, now=16.0, switch_secs=15.0, margin=0.15, scores={"a": 0.61, "b": 0.75})
+    floor, ch = pitterpatter._elect_floor(probs, "b", {"a", "b"}, ch, now=16.0, switch_secs=15.0, margin=0.15, scores={"a": 0.61, "b": 0.75})
     assert floor == "b" and ch is not None            # dwell is over but this cycle disagrees: held, challenge kept
-    floor, ch = sextant._elect_floor(probs, "b", {"a", "b"}, ch, now=21.0, switch_secs=15.0, margin=0.15, scores={"a": 0.9, "b": 0.1})
+    floor, ch = pitterpatter._elect_floor(probs, "b", {"a", "b"}, ch, now=21.0, switch_secs=15.0, margin=0.15, scores={"a": 0.9, "b": 0.1})
     assert floor == "a"                                # a cycle that agrees completes the switch: a real move is not blocked
 
 
 def test_an_anchor_moves_the_room_at_once_even_through_a_lock():
     """On a proxy, the room is that proxy's room: no smoothing lag, dwell or lock."""
-    sextant._engine.zone_state.clear()
+    pitterpatter._engine.zone_state.clear()
     layout = {"tuning": {"zone_lock_warmup_secs": 0.0}}
 
     def elect(x, t, anchored=False, hold=False, tuning=None, filtered=None):
@@ -2854,7 +2854,7 @@ def test_an_anchor_moves_the_room_at_once_even_through_a_lock():
         instant = "Kitchen" if fx < 100 else "Hall" if fx < 400 else "Office"
         lay = {"tuning": {**layout["tuning"], **(tuning or {})}}
         kf = None if anchored else _kf(fx, 50.0, sigma_px=5.0)
-        return sextant._elect_zone(sextant._engine, "e", "F", instant, Point(fx, 50.0), kf, _three_rooms(), 100.0, lay,
+        return pitterpatter._elect_zone(pitterpatter._engine, "e", "F", instant, Point(fx, 50.0), kf, _three_rooms(), 100.0, lay,
                                    now=t, hold=hold, anchor_point=Point(x, 50.0) if anchored else None)
 
     for t in range(0, 60, 5):
@@ -2874,11 +2874,11 @@ def test_a_fix_and_the_nearest_proxy_agreeing_move_the_room_without_waiting_out_
              ("Den", Polygon([(400, 0), (800, 0), (800, 400), (400, 400)]), 5.0, False)]
 
     def run(x, near_x, hold=False, **tuning):
-        sextant._engine.zone_state.clear()
+        pitterpatter._engine.zone_state.clear()
         lay = {"tuning": {"zone_lock_warmup_secs": 0.0, "zone_clear_secs": 0.0, **tuning}}
 
         def elect(px, t, near=None, hold=False):
-            return sextant._elect_zone(sextant._engine, "e", "F", "Kitchen" if px < 400 else "Den", Point(px, 200.0), _kf(px, 200.0, sigma_px=250.0),
+            return pitterpatter._elect_zone(pitterpatter._engine, "e", "F", "Kitchen" if px < 400 else "Den", Point(px, 200.0), _kf(px, 200.0, sigma_px=250.0),
                                        rooms, 100.0, lay, now=float(t), hold=hold,
                                        near_point=None if near is None else Point(near, 200.0))
         for t in range(0, 65, 5):
@@ -2891,27 +2891,27 @@ def test_a_fix_and_the_nearest_proxy_agreeing_move_the_room_without_waiting_out_
     assert run(450, None)[-1] == ("Kitchen", True)               # not a phone or watch: no nearest proxy passed
     assert run(450, 600, zone_agree_secs=0)[-1] == ("Kitchen", True)   # off
     assert run(450, 600, hold=True)[-1][0] == "Kitchen"          # a floor challenge holds the room
-    monkeypatch.delitem(sextant.TUNING_SPEC, "zone_agree_secs")   # nobody declares it: the step is off
+    monkeypatch.delitem(pitterpatter.TUNING_SPEC, "zone_agree_secs")   # nobody declares it: the step is off
     assert run(450, 600)[-1] == ("Kitchen", True)
 
 
 def test_a_thing_that_just_arrived_is_not_held_on_its_floor():
     nap = {"locked": True, "still_since": 500.0, "since": 100.0}
-    assert sextant._floor_held(nap, led=1000.0)
-    assert not sextant._floor_held({**nap, "since": 980.0}, led=1000.0)      # locked 20 s before the lead: an arrival
-    assert not sextant._floor_held({**nap, "locked": False}, led=1000.0)
-    assert not sextant._floor_held({**nap, "still_since": None}, led=1000.0)
-    assert not sextant._floor_held({**nap, "since": None}, led=1000.0)       # a saved state without it
+    assert pitterpatter._floor_held(nap, led=1000.0)
+    assert not pitterpatter._floor_held({**nap, "since": 980.0}, led=1000.0)      # locked 20 s before the lead: an arrival
+    assert not pitterpatter._floor_held({**nap, "locked": False}, led=1000.0)
+    assert not pitterpatter._floor_held({**nap, "still_since": None}, led=1000.0)
+    assert not pitterpatter._floor_held({**nap, "since": None}, led=1000.0)       # a saved state without it
 
 
 def test_time_away_before_an_unlock_counts_toward_a_lead_that_comes_later():
     rooms = [("Kitchen", Polygon([(0, 0), (400, 0), (400, 400), (0, 400)]), 5.0, False),
              ("Den", Polygon([(400, 0), (800, 0), (800, 400), (400, 400)]), 5.0, False)]
-    sextant._engine.zone_state.clear()
+    pitterpatter._engine.zone_state.clear()
     lay = {"tuning": {"zone_lock_warmup_secs": 0.0, "zone_clear_secs": 0.0, "zone_switch_secs": 20.0, "zone_prob_smoothing": 0.7}}
 
     def elect(px, t):
-        return sextant._elect_zone(sextant._engine, "e", "F", "Kitchen" if px < 400 else "Den", Point(px, 200.0), _kf(px, 200.0, sigma_px=5.0),
+        return pitterpatter._elect_zone(pitterpatter._engine, "e", "F", "Kitchen" if px < 400 else "Den", Point(px, 200.0), _kf(px, 200.0, sigma_px=5.0),
                                    rooms, 100.0, lay, now=float(t))
     for t in range(0, 65, 5):
         elect(200, t)
@@ -2930,11 +2930,11 @@ def test_a_fix_clearly_in_another_room_moves_the_room_without_waiting_out_the_lo
              ("Den", Polygon([(400, 0), (800, 0), (800, 400), (400, 400)]), 5.0, False)]
 
     def run(x, hold=False, **tuning):
-        sextant._engine.zone_state.clear()
+        pitterpatter._engine.zone_state.clear()
         lay = {"tuning": {"zone_lock_warmup_secs": 0.0, **tuning}}
 
         def elect(px, t, hold=False):
-            return sextant._elect_zone(sextant._engine, "e", "F", "Kitchen" if px < 400 else "Den", Point(px, 200.0), _kf(px, 200.0, sigma_px=5.0),
+            return pitterpatter._elect_zone(pitterpatter._engine, "e", "F", "Kitchen" if px < 400 else "Den", Point(px, 200.0), _kf(px, 200.0, sigma_px=5.0),
                                        rooms, 100.0, lay, now=float(t), hold=hold)
         for t in range(0, 65, 5):
             assert elect(200, t)[0] == "Kitchen"
@@ -2947,13 +2947,13 @@ def test_a_fix_clearly_in_another_room_moves_the_room_without_waiting_out_the_lo
     assert run(600, hold=True)[-1][0] == "Kitchen"                               # a floor challenge holds the room
     assert run(900, zone_clear_inset_m=0)[-1][0] == "Kitchen"                    # past the Den's far wall: in no room, so not clearly in one
     # A switch by another path ends the timer: one clear fix afterwards is a first sighting, not the end of the old wait.
-    sextant._engine.zone_state.clear()
+    pitterpatter._engine.zone_state.clear()
     lay = {"tuning": {"zone_lock_warmup_secs": 0.0, "zone_switch_secs": 600}}
     rooms3 = rooms + [("Hall", Polygon([(0, 400), (800, 400), (800, 800), (0, 800)]), 5.0, False)]
 
     def at(x, y, t, anchor=None):
         zone = "Hall" if y > 400 else "Kitchen" if x < 400 else "Den"
-        return sextant._elect_zone(sextant._engine, "e", "F", zone, Point(x, y), None if anchor else _kf(x, y, sigma_px=5.0), rooms3, 100.0, lay,
+        return pitterpatter._elect_zone(pitterpatter._engine, "e", "F", zone, Point(x, y), None if anchor else _kf(x, y, sigma_px=5.0), rooms3, 100.0, lay,
                                    now=float(t), anchor_point=Point(*anchor) if anchor else None)[0]
     for t in range(0, 30, 5):
         at(200, 200, t)
@@ -2970,15 +2970,15 @@ def test_a_position_only_proxy_does_not_vote_for_its_floor():
         floor["receivers"].append({"entity_id": f"r{i}", "cords": {"x": i * 100.0, "y": 0.0, "r": d * SCALE},
                                    "distance": d, **({"floor_vote": False} if i == 0 else {})})
     layout = {"floor": [floor], "tuning": {"floor_proximity_k": 1}}
-    (cand,) = sextant.extract_candidate_floors([{"entity": "e", "data": layout}], "e")
+    (cand,) = pitterpatter.extract_candidate_floors([{"entity": "e", "data": layout}], "e")
     assert len(cand["cords"]) == 4                       # still in the x/y solve
     assert cand["near_k_m"] == 3.0                       # proximity skips the 0.8 m ceiling light
     assert cand["no_vote"] == {"r0"} and cand["nearest_m"] == 3.0
     weighted = [(p[0], p[1], p[2], 1.0, p[3]) for p in cand["cords"]]
     job = {"weighted": weighted, "bounds": None, "min_wr": 1e-3, "stable_hint": None, "scale": SCALE,
            "zone_polys": [], "fingerprint": None, "no_vote": cand["no_vote"], "heard": cand["heard"]}
-    voted = sextant._solve_floor_jobs([job])[0]
-    everyone = sextant._solve_floor_jobs([{**job, "no_vote": set()}])[0]
+    voted = pitterpatter._solve_floor_jobs([job])[0]
+    everyone = pitterpatter._solve_floor_jobs([{**job, "no_vote": set()}])[0]
     assert voted[0] == everyone[0]                       # same fix
     assert voted[1] < everyone[1]                        # less corroboration for the floor
     assert voted[2] == everyone[2]                       # rms_m is still the whole solve's
@@ -2997,14 +2997,14 @@ def test_voters_crowded_out_of_the_cap_still_score_the_floor():
     voters = ring([("near", 2.0), ("v1", 4.0), ("v2", 4.5), ("v3", 5.0), ("far", 20.0)])
     floor = {"name": "Basement", "scale": SCALE, "receivers": lights + voters}
     layout = {"floor": [floor], "tuning": {"solver_max_receivers": 8, "solver_max_range": 12.0, "solver_near_always": 3.0}}
-    (cand,) = sextant.extract_candidate_floors([{"entity": "e", "data": layout}], "e")
+    (cand,) = pitterpatter.extract_candidate_floors([{"entity": "e", "data": layout}], "e")
     assert [n for n, _m in cand["heard"]] == ["near"] + [f"light{i}" for i in range(7)]   # the cap: one voter of eight
     assert cand["vote_heard"] == [("v1", 4.0), ("v2", 4.5), ("v3", 5.0)]                 # not the one beyond max range
     weighted = [(p[0], p[1], p[2], 1.0, p[3]) for p in cand["cords"]]
     job = {"weighted": weighted, "bounds": None, "min_wr": 1e-3, "stable_hint": None, "scale": SCALE, "zone_polys": [],
            "fingerprint": None, "no_vote": cand["no_vote"], "heard": cand["heard"], "vote_extra": cand["vote_extra"]}
-    topped = sextant._solve_floor_jobs([job])[0]
-    capped = sextant._solve_floor_jobs([{**job, "vote_extra": []}])[0]
+    topped = pitterpatter._solve_floor_jobs([job])[0]
+    capped = pitterpatter._solve_floor_jobs([{**job, "vote_extra": []}])[0]
     assert topped[0] == capped[0] and topped[2] == capped[2]   # same fix, same rms: the solve never saw them
     assert topped[1] > capped[1] + 0.25                        # four voters' coverage instead of one's
     # Every kept proxy position-only and more voters than places: exactly the cap's worth, the fit scored on them alone.
@@ -3013,23 +3013,23 @@ def test_voters_crowded_out_of_the_cap_still_score_the_floor():
     nine[2]["quality"] = 0.5
     nine[2]["cords"]["r"] += 0.5 * SCALE          # a half-weight voter half a metre out
     lay8 = {"floor": [{"name": "Basement", "scale": SCALE, "receivers": lights8 + nine}], "tuning": layout["tuning"]}
-    (c8,) = sextant.extract_candidate_floors([{"entity": "e", "data": lay8}], "e")
+    (c8,) = pitterpatter.extract_candidate_floors([{"entity": "e", "data": lay8}], "e")
     assert [n for n, _m in c8["vote_heard"]] == [f"v{i}" for i in range(8)]
     assert c8["vote_extra"][2][3] == 0.5 and c8["vote_extra"][0][3] == 1.0
     job8 = {**job, "weighted": [(p[0], p[1], p[2], 1.0, p[3]) for p in c8["cords"]], "no_vote": c8["no_vote"],
             "heard": c8["heard"], "vote_extra": c8["vote_extra"]}
-    fix8, conf8, _rms, _fp = sextant._solve_floor_jobs([job8])[0]
-    assert conf8 == sextant._score_floor_fit(fix8, c8["vote_extra"], SCALE)[0]
+    fix8, conf8, _rms, _fp = pitterpatter._solve_floor_jobs([job8])[0]
+    assert conf8 == pitterpatter._score_floor_fit(fix8, c8["vote_extra"], SCALE)[0]
     # The same proxy listed twice is counted once among the extras, and kept voters are counted per point.
     dup = [(1.0, (0, 0, 1, 1, 1.0), "l"), (2.0, (0, 0, 2, 2, 1.0), "a"), (2.0, (0, 0, 2, 2, 1.0), "a"),
            (4.0, (0, 0, 4, 4, 1.0), "b"), (4.0, (0, 0, 4, 4, 1.0), "b"), (5.0, (0, 0, 5, 5, 1.0), "c")]
-    assert sextant._extra_voters(dup, [("l", 1.0), ("a", 2.0), ("a", 2.0)], {"l"}, 3, 12.0)[1] == [("b", 4.0)]
+    assert pitterpatter._extra_voters(dup, [("l", 1.0), ("a", 2.0), ("a", 2.0)], {"l"}, 3, 12.0)[1] == [("b", 4.0)]
     # A floor of voters only has nobody crowded out, and no cap means no top-up.
     for r in floor["receivers"]:
         r.pop("floor_vote", None)
-    (cand,) = sextant.extract_candidate_floors([{"entity": "e", "data": layout}], "e")
+    (cand,) = pitterpatter.extract_candidate_floors([{"entity": "e", "data": layout}], "e")
     assert cand["vote_heard"] == [] and cand["vote_extra"] == []
-    assert sextant._extra_voters([(1.0, (0, 0, 1, 1, 1.0), "a"), (2.0, (0, 0, 2, 2, 1.0), "b")], [("a", 1.0)], {"a"}, 0, 12.0) == ([], [])
+    assert pitterpatter._extra_voters([(1.0, (0, 0, 1, 1, 1.0), "a"), (2.0, (0, 0, 2, 2, 1.0), "b")], [("a", 1.0)], {"a"}, 0, 12.0) == ([], [])
 
 
 def test_cross_floor_points_borrow_the_floor_below():
@@ -3042,25 +3042,25 @@ def test_cross_floor_points_borrow_the_floor_below():
                                            {"entity_id": "far", "cords": {"x": 0.0, "y": 0.0}}]},
     ]}
     cands = [{"name": "Ground", "heard": [("g", 2.0)]}, {"name": "Basement", "heard": [("light", 2.0), ("far", 9.0)]}]
-    borrowed = sextant._cross_floor_points(layout, frames, cands[:1], cands, 0.4)
+    borrowed = pitterpatter._cross_floor_points(layout, frames, cands[:1], cands, 0.4)
     assert list(borrowed) == ["Ground"]                  # the basement donates without being solved
-    assert sextant._cross_floor_points(layout, frames, [{"name": "Ground", "heard": [("light", 1.0)]}], cands, 0.4) == {}  # placed on both: once
+    assert pitterpatter._cross_floor_points(layout, frames, [{"name": "Ground", "heard": [("light", 1.0)]}], cands, 0.4) == {}  # placed on both: once
     points = borrowed["Ground"]                          # "far" is past CROSS_FLOOR_MAX_M
     (x, y, r, w, slant), = points
     assert (round(x), round(y)) == (200 + SCALE, 0)      # 1 m east: the basement plan's offset
     assert math.isclose(r, math.sqrt(2.0 ** 2 - 1.0 ** 2) * SCALE)   # dz = -3 + 2.4 - 0.4 = -1 m
-    assert w == sextant.CROSS_FLOOR_WEIGHT and slant == 2.0 * SCALE
+    assert w == pitterpatter.CROSS_FLOOR_WEIGHT and slant == 2.0 * SCALE
 
 
 def test_a_room_with_its_door_shut_is_never_entered_but_its_occupant_stays():
     """01:04: Socks read through the wall into Eilee's Room, whose door had been
     shut since 22:22. A closed room holds what is in it and takes nothing new."""
-    sextant._engine.zone_state.clear()
+    pitterpatter._engine.zone_state.clear()
     layout = {"tuning": {"zone_lock_warmup_secs": 0.0, "zone_prob_smoothing": 0.0}}
 
     def elect(entity, x, t, closed):
         instant = "Kitchen" if x < 100 else "Hall"
-        return sextant._elect_zone(sextant._engine, entity, "F", instant, Point(x, 50.0), _kf(x, 50.0, sigma_px=5.0), _three_rooms(), 100.0,
+        return pitterpatter._elect_zone(pitterpatter._engine, entity, "F", instant, Point(x, 50.0), _kf(x, 50.0, sigma_px=5.0), _three_rooms(), 100.0,
                                    layout, now=t, closed=closed)[0]
 
     assert elect("cat", 50, 0.0, set()) == "Kitchen"
@@ -3082,14 +3082,14 @@ def test_closed_rooms_wait_out_the_entry_grace():
               "binary_sensor.office_door": NS(state="on", last_changed=shut),
               "binary_sensor.gone": NS(state="unavailable", last_changed=shut)}
     hass = NS(states=NS(get=states.get))
-    polys = sextant._FloorZones(_three_rooms())
+    polys = pitterpatter._FloorZones(_three_rooms())
     polys.doors = {"Hall": "binary_sensor.eilee_door", "Office": "binary_sensor.office_door", "Kitchen": "binary_sensor.gone"}
     def at(state, changed, now):
         states["binary_sensor.eilee_door"] = NS(state=state, last_changed=datetime.fromtimestamp(changed, timezone.utc))
-        return "Hall" in sextant._closed_rooms(sextant._engine, hass, polys, {}, now)
-    sextant._engine.door_seen.clear()
-    assert at("off", 1000.0, 1061.0)                      # closed when Sextant starts: closed at once
-    sextant._engine.door_seen.clear()
+        return "Hall" in pitterpatter._closed_rooms(pitterpatter._engine, hass, polys, {}, now)
+    pitterpatter._engine.door_seen.clear()
+    assert at("off", 1000.0, 1061.0)                      # closed when PitterPatter starts: closed at once
+    pitterpatter._engine.door_seen.clear()
     assert not at("on", 900.0, 990.0)
     assert not at("off", 1000.0, 1061.0)                  # seen open, then shut: the grace runs
     assert not at("off", 1000.0, 1179.0)
@@ -3097,12 +3097,12 @@ def test_closed_rooms_wait_out_the_entry_grace():
     assert not at("off", 2000.0, 2010.0)                  # opened and shut between cycles: a real close
     assert at("unavailable", 2100.0, 2100.0) is False
     assert at("off", 2110.0, 2111.0)                      # back from unavailable: closed at once
-    sextant._engine.door_seen.clear()
+    pitterpatter._engine.door_seen.clear()
     assert not at("open", 3000.0, 3001.0)
     assert not at("closing", 3002.0, 3003.0)
     assert not at("closed", 3010.0, 3011.0)               # a cover seen closing: a real close
-    sextant._engine.door_seen.clear()
-    assert sextant._closed_rooms(sextant._engine, hass, _three_rooms(), {}, 99999.0) == set()   # no doors known
+    pitterpatter._engine.door_seen.clear()
+    assert pitterpatter._closed_rooms(pitterpatter._engine, hass, _three_rooms(), {}, 99999.0) == set()   # no doors known
 
 
 def test_a_phone_may_follow_its_owners_watch_into_a_closed_room(monkeypatch):
@@ -3119,12 +3119,12 @@ def test_a_phone_may_follow_its_owners_watch_into_a_closed_room(monkeypatch):
               "thing_classes": {"phone": "phone", "watch": "watch", "bag": "tag", "cat_tag": "cat", "cat_tag2": "cat",
                                 "other": "phone"},
               "thing_charging_entity": {"watch": "sensor.watch_battery_state"}}
-    sextant._engine.zone_state.clear()
+    pitterpatter._engine.zone_state.clear()
     for ent, zone in (("watch", "Bedroom"), ("bag", "Closet"), ("cat_tag2", "Bedroom"), ("other", "Office")):
-        sextant._engine.zone_state[ent] = {**sextant._new_zone_state("2F", 0.0), "zone": zone, "probs_at": 100.0}
+        pitterpatter._engine.zone_state[ent] = {**pitterpatter._new_zone_state("2F", 0.0), "zone": zone, "probs_at": 100.0}
 
     def rooms(ent="phone", floor="2F", now=110.0):
-        return sextant._companion_rooms(sextant._engine, hass, layout, ent, floor, now)
+        return pitterpatter._companion_rooms(pitterpatter._engine, hass, layout, ent, floor, now)
     assert rooms() == {"Bedroom"}                        # the watch's room, not the bag's or another person's
     assert rooms(floor="1F") == set()                    # another floor
     assert rooms(now=100.0 + 121.0) == set()             # a watch not placed lately
@@ -3140,51 +3140,51 @@ def test_a_phone_may_follow_its_owners_watch_into_a_closed_room(monkeypatch):
     states["sensor.phone_battery_state"] = NS(state="charging")
     assert rooms() == set()                              # nor a phone on its own charger
     states.clear()
-    sextant._engine.outside_state["watch"] = {"outside": True}
+    pitterpatter._engine.outside_state["watch"] = {"outside": True}
     assert rooms() == set()                              # a watch out in the garden vouches for no room
-    sextant._engine.outside_state.pop("watch")
-    sextant._engine.zone_state["watch"]["entering"] = True
+    pitterpatter._engine.outside_state.pop("watch")
+    pitterpatter._engine.zone_state["watch"]["entering"] = True
     assert rooms() == set()                              # a watch just up the stairs has no room yet
-    sextant._engine.zone_state.clear()
+    pitterpatter._engine.zone_state.clear()
 
 
 def test_an_open_room_challenges_when_a_shut_one_has_more_evidence(monkeypatch):
     """Codex review: 55% in a shut room, 45% in an open one, 0% where the thing was."""
-    sextant._engine.zone_state.clear()
+    pitterpatter._engine.zone_state.clear()
     layout = {"tuning": {"zone_lock_warmup_secs": 0.0, "zone_prob_smoothing": 0.0}}
-    sextant._elect_zone(sextant._engine, "c", "F", "Kitchen", Point(50, 50), None, _three_rooms(), 100.0, layout, now=0.0)
-    monkeypatch.setattr(sextant, "_zone_membership", lambda polys, samples: {"Office": 0.55, "Hall": 0.45})
-    got = [sextant._elect_zone(sextant._engine, "c", "F", "Office", Point(450, 50), None, _three_rooms(), 100.0, layout, now=t,
+    pitterpatter._elect_zone(pitterpatter._engine, "c", "F", "Kitchen", Point(50, 50), None, _three_rooms(), 100.0, layout, now=0.0)
+    monkeypatch.setattr(pitterpatter, "_zone_membership", lambda polys, samples: {"Office": 0.55, "Hall": 0.45})
+    got = [pitterpatter._elect_zone(pitterpatter._engine, "c", "F", "Office", Point(450, 50), None, _three_rooms(), 100.0, layout, now=t,
                                closed={"Office"})[0] for t in (1.0, 200.0)]
     assert got == ["Kitchen", "Hall"]
 
 
 def test_after_a_floor_change_a_shut_room_is_not_the_first_pick(monkeypatch):
-    sextant._engine.zone_state.clear()
+    pitterpatter._engine.zone_state.clear()
     layout = {"tuning": {"zone_lock_warmup_secs": 0.0, "zone_prob_smoothing": 0.0}}
-    sextant._elect_zone(sextant._engine, "c", "G", "Kitchen", Point(50, 50), None, _three_rooms(), 100.0, layout, now=0.0)
-    monkeypatch.setattr(sextant, "_zone_membership", lambda polys, samples: {"Office": 0.7, "Hall": 0.3})
-    assert sextant._elect_zone(sextant._engine, "c", "F", "Office", Point(450, 50), None, _three_rooms(), 100.0, layout, now=5.0,
+    pitterpatter._elect_zone(pitterpatter._engine, "c", "G", "Kitchen", Point(50, 50), None, _three_rooms(), 100.0, layout, now=0.0)
+    monkeypatch.setattr(pitterpatter, "_zone_membership", lambda polys, samples: {"Office": 0.7, "Hall": 0.3})
+    assert pitterpatter._elect_zone(pitterpatter._engine, "c", "F", "Office", Point(450, 50), None, _three_rooms(), 100.0, layout, now=5.0,
                                closed={"Office"})[0] == "Hall"
 
 
 def test_the_caller_says_when_the_floor_changed(monkeypatch):
     """Codex review: the live path drops the old floor's state before electing, so it passes new_floor."""
-    sextant._engine.zone_state.clear()
+    pitterpatter._engine.zone_state.clear()
     layout = {"tuning": {"zone_lock_warmup_secs": 0.0, "zone_prob_smoothing": 0.0}}
-    monkeypatch.setattr(sextant, "_zone_membership", lambda polys, samples: {"Office": 0.7, "Hall": 0.3})
-    elect = lambda e, **kw: sextant._elect_zone(sextant._engine, e, "F", "Office", Point(450, 50), None, _three_rooms(), 100.0, layout,
+    monkeypatch.setattr(pitterpatter, "_zone_membership", lambda polys, samples: {"Office": 0.7, "Hall": 0.3})
+    elect = lambda e, **kw: pitterpatter._elect_zone(pitterpatter._engine, e, "F", "Office", Point(450, 50), None, _three_rooms(), 100.0, layout,
                                                 now=5.0, closed={"Office"}, **kw)[0]
     assert elect("stairs", new_floor=True) == "Hall"
     assert elect("restart") == "Office"
 
 
 def test_after_a_floor_change_only_shut_rooms_leave_the_room_unknown(monkeypatch):
-    sextant._engine.zone_state.clear()
+    pitterpatter._engine.zone_state.clear()
     layout = {"tuning": {"zone_lock_warmup_secs": 0.0, "zone_prob_smoothing": 0.0}}
     shares = {"Office": 1.0}
-    monkeypatch.setattr(sextant, "_zone_membership", lambda polys, samples: dict(shares))
-    elect = lambda t, **kw: sextant._elect_zone(sextant._engine, "c", "F", "Office", Point(450, 50), None, _three_rooms(), 100.0, layout,
+    monkeypatch.setattr(pitterpatter, "_zone_membership", lambda polys, samples: dict(shares))
+    elect = lambda t, **kw: pitterpatter._elect_zone(pitterpatter._engine, "c", "F", "Office", Point(450, 50), None, _three_rooms(), 100.0, layout,
                                                 now=t, closed={"Office"}, **kw)[0]
     assert elect(0.0, new_floor=True) == "unknown"
     assert elect(5.0) == "unknown"          # still filtered on the next cycle
@@ -3193,11 +3193,11 @@ def test_after_a_floor_change_only_shut_rooms_leave_the_room_unknown(monkeypatch
 
 
 def test_the_floor_arrival_guard_outlives_a_cycle_without_evidence(monkeypatch):
-    sextant._engine.zone_state.clear()
+    pitterpatter._engine.zone_state.clear()
     layout = {"tuning": {"zone_lock_warmup_secs": 0.0, "zone_prob_smoothing": 0.0}}
     shares = {}
-    monkeypatch.setattr(sextant, "_zone_membership", lambda polys, samples: dict(shares))
-    elect = lambda t, **kw: sextant._elect_zone(sextant._engine, "c", "F", "unknown", Point(450, 50), None, _three_rooms(), 100.0, layout,
+    monkeypatch.setattr(pitterpatter, "_zone_membership", lambda polys, samples: dict(shares))
+    elect = lambda t, **kw: pitterpatter._elect_zone(pitterpatter._engine, "c", "F", "unknown", Point(450, 50), None, _three_rooms(), 100.0, layout,
                                                 now=t, closed={"Office"}, **kw)[0]
     assert elect(0.0, new_floor=True) == "unknown"
     shares.update(Office=1.0)
@@ -3206,14 +3206,14 @@ def test_the_floor_arrival_guard_outlives_a_cycle_without_evidence(monkeypatch):
 
 def _shut_room_walk(monkeypatch, plan, layout=None):
     """Elect a thing through ``plan``: (time, membership, closed rooms) per cycle; returns the rooms."""
-    sextant._engine.zone_state.clear()
-    sextant._engine.shut_in.clear()
-    sextant._engine.away_since.clear()
+    pitterpatter._engine.zone_state.clear()
+    pitterpatter._engine.shut_in.clear()
+    pitterpatter._engine.away_since.clear()
     layout = layout or {"tuning": {"zone_lock_warmup_secs": 0.0, "zone_prob_smoothing": 0.0, "stationary_secs": 99999.0}}
     out = []
     for t, shares, closed in plan:
-        monkeypatch.setattr(sextant, "_zone_membership", lambda polys, samples, s=shares: dict(s))
-        out.append(sextant._elect_zone(sextant._engine, "meg", "F", None, Point(250, 50), None, _three_rooms(), 100.0, layout,
+        monkeypatch.setattr(pitterpatter, "_zone_membership", lambda polys, samples, s=shares: dict(s))
+        out.append(pitterpatter._elect_zone(pitterpatter._engine, "meg", "F", None, Point(250, 50), None, _three_rooms(), 100.0, layout,
                                        now=t, closed=closed)[0])
     return out
 
@@ -3242,12 +3242,12 @@ def test_a_thing_shut_in_that_stayed_away_is_shut_out_like_any_other(monkeypatch
     got = _shut_room_walk(monkeypatch, [(0.0, hall, {"Hall"}), (10.0, office, {"Hall"}), (310.0, office, {"Hall"}),
                                         (915.0, hall, {"Hall"}), (1000.0, hall, {"Hall"})])   # no reading between: the clock runs from 310
     assert got[2] == "Office" and "Hall" not in got[3:]   # away DOOR_BACK_S: no way back in
-    assert "meg" not in sextant._engine.shut_in
-    sextant._engine.shut_in["meg"] = ("Up", "Hall", 0.0)                       # shut in on another floor, long away
-    sextant._engine.away_since["meg"] = 0.0
-    sextant._elect_zone(sextant._engine, "meg", "F", None, Point(250, 50), None, _three_rooms(), 100.0, {"tuning": {}}, now=2000.0, closed=set())
-    assert "meg" not in sextant._engine.shut_in
-    sextant._engine.zone_state.clear(), sextant._engine.away_since.clear()
+    assert "meg" not in pitterpatter._engine.shut_in
+    pitterpatter._engine.shut_in["meg"] = ("Up", "Hall", 0.0)                       # shut in on another floor, long away
+    pitterpatter._engine.away_since["meg"] = 0.0
+    pitterpatter._elect_zone(pitterpatter._engine, "meg", "F", None, Point(250, 50), None, _three_rooms(), 100.0, {"tuning": {}}, now=2000.0, closed=set())
+    assert "meg" not in pitterpatter._engine.shut_in
+    pitterpatter._engine.zone_state.clear(), pitterpatter._engine.away_since.clear()
 
 
 def test_a_thing_shut_in_leaves_when_the_room_outside_keeps_changing(monkeypatch):
@@ -3264,19 +3264,19 @@ def test_a_thing_shut_in_leaves_when_the_room_outside_keeps_changing(monkeypatch
 def _cat_shut_in_walking(monkeypatch, activity, tuning=None):
     """A cat shut in the Hall at t=10 whose fix is in the Office, back in the Hall one cycle in
     every 25 (so door_leave_secs never runs out); its collar says ``activity`` throughout."""
-    sextant._engine.zone_state.clear(), sextant._engine.shut_in.clear(), sextant._engine.away_since.clear(), sextant._engine.let_out.clear()
-    sextant._engine.door_out.clear()
-    monkeypatch.setitem(sextant._engine.tag_activity, "socks", activity)
+    pitterpatter._engine.zone_state.clear(), pitterpatter._engine.shut_in.clear(), pitterpatter._engine.away_since.clear(), pitterpatter._engine.let_out.clear()
+    pitterpatter._engine.door_out.clear()
+    monkeypatch.setitem(pitterpatter._engine.tag_activity, "socks", activity)
     layout = {"thing_classes": {"socks": "cat"},
               "tuning": {"zone_lock_warmup_secs": 0.0, "zone_prob_smoothing": 0.0, "stationary_secs": 99999.0, **(tuning or {})}}
     out = []
     for i in range(100):
         t = 10.0 * i
         here = "Hall" if i < 2 or i % 25 == 0 else "Office"
-        monkeypatch.setattr(sextant, "_zone_membership", lambda polys, samples, z=here: {z: 1.0})
-        out.append((t, sextant._elect_zone(sextant._engine, "socks", "F", here, Point(250, 50), None, _three_rooms(), 100.0, layout,
+        monkeypatch.setattr(pitterpatter, "_zone_membership", lambda polys, samples, z=here: {z: 1.0})
+        out.append((t, pitterpatter._elect_zone(pitterpatter._engine, "socks", "F", here, Point(250, 50), None, _three_rooms(), 100.0, layout,
                                            now=t, closed={"Hall"} if i else set())[0]))
-    sextant._engine.tag_activity.pop("socks", None)
+    pitterpatter._engine.tag_activity.pop("socks", None)
     return out
 
 
@@ -3289,65 +3289,65 @@ def test_a_cat_shut_in_that_walks_about_outside_its_room_is_let_out(monkeypatch)
     pets_addon.declare(monkeypatch)
     got = _cat_shut_in_walking(monkeypatch, "shake")
     assert all(z == "Hall" for t, z in got if t < 600.0)              # not before door_pet_out_secs
-    assert "socks" not in sextant._engine.shut_in
+    assert "socks" not in pitterpatter._engine.shut_in
     assert all(z == "Office" for t, z in got if t >= 700.0 and t % 250.0)   # let out: the Office, except its Hall cycles
     # A still collar is a cat on Eilee's bed read through the floor: it stays shut in.
     assert all(z == "Hall" for _t, z in _cat_shut_in_walking(monkeypatch, "still"))
     assert all(z == "Hall" for _t, z in _cat_shut_in_walking(monkeypatch, None))    # no collar: no evidence
     assert all(z == "Hall" for _t, z in _cat_shut_in_walking(monkeypatch, "shake", {"door_pet_out_secs": 0.0}))   # 0 is off
     # Or read inside the room while another floor outvotes the room's floor by the floor margin.
-    sextant._engine.zone_state.clear(), sextant._engine.shut_in.clear(), sextant._engine.let_out.clear(), sextant._engine.door_out.clear()
-    monkeypatch.setitem(sextant._engine.floor_probability, "socks", {"F": 0.35, "G": 0.5})
-    monkeypatch.setitem(sextant._engine.tag_activity, "socks", "shake")
-    monkeypatch.setattr(sextant, "_zone_membership", lambda polys, samples: {"Hall": 1.0})
+    pitterpatter._engine.zone_state.clear(), pitterpatter._engine.shut_in.clear(), pitterpatter._engine.let_out.clear(), pitterpatter._engine.door_out.clear()
+    monkeypatch.setitem(pitterpatter._engine.floor_probability, "socks", {"F": 0.35, "G": 0.5})
+    monkeypatch.setitem(pitterpatter._engine.tag_activity, "socks", "shake")
+    monkeypatch.setattr(pitterpatter, "_zone_membership", lambda polys, samples: {"Hall": 1.0})
     layout = {"thing_classes": {"socks": "cat"}, "tuning": {"zone_lock_warmup_secs": 0.0, "zone_prob_smoothing": 0.0}}
     for i in range(70):
-        sextant._elect_zone(sextant._engine, "socks", "F", "Hall", Point(250, 50), None, _three_rooms(), 100.0, layout, now=10.0 * i, closed={"Hall"} if i else set())
-        assert ("socks" in sextant._engine.shut_in) == (0 < i < 62)   # first counted on the cycle after the shutting
-    sextant._engine.zone_state.clear(), sextant._engine.shut_in.clear(), sextant._engine.let_out.clear(), sextant._engine.door_out.clear()
+        pitterpatter._elect_zone(pitterpatter._engine, "socks", "F", "Hall", Point(250, 50), None, _three_rooms(), 100.0, layout, now=10.0 * i, closed={"Hall"} if i else set())
+        assert ("socks" in pitterpatter._engine.shut_in) == (0 < i < 62)   # first counted on the cycle after the shutting
+    pitterpatter._engine.zone_state.clear(), pitterpatter._engine.shut_in.clear(), pitterpatter._engine.let_out.clear(), pitterpatter._engine.door_out.clear()
 
 
 def test_the_walking_pet_window_must_be_covered_and_belongs_to_one_shutting():
     """Codex review of PR 427: a window old enough is not a window covered, and a later unseen
     shutting has the same key as an earlier one."""
-    sextant._engine.door_out.clear()
+    pitterpatter._engine.door_out.clear()
     shut = ("F", "Hall", None)
-    out = lambda t, o=True, m=True, secs=600.0, key=shut: sextant._pet_door_out(sextant._engine, "socks", key, t, o, m, secs)
+    out = lambda t, o=True, m=True, secs=600.0, key=shut: pitterpatter._pet_door_out(pitterpatter._engine, "socks", key, t, o, m, secs)
     assert not out(0.0, False, False) and not out(10.0, False, False)
     assert not out(620.0)          # the readings stopped for ten minutes: one outside reading is not ten
     for t in range(630, 1220, 10):
         assert not out(float(t))   # covered again only from 620
     assert out(1220.0)
-    sextant._engine.door_out.clear()
+    pitterpatter._engine.door_out.clear()
     for t in range(0, 600, 10):    # 79% outside: not enough
         out(float(t), o=(t % 50 != 0))
     assert not out(600.0, o=False)
-    sextant._engine.door_out.clear()
+    pitterpatter._engine.door_out.clear()
     for t in range(0, 600, 10):    # outside throughout, but the collar moved only before the window
         out(float(t), m=(t == 0))
     assert out(600.0, m=False)     # the move at 0 is still in the window [0, 600]
     assert not out(610.0, m=False)  # and gone from it now
-    assert not out(620.0, secs=0.0) and "socks" not in sextant._engine.door_out   # 0 is off
-    sextant._engine.door_out.clear()
+    assert not out(620.0, secs=0.0) and "socks" not in pitterpatter._engine.door_out   # 0 is off
+    pitterpatter._engine.door_out.clear()
 
 
 def test_a_pet_in_no_room_or_tied_floors_is_not_outside(monkeypatch):
     """Codex review of PR 427: a dot in no room ("unknown", a cat by an outside wall) and floors tied
     under a zero margin are no evidence the pet left; nor is a window kept from a shutting that ended."""
     for here, probs, tuning in (("unknown", {}, {}), ("Hall", {"F": 0.5, "G": 0.5}, {"floor_switch_margin": 0.0})):
-        sextant._engine.zone_state.clear(), sextant._engine.shut_in.clear(), sextant._engine.let_out.clear(), sextant._engine.door_out.clear()
-        monkeypatch.setitem(sextant._engine.floor_probability, "socks", probs)
-        monkeypatch.setitem(sextant._engine.tag_activity, "socks", "shake")
-        monkeypatch.setattr(sextant, "_zone_membership", lambda polys, samples: {"Hall": 1.0})
+        pitterpatter._engine.zone_state.clear(), pitterpatter._engine.shut_in.clear(), pitterpatter._engine.let_out.clear(), pitterpatter._engine.door_out.clear()
+        monkeypatch.setitem(pitterpatter._engine.floor_probability, "socks", probs)
+        monkeypatch.setitem(pitterpatter._engine.tag_activity, "socks", "shake")
+        monkeypatch.setattr(pitterpatter, "_zone_membership", lambda polys, samples: {"Hall": 1.0})
         layout = {"thing_classes": {"socks": "cat"}, "tuning": {"zone_lock_warmup_secs": 0.0, "zone_prob_smoothing": 0.0, **tuning}}
         for i in range(80):
-            sextant._elect_zone(sextant._engine, "socks", "F", here, Point(250, 50), None, _three_rooms(), 100.0, layout, now=10.0 * i,
+            pitterpatter._elect_zone(pitterpatter._engine, "socks", "F", here, Point(250, 50), None, _three_rooms(), 100.0, layout, now=10.0 * i,
                                 closed={"Hall"} if i else set())
-        assert "socks" in sextant._engine.shut_in
-    sextant._engine.shut_in.clear()   # the door opened: its window goes with it
-    sextant._elect_zone(sextant._engine, "socks", "F", "Hall", Point(250, 50), None, _three_rooms(), 100.0, layout, now=900.0, closed=set())
-    assert "socks" not in sextant._engine.door_out
-    sextant._engine.zone_state.clear(), sextant._engine.door_out.clear()
+        assert "socks" in pitterpatter._engine.shut_in
+    pitterpatter._engine.shut_in.clear()   # the door opened: its window goes with it
+    pitterpatter._elect_zone(pitterpatter._engine, "socks", "F", "Hall", Point(250, 50), None, _three_rooms(), 100.0, layout, now=900.0, closed=set())
+    assert "socks" not in pitterpatter._engine.door_out
+    pitterpatter._engine.zone_state.clear(), pitterpatter._engine.door_out.clear()
 
 
 def _phone_shut_in_watch_out(monkeypatch, worn=True, read_age=0.0, phone_x=200.0, watch_x=220.0, speed=50.0,
@@ -3356,9 +3356,9 @@ def _phone_shut_in_watch_out(monkeypatch, worn=True, read_age=0.0, phone_x=200.0
     ``watch_x``, scale 100 px/m; the phone's filter says ``speed`` px/s. The person stage read the watch
     ``worn`` ``read_age`` s before each cycle. The door's shutting is unseen. Returns the phone's rooms [(t, room)]."""
     import numpy as np
-    sextant._engine.zone_state.clear(), sextant._engine.shut_in.clear(), sextant._engine.away_since.clear(), sextant._engine.let_out.clear()
+    pitterpatter._engine.zone_state.clear(), pitterpatter._engine.shut_in.clear(), pitterpatter._engine.away_since.clear(), pitterpatter._engine.let_out.clear()
     worn_read = {}
-    monkeypatch.setattr(sextant._engine, "worn_read", worn_read)
+    monkeypatch.setattr(pitterpatter._engine, "worn_read", worn_read)
     layout = {"thing_classes": {"dphone": "phone", "dwatch": "watch"},
               "thing_owners": {"dphone": "person.d", "dwatch": "person.d"},
               "tuning": {"zone_lock_warmup_secs": 0.0, "zone_prob_smoothing": 0.0, "stationary_secs": 99999.0,
@@ -3372,11 +3372,11 @@ def _phone_shut_in_watch_out(monkeypatch, worn=True, read_age=0.0, phone_x=200.0
             worn_read["dwatch"] = (worn, t - read_age)
         closed = {"Office"} if i else set()
         x = 450.0 if i == 0 else phone_x
-        watch = lambda: sextant._elect_zone(sextant._engine, "dwatch", "F", room(watch_x), Point(watch_x, 50), kf(watch_x, 50.0), _three_rooms(), 100.0,
+        watch = lambda: pitterpatter._elect_zone(pitterpatter._engine, "dwatch", "F", room(watch_x), Point(watch_x, 50), kf(watch_x, 50.0), _three_rooms(), 100.0,
                                             layout, now=t, closed=closed)
         if not phone_first:
             watch()
-        out.append((t, sextant._elect_zone(sextant._engine, "dphone", "F", room(x), Point(x, 50), kf(x, speed), _three_rooms(), 100.0, layout,
+        out.append((t, pitterpatter._elect_zone(pitterpatter._engine, "dphone", "F", room(x), Point(x, 50), kf(x, speed), _three_rooms(), 100.0, layout,
                                            now=t, closed=closed)[0]))
         if phone_first:
             watch()
@@ -3393,19 +3393,19 @@ def test_a_phone_shut_in_a_room_its_worn_watch_walked_out_of_beside_it_is_let_ou
     got = _phone_shut_in_watch_out(monkeypatch)
     # Shut in from the second cycle (10 s), beside the watch from the third: let out 30 s later, into the Hall at once.
     assert [z for _t, z in got[:5]] == ["Office"] * 5 and all(z == "Hall" for t, z in got if t >= 50.0)
-    assert "dphone" not in sextant._engine.shut_in and ("F", "Office", None) == sextant._engine.let_out.get("dphone")
+    assert "dphone" not in pitterpatter._engine.shut_in and ("F", "Office", None) == pitterpatter._engine.let_out.get("dphone")
     # At the default 15 s cycle, with its overhead, whichever of the two is placed first.
     for first in (False, True):
         got = _phone_shut_in_watch_out(monkeypatch, step=15.1, phone_first=first)
         assert got[-1][1] == "Hall" and all(z == "Office" for t, z in got if t < 15.1 * 4), first
     # At the panel's 60 s refresh, over a configured one of a few seconds: shut in at 60 s, beside the watch from 120 s.
-    sextant.set_interval_override(60, now=0.0)
+    pitterpatter.set_interval_override(60, now=0.0)
     try:
         for first in (False, True):
             got = _phone_shut_in_watch_out(monkeypatch, step=60.0, cycles=6, phone_first=first)
             assert [z for _t, z in got[:3]] == ["Office"] * 3 and got[4][1] == "Hall", first
     finally:
-        sextant.set_interval_override(None)
+        pitterpatter.set_interval_override(None)
     # Left on the desk behind the shut door: its dot does not go with the watch.
     assert all(z == "Office" for _t, z in _phone_shut_in_watch_out(monkeypatch, phone_x=450.0))
     # Nor does a still phone whose fix has drifted through the wall next to the watch.
@@ -3419,7 +3419,7 @@ def test_a_phone_shut_in_a_room_its_worn_watch_walked_out_of_beside_it_is_let_ou
     # Apart by more than together_m: not beside it. together_m 0 is off.
     assert all(z == "Office" for _t, z in _phone_shut_in_watch_out(monkeypatch, watch_x=20.0, tuning={"together_m": 1.0}))
     assert all(z == "Office" for _t, z in _phone_shut_in_watch_out(monkeypatch, tuning={"together_m": 0.0}))
-    sextant._engine.zone_state.clear(), sextant._engine.shut_in.clear(), sextant._engine.let_out.clear()
+    pitterpatter._engine.zone_state.clear(), pitterpatter._engine.shut_in.clear(), pitterpatter._engine.let_out.clear()
 
 
 def test_a_thing_shut_in_leaves_when_the_room_outside_alternates_with_a_far_one(monkeypatch):
@@ -3439,13 +3439,13 @@ def test_a_thing_shut_in_leaves_when_the_room_outside_alternates_with_a_far_one(
 
 def test_a_shut_in_lead_does_not_carry_into_a_room_shut_unseen(monkeypatch):
     """Codex review: Kitchen led 299 s, then an unseen-shut Office took the lead; it must earn its own."""
-    sextant._engine.zone_state.clear()
-    sextant._engine.shut_in.clear()
+    pitterpatter._engine.zone_state.clear()
+    pitterpatter._engine.shut_in.clear()
     layout = {"tuning": {"zone_lock_warmup_secs": 0.0, "zone_prob_smoothing": 0.0, "stationary_secs": 99999.0}}
     got = []
     for t, shares in [(0.0, {"Hall": 1.0}), (10.0, {"Kitchen": 1.0}), (305.0, {"Office": 1.0}), (310.0, {"Office": 1.0})]:
-        monkeypatch.setattr(sextant, "_zone_membership", lambda polys, samples, s=shares: dict(s))
-        got.append(sextant._elect_zone(sextant._engine, "meg", "F", None, Point(250, 50), None, _three_rooms(), 100.0, layout, now=t,
+        monkeypatch.setattr(pitterpatter, "_zone_membership", lambda polys, samples, s=shares: dict(s))
+        got.append(pitterpatter._elect_zone(pitterpatter._engine, "meg", "F", None, Point(250, 50), None, _three_rooms(), 100.0, layout, now=t,
                                        closed={"Hall", "Office"}, doors_shut={"Hall": 1.0, "Office": False})[0])
     assert got == ["Hall"] * 4
 
@@ -3470,15 +3470,15 @@ def test_a_thing_outside_stays_out_and_the_door_opening_forgets_who_was_in(monke
     got = _shut_room_walk(monkeypatch, [(0.0, hall, {"Hall"}), (10.0, hall, set()), (20.0, office, set()),
                                         (60.0, office, set()), (70.0, hall, {"Hall"})])
     assert got == ["Hall", "Hall", "Hall", "Office", "Office"]   # let out while open: kept out once shut
-    assert "meg" not in sextant._engine.shut_in
+    assert "meg" not in pitterpatter._engine.shut_in
 
 
 def test_being_shut_in_outlives_a_floor_blip(monkeypatch):
     hall, office = {"Hall": 1.0}, {"Office": 1.0}
     _shut_room_walk(monkeypatch, [(0.0, hall, set()), (10.0, hall, {"Hall"})])
-    sextant._engine.zone_state.pop("meg")   # the caller drops the election on a floor change
-    monkeypatch.setattr(sextant, "_zone_membership", lambda polys, samples: {"Office": 0.7, "Hall": 0.3})
-    got = sextant._elect_zone(sextant._engine, "meg", "F", None, Point(250, 50), None, _three_rooms(), 100.0,
+    pitterpatter._engine.zone_state.pop("meg")   # the caller drops the election on a floor change
+    monkeypatch.setattr(pitterpatter, "_zone_membership", lambda polys, samples: {"Office": 0.7, "Hall": 0.3})
+    got = pitterpatter._elect_zone(pitterpatter._engine, "meg", "F", None, Point(250, 50), None, _three_rooms(), 100.0,
                               {"tuning": {"zone_lock_warmup_secs": 0.0, "zone_prob_smoothing": 0.0}},
                               now=50.0, closed={"Hall"}, new_floor=True)[0]
     assert got == "Hall"
@@ -3486,13 +3486,13 @@ def test_being_shut_in_outlives_a_floor_blip(monkeypatch):
 
 def _door_cat(monkeypatch, plan):
     """Elect a cat through ``plan``: (time, membership, closed rooms, doors_shut) per cycle; returns the rooms."""
-    for table in (sextant._engine.zone_state, sextant._engine.shut_in, sextant._engine.away_since, sextant._engine.held_out):
+    for table in (pitterpatter._engine.zone_state, pitterpatter._engine.shut_in, pitterpatter._engine.away_since, pitterpatter._engine.held_out):
         table.clear()
     layout = {"tuning": {"zone_lock_warmup_secs": 0.0, "zone_prob_smoothing": 0.0, "stationary_secs": 99999.0}}
     out = []
     for t, shares, closed, shut in plan:
-        monkeypatch.setattr(sextant, "_zone_membership", lambda polys, samples, s=shares: dict(s))
-        out.append(sextant._elect_zone(sextant._engine, "leela", "F", None, Point(250, 50), None, _three_rooms(), 100.0, layout,
+        monkeypatch.setattr(pitterpatter, "_zone_membership", lambda polys, samples, s=shares: dict(s))
+        out.append(pitterpatter._elect_zone(pitterpatter._engine, "leela", "F", None, Point(250, 50), None, _three_rooms(), 100.0, layout,
                                        now=t, closed=closed, doors_shut=shut)[0])
     return out
 
@@ -3506,7 +3506,7 @@ def test_a_thing_held_at_a_shut_door_gets_no_entry_grace(monkeypatch):
     plan += [(140.0, hall, set(), {}), (148.0, hall, set(), {"Hall": 147.0}), (160.0, hall, set(), {"Hall": 147.0}),
              (200.0, hall, set(), {"Hall": 147.0}), (400.0, hall, {"Hall"}, {"Hall": 147.0})]   # shut again at 147
     assert "Hall" not in _door_cat(monkeypatch, plan)
-    sextant._engine.held_out.clear()
+    pitterpatter._engine.held_out.clear()
 
 
 def test_the_entry_grace_still_lets_in_one_that_walked_in(monkeypatch):
@@ -3517,18 +3517,18 @@ def test_the_entry_grace_still_lets_in_one_that_walked_in(monkeypatch):
     # Read inside the shut room only briefly (under DOOR_HELD_MIN_S): someone at the door who opens it.
     brief[10:13] = [(t, hall, {"Hall"}, {"Hall": 5.0}) for t in (100, 110, 120)]
     assert _door_cat(monkeypatch, brief)[-1] == "Hall"
-    sextant._engine.held_out.clear()
+    pitterpatter._engine.held_out.clear()
 
 
 
 def _phone_by_shut_hall(monkeypatch, layout, shut_at=lambda t: 5.0, x_at=lambda t: 250):
     """A phone published in the Office, then read (or not) in the Hall behind its shut door for 610 s."""
-    sextant._engine.zone_state.clear(), sextant._engine.shut_in.clear(), sextant._engine.away_since.clear()
+    pitterpatter._engine.zone_state.clear(), pitterpatter._engine.shut_in.clear(), pitterpatter._engine.away_since.clear()
     got = []
     for t in [0.0] + [10.0 * i for i in range(1, 62)]:
         x = 450 if t == 0.0 else x_at(t)
-        monkeypatch.setattr(sextant, "_zone_membership", lambda polys, samples, x=x: {"Office" if x >= 400 else "Hall": 1.0})
-        got.append(sextant._elect_zone(sextant._engine, "meg", "F", None, Point(x, 50), None, _three_rooms(), 100.0, layout, now=t,
+        monkeypatch.setattr(pitterpatter, "_zone_membership", lambda polys, samples, x=x: {"Office" if x >= 400 else "Hall": 1.0})
+        got.append(pitterpatter._elect_zone(pitterpatter._engine, "meg", "F", None, Point(x, 50), None, _three_rooms(), 100.0, layout, now=t,
                                        closed={"Hall"} if t else set(), doors_shut={"Hall": shut_at(t)} if t else {})[0])
     return got
 
@@ -3547,29 +3547,29 @@ def test_a_phone_long_inside_a_shut_room_is_let_in(monkeypatch):
     off = {**phone, "tuning": {**phone["tuning"], "door_let_in_secs": 0.0}}
     assert set(_phone_by_shut_hall(monkeypatch, off)) == {"Office"}
     # Not back into a room this shutting already let it out of (Codex review), nor across a new shutting.
-    sextant._engine.let_out["meg"] = ("F", "Hall", 5.0)
+    pitterpatter._engine.let_out["meg"] = ("F", "Hall", 5.0)
     assert set(_phone_by_shut_hall(monkeypatch, phone)) == {"Office"}
-    sextant._engine.let_out.clear()
+    pitterpatter._engine.let_out.clear()
     assert set(_phone_by_shut_hall(monkeypatch, phone, shut_at=lambda t: 5.0 if t < 300 else 300.0)) == {"Office"}
     # Opened meanwhile, even with no new shutting time to show for it (one nobody saw): the clock starts over (Codex review).
-    sextant._engine.zone_state.clear(), sextant._engine.shut_in.clear(), sextant._engine.away_since.clear()
+    pitterpatter._engine.zone_state.clear(), pitterpatter._engine.shut_in.clear(), pitterpatter._engine.away_since.clear()
     got = []
     for t in [0.0] + [10.0 * i for i in range(1, 62)]:
-        monkeypatch.setattr(sextant, "_zone_membership", lambda polys, samples, t=t: {"Office" if t in (0.0, 300.0) else "Hall": 1.0})
+        monkeypatch.setattr(pitterpatter, "_zone_membership", lambda polys, samples, t=t: {"Office" if t in (0.0, 300.0) else "Hall": 1.0})
         shut = t and t != 300.0   # opened for a cycle at 300 while it stood outside
-        got.append(sextant._elect_zone(sextant._engine, "meg", "F", None, Point(450 if not shut else 250, 50), None, _three_rooms(), 100.0, phone,
+        got.append(pitterpatter._elect_zone(pitterpatter._engine, "meg", "F", None, Point(450 if not shut else 250, 50), None, _three_rooms(), 100.0, phone,
                                        now=t, closed={"Hall"} if shut else set(), doors_shut={"Hall": 5.0} if shut else {})[0])
     assert got == ["Office"] * 62   # the same shutting time either side: only the opening between tells
     # Just up from another floor with only the shut room's evidence: let in too, not "unknown" for good.
-    sextant._engine.zone_state.clear(), sextant._engine.shut_in.clear(), sextant._engine.away_since.clear()
-    monkeypatch.setattr(sextant, "_zone_membership", lambda polys, samples: {"Hall": 1.0})
-    got = [sextant._elect_zone(sextant._engine, "meg", "F", None, Point(250, 50), None, _three_rooms(), 100.0, phone, now=10.0 * i,
+    pitterpatter._engine.zone_state.clear(), pitterpatter._engine.shut_in.clear(), pitterpatter._engine.away_since.clear()
+    monkeypatch.setattr(pitterpatter, "_zone_membership", lambda polys, samples: {"Hall": 1.0})
+    got = [pitterpatter._elect_zone(pitterpatter._engine, "meg", "F", None, Point(250, 50), None, _three_rooms(), 100.0, phone, now=10.0 * i,
                                closed={"Hall"}, doors_shut={"Hall": 5.0}, new_floor=(i == 0))[0] for i in range(62)]
     assert got[0] == "unknown" and got[-1] == "Hall"
 
 def _elect_meg(monkeypatch, t, shares, **kw):
-    monkeypatch.setattr(sextant, "_zone_membership", lambda polys, samples: dict(shares))
-    return sextant._elect_zone(sextant._engine, "meg", "F", None, Point(250, 50), None, _three_rooms(), 100.0,
+    monkeypatch.setattr(pitterpatter, "_zone_membership", lambda polys, samples: dict(shares))
+    return pitterpatter._elect_zone(pitterpatter._engine, "meg", "F", None, Point(250, 50), None, _three_rooms(), 100.0,
                                {"tuning": {"zone_lock_warmup_secs": 0.0, "zone_prob_smoothing": 0.0}}, now=t, **kw)[0]
 
 
@@ -3577,72 +3577,72 @@ def test_a_thing_shut_in_comes_back_inside_after_a_silence(monkeypatch):
     """David's phone, 2026-12-04 05:08: quiet 7 min by the bed behind the shut door, the stale prune
     forgot its room, and its first fix back (4 proxies, none in the room) put it outside for 37 min."""
     hall, office = {"Hall": 1.0}, {"Office": 1.0}
-    sextant._engine.zone_state.clear(), sextant._engine.shut_in.clear(), sextant._engine.away_since.clear()
+    pitterpatter._engine.zone_state.clear(), pitterpatter._engine.shut_in.clear(), pitterpatter._engine.away_since.clear()
     _elect_meg(monkeypatch, 0.0, hall, closed=set())
     _elect_meg(monkeypatch, 10.0, hall, closed={"Hall"}, doors_shut={"Hall": 5.0})
-    sextant._engine.zone_state.pop("meg")   # the stale prune forgets the room, not the shutting
+    pitterpatter._engine.zone_state.pop("meg")   # the stale prune forgets the room, not the shutting
     assert _elect_meg(monkeypatch, 500.0, office, closed={"Hall"}, doors_shut={"Hall": 5.0}) == "Hall"
     assert _elect_meg(monkeypatch, 510.0, office, closed={"Hall"}, doors_shut={"Hall": 5.0}) == "Hall"   # leaves only on door_leave_secs
-    sextant._engine.zone_state.clear(), sextant._engine.shut_in.clear(), sextant._engine.away_since.clear()
+    pitterpatter._engine.zone_state.clear(), pitterpatter._engine.shut_in.clear(), pitterpatter._engine.away_since.clear()
 
 
 def test_a_thing_shut_in_unseen_is_not_put_back_after_a_silence(monkeypatch):
     """A door found shut at start (False) cannot say whether it opened while the thing was quiet."""
     hall, office = {"Hall": 1.0}, {"Office": 1.0}
-    sextant._engine.zone_state.clear(), sextant._engine.shut_in.clear(), sextant._engine.away_since.clear()
+    pitterpatter._engine.zone_state.clear(), pitterpatter._engine.shut_in.clear(), pitterpatter._engine.away_since.clear()
     _elect_meg(monkeypatch, 0.0, hall, closed=set())
     _elect_meg(monkeypatch, 10.0, hall, closed={"Hall"}, doors_shut={"Hall": False})
-    sextant._engine.zone_state.pop("meg")
+    pitterpatter._engine.zone_state.pop("meg")
     assert _elect_meg(monkeypatch, 500.0, office, closed={"Hall"}, doors_shut={"Hall": False}) == "Office"
-    sextant._engine.zone_state.clear(), sextant._engine.shut_in.clear(), sextant._engine.away_since.clear()
+    pitterpatter._engine.zone_state.clear(), pitterpatter._engine.shut_in.clear(), pitterpatter._engine.away_since.clear()
 
 
 def test_a_thing_shut_in_is_not_put_back_after_the_door_shut_again(monkeypatch):
     hall, office = {"Hall": 1.0}, {"Office": 1.0}
-    sextant._engine.zone_state.clear(), sextant._engine.shut_in.clear(), sextant._engine.away_since.clear()
+    pitterpatter._engine.zone_state.clear(), pitterpatter._engine.shut_in.clear(), pitterpatter._engine.away_since.clear()
     _elect_meg(monkeypatch, 0.0, hall, closed=set())
     _elect_meg(monkeypatch, 10.0, hall, closed={"Hall"}, doors_shut={"Hall": 5.0})
-    assert sextant._engine.shut_in["meg"] == ("F", "Hall", 5.0)
-    sextant._engine.zone_state.pop("meg")
+    assert pitterpatter._engine.shut_in["meg"] == ("F", "Hall", 5.0)
+    pitterpatter._engine.zone_state.pop("meg")
     # Opened and shut while it was quiet: it may have walked out, and the opening forgets the shutting.
     assert _elect_meg(monkeypatch, 500.0, office, closed={"Hall"}, doors_shut={"Hall": 400.0}) == "Office"
-    assert "meg" not in sextant._engine.shut_in
+    assert "meg" not in pitterpatter._engine.shut_in
     # Nor back from another floor with a trace of the room's evidence (the entering path).
-    sextant._engine.zone_state.clear(), sextant._engine.shut_in.clear(), sextant._engine.away_since.clear()
-    sextant._engine.shut_in["meg"] = ("F", "Hall", 5.0)
+    pitterpatter._engine.zone_state.clear(), pitterpatter._engine.shut_in.clear(), pitterpatter._engine.away_since.clear()
+    pitterpatter._engine.shut_in["meg"] = ("F", "Hall", 5.0)
     got = _elect_meg(monkeypatch, 600.0, {"Office": 0.99, "Hall": 0.01}, closed={"Hall"}, doors_shut={"Hall": 400.0}, new_floor=True)
     assert got == "Office"
-    sextant._engine.zone_state.clear(), sextant._engine.shut_in.clear(), sextant._engine.away_since.clear()
+    pitterpatter._engine.zone_state.clear(), pitterpatter._engine.shut_in.clear(), pitterpatter._engine.away_since.clear()
 
 
 def test_the_stale_prune_keeps_a_thing_shut_in(monkeypatch):
     import asyncio
     async def nothing(*args, **kwargs):
         return None
-    monkeypatch.setattr(sextant, "get_layout", lambda hass: {})
-    monkeypatch.setattr(sextant, "update_apitricords", nothing)
-    monkeypatch.setattr(sextant, "update_sextant_sensor_state", lambda *args, **kwargs: None)
-    monkeypatch.setattr(sextant, "get_position_history", lambda hass: None)
-    monkeypatch.setattr(sextant._engine, "last_floor", {})
+    monkeypatch.setattr(pitterpatter, "get_layout", lambda hass: {})
+    monkeypatch.setattr(pitterpatter, "update_apitricords", nothing)
+    monkeypatch.setattr(pitterpatter, "update_pitterpatter_sensor_state", lambda *args, **kwargs: None)
+    monkeypatch.setattr(pitterpatter, "get_position_history", lambda hass: None)
+    monkeypatch.setattr(pitterpatter._engine, "last_floor", {})
     for zone, kept in (("Hall", True), ("Office", False)):   # quiet inside: kept; already placed outside: not
-        monkeypatch.setattr(sextant, "apitricords", [{"ent": "meg", "updated": 0.0}])
-        sextant._engine.shut_in["meg"] = ("F", "Hall", 5.0)
-        sextant._engine.zone_state["meg"] = {**sextant._new_zone_state("F", 0.0), "zone": zone}
-        sextant._engine.last_floor["meg"] = "F"
-        asyncio.run(sextant.prune_stale_positions(sextant._engine, object()))
-        assert "meg" not in sextant._engine.zone_state and (sextant._engine.shut_in.pop("meg", None) is not None) == kept
+        monkeypatch.setattr(pitterpatter, "apitricords", [{"ent": "meg", "updated": 0.0}])
+        pitterpatter._engine.shut_in["meg"] = ("F", "Hall", 5.0)
+        pitterpatter._engine.zone_state["meg"] = {**pitterpatter._new_zone_state("F", 0.0), "zone": zone}
+        pitterpatter._engine.last_floor["meg"] = "F"
+        asyncio.run(pitterpatter.prune_stale_positions(pitterpatter._engine, object()))
+        assert "meg" not in pitterpatter._engine.zone_state and (pitterpatter._engine.shut_in.pop("meg", None) is not None) == kept
 
 
 def test_being_shut_in_starts_when_the_door_shuts_not_after_the_entry_grace(monkeypatch):
     """Codex review: a blip in the 3 minutes before the room counts as closed must not let a thing out."""
-    sextant._engine.zone_state.clear()
-    sextant._engine.shut_in.clear()
+    pitterpatter._engine.zone_state.clear()
+    pitterpatter._engine.shut_in.clear()
     layout = {"tuning": {"zone_lock_warmup_secs": 0.0, "zone_prob_smoothing": 0.0, "stationary_secs": 99999.0}}
     got = []
     for t, shares, closed in [(0.0, {"Hall": 1.0}, set()), (10.0, {"Office": 1.0}, set()), (100.0, {"Office": 1.0}, set()),
                               (190.0, {"Hall": 1.0}, {"Hall"})]:
-        monkeypatch.setattr(sextant, "_zone_membership", lambda polys, samples, s=shares: dict(s))
-        got.append(sextant._elect_zone(sextant._engine, "meg", "F", None, Point(250, 50), None, _three_rooms(), 100.0, layout,
+        monkeypatch.setattr(pitterpatter, "_zone_membership", lambda polys, samples, s=shares: dict(s))
+        got.append(pitterpatter._elect_zone(pitterpatter._engine, "meg", "F", None, Point(250, 50), None, _three_rooms(), 100.0, layout,
                                        now=t, closed=closed, doors_shut={"Hall"} if t else set())[0])
     assert got == ["Hall"] * 4
 
@@ -3652,15 +3652,15 @@ def test_a_room_shut_unseen_lets_a_thing_in_on_a_long_clear_lead(monkeypatch):
     minutes of clear readings put him back in. A shutting seen live keeps him out."""
     layout = {"tuning": {"zone_lock_warmup_secs": 0.0, "zone_prob_smoothing": 0.0, "stationary_secs": 99999.0}}
     for seen, want in ((False, ["Office", "Office", "Office", "Hall"]), (True, ["Office"] * 4)):
-        sextant._engine.zone_state.clear()
-        sextant._engine.shut_in.clear()
+        pitterpatter._engine.zone_state.clear()
+        pitterpatter._engine.shut_in.clear()
         got = []
         for t, shares in [(0.0, {"Office": 1.0}), (10.0, {"Hall": 1.0}), (309.0, {"Hall": 1.0}), (310.0, {"Hall": 1.0})]:
-            monkeypatch.setattr(sextant, "_zone_membership", lambda polys, samples, s=shares: dict(s))
-            got.append(sextant._elect_zone(sextant._engine, "meg", "F", None, Point(250, 50), None, _three_rooms(), 100.0, layout,
+            monkeypatch.setattr(pitterpatter, "_zone_membership", lambda polys, samples, s=shares: dict(s))
+            got.append(pitterpatter._elect_zone(pitterpatter._engine, "meg", "F", None, Point(250, 50), None, _three_rooms(), 100.0, layout,
                                            now=t, closed={"Hall"}, doors_shut={"Hall": seen})[0])
         assert got == want, seen
-    assert sextant._engine.shut_in.get("meg") is None
+    assert pitterpatter._engine.shut_in.get("meg") is None
 
 
 def test_doors_shut_says_whether_the_shutting_was_seen():
@@ -3669,26 +3669,26 @@ def test_doors_shut_says_whether_the_shutting_was_seen():
     at = datetime.fromtimestamp(1000.0, timezone.utc)
     states = {"binary_sensor.a": NS(state="off", last_changed=at), "binary_sensor.b": NS(state="on", last_changed=at)}
     hass = NS(states=NS(get=states.get))
-    polys = sextant._FloorZones(_three_rooms())
+    polys = pitterpatter._FloorZones(_three_rooms())
     polys.doors = {"Hall": "binary_sensor.a", "Office": "binary_sensor.b"}
-    sextant._engine.door_seen.clear()
-    sextant._closed_rooms(sextant._engine, hass, polys, {}, 1001.0)
-    assert sextant._doors_shut(sextant._engine, hass, polys) == {"Hall": False}   # closed at start: unseen
+    pitterpatter._engine.door_seen.clear()
+    pitterpatter._closed_rooms(pitterpatter._engine, hass, polys, {}, 1001.0)
+    assert pitterpatter._doors_shut(pitterpatter._engine, hass, polys) == {"Hall": False}   # closed at start: unseen
     states["binary_sensor.a"] = NS(state="on", last_changed=datetime.fromtimestamp(1100.0, timezone.utc))
-    sextant._closed_rooms(sextant._engine, hass, polys, {}, 1101.0)
+    pitterpatter._closed_rooms(pitterpatter._engine, hass, polys, {}, 1101.0)
     states["binary_sensor.a"] = NS(state="off", last_changed=datetime.fromtimestamp(1200.0, timezone.utc))
-    sextant._closed_rooms(sextant._engine, hass, polys, {}, 1201.0)
-    assert sextant._doors_shut(sextant._engine, hass, polys) == {"Hall": 1200.0}   # seen: when it shut
-    sextant._engine.door_seen.clear()
+    pitterpatter._closed_rooms(pitterpatter._engine, hass, polys, {}, 1201.0)
+    assert pitterpatter._doors_shut(pitterpatter._engine, hass, polys) == {"Hall": 1200.0}   # seen: when it shut
+    pitterpatter._engine.door_seen.clear()
 
 
 def test_arriving_on_a_floor_into_a_room_shut_unseen_waits_out_the_long_lead(monkeypatch):
     """Codex review: only an unseen-shut room has evidence after a floor change."""
-    sextant._engine.zone_state.clear()
-    sextant._engine.shut_in.clear()
+    pitterpatter._engine.zone_state.clear()
+    pitterpatter._engine.shut_in.clear()
     layout = {"tuning": {"zone_lock_warmup_secs": 0.0, "zone_prob_smoothing": 0.0}}
-    monkeypatch.setattr(sextant, "_zone_membership", lambda polys, samples: {"Hall": 1.0})
-    got = [sextant._elect_zone(sextant._engine, "meg", "F", None, Point(250, 50), None, _three_rooms(), 100.0, layout, now=t,
+    monkeypatch.setattr(pitterpatter, "_zone_membership", lambda polys, samples: {"Hall": 1.0})
+    got = [pitterpatter._elect_zone(pitterpatter._engine, "meg", "F", None, Point(250, 50), None, _three_rooms(), 100.0, layout, now=t,
                                closed={"Hall"}, doors_shut={"Hall": seen}, new_floor=(t == 0.0))[0]
            for t, seen in ((0.0, False), (150.0, False), (300.0, False), (301.0, True))]
     assert got == ["unknown", "unknown", "Hall", "Hall"]
@@ -3700,21 +3700,21 @@ def test_a_thing_shut_in_keeps_its_floor_against_a_small_lead():
     probs, scores = {"Second": 0.45, "Ground": 0.55}, {"Second": 0.65, "Ground": 0.82}
     ch, out = None, []
     for t in (0.0, 600.0, 3600.0):
-        floor, ch = sextant._elect_floor(probs, "Second", solved, ch, now=t, switch_secs=600.0, margin=0.25,
+        floor, ch = pitterpatter._elect_floor(probs, "Second", solved, ch, now=t, switch_secs=600.0, margin=0.25,
                                          scores=scores, shut_in=True)
         out.append(floor)
     assert out == ["Second"] * 3
     probs = {"Second": 0.3, "Ground": 0.7}   # a strong lead, held door_leave_secs, still moves it
     ch, out = None, []
     for t in (0.0, 599.0, 600.0):
-        floor, ch = sextant._elect_floor(probs, "Second", solved, ch, now=t, switch_secs=600.0, margin=0.25,
+        floor, ch = pitterpatter._elect_floor(probs, "Second", solved, ch, now=t, switch_secs=600.0, margin=0.25,
                                          scores=scores, shut_in=True)
         out.append(floor)
     assert out == ["Second", "Second", "Ground"]
     probs = {"Second": 0.45, "Ground": 0.55}   # not shut in: the lasting lead wins as before
     ch = None
     for t in (0.0, 3600.0):
-        floor, ch = sextant._elect_floor(probs, "Second", solved, ch, now=t, switch_secs=30.0, margin=0.25, scores=scores)
+        floor, ch = pitterpatter._elect_floor(probs, "Second", solved, ch, now=t, switch_secs=30.0, margin=0.25, scores=scores)
     assert floor == "Ground"
 
 
@@ -3722,23 +3722,23 @@ def test_a_thing_on_its_way_out_as_the_door_shut_is_let_out():
     """David's phone, 2026-11-29 05:23: the door shut behind him and the floor below led every
     cycle from 10 s after. Things that stayed inside saw the other floor lead 23 s at most."""
     def cycles(shut_at, behind_from, until, step=6.0, behind_until=None):
-        sextant._engine.shut_in.clear(), sextant._engine.let_out.clear(), sextant._engine.behind_since.clear()
-        sextant._engine.shut_in["p"] = ("Second", "Master", shut_at)
-        sextant._engine.zone_state["p"] = {"zone": "Master"}
+        pitterpatter._engine.shut_in.clear(), pitterpatter._engine.let_out.clear(), pitterpatter._engine.behind_since.clear()
+        pitterpatter._engine.shut_in["p"] = ("Second", "Master", shut_at)
+        pitterpatter._engine.zone_state["p"] = {"zone": "Master"}
         t = shut_at - 12.0
         while t <= until:
             behind = behind_from <= t <= (behind_until if behind_until is not None else until)
-            sextant._door_let_out(sextant._engine, "p", "Second", {"Second": 0.4, "Ground": 0.6 if behind else 0.2}, t)
+            pitterpatter._door_let_out(pitterpatter._engine, "p", "Second", {"Second": 0.4, "Ground": 0.6 if behind else 0.2}, t)
             t += step
-        return sextant._floor_held_by_door(sextant._engine, "p", "Second")
+        return pitterpatter._floor_held_by_door(pitterpatter._engine, "p", "Second")
     assert cycles(1000.0, 1010.0, 1046.0)                   # 36 s behind: still in
     assert not cycles(1000.0, 1010.0, 1058.0)               # 42 s: let out
-    assert sextant._engine.let_out["p"] == ("Second", "Master", 1000.0)
+    assert pitterpatter._engine.let_out["p"] == ("Second", "Master", 1000.0)
     assert cycles(1000.0, 976.0, 2000.0)                    # behind before the shutting: a cat on the bed
     assert cycles(1000.0, 1080.0, 2000.0)                   # began after DOOR_OUT_START_S: no
     assert cycles(1000.0, 1010.0, 1100.0, behind_until=1034.0)   # a 24 s run, then its floor led again
     assert cycles(1000.0, 1010.0, 1100.0) is False
-    for table in (sextant._engine.shut_in, sextant._engine.let_out, sextant._engine.behind_since, sextant._engine.zone_state):
+    for table in (pitterpatter._engine.shut_in, pitterpatter._engine.let_out, pitterpatter._engine.behind_since, pitterpatter._engine.zone_state):
         table.clear()
 
 
@@ -3746,20 +3746,20 @@ def test_the_same_shutting_does_not_shut_it_in_again_but_a_new_one_does(monkeypa
     """Let out, it is not shut in again on the next cycle; a door opened and shut between two
     cycles (Willow, 4 s) is a new shutting, judged afresh."""
     layout = {"tuning": {"zone_lock_warmup_secs": 0.0, "zone_prob_smoothing": 0.0, "stationary_secs": 99999.0}}
-    monkeypatch.setattr(sextant, "_zone_membership", lambda polys, samples: {"Hall": 1.0})
-    for table in (sextant._engine.shut_in, sextant._engine.let_out, sextant._engine.zone_state):
+    monkeypatch.setattr(pitterpatter, "_zone_membership", lambda polys, samples: {"Hall": 1.0})
+    for table in (pitterpatter._engine.shut_in, pitterpatter._engine.let_out, pitterpatter._engine.zone_state):
         table.clear()
-    elect = lambda t, at: sextant._elect_zone(sextant._engine, "p", "F", None, Point(250, 50), None, _three_rooms(), 100.0, layout,  # noqa: E731
+    elect = lambda t, at: pitterpatter._elect_zone(pitterpatter._engine, "p", "F", None, Point(250, 50), None, _three_rooms(), 100.0, layout,  # noqa: E731
                                               now=t, closed=set(), doors_shut={"Hall": at})
     elect(0.0, False)
     elect(10.0, 5.0)
-    assert sextant._engine.shut_in["p"] == ("F", "Hall", 5.0)
-    sextant._engine.let_out["p"] = sextant._engine.shut_in.pop("p")
+    assert pitterpatter._engine.shut_in["p"] == ("F", "Hall", 5.0)
+    pitterpatter._engine.let_out["p"] = pitterpatter._engine.shut_in.pop("p")
     elect(20.0, 5.0)
-    assert "p" not in sextant._engine.shut_in
+    assert "p" not in pitterpatter._engine.shut_in
     elect(30.0, 25.0)
-    assert sextant._engine.shut_in["p"] == ("F", "Hall", 25.0)
-    for table in (sextant._engine.shut_in, sextant._engine.let_out, sextant._engine.zone_state):
+    assert pitterpatter._engine.shut_in["p"] == ("F", "Hall", 25.0)
+    for table in (pitterpatter._engine.shut_in, pitterpatter._engine.let_out, pitterpatter._engine.zone_state):
         table.clear()
 
 
@@ -3767,42 +3767,42 @@ def test_a_thing_on_a_proxy_outside_just_after_the_door_shut_was_not_shut_in(mon
     """Willow, 2026-12-02 22:53: out as the Master Bedroom door shut, anchored on a Catwalk
     proxy for five minutes, published in the bedroom all the while (a false shut-in alert)."""
     layout = {"tuning": {"zone_lock_warmup_secs": 0.0, "zone_prob_smoothing": 0.0, "stationary_secs": 99999.0}}
-    monkeypatch.setattr(sextant, "_zone_membership", lambda polys, samples: {"Hall": 1.0})
-    tables = (sextant._engine.shut_in, sextant._engine.let_out, sextant._engine.zone_state)
+    monkeypatch.setattr(pitterpatter, "_zone_membership", lambda polys, samples: {"Hall": 1.0})
+    tables = (pitterpatter._engine.shut_in, pitterpatter._engine.let_out, pitterpatter._engine.zone_state)
 
     def walk(anchor_at, letting_go=False):
         for table in tables:
             table.clear()
-        sextant._engine.anchor_state.pop("w", None)
+        pitterpatter._engine.anchor_state.pop("w", None)
         if letting_go:
-            sextant._engine.anchor_state["w"] = {"away_since": anchor_at - 5.0}
-        elect = lambda t, **kw: sextant._elect_zone(sextant._engine, "w", "F", None, Point(250, 50), None, _three_rooms(), 100.0, layout,  # noqa: E731
+            pitterpatter._engine.anchor_state["w"] = {"away_since": anchor_at - 5.0}
+        elect = lambda t, **kw: pitterpatter._elect_zone(pitterpatter._engine, "w", "F", None, Point(250, 50), None, _three_rooms(), 100.0, layout,  # noqa: E731
                                                     now=t, closed=set(), doors_shut={"Hall": 5.0}, **kw)[0]
         elect(0.0)
-        assert elect(10.0) == "Hall" and "w" in sextant._engine.shut_in
+        assert elect(10.0) == "Hall" and "w" in pitterpatter._engine.shut_in
         return elect(anchor_at, anchor_point=Point(450, 50)), elect(anchor_at + 10.0)
 
     assert walk(60.0) == ("Office", "Office")        # inside door_settle_secs: let out, and not shut in again
-    assert sextant._engine.let_out["w"] == ("F", "Hall", 5.0)
+    assert pitterpatter._engine.let_out["w"] == ("F", "Hall", 5.0)
     assert walk(200.0) == ("Hall", "Hall")           # later, an outside proxy is a read through the wall
     assert walk(60.0, letting_go=True) == ("Hall", "Hall")   # the proxy no longer reads it close
-    sextant._engine.anchor_state.pop("w", None)
+    pitterpatter._engine.anchor_state.pop("w", None)
     for table in tables:
         table.clear()
 
 
 def test_the_floor_is_held_only_while_still_in_the_shut_room():
     """Codex review: one let out into the hall may take the stairs."""
-    sextant._engine.shut_in.clear()
-    sextant._engine.zone_state.clear()
-    sextant._engine.shut_in["meg"] = ("Second", "Eilee")
-    sextant._engine.zone_state["meg"] = {"zone": "Eilee"}
-    assert sextant._floor_held_by_door(sextant._engine, "meg", "Second")
-    assert not sextant._floor_held_by_door(sextant._engine, "meg", "Ground")
-    sextant._engine.zone_state["meg"] = {"zone": "Hall"}
-    assert not sextant._floor_held_by_door(sextant._engine, "meg", "Second")
-    sextant._engine.shut_in.clear()
-    sextant._engine.zone_state.clear()
+    pitterpatter._engine.shut_in.clear()
+    pitterpatter._engine.zone_state.clear()
+    pitterpatter._engine.shut_in["meg"] = ("Second", "Eilee")
+    pitterpatter._engine.zone_state["meg"] = {"zone": "Eilee"}
+    assert pitterpatter._floor_held_by_door(pitterpatter._engine, "meg", "Second")
+    assert not pitterpatter._floor_held_by_door(pitterpatter._engine, "meg", "Ground")
+    pitterpatter._engine.zone_state["meg"] = {"zone": "Hall"}
+    assert not pitterpatter._floor_held_by_door(pitterpatter._engine, "meg", "Second")
+    pitterpatter._engine.shut_in.clear()
+    pitterpatter._engine.zone_state.clear()
 
 
 def test_a_still_collar_keeps_its_room_until_another_leads_for_motion_hold_secs():
@@ -3810,12 +3810,12 @@ def test_a_still_collar_keeps_its_room_until_another_leads_for_motion_hold_secs(
     Kitchen for a minute; her collar's resting minor said she never moved. But
     the collar says still whenever it is not shaken hard, so she also walked to
     the Great Room 'still' and was held in the Sun Room for 20 min (2026-11-28)."""
-    sextant._engine.zone_state.clear()
+    pitterpatter._engine.zone_state.clear()
     layout = {"tuning": {"zone_lock_warmup_secs": 0.0, "zone_prob_smoothing": 0.0}}
 
     def elect(x, t, still):
         instant = "Kitchen" if x < 100 else "Hall"
-        return sextant._elect_zone(sextant._engine, "e", "F", instant, Point(x, 50.0), _kf(x, 50.0, sigma_px=5.0), _three_rooms(), 100.0,
+        return pitterpatter._elect_zone(pitterpatter._engine, "e", "F", instant, Point(x, 50.0), _kf(x, 50.0, sigma_px=5.0), _three_rooms(), 100.0,
                                    layout, now=t, still=still)[0]
 
     assert elect(50, 0.0, False) == "Kitchen"
@@ -3827,91 +3827,91 @@ def test_a_still_collar_keeps_its_room_until_another_leads_for_motion_hold_secs(
 
 
 def test_activity_needs_a_second_minor_and_reads_the_resting_one():
-    sextant._engine.minor_counts.clear()
-    assert sextant._activity(sextant._engine, "c", None) is None
-    assert sextant._activity(sextant._engine, "c", {"minors": {}, "seen": []}) is None
+    pitterpatter._engine.minor_counts.clear()
+    assert pitterpatter._activity(pitterpatter._engine, "c", None) is None
+    assert pitterpatter._activity(pitterpatter._engine, "c", {"minors": {}, "seen": []}) is None
     for _ in range(5):                     # one minor only: an ordinary beacon says nothing
-        assert sextant._activity(sextant._engine, "c", {"seen": [1]}) is None
-    assert sextant._activity(sextant._engine, "c", {"seen": [1, 2]}) == "moving"
-    assert sextant._activity(sextant._engine, "c", {"seen": [1]}) == "still"
-    assert sextant._activity(sextant._engine, "c", {"seen": [3]}) == "moving"
+        assert pitterpatter._activity(pitterpatter._engine, "c", {"seen": [1]}) is None
+    assert pitterpatter._activity(pitterpatter._engine, "c", {"seen": [1, 2]}) == "moving"
+    assert pitterpatter._activity(pitterpatter._engine, "c", {"seen": [1]}) == "still"
+    assert pitterpatter._activity(pitterpatter._engine, "c", {"seen": [3]}) == "moving"
 
 
 def test_a_holy_iot_collar_says_which_slot_fired():
     """Leela's collar sends major 10770: minor 1 at rest, 2 for Shake, 3 for Fall. Another major
     (Holy-IoT's default beacon, 10011/19641, that one collar also sends) means nothing here."""
-    sextant._engine.minor_counts.clear()
+    pitterpatter._engine.minor_counts.clear()
     holy = lambda *slots: {"seen": sorted({m for _, m in slots}), "slots": [list(f) for f in slots], "holy": True}
-    assert sextant._activity(sextant._engine, "c", holy((10770, 1))) == "still"          # no learning needed
-    assert sextant._activity(sextant._engine, "c", holy((10770, 1), (10770, 2))) == "shake"
-    assert sextant._activity(sextant._engine, "c", holy((10770, 2), (10770, 3))) == "fall"   # Fall wins
-    assert sextant._activity(sextant._engine, "c", holy((10011, 19641), (10770, 1))) == "still"
+    assert pitterpatter._activity(pitterpatter._engine, "c", holy((10770, 1))) == "still"          # no learning needed
+    assert pitterpatter._activity(pitterpatter._engine, "c", holy((10770, 1), (10770, 2))) == "shake"
+    assert pitterpatter._activity(pitterpatter._engine, "c", holy((10770, 2), (10770, 3))) == "fall"   # Fall wins
+    assert pitterpatter._activity(pitterpatter._engine, "c", holy((10011, 19641), (10770, 1))) == "still"
     # Not shown to be Holy-IoT, or a major not in the table: learned still / moving.
-    assert sextant._activity(sextant._engine, "d", {"seen": [2], "slots": [[10770, 2]]}) is None
-    assert sextant._activity(sextant._engine, "e", holy((44133, 1), (44133, 2))) == "moving"
+    assert pitterpatter._activity(pitterpatter._engine, "d", {"seen": [2], "slots": [[10770, 2]]}) is None
+    assert pitterpatter._activity(pitterpatter._engine, "e", holy((44133, 1), (44133, 2))) == "moving"
     # After a code reload, before the scan response is heard again: counts learned under the
     # collar's old slots must not read its still frame as moving (Willow, 2026-12-01 17:35).
-    sextant._engine.minor_counts["w"] = __import__("collections").Counter({5: 900, 1: 300})
-    assert sextant._activity(sextant._engine, "w", {"seen": [1], "slots": [[10770, 1]]}) is None
-    sextant._engine.last_moving.clear()
+    pitterpatter._engine.minor_counts["w"] = __import__("collections").Counter({5: 900, 1: 300})
+    assert pitterpatter._activity(pitterpatter._engine, "w", {"seen": [1], "slots": [[10770, 1]]}) is None
+    pitterpatter._engine.last_moving.clear()
     layout = {"tuning": {}}
-    assert not sextant._still_hold(sextant._engine, "c", "fall", 0.0, layout)
-    assert not sextant._still_hold(sextant._engine, "c", "still", 30.0, layout)   # a Fall counts as moving: still settling
-    assert sextant._still_hold(sextant._engine, "c", "still", 60.0, layout)
+    assert not pitterpatter._still_hold(pitterpatter._engine, "c", "fall", 0.0, layout)
+    assert not pitterpatter._still_hold(pitterpatter._engine, "c", "still", 30.0, layout)   # a Fall counts as moving: still settling
+    assert pitterpatter._still_hold(pitterpatter._engine, "c", "still", 60.0, layout)
 
 
 def test_the_shown_activity_outlasts_a_quiet_cycle_but_not_a_quiet_collar():
-    sextant._engine.shown_activity.clear()
-    sextant._engine.activity_at.clear()
-    assert sextant._shown(sextant._engine, "c", None, 0.0) is None
-    assert sextant._shown(sextant._engine, "c", "shake", 10.0) == "shake"
-    assert sextant._shown(sextant._engine, "c", None, 10.0 + sextant.ACTIVITY_KEEP_S) == "shake"   # a cycle with no frame
-    assert sextant._shown(sextant._engine, "c", None, 11.0 + sextant.ACTIVITY_KEEP_S) is None      # gone quiet: not shown
-    assert sextant._shown(sextant._engine, "c", "moving", 500.0) == "moving"
+    pitterpatter._engine.shown_activity.clear()
+    pitterpatter._engine.activity_at.clear()
+    assert pitterpatter._shown(pitterpatter._engine, "c", None, 0.0) is None
+    assert pitterpatter._shown(pitterpatter._engine, "c", "shake", 10.0) == "shake"
+    assert pitterpatter._shown(pitterpatter._engine, "c", None, 10.0 + pitterpatter.ACTIVITY_KEEP_S) == "shake"   # a cycle with no frame
+    assert pitterpatter._shown(pitterpatter._engine, "c", None, 11.0 + pitterpatter.ACTIVITY_KEEP_S) is None      # gone quiet: not shown
+    assert pitterpatter._shown(pitterpatter._engine, "c", "moving", 500.0) == "moving"
 
 
 def test_still_shows_only_after_five_minutes_of_it():
     """Leela and Lilibet, 2026-11-29: a run of still restarts at each shake, and at a collar gone quiet."""
-    for t in (sextant._engine.shown_activity, sextant._engine.activity_at, sextant._engine.still_since):
+    for t in (pitterpatter._engine.shown_activity, pitterpatter._engine.activity_at, pitterpatter._engine.still_since):
         t.clear()
-    wait = sextant.STILL_SHOW_S
-    assert sextant._shown(sextant._engine, "c", "still", 0.0) is None                # just still: nothing yet
-    assert sextant._shown(sextant._engine, "c", None, 60.0) is None                  # a quiet cycle keeps the wait going
+    wait = pitterpatter.STILL_SHOW_S
+    assert pitterpatter._shown(pitterpatter._engine, "c", "still", 0.0) is None                # just still: nothing yet
+    assert pitterpatter._shown(pitterpatter._engine, "c", None, 60.0) is None                  # a quiet cycle keeps the wait going
     for t in (100.0, 200.0):
-        assert sextant._shown(sextant._engine, "c", "still", t) is None
-    assert sextant._shown(sextant._engine, "c", "still", wait) == "still"
-    assert sextant._shown(sextant._engine, "c", None, wait + 60.0) == "still"
-    assert sextant._shown(sextant._engine, "c", "shake", wait + 70.0) == "shake"     # a twitch shows at once...
-    assert sextant._shown(sextant._engine, "c", "still", wait + 80.0) is None        # ...and starts the wait again
+        assert pitterpatter._shown(pitterpatter._engine, "c", "still", t) is None
+    assert pitterpatter._shown(pitterpatter._engine, "c", "still", wait) == "still"
+    assert pitterpatter._shown(pitterpatter._engine, "c", None, wait + 60.0) == "still"
+    assert pitterpatter._shown(pitterpatter._engine, "c", "shake", wait + 70.0) == "shake"     # a twitch shows at once...
+    assert pitterpatter._shown(pitterpatter._engine, "c", "still", wait + 80.0) is None        # ...and starts the wait again
     for t in (wait + 180.0, wait + 280.0, 2 * wait + 79.0):
-        assert sextant._shown(sextant._engine, "c", "still", t) is None
-    assert sextant._shown(sextant._engine, "c", "still", 2 * wait + 80.0) == "still"
+        assert pitterpatter._shown(pitterpatter._engine, "c", "still", t) is None
+    assert pitterpatter._shown(pitterpatter._engine, "c", "still", 2 * wait + 80.0) == "still"
     # Unheard past ACTIVITY_KEEP_S, with no cycle in between to notice: the next frame starts over.
-    assert sextant._shown(sextant._engine, "c", "still", 2 * wait + 81.0 + sextant.ACTIVITY_KEEP_S) is None
-    assert sextant._shown(sextant._engine, "c", None, 3 * wait + sextant.ACTIVITY_KEEP_S) is None   # gone quiet: not shown
+    assert pitterpatter._shown(pitterpatter._engine, "c", "still", 2 * wait + 81.0 + pitterpatter.ACTIVITY_KEEP_S) is None
+    assert pitterpatter._shown(pitterpatter._engine, "c", None, 3 * wait + pitterpatter.ACTIVITY_KEEP_S) is None   # gone quiet: not shown
 
 
 def test_a_collar_given_new_slots_learns_its_new_resting_minor():
     """The counts are kept through restarts, so they halve past a cap: old minors fade out."""
     import collections
-    sextant._engine.minor_counts.clear()
-    sextant._engine.minor_counts["c"] = collections.Counter({1: sextant.MINOR_COUNTS_CAP, 2: 1})
-    assert sextant._activity(sextant._engine, "c", {"seen": [1]}) is None   # halved: the lone 2 is gone, so one minor says nothing
-    assert sextant._engine.minor_counts["c"] == {1: (sextant.MINOR_COUNTS_CAP + 1) // 2}
-    for _ in range(sextant.MINOR_COUNTS_CAP * 2):   # the collar now rests on minor 7
-        sextant._activity(sextant._engine, "c", {"seen": [7]})
-    assert sextant._activity(sextant._engine, "c", {"seen": [1, 7]}) == "moving"
-    assert sextant._activity(sextant._engine, "c", {"seen": [7]}) == "still"
+    pitterpatter._engine.minor_counts.clear()
+    pitterpatter._engine.minor_counts["c"] = collections.Counter({1: pitterpatter.MINOR_COUNTS_CAP, 2: 1})
+    assert pitterpatter._activity(pitterpatter._engine, "c", {"seen": [1]}) is None   # halved: the lone 2 is gone, so one minor says nothing
+    assert pitterpatter._engine.minor_counts["c"] == {1: (pitterpatter.MINOR_COUNTS_CAP + 1) // 2}
+    for _ in range(pitterpatter.MINOR_COUNTS_CAP * 2):   # the collar now rests on minor 7
+        pitterpatter._activity(pitterpatter._engine, "c", {"seen": [7]})
+    assert pitterpatter._activity(pitterpatter._engine, "c", {"seen": [1, 7]}) == "moving"
+    assert pitterpatter._activity(pitterpatter._engine, "c", {"seen": [7]}) == "still"
 
 
 def test_a_still_collar_that_walks_off_is_let_go():
     """Willow walked 11 m to the litter boxes with her collar on "still"
     (2026-12-10) and was held in the Home Theater for 2 min."""
     from shapely.geometry import Point
-    sextant._engine.last_moving.clear()
-    sextant._engine.still_spot.clear()
+    pitterpatter._engine.last_moving.clear()
+    pitterpatter._engine.still_spot.clear()
     layout = {"tuning": {}}
-    hold = lambda t, x, act="still": sextant._still_hold(sextant._engine, "w", act, t, layout, Point(x, 0), 100.0)
+    hold = lambda t, x, act="still": pitterpatter._still_hold(pitterpatter._engine, "w", act, t, layout, Point(x, 0), 100.0)
     assert not hold(0.0, 0, "shake")               # stopped moving at x=0
     assert hold(60.0, 0)                           # settled: the hold is on
     assert hold(70.0, 300)                         # 3 m: within the sit's wander
@@ -3922,85 +3922,85 @@ def test_a_still_collar_that_walks_off_is_let_go():
     assert not hold(150.0, 900)                    # settling again from there
     assert hold(180.0, 950)                        # still at the new spot: held again
     # A floor change is another plan's pixels: a new spot, not a walk.
-    sextant._engine.last_moving.clear(); sextant._engine.still_spot.clear()
-    fl = lambda t, x, f: sextant._still_hold(sextant._engine, "w", "still" if t else "shake", t, layout, Point(x, 0), 100.0, floor=f)
+    pitterpatter._engine.last_moving.clear(); pitterpatter._engine.still_spot.clear()
+    fl = lambda t, x, f: pitterpatter._still_hold(pitterpatter._engine, "w", "still" if t else "shake", t, layout, Point(x, 0), 100.0, floor=f)
     assert not fl(0.0, 0, "Basement")
     assert fl(60.0, 0, "Basement")
     assert fl(70.0, 900, "Ground Floor") and fl(100.0, 900, "Ground Floor")
     # A gap in the fixes restarts the far spell; a cycle with no frame breaks it.
     assert fl(110.0, 400, "Ground Floor") and fl(200.0, 400, "Ground Floor")   # 90 s gap: not 20 s watched
-    assert not sextant._still_hold(sextant._engine, "w", None, 205.0, layout, Point(400, 0), 100.0, floor="Ground Floor")
+    assert not pitterpatter._still_hold(pitterpatter._engine, "w", None, 205.0, layout, Point(400, 0), 100.0, floor="Ground Floor")
     assert fl(210.0, 400, "Ground Floor") and fl(250.0, 400, "Ground Floor")   # 40 s with no fix (15 s cycle)
     assert fl(260.0, 400, "Ground Floor")
     assert not fl(270.0, 400, "Ground Floor")   # 20 s watched far away: let go
     # motion_settle_secs 0: a walk-off still lets go, for motion_hold_release_secs.
     zero = {"tuning": {"motion_settle_secs": 0}}
-    sextant._engine.last_moving.clear(); sextant._engine.still_spot.clear()
-    z = lambda t, x: sextant._still_hold(sextant._engine, "w", "still", t, zero, Point(x, 0), 100.0)
+    pitterpatter._engine.last_moving.clear(); pitterpatter._engine.still_spot.clear()
+    z = lambda t, x: pitterpatter._still_hold(pitterpatter._engine, "w", "still", t, zero, Point(x, 0), 100.0)
     assert z(0.0, 0) and z(10.0, 500) and z(20.0, 500)
     assert not z(30.0, 500) and not z(45.0, 520)
     assert not z(55.0, 520)                       # off until the lock can let go: zone_unlock_secs + a cycle
     assert z(80.0, 520)
     # At the default 15 s cycle, fixes ~17 s apart are the normal cadence, not a gap.
-    was = sextant.secToUpdate
-    sextant.secToUpdate = 15
+    was = pitterpatter.secToUpdate
+    pitterpatter.secToUpdate = 15
     try:
-        sextant._engine.last_moving.clear(); sextant._engine.still_spot.clear()
-        c = lambda t, x: sextant._still_hold(sextant._engine, "w", "still" if t else "shake", t, layout, Point(x, 0), 100.0)
+        pitterpatter._engine.last_moving.clear(); pitterpatter._engine.still_spot.clear()
+        c = lambda t, x: pitterpatter._still_hold(pitterpatter._engine, "w", "still" if t else "shake", t, layout, Point(x, 0), 100.0)
         assert not c(0.0, 0) and not c(17.0, 0) and not c(34.0, 0) and c(68.0, 0)
         assert c(85.0, 600) and c(102.0, 600)            # far from 85: 17 s, not 20 yet
         assert not c(119.0, 600)                         # 34 s far on the normal cadence: let go
     finally:
-        sextant.secToUpdate = was
+        pitterpatter.secToUpdate = was
     # A cycle with no fix breaks a far spell (the live cycle clears it; here, no position).
-    sextant._engine.last_moving.clear(); sextant._engine.still_spot.clear()
-    assert not sextant._still_hold(sextant._engine, "w", "shake", 0.0, layout, Point(0, 0), 100.0)
-    assert sextant._still_hold(sextant._engine, "w", "still", 60.0, layout, Point(0, 0), 100.0)
-    assert sextant._still_hold(sextant._engine, "w", "still", 70.0, layout, Point(600, 0), 100.0)
-    assert sextant._still_hold(sextant._engine, "w", "still", 80.0, layout)                 # no fix this cycle: held, spell broken
-    assert sextant._still_hold(sextant._engine, "w", "still", 90.0, layout, Point(600, 0), 100.0)   # 20 s, but not watched throughout
-    assert not sextant._still_hold(sextant._engine, "w", "still", 110.0, layout, Point(600, 0), 100.0)   # 20 s watched from 90
+    pitterpatter._engine.last_moving.clear(); pitterpatter._engine.still_spot.clear()
+    assert not pitterpatter._still_hold(pitterpatter._engine, "w", "shake", 0.0, layout, Point(0, 0), 100.0)
+    assert pitterpatter._still_hold(pitterpatter._engine, "w", "still", 60.0, layout, Point(0, 0), 100.0)
+    assert pitterpatter._still_hold(pitterpatter._engine, "w", "still", 70.0, layout, Point(600, 0), 100.0)
+    assert pitterpatter._still_hold(pitterpatter._engine, "w", "still", 80.0, layout)                 # no fix this cycle: held, spell broken
+    assert pitterpatter._still_hold(pitterpatter._engine, "w", "still", 90.0, layout, Point(600, 0), 100.0)   # 20 s, but not watched throughout
+    assert not pitterpatter._still_hold(pitterpatter._engine, "w", "still", 110.0, layout, Point(600, 0), 100.0)   # 20 s watched from 90
     off = {"tuning": {"motion_hold_release_m": 0}}
-    sextant._engine.last_moving.clear(); sextant._engine.still_spot.clear()
-    assert not sextant._still_hold(sextant._engine, "w", "shake", 0.0, off, Point(0, 0), 100.0)
-    assert sextant._still_hold(sextant._engine, "w", "still", 60.0, off, Point(0, 0), 100.0)
-    assert sextant._still_hold(sextant._engine, "w", "still", 200.0, off, Point(2000, 0), 100.0)   # 0 = off: never let go
+    pitterpatter._engine.last_moving.clear(); pitterpatter._engine.still_spot.clear()
+    assert not pitterpatter._still_hold(pitterpatter._engine, "w", "shake", 0.0, off, Point(0, 0), 100.0)
+    assert pitterpatter._still_hold(pitterpatter._engine, "w", "still", 60.0, off, Point(0, 0), 100.0)
+    assert pitterpatter._still_hold(pitterpatter._engine, "w", "still", 200.0, off, Point(2000, 0), 100.0)   # 0 = off: never let go
 
 
 def test_the_still_hold_waits_for_the_walk_to_settle():
     """Leela walked from the pantry to the Morning Room and was still 26 s
     before the election had followed her: holding then kept her in the pantry."""
-    sextant._engine.last_moving.clear()
+    pitterpatter._engine.last_moving.clear()
     layout = {"tuning": {}}
-    assert not sextant._still_hold(sextant._engine, "c", "moving", 0.0, layout)
-    assert not sextant._still_hold(sextant._engine, "c", "still", 30.0, layout)     # settling
-    assert sextant._still_hold(sextant._engine, "c", "still", 60.0, layout)
-    assert not sextant._still_hold(sextant._engine, "c", None, 90.0, layout)        # no frame this cycle: no evidence
-    assert not sextant._still_hold(sextant._engine, "c", "still", 90.0, {"tuning": {"motion_hold": False}})
+    assert not pitterpatter._still_hold(pitterpatter._engine, "c", "moving", 0.0, layout)
+    assert not pitterpatter._still_hold(pitterpatter._engine, "c", "still", 30.0, layout)     # settling
+    assert pitterpatter._still_hold(pitterpatter._engine, "c", "still", 60.0, layout)
+    assert not pitterpatter._still_hold(pitterpatter._engine, "c", None, 90.0, layout)        # no frame this cycle: no evidence
+    assert not pitterpatter._still_hold(pitterpatter._engine, "c", "still", 90.0, {"tuning": {"motion_hold": False}})
 
 
 def test_the_still_hold_drops_the_locks_unlock_clocks():
-    sextant._engine.zone_state.clear()
+    pitterpatter._engine.zone_state.clear()
     layout = {"tuning": {"zone_lock_warmup_secs": 0.0, "zone_prob_smoothing": 0.0}}
-    sextant._elect_zone(sextant._engine, "e", "F", "Kitchen", Point(50, 50.0), _kf(50, 50.0, sigma_px=5.0), _three_rooms(), 100.0, layout, now=0.0)
-    sextant._engine.zone_state["e"].update(away_since=1.0, outvoted_since=1.0)
-    sextant._elect_zone(sextant._engine, "e", "F", "Hall", Point(250, 50.0), _kf(250, 50.0, sigma_px=5.0), _three_rooms(), 100.0, layout,
+    pitterpatter._elect_zone(pitterpatter._engine, "e", "F", "Kitchen", Point(50, 50.0), _kf(50, 50.0, sigma_px=5.0), _three_rooms(), 100.0, layout, now=0.0)
+    pitterpatter._engine.zone_state["e"].update(away_since=1.0, outvoted_since=1.0)
+    pitterpatter._elect_zone(pitterpatter._engine, "e", "F", "Hall", Point(250, 50.0), _kf(250, 50.0, sigma_px=5.0), _three_rooms(), 100.0, layout,
                         now=2.0, still=True)
-    assert sextant._engine.zone_state["e"]["away_since"] is None and sextant._engine.zone_state["e"]["outvoted_since"] is None
+    assert pitterpatter._engine.zone_state["e"]["away_since"] is None and pitterpatter._engine.zone_state["e"]["outvoted_since"] is None
 
 
 def test_a_still_locked_room_stays_locked_and_its_still_lead_survives_the_next_motion():
     """The subzone guard needs the lock while still; and a lead held while still goes on when the
     collar says moving, not back to the unlock clocks the still hold kept at zero."""
-    sextant._engine.zone_state.clear()
+    pitterpatter._engine.zone_state.clear()
     layout = {"tuning": {"zone_lock_warmup_secs": 0.0, "zone_prob_smoothing": 0.0}}
 
     def elect(x, t, still):
-        return sextant._elect_zone(sextant._engine, "e", "F", "Kitchen" if x < 100 else "Hall", Point(x, 50.0), _kf(x, 50.0, sigma_px=5.0),
+        return pitterpatter._elect_zone(pitterpatter._engine, "e", "F", "Kitchen" if x < 100 else "Hall", Point(x, 50.0), _kf(x, 50.0, sigma_px=5.0),
                                    _three_rooms(), 100.0, layout, now=t, still=still)[:2]
 
     elect(50, 0.0, False)
-    sextant._engine.zone_state["e"]["locked"] = True
+    pitterpatter._engine.zone_state["e"]["locked"] = True
     assert elect(60, 1.0, True) == ("Kitchen", True)
     for t in (2.0, 100.0, 170.0):          # in the Hall, inside the unlock margin, held by the still hold
         assert elect(150, t, True) == ("Kitchen", True)
@@ -4015,14 +4015,14 @@ def test_a_restart_is_not_a_new_shutting():
         return NS(state=state, last_changed=datetime.fromtimestamp(t, timezone.utc))
     states = {}
     hass = NS(states=NS(get=states.get))
-    polys = sextant._FloorZones(_three_rooms())
+    polys = pitterpatter._FloorZones(_three_rooms())
     polys.doors = {"Hall": "binary_sensor.a"}
     def restored():
-        sextant._engine.door_seen.clear(), sextant._engine.door_kept.clear()
-        sextant._engine.door_seen["binary_sensor.a"] = ("off", 1000.0, True)
-        sextant._engine.door_kept["binary_sensor.a"] = ["off", 1000.0, 5000.0 + sextant.DOOR_KEPT_WAIT_S, None]
+        pitterpatter._engine.door_seen.clear(), pitterpatter._engine.door_kept.clear()
+        pitterpatter._engine.door_seen["binary_sensor.a"] = ("off", 1000.0, True)
+        pitterpatter._engine.door_kept["binary_sensor.a"] = ["off", 1000.0, 5000.0 + pitterpatter.DOOR_KEPT_WAIT_S, None]
     def read(now):
-        return sextant._closed_rooms(sextant._engine, hass, polys, {}, now), sextant._doors_shut(sextant._engine, hass, polys, now)
+        return pitterpatter._closed_rooms(pitterpatter._engine, hass, polys, {}, now), pitterpatter._doors_shut(pitterpatter._engine, hass, polys, now)
     restored()
     assert read(5001.0) == ({"Hall"}, {"Hall": 1000.0})               # no state yet
     states["binary_sensor.a"] = door("unavailable", 5002.0)
@@ -4035,14 +4035,14 @@ def test_a_restart_is_not_a_new_shutting():
     assert read(5201.0) == (set(), {"Hall": 5200.0})                  # a real shutting, with its grace
     restored()
     states["binary_sensor.a"] = door("unavailable", 5002.0)
-    assert read(5000.0 + sextant.DOOR_KEPT_WAIT_S + 1) == (set(), {})  # never came back: not held closed for ever
+    assert read(5000.0 + pitterpatter.DOOR_KEPT_WAIT_S + 1) == (set(), {})  # never came back: not held closed for ever
     restored()
     states["binary_sensor.a"] = door("off", 9000.0)                   # first heard long after the wait: not the saved shutting
     assert read(9001.0) == ({"Hall"}, {"Hall": False})
     restored()
     states["binary_sensor.a"] = door("off", 1000.0)                   # a code reload: the state never changed
     assert read(5001.0) == ({"Hall"}, {"Hall": 1000.0})
-    sextant._engine.door_seen.clear(), sextant._engine.door_kept.clear()
+    pitterpatter._engine.door_seen.clear(), pitterpatter._engine.door_kept.clear()
 
 
 def test_a_put_down_thing_moves_only_on_an_unbroken_lead(monkeypatch):
@@ -4051,10 +4051,10 @@ def test_a_put_down_thing_moves_only_on_an_unbroken_lead(monkeypatch):
     rooms = [("Kitchen", Polygon([(0, 0), (400, 0), (400, 400), (0, 400)]), 5.0, False),
              ("Den", Polygon([(400, 0), (800, 0), (800, 400), (400, 400)]), 5.0, False)]
     lay = {"tuning": {"zone_lock_warmup_secs": 0.0}}
-    sextant._engine.zone_state.clear()
+    pitterpatter._engine.zone_state.clear()
 
     def elect(px, t, unattended=True):
-        return sextant._elect_zone(sextant._engine, "e", "F", "Kitchen" if px < 400 else "Den", Point(px, 200.0), _kf(px, 200.0, sigma_px=5.0),
+        return pitterpatter._elect_zone(pitterpatter._engine, "e", "F", "Kitchen" if px < 400 else "Den", Point(px, 200.0), _kf(px, 200.0, sigma_px=5.0),
                                    rooms, 100.0, lay, now=float(t), unattended=unattended)[0]
     for t in range(0, 65, 5):
         assert elect(200, t) == "Kitchen"
@@ -4075,10 +4075,10 @@ def test_a_parked_thing_leaves_only_when_its_point_moves_well_away():
 
     def run_night(parks, **tuning):
         lay = {"tuning": {"zone_lock_warmup_secs": 0.0, **tuning}}
-        sextant._engine.zone_state.clear()
+        pitterpatter._engine.zone_state.clear()
 
         def elect(px, t, sigma=5.0):
-            return sextant._elect_zone(sextant._engine, "e", "F", "Kitchen" if px < 400 else "Foyer", Point(px, 200.0),
+            return pitterpatter._elect_zone(pitterpatter._engine, "e", "F", "Kitchen" if px < 400 else "Foyer", Point(px, 200.0),
                                        _kf(px, 200.0, sigma_px=sigma), rooms, 100.0, lay, now=float(t), parks=parks)
         assert all(elect(380, t)[0] == "Kitchen" for t in range(0, 60, 5))
         assert elect(380, 60)[1]                                          # locked (and parked) at the kitchen's edge
@@ -4098,7 +4098,7 @@ def test_a_parked_thing_leaves_only_when_its_point_moves_well_away():
     assert all(elect(600, t)[0] == "Kitchen" for t in range(670, 750, 5))  # the clock does not keep running
     # A move under 3 m (or a wrong first lock) ends once the room has all but no evidence for 5 min.
     first = next(t for t in range(750, 1200, 5) if elect(600, t)[0] == "Foyer")
-    assert 670 + sextant.PARK_OUTVOTED_SECS <= first <= 670 + sextant.PARK_OUTVOTED_SECS + 30   # from 670, 2 m over
+    assert 670 + pitterpatter.PARK_OUTVOTED_SECS <= first <= 670 + pitterpatter.PARK_OUTVOTED_SECS + 30   # from 670, 2 m over
 
 
 def test_a_tags_own_motion_ends_parking_and_its_stillness_keeps_it():
@@ -4109,10 +4109,10 @@ def test_a_tags_own_motion_ends_parking_and_its_stillness_keeps_it():
     lay = {"tuning": {"zone_lock_warmup_secs": 0.0}}
 
     def parked_bag():
-        sextant._engine.zone_state.clear()
+        pitterpatter._engine.zone_state.clear()
 
         def elect(px, t, sigma=5.0, **tag):
-            return sextant._elect_zone(sextant._engine, "e", "F", "Kitchen" if px < 400 else "Foyer", Point(px, 200.0),
+            return pitterpatter._elect_zone(pitterpatter._engine, "e", "F", "Kitchen" if px < 400 else "Foyer", Point(px, 200.0),
                                        _kf(px, 200.0, sigma_px=sigma), rooms, 100.0, lay, now=float(t), parks=True, **tag)
         for t in range(0, 65, 5):
             zone, locked, _speed = elect(300, t)
@@ -4134,23 +4134,23 @@ def test_a_tags_own_motion_ends_parking_and_its_stillness_keeps_it():
     assert {elect(650, t, sigma=400.0, still=True, slot="still")[0] for t in range(65, 665, 5)} == {"Kitchen"}
     elect = parked_bag()
     assert "Foyer" in {elect(650, t, sigma=400.0)[0] for t in range(65, 665, 5)}
-    assert sextant.PARK_OUTVOTED_SECS <= left(parked_bag(), still=True, slot="still") <= 600   # no evidence left: let go
+    assert pitterpatter.PARK_OUTVOTED_SECS <= left(parked_bag(), still=True, slot="still") <= 600   # no evidence left: let go
 
 
 def _park_replay(beacon, far_px=650, moves=(), **tuning):
     """The rooms the replay gives a bag parked at 300 px whose point then sits at ``far_px``, on a tag sending
     ``beacon(moved)`` each cycle: it moved at the start and at ``moves``. Activity, still hold and election are the real ones."""
-    from sextant import replay
+    from pitterpatter import replay
     box = lambda a, b: [{"x": x, "y": y} for x, y in ((a, 0), (b, 0), (b, 400), (a, 400))]
     lay = {"tuning": {"zone_lock_warmup_secs": 0.0, **tuning}, "thing_classes": {"bag": "bag"},
            "floor": [{"name": "F", "scale": 100.0, "zones": [{"entity_id": "Kitchen", "cords": box(0, 400)}, {"entity_id": "Foyer", "cords": box(400, 1200)}]}]}
-    sextant._engine.minor_counts.clear()
+    pitterpatter._engine.minor_counts.clear()
     rows = []
     for t in range(0, 500, 5):
         px, b = (300 if t < 200 else far_px), beacon(t < 10 or t in moves)
         rows.append({"t": float(t), "ent": "bag", "floor": "F", "cords": [px, 200], "zone_raw": "Kitchen" if px < 400 else "Foyer",
-                     "anchor": None, "rms_m": 0.1 if t < 200 else 8.0, "speed": 0.0, "beacon": b, "activity": sextant._activity(sextant._engine, "bag", b)})
-    return [(t, room) for t, _f, room in replay.run(sextant, lay, rows, habits={})["bag"]]
+                     "anchor": None, "rms_m": 0.1 if t < 200 else 8.0, "speed": 0.0, "beacon": b, "activity": pitterpatter._activity(pitterpatter._engine, "bag", b)})
+    return [(t, room) for t, _f, room in replay.run(pitterpatter, lay, rows, habits={})["bag"]]
 
 
 def _slot_beacon(moved):
@@ -4168,20 +4168,20 @@ def test_only_a_motion_slots_still_keeps_a_parked_thing_from_the_distance_releas
     thing with no motion slots was no longer let go by park_move_m / park_move_secs."""
     left = lambda beacon: next((t - 200 for t, room in _park_replay(beacon) if room == "Foyer"), None)
     learned = left(_learned_beacon)
-    assert sextant._activity(sextant._engine, "bag", _learned_beacon(False)) == "still"   # it does read as still
+    assert pitterpatter._activity(pitterpatter._engine, "bag", _learned_beacon(False)) == "still"   # it does read as still
     assert learned is not None and learned >= 60
     assert left(_slot_beacon) is None
-    assert sextant._slot_says("shake", _slot_beacon(True)) == "shake" and sextant._slot_says("moving", _learned_beacon(True)) is None
-    assert sextant._slot_says("still", None) is None
+    assert pitterpatter._slot_says("shake", _slot_beacon(True)) == "shake" and pitterpatter._slot_says("moving", _learned_beacon(True)) is None
+    assert pitterpatter._slot_says("still", None) is None
 
 
 def test_park_move_m_zero_turns_the_motion_unpark_off_too():
     """Codex review of PR 435: a shake unlocked the room whatever park_move_m was."""
     rooms = [("Kitchen", Polygon([(0, 0), (400, 0), (400, 400), (0, 400)]), 5.0, False)]
     for park_m, locked in ((0.0, True), (3.0, False)):
-        sextant._engine.zone_state.clear()
+        pitterpatter._engine.zone_state.clear()
         lay = {"tuning": {"zone_lock_warmup_secs": 0.0, "park_move_m": park_m}}
-        elect = lambda t, **tag: sextant._elect_zone(sextant._engine, "e", "F", "Kitchen", Point(300, 200), _kf(300, 200, sigma_px=5.0), rooms, 100.0, lay,
+        elect = lambda t, **tag: pitterpatter._elect_zone(pitterpatter._engine, "e", "F", "Kitchen", Point(300, 200), _kf(300, 200, sigma_px=5.0), rooms, 100.0, lay,
                                                      now=float(t), parks=True, **tag)[1]
         assert [elect(t) for t in range(0, 65, 5)][-1]
         assert elect(65, slot="shake") is locked
@@ -4189,7 +4189,7 @@ def test_park_move_m_zero_turns_the_motion_unpark_off_too():
 
 def test_the_nrf54_tags_frame_says_still_moving_and_fast():
     """The advert rechargeable-tag's firmware sends (home-presence-guide), battery 80 %, any movement peak."""
-    from sextant import tag_battery
+    from pitterpatter import tag_battery
     for slot, kind in ((1, "still"), (2, "shake"), (3, "fall")):
         for peak in (0, 25, 255):
             data = {0x4C: bytes.fromhex("0215ca77a60054154c1590000000000000012a12") + bytes([80, slot, peak])}
@@ -4201,18 +4201,18 @@ def test_a_thing_is_unattended_with_no_person_on_its_floor():
     from types import SimpleNamespace as NS
     hass = NS(states=NS(get={}.get))
     layout = {"thing_classes": {"bag": "backpack", "phone": "phone", "cat": "cat", "case": "headphones"}}
-    sextant._engine.zone_state.clear()
-    sextant._engine.zone_state["phone"] = {**sextant._new_zone_state("2F", 0.0), "zone": "Bedroom", "probs_at": 100.0}
-    sextant._engine.zone_state["cat"] = {**sextant._new_zone_state("1F", 0.0), "zone": "Kitchen", "probs_at": 100.0}
+    pitterpatter._engine.zone_state.clear()
+    pitterpatter._engine.zone_state["phone"] = {**pitterpatter._new_zone_state("2F", 0.0), "zone": "Bedroom", "probs_at": 100.0}
+    pitterpatter._engine.zone_state["cat"] = {**pitterpatter._new_zone_state("1F", 0.0), "zone": "Kitchen", "probs_at": 100.0}
 
     def alone(ent="bag", floor="1F", now=110.0, **tuning):
-        return sextant._unattended(sextant._engine, hass, {**layout, "tuning": tuning}, ent, floor, now)
+        return pitterpatter._unattended(pitterpatter._engine, hass, {**layout, "tuning": tuning}, ent, floor, now)
     assert alone()                                       # only a cat downstairs
     assert not alone(floor="2F")                         # the phone is up there
     assert alone(floor="2F", now=100.0 + 200.0)          # a phone not placed lately
-    sextant._engine.outside_state["phone"] = {"outside": True}
+    pitterpatter._engine.outside_state["phone"] = {"outside": True}
     assert alone(floor="2F")                             # a phone out in the garden
-    sextant._engine.outside_state.pop("phone")
+    pitterpatter._engine.outside_state.pop("phone")
     assert not alone("phone")                            # a phone is never put-down here
     assert not alone("cat")
     assert alone("case")
@@ -4222,40 +4222,40 @@ def test_a_thing_is_unattended_with_no_person_on_its_floor():
 def test_elect_zone_takes_no_claim():
     """The cross-over elector is gone: nothing names a room for the election but the fix, the anchor and the doors."""
     import inspect
-    assert not {"claim", "proxied"} & set(inspect.signature(sextant._elect_zone).parameters)
-    assert not [n for n in ("_cross_over", "_cross_still_hold", "_anchor_carry", "_cross_state", "_anchor_heard") if hasattr(sextant, n)]
-    sextant._engine.zone_state.clear()
+    assert not {"claim", "proxied"} & set(inspect.signature(pitterpatter._elect_zone).parameters)
+    assert not [n for n in ("_cross_over", "_cross_still_hold", "_anchor_carry", "_cross_state", "_anchor_heard") if hasattr(pitterpatter, n)]
+    pitterpatter._engine.zone_state.clear()
     # Shut in the Kitchen with its dot in the Den, under a stored old setting: the walk-out clock (unheard) used to run here.
     rooms = [("Kitchen", Polygon([(0, 0), (400, 0), (400, 400), (0, 400)]), 5.0, False),
              ("Den", Polygon([(400, 0), (800, 0), (800, 400), (400, 400)]), 5.0, False)]
     lay = {"tuning": {"zone_cross_secs": 4, "zone_circle_exit_secs": 45.0}, "thing_classes": {"e": "phone"}}
-    sextant._engine.shut_in.clear(), sextant._engine.let_out.clear()
+    pitterpatter._engine.shut_in.clear(), pitterpatter._engine.let_out.clear()
     for t in range(0, 120, 5):
         px = 200.0 if t < 20 else 650.0
-        assert sextant._elect_zone(sextant._engine, "e", "F", "Kitchen" if px < 400 else "Den", Point(px, 200.0), None, rooms, 100.0, lay, now=float(t),
+        assert pitterpatter._elect_zone(pitterpatter._engine, "e", "F", "Kitchen" if px < 400 else "Den", Point(px, 200.0), None, rooms, 100.0, lay, now=float(t),
                                    doors_shut={"Kitchen": 1.0})[0] == "Kitchen"
-    assert sextant._engine.shut_in.pop("e") == ("F", "Kitchen", 1.0)
-    assert not {"stay_out", "stay_left", "unheard", "circle_left", "circle_out"} & set(sextant._engine.zone_state.pop("e"))
+    assert pitterpatter._engine.shut_in.pop("e") == ("F", "Kitchen", 1.0)
+    assert not {"stay_out", "stay_left", "unheard", "circle_left", "circle_out"} & set(pitterpatter._engine.zone_state.pop("e"))
 
 
 def test_slot_share_is_the_last_two_minutes_of_framed_cycles():
-    sextant._engine.slot_runs.clear()
+    pitterpatter._engine.slot_runs.clear()
     holy = lambda *minors: {"slots": [[10770, m] for m in minors], "holy": True}
-    assert sextant._slot_share(sextant._engine, "w", {"slots": [[10770, 2]]}, 0.0) is None   # not shown Holy-IoT
-    assert sextant._slot_share(sextant._engine, "w", holy(), 0.0) is None                    # no frame this cycle
-    sextant._slot_share(sextant._engine, "w", holy(1, 2), 0.0)
-    sextant._slot_share(sextant._engine, "w", holy(1, 3), 60.0)
-    assert sextant._slot_share(sextant._engine, "w", holy(1), 100.0) == {"n": 3, "shake": 0.33, "fall": 0.33}
-    assert sextant._slot_share(sextant._engine, "w", holy(1), 150.0) == {"n": 3, "shake": 0.0, "fall": 0.33}   # 0 s run aged out
+    assert pitterpatter._slot_share(pitterpatter._engine, "w", {"slots": [[10770, 2]]}, 0.0) is None   # not shown Holy-IoT
+    assert pitterpatter._slot_share(pitterpatter._engine, "w", holy(), 0.0) is None                    # no frame this cycle
+    pitterpatter._slot_share(pitterpatter._engine, "w", holy(1, 2), 0.0)
+    pitterpatter._slot_share(pitterpatter._engine, "w", holy(1, 3), 60.0)
+    assert pitterpatter._slot_share(pitterpatter._engine, "w", holy(1), 100.0) == {"n": 3, "shake": 0.33, "fall": 0.33}
+    assert pitterpatter._slot_share(pitterpatter._engine, "w", holy(1), 150.0) == {"n": 3, "shake": 0.0, "fall": 0.33}   # 0 s run aged out
 
 
 def test_shown_activity_comes_from_the_share():
-    assert sextant._share_activity(None) is None
-    assert sextant._share_activity({"n": 1, "shake": 0.0, "fall": 1.0}) is None   # one frame after a reload
-    assert sextant._share_activity({"n": 30, "shake": 0.0, "fall": 0.0}) == "still"
-    assert sextant._share_activity({"n": 30, "shake": 0.2, "fall": 0.0}) == "still"
-    assert sextant._share_activity({"n": 30, "shake": 0.6, "fall": 0.0}) == "shake"
-    assert sextant._share_activity({"n": 30, "shake": 0.9, "fall": 0.13}) == "fall"
+    assert pitterpatter._share_activity(None) is None
+    assert pitterpatter._share_activity({"n": 1, "shake": 0.0, "fall": 1.0}) is None   # one frame after a reload
+    assert pitterpatter._share_activity({"n": 30, "shake": 0.0, "fall": 0.0}) == "still"
+    assert pitterpatter._share_activity({"n": 30, "shake": 0.2, "fall": 0.0}) == "still"
+    assert pitterpatter._share_activity({"n": 30, "shake": 0.6, "fall": 0.0}) == "shake"
+    assert pitterpatter._share_activity({"n": 30, "shake": 0.9, "fall": 0.13}) == "fall"
 
 
 def test_a_still_watch_keeps_the_floor_its_owners_phone_is_on(monkeypatch):
@@ -4263,13 +4263,13 @@ def test_a_still_watch_keeps_the_floor_its_owners_phone_is_on(monkeypatch):
     people_addon.declare(monkeypatch)
     layout = {"thing_classes": {"watch": "watch", "phone": "phone"}, "thing_owners": {"watch": "person.m", "phone": "person.m"},
               "tuning": {"floor_companion_secs": 60.0}}
-    monkeypatch.setattr(sextant._engine, "zone_state", {"watch": {"floor": "Ground", "still_since": 0.0, "probs_at": 100.0},
+    monkeypatch.setattr(pitterpatter._engine, "zone_state", {"watch": {"floor": "Ground", "still_since": 0.0, "probs_at": 100.0},
                                                  "phone": {"floor": "Ground", "still_since": 0.0, "probs_at": 100.0}})
-    monkeypatch.setattr(sextant._engine, "floor_challenge", {})
-    monkeypatch.setattr(sextant._engine, "outside_state", {})
+    monkeypatch.setattr(pitterpatter._engine, "floor_challenge", {})
+    monkeypatch.setattr(pitterpatter._engine, "outside_state", {})
     carried = {"phone": True}
-    monkeypatch.setattr(sextant, "_carried", lambda state, hass, layout, ent: carried[ent])
-    holds = lambda: sextant._companion_holds_floor(sextant._engine, None, layout, "watch", "Ground", 100.0)  # noqa: E731
+    monkeypatch.setattr(pitterpatter, "_carried", lambda state, hass, layout, ent: carried[ent])
+    holds = lambda: pitterpatter._companion_holds_floor(pitterpatter._engine, None, layout, "watch", "Ground", 100.0)  # noqa: E731
     assert holds()
     carried["phone"] = False   # on its charger: it says nothing of where she is
     assert not holds()
@@ -4278,19 +4278,19 @@ def test_a_still_watch_keeps_the_floor_its_owners_phone_is_on(monkeypatch):
     assert not holds()
     del layout["thing_locates_owner"]
     # ...and a lead under the margin then never wins, however long; one over it wins after the dwell.
-    assert sextant._elect_floor({"B": 0.51, "Ground": 0.49}, "Ground", {"B", "Ground"}, {"floor": "B", "led": 0.0}, now=900.0, margin=0.1, shut_in=True)[0] == "Ground"
-    assert sextant._elect_floor({"B": 0.7, "Ground": 0.3}, "Ground", {"B", "Ground"}, {"floor": "B", "led": 0.0, "since": 0.0}, now=900.0, switch_secs=60.0, margin=0.1, shut_in=True)[0] == "B"
+    assert pitterpatter._elect_floor({"B": 0.51, "Ground": 0.49}, "Ground", {"B", "Ground"}, {"floor": "B", "led": 0.0}, now=900.0, margin=0.1, shut_in=True)[0] == "Ground"
+    assert pitterpatter._elect_floor({"B": 0.7, "Ground": 0.3}, "Ground", {"B", "Ground"}, {"floor": "B", "led": 0.0, "since": 0.0}, now=900.0, switch_secs=60.0, margin=0.1, shut_in=True)[0] == "B"
     # Not while the phone's own floor is challenged (two things on the wrong floor must not hold each other),
     # nor still too briefly, with the phone on another floor, for someone else's phone, or switched off.
-    sextant._engine.floor_challenge["phone"] = {"floor": "B", "led": 90.0}
+    pitterpatter._engine.floor_challenge["phone"] = {"floor": "B", "led": 90.0}
     assert not holds()
-    sextant._engine.floor_challenge.clear()
-    sextant._engine.zone_state["watch"]["still_since"] = 80.0
+    pitterpatter._engine.floor_challenge.clear()
+    pitterpatter._engine.zone_state["watch"]["still_since"] = 80.0
     assert not holds()
-    sextant._engine.zone_state["watch"]["still_since"] = 0.0
-    sextant._engine.zone_state["phone"]["floor"] = "B"
+    pitterpatter._engine.zone_state["watch"]["still_since"] = 0.0
+    pitterpatter._engine.zone_state["phone"]["floor"] = "B"
     assert not holds()
-    sextant._engine.zone_state["phone"]["floor"] = "Ground"
+    pitterpatter._engine.zone_state["phone"]["floor"] = "Ground"
     layout["thing_owners"]["phone"] = "person.d"
     assert not holds()
     layout["thing_owners"]["phone"] = "person.m"
@@ -4298,84 +4298,84 @@ def test_a_still_watch_keeps_the_floor_its_owners_phone_is_on(monkeypatch):
     assert not holds()
     layout["tuning"]["floor_companion_secs"] = 60.0
     assert holds()
-    monkeypatch.delitem(sextant.TUNING_SPEC, "floor_companion_secs")   # nobody declares it: the step is off
+    monkeypatch.delitem(pitterpatter.TUNING_SPEC, "floor_companion_secs")   # nobody declares it: the step is off
     assert not holds()
 
 
 def test_a_still_collar_keeps_its_floor_at_the_panels_slowest_refresh(monkeypatch):
-    monkeypatch.setattr(sextant._engine, "collar_run", {})
-    sextant.set_interval_override(60)
+    monkeypatch.setattr(pitterpatter._engine, "collar_run", {})
+    pitterpatter.set_interval_override(60)
     try:
-        now, held = sextant.time.time(), []
+        now, held = pitterpatter.time.time(), []
         for t in (0, 62, 124, 186):   # a cycle's own work puts them over 60 s apart
-            sextant._collar_seen(sextant._engine, "cat", "still", now + t, age=2.0)
-            held.append(sextant._collar_holds_floor(sextant._engine, {"tuning": {}}, "cat", now + t))
+            pitterpatter._collar_seen(pitterpatter._engine, "cat", "still", now + t, age=2.0)
+            held.append(pitterpatter._collar_holds_floor(pitterpatter._engine, {"tuning": {}}, "cat", now + t))
         assert held == [False, False, True, True]
-        assert sextant._collar_holds_floor(sextant._engine, {"tuning": {}}, "cat", now + 186 + 75)   # one cycle with no frame
-        assert not sextant._collar_holds_floor(sextant._engine, {"tuning": {}}, "cat", now + 186 + 121)   # two cycles unheard
+        assert pitterpatter._collar_holds_floor(pitterpatter._engine, {"tuning": {}}, "cat", now + 186 + 75)   # one cycle with no frame
+        assert not pitterpatter._collar_holds_floor(pitterpatter._engine, {"tuning": {}}, "cat", now + 186 + 121)   # two cycles unheard
     finally:
-        sextant.set_interval_override(None)
+        pitterpatter.set_interval_override(None)
 
 
 def test_a_pet_whose_collar_says_still_keeps_its_floor(monkeypatch):
     # Meg on the Gingerbread House bed (Catwalk, Second Floor), 2026-12-19 03:14: his collar said still
     # throughout, and a Ground Floor lead of 0.03 held five minutes put him in the Foyer for 14 minutes.
-    monkeypatch.setattr(sextant._engine, "collar_run", {})
+    monkeypatch.setattr(pitterpatter._engine, "collar_run", {})
     layout = {"tuning": {}}
-    holds = lambda now: sextant._collar_holds_floor(sextant._engine, layout, "meg", now)  # noqa: E731
+    holds = lambda now: pitterpatter._collar_holds_floor(pitterpatter._engine, layout, "meg", now)  # noqa: E731
     assert not holds(0.0)   # a collar never heard says nothing
     for t in range(0, 124, 4):
-        sextant._collar_seen(sextant._engine, "meg", "still", float(t))
+        pitterpatter._collar_seen(pitterpatter._engine, "meg", "still", float(t))
     assert not holds(116.0)   # still, but not yet long enough: a walk down the stairs is followed first
     assert holds(120.0)
-    sextant._collar_seen(sextant._engine, "meg", None, 124.0)   # a cycle with no frame changes nothing
+    pitterpatter._collar_seen(pitterpatter._engine, "meg", None, 124.0)   # a cycle with no frame changes nothing
     assert holds(124.0)
-    sextant._collar_seen(sextant._engine, "meg", "shake", 128.0)   # it moved: the floor is elected as before
+    pitterpatter._collar_seen(pitterpatter._engine, "meg", "shake", 128.0)   # it moved: the floor is elected as before
     assert not holds(132.0)
     for t in range(132, 256, 4):
-        sextant._collar_seen(sextant._engine, "meg", "still", float(t))
+        pitterpatter._collar_seen(pitterpatter._engine, "meg", "still", float(t))
     assert not holds(250.0)
     assert holds(252.0)
-    sextant._collar_seen(sextant._engine, "meg", "still", 300.0, age=48.0)   # the cached frame of a packet 48 s old is not a new hearing
+    pitterpatter._collar_seen(pitterpatter._engine, "meg", "still", 300.0, age=48.0)   # the cached frame of a packet 48 s old is not a new hearing
     assert holds(312.0)
     assert not holds(252.0 + 61.0)   # a collar not heard for a minute says nothing
-    sextant._collar_seen(sextant._engine, "meg", "still", 400.0)   # heard again: the still run starts over
+    pitterpatter._collar_seen(pitterpatter._engine, "meg", "still", 400.0)   # heard again: the still run starts over
     assert not holds(400.0)
-    sextant._collar_seen(sextant._engine, "meg", "still", 440.0)
-    sextant._collar_seen(sextant._engine, "meg", "still", 480.0)
-    sextant._collar_seen(sextant._engine, "meg", "still", 520.0)
+    pitterpatter._collar_seen(pitterpatter._engine, "meg", "still", 440.0)
+    pitterpatter._collar_seen(pitterpatter._engine, "meg", "still", 480.0)
+    pitterpatter._collar_seen(pitterpatter._engine, "meg", "still", 520.0)
     assert holds(520.0)
     layout["tuning"]["floor_collar_still_secs"] = 0.0
     assert not holds(520.0)
     # Held, a lead under the margin never wins, however long; one over it wins after the dwell.
-    assert sextant._elect_floor({"Ground": 0.53, "Second": 0.47}, "Second", {"Ground", "Second"}, {"floor": "Ground", "led": 0.0},
+    assert pitterpatter._elect_floor({"Ground": 0.53, "Second": 0.47}, "Second", {"Ground", "Second"}, {"floor": "Ground", "led": 0.0},
                                 now=900.0, margin=0.1, shut_in=True)[0] == "Second"
-    assert sextant._elect_floor({"Ground": 0.7, "Second": 0.3}, "Second", {"Ground", "Second"}, {"floor": "Ground", "led": 0.0, "since": 0.0},
+    assert pitterpatter._elect_floor({"Ground": 0.7, "Second": 0.3}, "Second", {"Ground", "Second"}, {"floor": "Ground", "led": 0.0, "since": 0.0},
                                 now=900.0, switch_secs=60.0, margin=0.1, shut_in=True)[0] == "Ground"
 
 
 def test_a_door_shut_just_before_a_floor_arrival_does_not_keep_the_thing_out(monkeypatch):
-    monkeypatch.setitem(sextant._engine.floor_arrived, "e", 1000.0)
+    monkeypatch.setitem(pitterpatter._engine.floor_arrived, "e", 1000.0)
     shut = {"Bed": 1000.0 - 242, "Long ago": 1000.0 - 400, "After": 1010.0, "Unseen": False}
-    assert sextant._arrived_through(sextant._engine, "e", "Up", shut, {"tuning": {}}, 1100.0) == {"Bed"}
-    assert sextant._arrived_through(sextant._engine, "e", "Up", shut, {"tuning": {}}, 1301.0) == set()
-    assert sextant._arrived_through(sextant._engine, "e", "Up", shut, {"tuning": {"door_arrival_secs": 0}}, 1100.0) == set()
+    assert pitterpatter._arrived_through(pitterpatter._engine, "e", "Up", shut, {"tuning": {}}, 1100.0) == {"Bed"}
+    assert pitterpatter._arrived_through(pitterpatter._engine, "e", "Up", shut, {"tuning": {}}, 1301.0) == set()
+    assert pitterpatter._arrived_through(pitterpatter._engine, "e", "Up", shut, {"tuning": {"door_arrival_secs": 0}}, 1100.0) == set()
     # Never a pet: Willow on the stairs was put in a bedroom shut 3.6 minutes before her floor flipped.
     for cls in ("cat", "dog", "paw"):
-        assert sextant._arrived_through(sextant._engine, "e", "Up", shut, {"tuning": {}, "thing_classes": {"e": cls}}, 1100.0) == set()
-    assert sextant._arrived_through(sextant._engine, "e", "Up", shut, {"tuning": {}, "thing_classes": {"e": "phone"}}, 1100.0) == {"Bed"}
+        assert pitterpatter._arrived_through(pitterpatter._engine, "e", "Up", shut, {"tuning": {}, "thing_classes": {"e": cls}}, 1100.0) == set()
+    assert pitterpatter._arrived_through(pitterpatter._engine, "e", "Up", shut, {"tuning": {}, "thing_classes": {"e": "phone"}}, 1100.0) == {"Bed"}
     # Let out of it as that door shut: not back in through the same shutting.
-    monkeypatch.setitem(sextant._engine.let_out, "e", ("Up", "Bed", 1000.0 - 242))
-    assert sextant._arrived_through(sextant._engine, "e", "Up", shut, {"tuning": {}}, 1100.0) == set()
-    monkeypatch.setitem(sextant._engine.let_out, "e", ("Up", "Bed", 1000.0 - 900))   # an older shutting
-    assert sextant._arrived_through(sextant._engine, "e", "Up", shut, {"tuning": {}}, 1100.0) == {"Bed"}
+    monkeypatch.setitem(pitterpatter._engine.let_out, "e", ("Up", "Bed", 1000.0 - 242))
+    assert pitterpatter._arrived_through(pitterpatter._engine, "e", "Up", shut, {"tuning": {}}, 1100.0) == set()
+    monkeypatch.setitem(pitterpatter._engine.let_out, "e", ("Up", "Bed", 1000.0 - 900))   # an older shutting
+    assert pitterpatter._arrived_through(pitterpatter._engine, "e", "Up", shut, {"tuning": {}}, 1100.0) == {"Bed"}
     # Held at that door until just before it shut: not through it.
-    monkeypatch.setitem(sextant._engine.held_out, "e", ["Up", "Bed", 1000.0 - 400, 1000.0 - 300])
-    assert sextant._arrived_through(sextant._engine, "e", "Up", shut, {"tuning": {}}, 1100.0) == set()
-    assert sextant._arrived_through(sextant._engine, "e", "Down", {"Bed": 1000.0 - 242}, {"tuning": {}}, 1100.0) == {"Bed"}
+    monkeypatch.setitem(pitterpatter._engine.held_out, "e", ["Up", "Bed", 1000.0 - 400, 1000.0 - 300])
+    assert pitterpatter._arrived_through(pitterpatter._engine, "e", "Up", shut, {"tuning": {}}, 1100.0) == set()
+    assert pitterpatter._arrived_through(pitterpatter._engine, "e", "Down", {"Bed": 1000.0 - 242}, {"tuning": {}}, 1100.0) == {"Bed"}
     # A first sighting (or a restart) sets no arrival.
-    monkeypatch.delitem(sextant._engine.floor_arrived, "e")
-    assert sextant._arrived_through(sextant._engine, "e", "Up", shut, {"tuning": {}}, 1100.0) == set()
+    monkeypatch.delitem(pitterpatter._engine.floor_arrived, "e")
+    assert pitterpatter._arrived_through(pitterpatter._engine, "e", "Up", shut, {"tuning": {}}, 1100.0) == set()
 
 
 def _columns(history, **kw):
@@ -4389,18 +4389,18 @@ def _columns(history, **kw):
 
 def test_history_columns_read_as_the_pair_list():
     hist = [[-65, 100.0], [-67, 99.0], [-63, 98.0], [-90, 97.0], [-65, 96.5], [127, 96.0]]
-    assert sextant._median_distance(_columns(hist), 15.0, 3) == sextant._median_distance(_reading(hist), 15.0, 3)
+    assert pitterpatter._median_distance(_columns(hist), 15.0, 3) == pitterpatter._median_distance(_reading(hist), 15.0, 3)
     every_second = [[-60, 100.0 - i] for i in range(8)]
-    assert sextant._stale_limit(_columns(every_second), 45.0, 5.0) == sextant._stale_limit(_reading(every_second), 45.0, 5.0) == 10.0
-    assert sextant._median_distance(_columns([]), 15.0, 1) is None
+    assert pitterpatter._stale_limit(_columns(every_second), 45.0, 5.0) == pitterpatter._stale_limit(_reading(every_second), 45.0, 5.0) == 10.0
+    assert pitterpatter._median_distance(_columns([]), 15.0, 1) is None
 
 
 def test_history_pairs_tolerate_bad_samples_and_mixed_shapes():
     bad = _reading([[-65, 100.0], [-66], None, ["x", 99.0], [-64, 98.0], [-65, 97.0]])
-    assert sextant._median_distance(bad, 15.0, 3) == sextant._median_distance(_reading([[-65, 100.0], [-64, 98.0], [-65, 97.0]]), 15.0, 3)
+    assert pitterpatter._median_distance(bad, 15.0, 3) == pitterpatter._median_distance(_reading([[-65, 100.0], [-64, 98.0], [-65, 97.0]]), 15.0, 3)
     mixed = _reading([[-60, 100.0 - i] for i in range(8)])
     mixed["hist_rssi"], mixed["hist_stamp"] = (), ()          # empty columns: the pair list still counts
-    assert sextant._stale_limit(mixed, 45.0, 5.0) == 10.0
+    assert pitterpatter._stale_limit(mixed, 45.0, 5.0) == 10.0
 
 
 def test_trilaterate_results_are_pinned_to_the_bit():
@@ -4425,7 +4425,7 @@ def test_trilaterate_results_are_pinned_to_the_bit():
             points.append(point[: 3 + case % 3])            # (x, y, r), with a weight, with a weight radius
         bounds = (0.0, 0.0, 1200.0, 800.0) if case % 2 else None
         hint = [None, (tx + 15.0, ty - 15.0), (5000.0, -5000.0)][case % 5 % 3]
-        fix = sextant.trilaterate(points, bounds=bounds, min_weight_radius=30.0 if case % 4 else 1e-3, stable_hint=hint)
+        fix = pitterpatter.trilaterate(points, bounds=bounds, min_weight_radius=30.0 if case % 4 else 1e-3, stable_hint=hint)
         out.append("None" if fix is None else f"{float(fix[0]).hex()} {float(fix[1]).hex()}")
     assert hashlib.sha1("\n".join(out).encode()).hexdigest() == PINNED_SOLVES
 
@@ -4474,7 +4474,7 @@ def test_trilaterate_keeps_its_answers_on_degenerate_input():
     for points, kwargs, want in cases:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            fix = sextant.trilaterate(points, **kwargs)
+            fix = pitterpatter.trilaterate(points, **kwargs)
         assert (None if fix is None else tuple(float(v).hex() for v in fix)) == want, (points, kwargs)
 
 
@@ -4502,9 +4502,9 @@ def test_history_columns_match_the_pair_list_on_ordered_histories():
         cols, pairs = _columns(hist, age=age), _reading(hist, age=age)
         for window in (0.0, 1.0, 15.0, 60.0):
             for least in (1, 3):
-                assert sextant._median_distance(cols, window, least) == sextant._median_distance(pairs, window, least)
+                assert pitterpatter._median_distance(cols, window, least) == pitterpatter._median_distance(pairs, window, least)
         for max_age, factor in ((45.0, 5.0), (45.0, 0.5), (8.0, 5.0), (0, 5.0), (45.0, 0)):
-            assert sextant._stale_limit(cols, max_age, factor) == sextant._stale_limit(pairs, max_age, factor)
+            assert pitterpatter._stale_limit(cols, max_age, factor) == pitterpatter._stale_limit(pairs, max_age, factor)
 
 
 def test_median_distance_stops_at_the_window_on_columns():
@@ -4521,7 +4521,7 @@ def test_median_distance_stops_at_the_window_on_columns():
     hist = [[-60 - i % 5, 100.0 - i] for i in range(96)]
     cols = _columns(hist)
     cols["hist_stamp"] = Counted(cols["hist_stamp"])
-    assert sextant._median_distance(cols, 15.0, 3) == sextant._median_distance(_reading(hist), 15.0, 3)
+    assert pitterpatter._median_distance(cols, 15.0, 3) == pitterpatter._median_distance(_reading(hist), 15.0, 3)
     assert len(read) == 16      # age 1 s: the 15 samples inside the window, and the first one outside it
 
 
@@ -4529,31 +4529,31 @@ def test_median_distance_columns_read_past_a_stamp_that_is_no_number():
     """Only a sample really outside the window ends the walk: a NaN stamp is skipped, as before."""
     for bad in (float("nan"), None, "x"):
         hist = [[-60, 100.0], [-61, bad], [-62, 99.0], [-63, 98.0]]
-        assert sextant._median_distance(_columns(hist), 15.0, 3) == sextant._median_distance(_reading(hist), 15.0, 3) is not None
+        assert pitterpatter._median_distance(_columns(hist), 15.0, 3) == pitterpatter._median_distance(_reading(hist), 15.0, 3) is not None
 
 
 def test_stale_limit_columns_fall_back_on_odd_stamps():
     # Uneven gaps over the floor (5 x 2..5 s), so leaving a stamp out moves the median gap.
     base = [[-60, stamp] for stamp in (100.0, 98.0, 95.0, 91.0, 86.0, 84.0, 81.0, 77.0)]
-    assert sextant._stale_limit(_columns(base), 45.0, 5.0) == 15.0
+    assert pitterpatter._stale_limit(_columns(base), 45.0, 5.0) == 15.0
     answers = set()
     for bad in (None, "x", "97.0", float("nan"), float("inf"), True):
         for at in (0, 3, 7):
             hist = [list(h) for h in base]
             hist[at][1] = bad
-            want = sextant._stale_limit(_reading(hist), 45.0, 5.0)
-            assert sextant._stale_limit(_columns(hist), 45.0, 5.0) == want
+            want = pitterpatter._stale_limit(_reading(hist), 45.0, 5.0)
+            assert pitterpatter._stale_limit(_columns(hist), 45.0, 5.0) == want
             answers.add(want)
     assert len(answers) > 2     # the bad stamps did move the answer
     as_lists = _columns(base)
     as_lists["hist_rssi"], as_lists["hist_stamp"] = list(as_lists["hist_rssi"]), list(as_lists["hist_stamp"])
-    assert sextant._stale_limit(as_lists, 45.0, 5.0) == sextant._stale_limit(_reading(base), 45.0, 5.0) == 15.0
+    assert pitterpatter._stale_limit(as_lists, 45.0, 5.0) == pitterpatter._stale_limit(_reading(base), 45.0, 5.0) == 15.0
     for rssi_n, stamp_n in ((8, 5), (5, 8), (2, 8), (8, 2), (3, 3), (8, 0)):   # uneven columns: the shorter one counts
         uneven = _columns(base)
         uneven["hist_rssi"], uneven["hist_stamp"] = uneven["hist_rssi"][:rssi_n], uneven["hist_stamp"][:stamp_n]
-        want = sextant._stale_limit(_reading(base[: min(rssi_n, stamp_n)]), 45.0, 5.0)
-        assert sextant._stale_limit(uneven, 45.0, 5.0) == want
-    assert sextant._stale_limit(_columns([[-60, 100 - 3 * i] for i in range(6)]), 45.0, 5.0) == 15.0   # whole-number stamps
+        want = pitterpatter._stale_limit(_reading(base[: min(rssi_n, stamp_n)]), 45.0, 5.0)
+        assert pitterpatter._stale_limit(uneven, 45.0, 5.0) == want
+    assert pitterpatter._stale_limit(_columns([[-60, 100 - 3 * i] for i in range(6)]), 45.0, 5.0) == 15.0   # whole-number stamps
 
 
 def test_stale_limit_is_never_under_the_floor():
@@ -4567,7 +4567,7 @@ def test_stale_limit_is_never_under_the_floor():
         for max_age in (3.0, 10.0, 45.0):
             for factor in (0.1, 1.0, 5.0, 50.0):
                 for reading in (_columns(hist), _reading(hist), None):
-                    assert sextant._stale_limit(reading, max_age, factor) >= min(max_age, sextant.STALE_FLOOR_SECS)
+                    assert pitterpatter._stale_limit(reading, max_age, factor) >= min(max_age, pitterpatter.STALE_FLOOR_SECS)
 
 
 def test_median_distance_matches_numpys_median_and_spread():
@@ -4579,14 +4579,14 @@ def test_median_distance_matches_numpys_median_and_spread():
     rng = random.Random(7)
     for n in (1, 2, 3, 6, 7, 20, 21):
         hist = [[rng.choice([-1, 1]) * 0 - rng.uniform(40, 95), 100.0 - i] for i in range(n)]
-        got = sextant._median_distance(_reading(hist), 60.0, 1)
+        got = pitterpatter._median_distance(_reading(hist), 60.0, 1)
         samples = [h[0] for h in hist]
         med = float(np.median(samples))
         want = 10.0 ** ((-55.0 - med) / 30.0)
-        quality = min(1.0, n / sextant.MEDIAN_TARGET_SAMPLES)
+        quality = min(1.0, n / pitterpatter.MEDIAN_TARGET_SAMPLES)
         spread = 1.4826 * float(np.median(np.abs(np.asarray(samples) - med)))
-        if spread > sextant.MEDIAN_SPREAD_REF_DB:
-            quality *= sextant.MEDIAN_SPREAD_REF_DB / spread
+        if spread > pitterpatter.MEDIAN_SPREAD_REF_DB:
+            quality *= pitterpatter.MEDIAN_SPREAD_REF_DB / spread
         assert got == (want, quality)
 
 
@@ -4596,7 +4596,7 @@ def test_floor_bounds_use_the_cached_room_box():
     zones = [("a", Polygon([(0, 0), (100, 0), (100, 50), (0, 50)]), 1.0, False),
              ("b", Polygon([(120, -10), (200, -10), (200, 40), (120, 40)]), 1.0, True)]
     weighted = [(50.0, 20.0, 1.0, 1.0, 0.0), (210.0, 60.0, 1.0, 1.0, 0.0)]
-    cached = sextant._FloorZones(zones)
+    cached = pitterpatter._FloorZones(zones)
     assert cached.zone_box == (0.0, -10.0, 200.0, 50.0)
-    assert sextant._floor_bounds(weighted, cached) == sextant._floor_bounds(weighted, zones)
-    assert sextant._floor_bounds(weighted, []) == (34.0, 4.0, 226.0, 76.0)   # proxies only, 10 % margin
+    assert pitterpatter._floor_bounds(weighted, cached) == pitterpatter._floor_bounds(weighted, zones)
+    assert pitterpatter._floor_bounds(weighted, []) == (34.0, 4.0, 226.0, 76.0)   # proxies only, 10 % margin

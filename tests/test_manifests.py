@@ -1,4 +1,4 @@
-"""What the Marketplace and Home Assistant ask of a package, for Sextant and every add-on kept here."""
+"""What the Marketplace and Home Assistant ask of a package, for PitterPatter and every add-on kept here."""
 import ast
 import json
 import re
@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).parent.parent
-PACKAGES = [ROOT / "custom_components" / "sextant", *sorted(ROOT.glob("addons/*/custom_components/*/"))]
+PACKAGES = [ROOT / "custom_components" / "pitterpatter", *sorted(ROOT.glob("addons/*/custom_components/*/"))]
 # A platform module is one that Home Assistant asks for its entities.
 FILES = [f for p in PACKAGES for f in sorted(p.glob("*.py")) if re.search(r"def async_setup_entry\(\w+, \w+, async_add_entities", f.read_text())]
 # numpy is not pinned: Home Assistant fixes it at its own version in every install, and refuses another.

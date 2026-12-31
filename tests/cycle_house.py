@@ -14,8 +14,8 @@ import pytest
 
 from conftest import make_hass  # first: run as a script, nothing else has put the engine on the path
 
-import sextant
-from sextant import cycle_recorder, sensor, storage, world
+import pitterpatter
+from pitterpatter import cycle_recorder, sensor, storage, world
 from test_bermuda_source import _install_bermuda_api
 from test_cycle_recorder import _WINDOW, _state, _wire
 from test_positioning import _reset_thing_state, _square_layout
@@ -91,23 +91,23 @@ def set_bermuda(hass, monkeypatch, on, x=2.0, stamp=None, more=None, layout=None
     if not on:
         for name in ("custom_components.bermuda", "custom_components.bermuda.api"):
             monkeypatch.setitem(sys.modules, name, None)
-        sextant.bermuda_source.async_invalidate_cache(hass)
+        pitterpatter.bermuda_source.async_invalidate_cache(hass)
         return
     places = {("phone", PHONE_ID): (x, 3.0), (TAG, "02:00:00:00:03:01"): (8.0, 6.0), **(more or {})}
     api = _install_bermuda_api(monkeypatch, _snapshot(places, stamp, layout),
                                types.SimpleNamespace(async_add_listener=lambda cb: lambda: None))
     api.SNAPSHOT_FEATURES = ("tracked_devices",)
     api.async_get_tracked_devices = lambda hass: {address: {"slug": slug, "unique_id": address} for slug, address in places}
-    sextant.bermuda_source.async_invalidate_cache(hass)
+    pitterpatter.bermuda_source.async_invalidate_cache(hass)
 
 
 async def open_house(tmp_path, monkeypatch):
     """(hass, bermuda, asked) with a recording open. `bermuda(on)` puts Bermuda's API there or takes it away."""
     _reset_thing_state()
     for clock in ("_events_from", "_rooms_from", "_settle_visits", "_served_at"):   # the engine sets these at its first pass: put back for the other tests
-        monkeypatch.setattr(sextant, clock, getattr(sextant, clock))
+        monkeypatch.setattr(pitterpatter, clock, getattr(pitterpatter, clock))
     for table in ("_last_seen", "_presence_published"):   # what the passes hear of the house's things: not for the other tests
-        monkeypatch.setattr(sextant, table, {})
+        monkeypatch.setattr(pitterpatter, table, {})
     hass = _wire(make_hass(tmp_path))
     hass.config.components = set()
     hass.services = types.SimpleNamespace(has_service=lambda *a: False)
@@ -118,7 +118,7 @@ async def open_house(tmp_path, monkeypatch):
         _state("sensor.vault", "locked", keys=[UNRELATED_KEY]),
         _state("camera.front", "idle", access_token=CAMERA_KEY, entity_picture=f"/api/camera_proxy/camera.front?token={CAMERA_KEY}"),
         *(_state(f"sensor.{thing}_distance_to_r{n}", "7.07", unit_of_measurement="m") for thing in ("phone", "tag") for n in range(4)),
-        _state("sensor.desk_distance_to_detection_object", "1.2"), _state("sensor.phone_sextant_zone_sextant_zone", "Kitchen"),
+        _state("sensor.desk_distance_to_detection_object", "1.2"), _state("sensor.phone_pitterpatter_zone_pitterpatter_zone", "Kitchen"),
     ]
     by_id = {st.entity_id: st for st in states}
     hass.states = types.SimpleNamespace(
@@ -131,7 +131,7 @@ async def open_house(tmp_path, monkeypatch):
     hass._store_backing[storage.STORAGE_KEY_LAYOUT] = _layout()
     hass._store_backing[_WINDOW] = {"until": time.time() + 3600, "max_mb": 100}
     for clock in ("last_liveness", "last_selftest", "last_history_flush"):   # the slow jobs are not due
-        monkeypatch.setattr(sextant.update_tracked_entities, clock, time.time(), raising=False)
+        monkeypatch.setattr(pitterpatter.update_tracked_entities, clock, time.time(), raising=False)
 
     bermuda = functools.partial(set_bermuda, hass, monkeypatch)
     bermuda(True)
@@ -143,7 +143,7 @@ async def open_house(tmp_path, monkeypatch):
 
 async def start(hass):
     """The start steps the first cycle needs: the layout, and the sensor platform."""
-    await sextant._start_layout(hass)
+    await pitterpatter._start_layout(hass)
     await sensor.async_setup_entry(hass, types.SimpleNamespace(entry_id="e", options={}, async_on_unload=lambda f: None), lambda *a, **k: None)
 
 
@@ -174,7 +174,7 @@ def _fill_registries(hass, monkeypatch):
     devices = {"d1": _device("d1")}
     entities = {"sensor.phone_area": types.SimpleNamespace(entity_id="sensor.phone_area", platform="bermuda", device_id="d1"),
                 VACUUM: types.SimpleNamespace(entity_id=VACUUM, platform="roborock", device_id=None)}
-    batteries = {("sensor", "sextant", f"sextant_battery_{TAG}"): f"sensor.{TAG}_sextant_battery"}
+    batteries = {("sensor", "pitterpatter", f"pitterpatter_battery_{TAG}"): f"sensor.{TAG}_pitterpatter_battery"}
     hass.data["_test_entity_registry"] = _Registry(
         hass.data["_test_entity_registry"], async_get=entities.get, async_get_entity_id=lambda *asked: batteries.get(asked))
     hass.data["_test_device_registry"] = _Registry(hass.data["_test_device_registry"], async_get=devices.get, devices=devices)
@@ -190,7 +190,7 @@ async def house(config_dir, monkeypatch, write, evening=False, saved=None):
     import cycle_standin  # noqa: PLC0415 - tools/ is on the path of whoever calls this
     hass = cycle_standin.build(config_dir, lambda line: write({"i": world._newest, **line}))
     cycle_standin.install(hass)
-    from sextant import binary_sensor, device_tracker, switch  # noqa: PLC0415 - the tracker platform only imports after that
+    from pitterpatter import binary_sensor, device_tracker, switch  # noqa: PLC0415 - the tracker platform only imports after that
     hass.clock.t, hass.clock.m = saved["saved_at"] + 60 if saved else 1_800_000_000.0, 1_000.0
     hass.clock.reach()   # before the recording opens: its header and its end are on this clock too
 
@@ -226,9 +226,9 @@ async def house(config_dir, monkeypatch, write, evening=False, saved=None):
     await cycle_recorder.async_open(hass, "1.2.3")
 
     # The functions as the engine calls them: world.TICKS holds them without the numbering a recording needs.
-    for name, start in (("start", sextant._start_engine), ("platform.sensor", sensor.async_setup_entry),
+    for name, start in (("start", pitterpatter._start_engine), ("platform.sensor", sensor.async_setup_entry),
                         ("platform.binary_sensor", binary_sensor.async_setup_entry), ("platform.switch", switch.async_setup_entry),
-                        ("platform.device_tracker", device_tracker.async_setup_entry), ("start.layout", sextant._start_layout)):
+                        ("platform.device_tracker", device_tracker.async_setup_entry), ("start.layout", pitterpatter._start_layout)):
         await step(name, start, *((hass.entry, hass.add) if name.startswith("platform.") else ()))
     await step("bermuda_updated", sensor._bermuda_updated)
 
@@ -251,7 +251,7 @@ async def house(config_dir, monkeypatch, write, evening=False, saved=None):
                 by_id[DOOR] = _state(DOOR, "off")   # shut. A new state, as Home Assistant makes one for every change
                 if evening:   # stamped with now, so the shutting is seen; and anew after a restart
                     by_id[DOOR].last_changed = by_id[DOOR].last_updated = datetime.fromtimestamp(hass.clock.t, timezone.utc)
-            await step("cycle", sextant._cycle_once)
+            await step("cycle", pitterpatter._cycle_once)
 
     return hass, drive
 
@@ -263,7 +263,7 @@ async def live_evening(folder, saved=None):
     hass, drive = await house(folder, pytest.MonkeyPatch(), lambda line: lines.append(copy.deepcopy(line)), evening=True, saved=saved)
     await drive(40, range(40, 60) if saved else None)
     await cycle_recorder.async_close(hass)
-    await cycle_standin.step(hass, "unload", sextant._save_runtime, hass, True)
+    await cycle_standin.step(hass, "unload", pitterpatter._save_runtime, hass, True)
     assert not [line for line in lines if line["k"] == "error"], lines
     return hass._store_backing[storage.STORAGE_KEY_RUNTIME], [line for line in lines if line["k"] == "state"]
 

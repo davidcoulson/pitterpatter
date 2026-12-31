@@ -9,9 +9,9 @@ import pytest
 from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange, ConfigEntryState
 from homeassistant.exceptions import HomeAssistantError
 
-import sextant
-from sextant import api, const, hooks, layout_check, robots, storage, tuning_page, world, ws
-from sextant.const import (
+import pitterpatter
+from pitterpatter import api, const, hooks, layout_check, robots, storage, tuning_page, world, ws
+from pitterpatter.const import (
     ADDON_CALIBRATION, ADDON_COMMANDS, ADDON_LAB, ADDON_NAMES, ADDON_PEOPLE, ADDON_PEOPLE_APPLE, ADDON_PETS, ADDON_RADAR, ADDON_SECTIONS, ADDON_VACUUMS, ADDON_WIFI, FAMILY, GROUP_TAPS, SHARED_SECTIONS,
 )
 from conftest import make_hass
@@ -31,10 +31,10 @@ GROUPS = {ADDON_VACUUMS: "vacuums", ADDON_RADAR: "radar", ADDON_WIFI: "wifi", AD
 @pytest.fixture(autouse=True)
 def _core_as_it_was(monkeypatch):
     monkeypatch.setattr(api, "_failing", set())
-    was = sextant._engine.hooks, dict(sextant.TUNING_SPEC), {group: dict(rows) for group, rows in tuning_page.PAGE.items()}
+    was = pitterpatter._engine.hooks, dict(pitterpatter.TUNING_SPEC), {group: dict(rows) for group, rows in tuning_page.PAGE.items()}
     yield
-    sextant._engine.hooks = was[0]
-    for table, before in ((sextant.TUNING_SPEC, was[1]), (tuning_page.PAGE, was[2])):
+    pitterpatter._engine.hooks = was[0]
+    for table, before in ((pitterpatter.TUNING_SPEC, was[1]), (tuning_page.PAGE, was[2])):
         table.clear()
         table.update(before)
 
@@ -42,8 +42,8 @@ def _core_as_it_was(monkeypatch):
 @pytest.fixture
 def hass(tmp_path):
     hass = make_hass(tmp_path)
-    hass.data["sextant"] = {"layout": copy.deepcopy(LAYOUT)}
-    hass.data["sextant"]["api"] = api.SextantApi(hass)
+    hass.data["pitterpatter"] = {"layout": copy.deepcopy(LAYOUT)}
+    hass.data["pitterpatter"]["api"] = api.PitterPatterApi(hass)
     hass.config_entries = _Entries()
     return hass
 
@@ -51,11 +51,11 @@ def hass(tmp_path):
 def _own(hass, *addons):
     for addon in addons:
         hass.config_entries.by_domain[addon] = [types.SimpleNamespace(entry_id=addon)]
-    sextant._sync_addons(hass)
+    pitterpatter._sync_addons(hass)
 
 
 def _owners():
-    return {kind: list(owners) for kind, owners in sextant._engine.hooks.items()}
+    return {kind: list(owners) for kind, owners in pitterpatter._engine.hooks.items()}
 
 
 def test_every_group_is_handed_over():
@@ -67,25 +67,25 @@ def test_every_group_is_handed_over():
 
 def test_without_an_add_on_the_hooks_are_those_of_the_import(hass):
     before = _owners()
-    sextant._sync_addons(hass)
-    assert _owners() == before and sextant._engine.hooks["things"]["vacuums"] is robots._vacuum_things
+    pitterpatter._sync_addons(hass)
+    assert _owners() == before and pitterpatter._engine.hooks["things"]["vacuums"] is robots._vacuum_things
 
 
 def test_an_add_on_s_hooks_come_and_go_with_it(hass):
     before = _owners()
     _own(hass, *GROUPS)
     assert _owners() == {**dict.fromkeys(hooks.KINDS, []), "things": ["vacuums"], "payload": [ADDON_RADAR, ADDON_WIFI], "pets": [ADDON_PETS]}
-    assert hooks.things(sextant._engine.hooks, LAYOUT) == {"vacuum_rocky": False}, "the layout still says which vacuums there are"
+    assert hooks.things(pitterpatter._engine.hooks, LAYOUT) == {"vacuum_rocky": False}, "the layout still says which vacuums there are"
     assert api._failing == set(), "an add-on that is still starting is no failure to warn of"
 
     remove = api.get(hass).register_hook(ADDON_VACUUMS, "things", lambda layout: {"rocky": True})
     assert _owners()["things"] == [ADDON_VACUUMS]
-    assert hooks.things(sextant._engine.hooks, LAYOUT) == {"rocky": True}
+    assert hooks.things(pitterpatter._engine.hooks, LAYOUT) == {"rocky": True}
     assert remove() is None   # Home Assistant refuses an unload callback that answers something true
-    assert hooks.things(sextant._engine.hooks, LAYOUT) == {"vacuum_rocky": False}
+    assert hooks.things(pitterpatter._engine.hooks, LAYOUT) == {"vacuum_rocky": False}
 
     hass.config_entries.by_domain.clear()
-    sextant._sync_addons(hass)
+    pitterpatter._sync_addons(hass)
     assert _owners() == before
 
 
@@ -106,8 +106,8 @@ def test_registrations_of_a_group_an_older_core_cannot_hand_over_are_ignored(has
     api.get(hass).register_hook(ADDON_RADAR, "forget", print)
     api.get(hass).register_tuning(ADDON_RADAR, [("Robots and mmWave", None, {"mmwave_x": ((True, bool), "a", "b")})])
     monkeypatch.setattr(api, "HANDED_OVER", frozenset())   # reload_code to an older version
-    sextant._sync_addons(hass)
-    assert _owners() == before and sextant.TUNING_SPEC == sextant._CORE_TUNING[0]
+    pitterpatter._sync_addons(hass)
+    assert _owners() == before and pitterpatter.TUNING_SPEC == pitterpatter._CORE_TUNING[0]
 
 
 def test_a_hook_of_a_kind_this_core_lacks_is_left_out_and_said(hass, caplog):
@@ -115,8 +115,8 @@ def test_a_hook_of_a_kind_this_core_lacks_is_left_out_and_said(hass, caplog):
     _own(hass, ADDON_VACUUMS)
     api.get(hass).register_hook(ADDON_VACUUMS, "things", lambda layout: {"rocky": True})
     hass.data[api.REGISTERED]["hooks"]["later_kind", ADDON_VACUUMS] = (object(), print)
-    sextant._sync_addons(hass)
-    assert hooks.things(sextant._engine.hooks, LAYOUT) == {"rocky": True} and "later_kind" not in sextant._engine.hooks
+    pitterpatter._sync_addons(hass)
+    assert hooks.things(pitterpatter._engine.hooks, LAYOUT) == {"rocky": True} and "later_kind" not in pitterpatter._engine.hooks
     assert "later_kind" in caplog.text and ADDON_NAMES[ADDON_VACUUMS] in caplog.text
 
 
@@ -127,8 +127,8 @@ def test_a_kind_nobody_said_where_the_layout_is_in_is_refused(hass, monkeypatch,
     with pytest.raises(ValueError):
         api.get(hass).register_hook(ADDON_VACUUMS, "new_kind", print)
     hass.data.setdefault(api.REGISTERED, {}).setdefault("hooks", {})["new_kind", ADDON_VACUUMS] = (object(), print)
-    sextant._sync_addons(hass)
-    assert sextant._engine.hooks["new_kind"] == {} and "new_kind" in caplog.text
+    pitterpatter._sync_addons(hass)
+    assert pitterpatter._engine.hooks["new_kind"] == {} and "new_kind" in caplog.text
 
 
 def test_an_add_on_s_hooks_are_asked_and_told(hass):
@@ -138,9 +138,9 @@ def test_an_add_on_s_hooks_are_asked_and_told(hass):
     a.register_hook(ADDON_RADAR, "adjust_fix", lambda entity, floor, layout: {"cords": (1, 2), "conf": 0.5, "by": floor})
     a.register_hook(ADDON_RADAR, "forget", told.append)
     a.register_hook(ADDON_RADAR, "floor_moved", told.append)
-    assert hooks.adjusted_fix(sextant._engine.hooks, "socks", "F", LAYOUT) == {"cords": (1, 2), "conf": 0.5, "by": "F"}
-    hooks.forget(sextant._engine.hooks, "socks")
-    hooks.floor_moved(sextant._engine.hooks, "F")
+    assert hooks.adjusted_fix(pitterpatter._engine.hooks, "socks", "F", LAYOUT) == {"cords": (1, 2), "conf": 0.5, "by": "F"}
+    hooks.forget(pitterpatter._engine.hooks, "socks")
+    hooks.floor_moved(pitterpatter._engine.hooks, "F")
     assert told == ["socks", "F"]
 
 
@@ -151,8 +151,8 @@ def test_a_hook_never_sees_an_id_or_a_section_that_is_not_shared(hass):
     a.register_hook(ADDON_VACUUMS, "things", lambda layout: seen.append(layout) or {})
     a.register_hook(ADDON_RADAR, "adjust_fix", lambda entity, floor, layout: seen.append(layout))
     for layout in (LAYOUT, []):   # a fresh install's is an empty list
-        hooks.things(sextant._engine.hooks, layout)
-        hooks.adjusted_fix(sextant._engine.hooks, "socks", "F", layout)
+        hooks.things(pitterpatter._engine.hooks, layout)
+        hooks.adjusted_fix(pitterpatter._engine.hooks, "socks", "F", layout)
     assert SECRET not in repr(seen)
     assert seen[0] == seen[1] == {key: LAYOUT[key] for key in ("floor", "robots", "thing_classes")} and seen[2] == seen[3] == {}
 
@@ -164,8 +164,8 @@ def test_an_add_on_s_floor_factors_reach_the_floor_scores_and_see_only_the_share
     seen = []
     api.get(hass).register_hook(ADDON_WIFI, "floor_factors", lambda *asked: seen.append(asked) or {"Up": 0.5})
     assert _owners()["floor_factors"] == [ADDON_WIFI]
-    state = sextant.engine_state.EngineState()
-    state.hooks = sextant._engine.hooks
+    state = pitterpatter.engine_state.EngineState()
+    state.hooks = pitterpatter._engine.hooks
     case = test_floor_steps._elect(state, None, F=0.6, Up=0.6)[1]
     assert seen == [("x", {key: layout[key] for key in ("floor", "robots", "thing_classes")}, ["F", "Up"])]
     assert case.scores["F"] == case.prox_scores["F"] * case.biases["F"]
@@ -180,17 +180,17 @@ def test_no_kind_of_hook_is_handed_an_id(hass, kind):
     if kind == "presence":   # an object, whose begin and sample get the layout
         source = types.SimpleNamespace(**{name: hook for name in api.PRESENCE_CALLS})
         api.get(hass).register_hook(ADDON_WIFI, kind, source)
-        shown = sextant._engine.hooks[kind][ADDON_WIFI]
+        shown = pitterpatter._engine.hooks[kind][ADDON_WIFI]
         shown.begin(hass, LAYOUT, {})
         shown.sample(hass, LAYOUT, {}, {}, [], {}, 0.0)
         layouts = [arg for arg in seen if isinstance(arg, dict) and "floor" in arg]
         assert len(layouts) == 2 and SECRET not in str(layouts)   # (hass itself holds the whole layout)
         return
     if kind in ("people", "adverts"):
-        answers = {"evidence": sextant._NO_PEOPLE.evidence(), "ask": True, "attributes": {}}
+        answers = {"evidence": pitterpatter._NO_PEOPLE.evidence(), "ask": True, "attributes": {}}
         source = types.SimpleNamespace(**{name: lambda *args, name=name: seen.extend(args) or answers.get(name) for name in api.OBJECTS[kind]})
         api.get(hass).register_hook(ADDON_WIFI, kind, source)
-        shown = sextant._engine.hooks[kind][ADDON_WIFI]
+        shown = pitterpatter._engine.hooks[kind][ADDON_WIFI]
         if kind == "people":
             shown.begin(hass, LAYOUT, {}, {}, 0.0), shown.evidence(hass, LAYOUT, "p", 0.0), shown.rest(hass, LAYOUT, "p", None, False, 0.0)
             assert shown.ask(hass, LAYOUT, "p", "quiet", False, 0.0) is True
@@ -203,7 +203,7 @@ def test_no_kind_of_hook_is_handed_an_id(hass, kind):
     if kind == "pets":
         source = types.SimpleNamespace(**{name: hook for name in api.PET_CALLS})
         api.get(hass).register_hook(ADDON_WIFI, kind, source)
-        sextant._engine.hooks[kind][ADDON_WIFI].outside(hass, LAYOUT, "socks", "cat", 1, 2.0)
+        pitterpatter._engine.hooks[kind][ADDON_WIFI].outside(hass, LAYOUT, "socks", "cat", 1, 2.0)
         assert [arg for arg in seen if isinstance(arg, dict) and "floor" in arg] and SECRET not in repr([arg for arg in seen if arg is not hass])
         return
     api.get(hass).register_hook(ADDON_WIFI, kind, hook)
@@ -213,7 +213,7 @@ def test_no_kind_of_hook_is_handed_an_id(hass, kind):
              "payload": lambda all_: hooks.payload(all_, "positions"),
              "floor_factors": lambda all_: hooks.floor_factors(all_, "socks", LAYOUT, ["F"]),
              "floor_cells": lambda all_: all_["floor_cells"][ADDON_WIFI]("F")}
-    asked[kind](sextant._engine.hooks)
+    asked[kind](pitterpatter._engine.hooks)
     assert seen and SECRET not in repr(seen)
 
 
@@ -222,18 +222,18 @@ def test_a_hook_survives_a_core_reload_and_its_remover_works_while_the_core_is_d
     remove_old = api.get(hass).register_hook(ADDON_VACUUMS, "things", lambda layout: {"old": True})
     remove = api.get(hass).register_hook(ADDON_VACUUMS, "things", lambda layout: {"rocky": True})
     remove_old()   # replaced already: takes nothing out
-    asyncio.run(sextant._reset_runtime_state(hass))   # as reload_code does
-    sextant._sync_addons(hass)
-    assert hooks.things(sextant._engine.hooks, LAYOUT) == {"rocky": True}
+    asyncio.run(pitterpatter._reset_runtime_state(hass))   # as reload_code does
+    pitterpatter._sync_addons(hass)
+    assert hooks.things(pitterpatter._engine.hooks, LAYOUT) == {"rocky": True}
     assert api.get(hass) is None
     remove()
-    sextant._sync_addons(hass)
-    assert hooks.things(sextant._engine.hooks, LAYOUT) == {"vacuum_rocky": False}
+    pitterpatter._sync_addons(hass)
+    assert hooks.things(pitterpatter._engine.hooks, LAYOUT) == {"vacuum_rocky": False}
 
 
 def test_only_an_add_on_of_the_family_registers_and_only_a_known_hook(hass):
     a = api.get(hass)
-    for addon, kind in (("light", "things"), ("sextant", "things"), (ADDON_VACUUMS, "elect")):
+    for addon, kind in (("light", "things"), ("pitterpatter", "things"), (ADDON_VACUUMS, "elect")):
         with pytest.raises(ValueError):
             a.register_hook(addon, kind, print)
     with pytest.raises(ValueError):
@@ -247,57 +247,57 @@ BLOCKS = [("Robots and mmWave", None, {"robot_poll_secs": ((45.0, float, 20.0, 3
 
 
 def _apply(hass, *args, **kwargs):
-    return asyncio.run(sextant.async_apply_tuning(hass, *args, **kwargs))
+    return asyncio.run(pitterpatter.async_apply_tuning(hass, *args, **kwargs))
 
 
 def test_an_add_on_s_settings_come_and_go_with_it(hass):
-    spec, page = dict(sextant.TUNING_SPEC), {group: dict(rows) for group, rows in tuning_page.PAGE.items()}
+    spec, page = dict(pitterpatter.TUNING_SPEC), {group: dict(rows) for group, rows in tuning_page.PAGE.items()}
     _own(hass, ADDON_VACUUMS)
     remove = api.get(hass).register_tuning(ADDON_VACUUMS, BLOCKS)
-    assert sextant.TUNING_SPEC["robot_poll_secs"][0] == api.get(hass).tuning("robot_poll_secs") == 45.0
+    assert pitterpatter.TUNING_SPEC["robot_poll_secs"][0] == api.get(hass).tuning("robot_poll_secs") == 45.0
     assert tuning_page.PAGE["Robots and mmWave"]["robot_poll_secs"] == ("Ask the vacuum", "Its help")
-    assert list(tuning_page.PAGE)[-1] == "Vacuums" and ws._tuning_spec_json(sextant.TUNING_SPEC)["robot_trail"]["default"] is True
+    assert list(tuning_page.PAGE)[-1] == "Vacuums" and ws._tuning_spec_json(pitterpatter.TUNING_SPEC)["robot_trail"]["default"] is True
     assert _apply(hass, {"robot_trail": False}) == {"zone_switch_secs": 12, "robot_trail": False}
     assert api.get(hass).tuning("robot_trail") is False
     remove()
-    assert (sextant.TUNING_SPEC, tuning_page.PAGE) == (spec, page) and list(tuning_page.PAGE) == list(page)
+    assert (pitterpatter.TUNING_SPEC, tuning_page.PAGE) == (spec, page) and list(tuning_page.PAGE) == list(page)
 
 
-@pytest.mark.parametrize("key", ["zone_switch_secs", "pet_x", sorted(sextant.REMOVED_TUNING)[0]])
+@pytest.mark.parametrize("key", ["zone_switch_secs", "pet_x", sorted(pitterpatter.REMOVED_TUNING)[0]])
 def test_a_setting_of_somebody_else_is_refused_and_nothing_changes(hass, key):
     _own(hass, ADDON_PETS)
     api.get(hass).register_tuning(ADDON_PETS, [("Pets", None, {"pet_x": ((True, bool), "a", "b")})])
-    spec = dict(sextant.TUNING_SPEC)
+    spec = dict(pitterpatter.TUNING_SPEC)
     assert "pet_x" in spec
     with pytest.raises(ValueError):
         api.get(hass).register_tuning(ADDON_VACUUMS, [("Vacuums", None, {"robot_trail": ((True, bool), "a", "b"), key: ((True, bool), "a", "b")})])
-    sextant._sync_addons(hass)
-    assert sextant.TUNING_SPEC == spec
+    pitterpatter._sync_addons(hass)
+    assert pitterpatter.TUNING_SPEC == spec
 
 
 @pytest.mark.parametrize("entry", [
     (1.0, float), (1.0, float, None, None), (9.0, float, 0.0, 5.0), (1, bool), ("a", str), ("a", str, ("b",)), ({}, dict, 1), (1.0, list, 0, 2), 5,
 ], ids=repr)
 def test_a_setting_the_panel_or_a_save_could_not_take_is_refused(hass, entry):
-    spec = dict(sextant.TUNING_SPEC)
+    spec = dict(pitterpatter.TUNING_SPEC)
     with pytest.raises(ValueError):
         api.get(hass).register_tuning(ADDON_VACUUMS, [("Vacuums", None, {"robot_x": (entry, "a", "b")})])
-    assert sextant.TUNING_SPEC == spec
+    assert pitterpatter.TUNING_SPEC == spec
 
 
 def test_settings_a_newer_core_has_taken_do_not_stop_its_setup(hass, monkeypatch, caplog):
     api.get(hass).register_tuning(ADDON_VACUUMS, BLOCKS)
     api.get(hass).register_tuning(ADDON_WIFI, [("Wi-Fi", None, {"wifi_x": ((True, bool), "a", "b")})])
     _own(hass, ADDON_VACUUMS, ADDON_WIFI)
-    monkeypatch.setitem(sextant._CORE_TUNING[0], "robot_trail", (True, bool))
-    sextant._sync_addons(hass)
-    assert "robot_poll_secs" not in sextant.TUNING_SPEC and "wifi_x" in sextant.TUNING_SPEC
+    monkeypatch.setitem(pitterpatter._CORE_TUNING[0], "robot_trail", (True, bool))
+    pitterpatter._sync_addons(hass)
+    assert "robot_poll_secs" not in pitterpatter.TUNING_SPEC and "wifi_x" in pitterpatter.TUNING_SPEC
     assert ADDON_NAMES[ADDON_VACUUMS] in caplog.text
 
 
 def test_a_stored_setting_nobody_declares_blocks_no_save_and_is_kept(hass):
     """Its add-on is removed, or not running yet. The panel's Save sends every stored setting back with reset."""
-    stored = hass.data["sextant"]["layout"]["tuning"]
+    stored = hass.data["pitterpatter"]["layout"]["tuning"]
     stored["robot_trail"] = False
     want = {"zone_switch_secs": 20, "robot_trail": False}
     assert _apply(hass, {"zone_switch_secs": 20, "robot_trail": False}, True, keep_maps=True) == want
@@ -315,7 +315,7 @@ def test_a_stored_setting_nobody_declares_blocks_no_save_and_is_kept(hass):
 
 
 def test_a_tuning_page_drawn_before_an_add_on_came_leaves_its_settings_alone(hass):
-    stored = hass.data["sextant"]["layout"]["tuning"]
+    stored = hass.data["pitterpatter"]["layout"]["tuning"]
     stored.update(robot_trail=False, zone_switch_secs=12)
     page = drawn_page(hass)
     assert "robot_trail" not in page[0]
@@ -343,7 +343,7 @@ def test_sections_are_copies_and_hold_no_id(hass):
     for key in ("thing_ids", "something_else", "tuning"):
         with pytest.raises(ValueError):
             a.sections("floor", key)
-    hass.data["sextant"]["layout"] = []
+    hass.data["pitterpatter"]["layout"] = []
     assert a.sections("floor") == {}
 
 
@@ -379,7 +379,7 @@ def test_an_add_on_edits_its_own_sections_and_nothing_else(hass):
     assert "robots" not in storage.get_layout(hass) and storage.get_layout(hass)["thing_ids"] == LAYOUT["thing_ids"]
     with pytest.raises(ValueError):
         edit(change, ADDON_RADAR)   # it has none of its own
-    hass.data["sextant"]["layout"] = []
+    hass.data["pitterpatter"]["layout"] = []
     with pytest.raises(ValueError):
         edit(change)
 
@@ -403,7 +403,7 @@ def test_the_rooms_of_a_floor(hass):
     assert len(a.room_polygons("F")) == 2
     assert a.room_polygons("Nowhere") == [] and a.room_at("Nowhere", 1, 1) == "unknown"
     assert SECRET not in repr(a.room_polygons("F"))
-    hass.data["sextant"]["layout"] = []   # a fresh install
+    hass.data["pitterpatter"]["layout"] = []   # a fresh install
     assert a.room_polygons("G") == [] and a.room_at("G", 1, 1) == "unknown"
 
 
@@ -427,35 +427,35 @@ def test_rooms_read_before_a_save_are_not_kept_after_it(hass, monkeypatch):
 
 
 def test_the_frame_of_a_floor(hass, monkeypatch):
-    monkeypatch.setattr(sextant, "_frame_epoch", {"F": 2})
-    monkeypatch.setattr(sextant, "_frame_moved_at", {"F": 1000.5})
+    monkeypatch.setattr(pitterpatter, "_frame_epoch", {"F": 2})
+    monkeypatch.setattr(pitterpatter, "_frame_moved_at", {"F": 1000.5})
     assert api.get(hass).floor_frame("F") == (2, 1000.5) and api.get(hass).floor_frame("G") == (0, 0.0)
 
 
 def test_an_add_on_gives_its_own_fields_of_the_payloads_and_no_other(hass, caplog):
-    core = sextant._push_payload(hass)
+    core = pitterpatter._push_payload(hass)
     _own(hass, ADDON_RADAR, ADDON_WIFI)
     a = api.get(hass)
-    assert sextant.addon_payload("positions") == {"radar_targets": [], "wifi_aps": {}}, "one that is not running"
-    empty = sextant.addon_payload("layout")
+    assert pitterpatter.addon_payload("positions") == {"radar_targets": [], "wifi_aps": {}}, "one that is not running"
+    empty = pitterpatter.addon_payload("layout")
     assert empty == {"wifi": {"candidates": {}, "aps": {}, "assigned": {}, "footprints": {}}, "access_points": None}
     empty["wifi"]["aps"]["x"] = 1
-    assert sextant.addon_payload("layout")["wifi"]["aps"] == {}
+    assert pitterpatter.addon_payload("layout")["wifi"]["aps"] == {}
     remove = a.register_hook(ADDON_RADAR, "payload", lambda what: {"radar_targets": [what], "positions": "mine", "wifi_aps": "mine"})
     wifi_gone = a.register_hook(ADDON_WIFI, "payload", lambda what: {"positions": {"wifi_aps": {"device_tracker.a": "ap"}}, "layout": {"access_points": []}}[what])
-    sent = sextant._push_payload(hass)
+    sent = pitterpatter._push_payload(hass)
     assert sent["radar_targets"] == ["positions"] and sent["wifi_aps"] == {"device_tracker.a": "ap"} and sent["positions"] == core["positions"]
     assert list(sent) == list(core)
-    assert sextant.addon_payload("layout") == {**empty, "wifi": {**empty["wifi"], "aps": {}}, "access_points": []}
+    assert pitterpatter.addon_payload("layout") == {**empty, "wifi": {**empty["wifi"], "aps": {}}, "access_points": []}
     for bad in (lambda what: 1 / 0, lambda what: [1]):
         a.register_hook(ADDON_RADAR, "payload", bad)
-        assert sextant._push_payload(hass)["radar_targets"] == []
+        assert pitterpatter._push_payload(hass)["radar_targets"] == []
     assert "payload" in caplog.text
     remove()
     wifi_gone()
     hass.config_entries.by_domain.clear()
-    sextant._sync_addons(hass)
-    assert sextant.addon_payload("positions") == {"radar_targets": [], "wifi_aps": {}}, "the panel gets the fields, and nothing in them"
+    pitterpatter._sync_addons(hass)
+    assert pitterpatter.addon_payload("positions") == {"radar_targets": [], "wifi_aps": {}}, "the panel gets the fields, and nothing in them"
 
 
 class _Raises(dict):
@@ -472,8 +472,8 @@ def test_a_bad_value_costs_its_own_field_of_the_payload_and_one_warning(hass, ca
     a.register_hook(ADDON_RADAR, "payload", lambda what: {"radar_targets": bad})
     remove = a.register_hook(ADDON_WIFI, "payload", lambda what: {"wifi_aps": {"a": "ap"}, "wifi": wifi, "access_points": object()})
     for _ in range(3):
-        assert sextant.addon_payload("positions") == {"radar_targets": [], "wifi_aps": {"a": "ap"}}
-        assert sextant.addon_payload("layout") == {"wifi": wifi, "access_points": None}
+        assert pitterpatter.addon_payload("positions") == {"radar_targets": [], "wifi_aps": {"a": "ap"}}
+        assert pitterpatter.addon_payload("layout") == {"wifi": wifi, "access_points": None}
     assert caplog.text.count("radar_targets") == caplog.text.count("access_points") == 1 and len(caplog.records) == 2
     remove()
     assert not [key for key in api._failing if ADDON_WIFI in key], "a new registration's failure is said again"
@@ -483,22 +483,22 @@ def test_a_payload_that_raises_as_it_is_read_costs_only_its_own_fields(hass):
     _own(hass, ADDON_RADAR, ADDON_WIFI)
     api.get(hass).register_hook(ADDON_RADAR, "payload", lambda what: _Raises(radar_targets=[1]))
     api.get(hass).register_hook(ADDON_WIFI, "payload", lambda what: {"wifi_aps": {"a": "ap"}})
-    assert sextant.addon_payload("positions") == {"radar_targets": [], "wifi_aps": {"a": "ap"}}
+    assert pitterpatter.addon_payload("positions") == {"radar_targets": [], "wifi_aps": {"a": "ap"}}
 
 
 def test_a_layout_payload_that_goes_on_failing_is_warned_of_once(hass, caplog):
     _own(hass, ADDON_WIFI)
     api.get(hass).register_hook(ADDON_WIFI, "payload", lambda what: {"wifi_aps": {}} if what == "positions" else 1 / 0)
     for _ in range(3):
-        sextant.addon_payload("layout")
-        sextant.addon_payload("positions")
+        pitterpatter.addon_payload("layout")
+        pitterpatter.addon_payload("positions")
     assert len(caplog.records) == 1
 
 
 def test_the_layout_answer_says_which_add_ons_have_an_entry(hass):
     def told():
         conn = _Conn()
-        asyncio.run(ws.ws_layout_get(hass, conn, {"id": 1, "type": "sextant/layout/get"}))
+        asyncio.run(ws.ws_layout_get(hass, conn, {"id": 1, "type": "pitterpatter/layout/get"}))
         return conn.results[0][1]["addons"]
 
     assert told() == []
@@ -510,23 +510,23 @@ def test_the_layout_answer_has_the_add_on_s_fields(hass):
     _own(hass, ADDON_WIFI)
     api.get(hass).register_hook(ADDON_WIFI, "payload", lambda what: {"access_points": [{"mac": "a"}]})
     conn = _Conn()
-    asyncio.run(ws.ws_layout_get(hass, conn, {"id": 1, "type": "sextant/layout/get"}))
+    asyncio.run(ws.ws_layout_get(hass, conn, {"id": 1, "type": "pitterpatter/layout/get"}))
     assert conn.results[0][1]["access_points"] == [{"mac": "a"}]
 
 
 def test_a_push_reaches_the_pages(hass):
     got = []
-    sextant.async_dispatcher_connect(hass, sextant.SIGNAL_BPS_UPDATE, got.append)
+    pitterpatter.async_dispatcher_connect(hass, pitterpatter.SIGNAL_BPS_UPDATE, got.append)
     a = api.get(hass)
     a.push()
     a.push(radar_targets=[{"id": 1}])
-    assert set(got[0]) == set(sextant._push_payload(hass))
+    assert set(got[0]) == set(pitterpatter._push_payload(hass))
     assert got[1].pop("stamp") > 0 and got[1] == {"radar": True, "radar_targets": [{"id": 1}]}
 
 
 # --- commands -------------------------------------------------------------------
 
-HANDLERS = {name: getattr(ws, "ws_" + name.removeprefix("sextant/").replace("/", "_")) for name in ADDON_COMMANDS}
+HANDLERS = {name: getattr(ws, "ws_" + name.removeprefix("pitterpatter/").replace("/", "_")) for name in ADDON_COMMANDS}
 
 
 def _call(hass, name, **msg):
@@ -549,7 +549,7 @@ def test_a_command_goes_to_its_add_on_or_says_that_there_is_none(hass):
         remove()
     for name, addon in ADDON_COMMANDS.items():
         conn = _call(hass, name)
-        assert conn.results == [] and conn.errors == [(1, "sextant_error", f"{ADDON_NAMES[addon]} is not installed, or not running")]
+        assert conn.results == [] and conn.errors == [(1, "pitterpatter_error", f"{ADDON_NAMES[addon]} is not installed, or not running")]
 
 
 # --- recorder taps --------------------------------------------------------------
@@ -601,7 +601,7 @@ def test_a_removal_asks_for_a_reload_and_an_install_does_not(tmp_path, monkeypat
     async def register_panel(_hass, **_kw):
         pass
 
-    monkeypatch.setattr(sextant.panel_custom, "async_register_panel", register_panel)
+    monkeypatch.setattr(pitterpatter.panel_custom, "async_register_panel", register_panel)
     hass = _full_hass(tmp_path, entry := _Entry())
     owned, reloads = {}, []
     before = hass.config_entries.async_entries
@@ -613,17 +613,17 @@ def test_a_removal_asks_for_a_reload_and_an_install_does_not(tmp_path, monkeypat
             owned[domain] = [types.SimpleNamespace(entry_id=domain, domain=domain, state=ConfigEntryState.NOT_LOADED, disabled_by=None)]
         else:
             owned.pop(domain)
-        sextant.async_dispatcher_send(hass, SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange[change],
+        pitterpatter.async_dispatcher_send(hass, SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange[change],
                                       types.SimpleNamespace(entry_id=domain, domain=domain, state=ConfigEntryState.NOT_LOADED))
 
-    asyncio.run(sextant.async_setup_entry(hass, entry))
+    asyncio.run(pitterpatter.async_setup_entry(hass, entry))
     changed("ADDED", ADDON_VACUUMS)
     changed("ADDED", ADDON_PEOPLE_APPLE)
     assert reloads == []
     changed("REMOVED", ADDON_VACUUMS)
     changed("REMOVED", ADDON_PEOPLE_APPLE)
     assert reloads == ["entry-1", "entry-1"]
-    asyncio.run(sextant.async_unload_entry(hass, entry))
+    asyncio.run(pitterpatter.async_unload_entry(hass, entry))
 
 
 @pytest.mark.parametrize("change", ["ADDED", "REMOVED"])
@@ -632,13 +632,13 @@ def test_an_entry_that_comes_or_goes_while_the_core_starts_is_not_missed(tmp_pat
     async def register_panel(_hass, **_kw):
         pass
 
-    monkeypatch.setattr(sextant.panel_custom, "async_register_panel", register_panel)
+    monkeypatch.setattr(pitterpatter.panel_custom, "async_register_panel", register_panel)
     hass = _full_hass(tmp_path, entry := _Entry())
-    api.SextantApi(hass).register_hook(ADDON_PEOPLE_APPLE, "adverts", types.SimpleNamespace(
+    api.PitterPatterApi(hass).register_hook(ADDON_PEOPLE_APPLE, "adverts", types.SimpleNamespace(
         worn=lambda *_: None, in_use=lambda *_: None, attributes=lambda *_: {}))
     entries = [types.SimpleNamespace(entry_id="r", domain=ADDON_PEOPLE_APPLE, state=ConfigEntryState.NOT_LOADED, disabled_by=None)]
     owned, reloads = {ADDON_PEOPLE_APPLE: entries if change == "REMOVED" else []}, []
-    before, start = hass.config_entries.async_entries, sextant._start_engine
+    before, start = hass.config_entries.async_entries, pitterpatter._start_engine
     hass.config_entries.async_entries = lambda domain=None: owned[domain] if domain in owned else before(domain)
     hass.config_entries.async_schedule_reload = reloads.append
 
@@ -646,10 +646,10 @@ def test_an_entry_that_comes_or_goes_while_the_core_starts_is_not_missed(tmp_pat
         await start(hass)
         owned[ADDON_PEOPLE_APPLE] = entries if change == "ADDED" else []
 
-    monkeypatch.setattr(sextant, "_start_engine", and_then)
-    asyncio.run(sextant.async_setup_entry(hass, entry))
+    monkeypatch.setattr(pitterpatter, "_start_engine", and_then)
+    asyncio.run(pitterpatter.async_setup_entry(hass, entry))
     assert _owners().get("adverts", []) == ([ADDON_PEOPLE_APPLE] if change == "ADDED" else []) and reloads == []
-    asyncio.run(sextant.async_unload_entry(hass, entry))
+    asyncio.run(pitterpatter.async_unload_entry(hass, entry))
 
 
 @pytest.mark.parametrize("state", ["disabled", "failed"])
@@ -657,30 +657,30 @@ def test_a_disabled_or_failed_add_on_keeps_its_group_and_nothing_is_deleted(tmp_
     async def register_panel(_hass, **_kw):
         pass
 
-    monkeypatch.setattr(sextant.panel_custom, "async_register_panel", register_panel)
+    monkeypatch.setattr(pitterpatter.panel_custom, "async_register_panel", register_panel)
     hass = _full_hass(tmp_path, entry := _Entry())
     add_on = types.SimpleNamespace(entry_id="v", domain=ADDON_VACUUMS, state=ConfigEntryState.LOADED, disabled_by=None)
     before = hass.config_entries.async_entries
     hass.config_entries.async_entries = lambda domain=None: [add_on] if domain == ADDON_VACUUMS else before(domain)
-    asyncio.run(sextant.async_setup_entry(hass, entry))
+    asyncio.run(pitterpatter.async_setup_entry(hass, entry))
     remove = api.get(hass).register_hook(ADDON_VACUUMS, "things", lambda layout: {"rocky": True})
-    assert hooks.things(sextant._engine.hooks, LAYOUT) == {"rocky": True}
+    assert hooks.things(pitterpatter._engine.hooks, LAYOUT) == {"rocky": True}
     remove()   # what it does when it unloads, or its setup fails
     add_on.state = ConfigEntryState.NOT_LOADED if state == "disabled" else ConfigEntryState.SETUP_ERROR
     add_on.disabled_by = "user" if state == "disabled" else None
-    sextant.async_dispatcher_send(hass, SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange.UPDATED, add_on)
-    assert hooks.things(sextant._engine.hooks, LAYOUT) == {"vacuum_rocky": False}
+    pitterpatter.async_dispatcher_send(hass, SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange.UPDATED, add_on)
+    assert hooks.things(pitterpatter._engine.hooks, LAYOUT) == {"vacuum_rocky": False}
     again = api.get(hass).register_hook(ADDON_VACUUMS, "things", lambda layout: {"rocky": True})   # enabled, or its next try
-    assert hooks.things(sextant._engine.hooks, LAYOUT) == {"rocky": True}
+    assert hooks.things(pitterpatter._engine.hooks, LAYOUT) == {"rocky": True}
     again()
-    asyncio.run(sextant.async_unload_entry(hass, entry))
+    asyncio.run(pitterpatter.async_unload_entry(hass, entry))
 
 
 def test_every_tap_of_a_group_may_be_an_add_on_s():
-    package = Path(sextant.__file__).parent
+    package = Path(pitterpatter.__file__).parent
     addons = package.parents[1] / "addons"   # the core has none of theirs
-    found = set(re.findall(r'\.tap\(\s*"\w+", "([^"]+)"', (addons / "sextant_vacuums/custom_components/sextant_vacuums/vacuums.py").read_text()))
-    found |= {name for addon in ("sextant_people", "sextant_people_apple") for path in (addons / addon / "custom_components" / addon).glob("*.py")
+    found = set(re.findall(r'\.tap\(\s*"\w+", "([^"]+)"', (addons / "pitterpatter_vacuums/custom_components/pitterpatter_vacuums/vacuums.py").read_text()))
+    found |= {name for addon in ("pitterpatter_people", "pitterpatter_people_apple") for path in (addons / addon / "custom_components" / addon).glob("*.py")
               for name in re.findall(r'^@(?:link|world)\.\w+\("([^"]+)"', path.read_text(), re.M)}
     # Radar's and Wi-Fi's, tapped nowhere in the core any more.
     dropped = {"radar", "registry.radars", "registry.wifi", "registry.access_points", "registry.device_count", "entries.unifi", "store.wifi_heat"}
@@ -701,25 +701,25 @@ def _box(name, x0, x1, **extra):
 
 @pytest.fixture
 def placing(tmp_path, monkeypatch):
-    """(hass, api, the sensors' states, the history): Sextant: Vacuums runs, with rocky lined up and dusty not."""
+    """(hass, api, the sensors' states, the history): PitterPatter: Vacuums runs, with rocky lined up and dusty not."""
     hass = make_hass(tmp_path)
     layout = {**copy.deepcopy(LAYOUT), "position_timeout": 20, "robots": {"vacuum.rocky": {"floor": "F"}, "vacuum.dusty": {}},
               "floor": [{"name": "F", "scale": 100.0, "receivers": [],
                          "zones": [_box("Den", 0, 500), _box("Hall", 600, 1000), _box("Void", 500, 600, no_go=True)],
                          "subzones": [_box("Dock", 0, 100, zone="Den")]}]}
-    hass.data["sextant"] = {"layout": layout}
-    hass.data["sextant"]["api"] = api.SextantApi(hass)
+    hass.data["pitterpatter"] = {"layout": layout}
+    hass.data["pitterpatter"]["api"] = api.PitterPatterApi(hass)
     hass.config_entries = _Entries()
-    monkeypatch.setattr(sextant, "apitricords", [{"ent": "phone", "cords": [1.0, 1.0], "zone": "Den", "updated": NOW, "note": SECRET}])
-    monkeypatch.setattr(sextant, "_presence_published", {})
-    monkeypatch.setattr(sextant, "_last_seen", {})
-    monkeypatch.setattr(sextant.time, "time", lambda: NOW)
+    monkeypatch.setattr(pitterpatter, "apitricords", [{"ent": "phone", "cords": [1.0, 1.0], "zone": "Den", "updated": NOW, "note": SECRET}])
+    monkeypatch.setattr(pitterpatter, "_presence_published", {})
+    monkeypatch.setattr(pitterpatter, "_last_seen", {})
+    monkeypatch.setattr(pitterpatter.time, "time", lambda: NOW)
     sensors, points = {}, []
-    monkeypatch.setattr(sextant, "update_sextant_sensor_state", lambda _h, entity_id, state, attrs=None: sensors.update({entity_id: (state, attrs)}))
+    monkeypatch.setattr(pitterpatter, "update_pitterpatter_sensor_state", lambda _h, entity_id, state, attrs=None: sensors.update({entity_id: (state, attrs)}))
     history = types.SimpleNamespace(
         cfg={"min_interval": 2.0}, last_ts=lambda ent: None, record=lambda *a: None,
         mark_gap=lambda ent: points.append((ent, "gap")), record_path=lambda *a: points.append(a))
-    monkeypatch.setattr(sextant, "get_position_history", lambda _h: history)
+    monkeypatch.setattr(pitterpatter, "get_position_history", lambda _h: history)
     _own(hass, ADDON_VACUUMS)
     a = api.get(hass)
     a.register_hook(ADDON_VACUUMS, "things", lambda layout: {"vacuum_rocky": True, "vacuum_dusty": False})
@@ -738,8 +738,8 @@ def _place(a, thing="vacuum_rocky", x=50, y=50, at=NOW, rms_m=0.3, row=None, loc
 def test_an_add_on_places_its_thing_and_reads_its_row_back(placing):
     hass, a, sensors, _points = placing
     _place(a)
-    assert sensors["sensor.vacuum_rocky_sextant_room"][0] == "Den" and sensors["sensor.vacuum_rocky_sextant_spot"][0] == "Dock"
-    assert sensors["sensor.vacuum_rocky_sextant_location"][1]["trail_d"] == "M 1 2"
+    assert sensors["sensor.vacuum_rocky_pitterpatter_room"][0] == "Den" and sensors["sensor.vacuum_rocky_pitterpatter_spot"][0] == "Dock"
+    assert sensors["sensor.vacuum_rocky_pitterpatter_location"][1]["trail_d"] == "M 1 2"
     assert a.placed(ADDON_VACUUMS) == {"vacuum_rocky": {
         "cords": [50.0, 50.0], "raw": [50.0, 50.0], "zone": "Den", "sub_zone": "Dock", "floor": "F", "updated": NOW,
         "robot": "vacuum.rocky", "robot_state": "cleaning"}}
@@ -749,25 +749,25 @@ def test_an_add_on_places_its_thing_and_reads_its_row_back(placing):
     a.touch_thing(ADDON_VACUUMS, "vacuum_rocky", NOW + 5)
     assert a.placed(ADDON_VACUUMS)["vacuum_rocky"]["updated"] == NOW + 5
     asyncio.run(a.drop_thing(ADDON_VACUUMS, "vacuum_rocky"))
-    assert a.placed(ADDON_VACUUMS) == {} and [r["ent"] for r in sextant.apitricords] == ["phone"]
+    assert a.placed(ADDON_VACUUMS) == {} and [r["ent"] for r in pitterpatter.apitricords] == ["phone"]
 
 
 @pytest.mark.parametrize("wrong", [
     {"thing": "phone"}, {"thing": "vacuum_dusty"}, {"x": float("nan")}, {"y": "1"}, {"at": float("inf")}, {"rms_m": float("nan")},
-    {"row": {"ent": "phone"}}, {"row": {"robot": 3}}, {"row": {}}, {"row": {"robot": "vacuum.rocky"}}, {"location": {"area_id": "attic"}}, {"addon": ADDON_RADAR}, {"addon": "sextant"}])
+    {"row": {"ent": "phone"}}, {"row": {"robot": 3}}, {"row": {}}, {"row": {"robot": "vacuum.rocky"}}, {"location": {"area_id": "attic"}}, {"addon": ADDON_RADAR}, {"addon": "pitterpatter"}])
 def test_what_an_add_on_may_not_place_is_refused(placing, wrong):
     _hass, a, sensors, _points = placing
-    before = copy.deepcopy(sextant.apitricords)
+    before = copy.deepcopy(pitterpatter.apitricords)
     with pytest.raises(ValueError):
         _place(a, **wrong)
-    assert sextant.apitricords == before and sensors == {}
+    assert pitterpatter.apitricords == before and sensors == {}
 
 
 def test_an_add_on_neither_touches_nor_drops_a_thing_of_somebody_else(placing):
     _hass, a, _sensors, _points = placing
     a.touch_thing(ADDON_VACUUMS, "phone", NOW + 5)
     asyncio.run(a.drop_thing(ADDON_VACUUMS, "phone"))
-    assert [(r["ent"], r["updated"]) for r in sextant.apitricords] == [("phone", NOW)]
+    assert [(r["ent"], r["updated"]) for r in pitterpatter.apitricords] == [("phone", NOW)]
 
 
 @pytest.mark.parametrize("act", [
@@ -779,18 +779,18 @@ def test_an_add_on_whose_hook_names_somebody_elses_thing_does_not_get_it(placing
     """The layout says which vacuums there are, not the add-on: a faulty hook must not move or drop a phone."""
     _hass, a, sensors, points = placing
     a.register_hook(ADDON_VACUUMS, "things", lambda layout: {"vacuum_rocky": True, "phone": True})
-    sextant.apitricords[0].update(robot="vacuum.rocky", robot_state="cleaning")   # as if it had placed it before
-    before = copy.deepcopy(sextant.apitricords)
+    pitterpatter.apitricords[0].update(robot="vacuum.rocky", robot_state="cleaning")   # as if it had placed it before
+    before = copy.deepcopy(pitterpatter.apitricords)
     try:
         act(a)   # a touch or a drop is passed over, the others are refused
     except ValueError as err:
         assert "not a thing" in str(err)
-    assert sextant.apitricords == before and sensors == {} and points == []
+    assert pitterpatter.apitricords == before and sensors == {} and points == []
 
 
 def test_a_new_vacuum_is_placed_as_soon_as_its_first_line_up_is_saved(placing):
     hass, a, _sensors, _points = placing
-    del hass.data["sextant"]["layout"]["robots"]
+    del hass.data["pitterpatter"]["layout"]["robots"]
     a.register_hook(ADDON_VACUUMS, "things", lambda layout: {thing: True for thing in ("vacuum_rocky",) if layout.get("robots")})
     with pytest.raises(ValueError):
         _place(a)
@@ -811,7 +811,7 @@ def test_an_add_on_that_has_stopped_places_nothing(placing, why):
     """A read that comes back after its unload, or one whose entry is gone with a hook of it left behind."""
     hass, a, _sensors, _points = placing
     (hass.data[api.REGISTERED]["hooks"] if why == "stopped" else hass.config_entries.by_domain).clear()
-    sextant._sync_addons(hass)
+    pitterpatter._sync_addons(hass)
     with pytest.raises(ValueError):
         _place(a)
 
@@ -823,13 +823,13 @@ def test_a_row_that_is_no_longer_the_add_on_s_is_neither_touched_nor_dropped(pla
     _place(a)
     if why in ("stopped", "entry gone"):
         (hass.data[api.REGISTERED]["hooks"] if why == "stopped" else hass.config_entries.by_domain).clear()
-        sextant._sync_addons(hass)
+        pitterpatter._sync_addons(hass)
         assert a.placed(ADDON_VACUUMS) == {}
     else:
         a.register_hook(ADDON_VACUUMS, "things", lambda layout: {} if why == "removed" else {"vacuum_rocky": False})
     a.touch_thing(ADDON_VACUUMS, "vacuum_rocky", NOW + 5)
     asyncio.run(a.drop_thing(ADDON_VACUUMS, "vacuum_rocky"))
-    assert [r["updated"] for r in sextant.apitricords if r["ent"] == "vacuum_rocky"] == [NOW]
+    assert [r["updated"] for r in pitterpatter.apitricords if r["ent"] == "vacuum_rocky"] == [NOW]
 
 
 def test_a_drawn_line_is_kept_with_the_rooms_and_spots_of_a_placement(placing):
@@ -846,7 +846,7 @@ def test_a_drawn_line_is_kept_with_the_rooms_and_spots_of_a_placement(placing):
 
 def test_a_drawn_line_starts_after_what_is_kept_and_only_of_a_thing_of_its_own(placing, monkeypatch):
     hass, a, _sensors, points = placing
-    monkeypatch.setattr(sextant.get_position_history(hass), "last_ts", lambda ent: NOW - 4)
+    monkeypatch.setattr(pitterpatter.get_position_history(hass), "last_ts", lambda ent: NOW - 4)
     a.record_path(ADDON_VACUUMS, "vacuum_rocky", "F", [(50, 50), (60, 50)], NOW - 30, NOW)
     assert [p[1] for p in points] == [NOW - 3, NOW - 2]
     for thing, line in (("phone", [(1, 1)]), ("vacuum_rocky", [(1, float("nan"))]), ("vacuum_rocky", [(1, 1, 1)])):
@@ -857,7 +857,7 @@ def test_a_drawn_line_starts_after_what_is_kept_and_only_of_a_thing_of_its_own(p
 
 def test_a_things_hook_that_answers_nothing_is_an_add_on_that_is_not_there(placing, monkeypatch):
     _hass, a, _sensors, _points = placing
-    monkeypatch.setitem(sextant._engine.hooks["things"], ADDON_VACUUMS, lambda layout: None)
+    monkeypatch.setitem(pitterpatter._engine.hooks["things"], ADDON_VACUUMS, lambda layout: None)
     assert a.placed(ADDON_VACUUMS) == {}
     with pytest.raises(ValueError, match="places now"):
         _place(a)
@@ -875,7 +875,7 @@ def test_an_add_on_that_is_not_running_stops_no_clean_up(placing):
     """Unknown things hold back every deletion in the house; the vacuums are in the layout all the same."""
     hass, _a, _sensors, _points = placing
     hass.data[api.REGISTERED]["hooks"].clear()
-    sextant._sync_addons(hass)
+    pitterpatter._sync_addons(hass)
     layout = storage.get_layout(hass)
     layout["robots"]["vacuum.rocky"]["fit"] = {"transform": {"scale": 1}}
-    assert hooks.things(sextant._engine.hooks, layout) == {"vacuum_rocky": True, "vacuum_dusty": False}
+    assert hooks.things(pitterpatter._engine.hooks, layout) == {"vacuum_rocky": True, "vacuum_dusty": False}

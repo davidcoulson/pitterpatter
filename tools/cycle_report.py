@@ -2,7 +2,7 @@
 
     cycle_report.py <recording> <run output> [--kept <folder>] [--ids] [--json]
 
-The house's side is the recording's `pub` lines: every state Sextant's entities took while it was recorded. The two
+The house's side is the recording's `pub` lines: every state PitterPatter's entities took while it was recorded. The two
 sides are held against each other at the end of every cycle, by state (attributes are not compared), for the entities
 both sides have. A run that stopped early is compared as far as it went, and one that was started again in the middle
 (cycle_run.py --from) from there on. What was not compared is said, and so is what the recording has lost.
@@ -41,7 +41,7 @@ from pathlib import Path
 from cycle_run import HERE, NOT_PLAYED, Refused, _own_cycle_log, damaged, untapped_kind
 
 KINDS = ("room", "floor", "spot")
-_THING = re.compile(rf"sensor\.(.+)_sextant_({'|'.join(KINDS)})")
+_THING = re.compile(rf"sensor\.(.+)_pitterpatter_({'|'.join(KINDS)})")
 # Seconds within which a change to the same state on the other side is the same change.
 PAIRED = 120.0
 # The kinds of line for a question the recording did not answer for that tick, and what the report calls them.
@@ -307,10 +307,10 @@ def _agreement(found: dict, ids: bool) -> dict:
 
 def _rules(kept: str) -> dict:
     """How many rows of the engine's election log carried each value of the fields that name a rule."""
-    spec = importlib.util.spec_from_file_location("election_log_of_the_report", HERE.parent / "custom_components" / "sextant" / "election_log.py")
+    spec = importlib.util.spec_from_file_location("election_log_of_the_report", HERE.parent / "custom_components" / "pitterpatter" / "election_log.py")
     log = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(log)
-    if not os.path.isdir(folder := os.path.join(kept, ".cache", "sextant", log.LOG_DIRNAME)):
+    if not os.path.isdir(folder := os.path.join(kept, ".cache", "pitterpatter", log.LOG_DIRNAME)):
         raise Refused("--kept: there is no election log in that folder. The recorded house had it switched off, or this is not what cycle_run.py --keep left")
     rows, fields = 0, {field: Counter() for field in log.KEEP if field in RULES}
     for row in log.iter_rows(folder):
@@ -364,7 +364,7 @@ def _report(reader, run, kept: str | None, ids: bool) -> dict:
     return {"complete": complete, "last_tick": last, "damage": damage, "unknown": unknown, **found, **agreement, "errors": dict(errors.most_common()),
             "untapped": dict(sorted(untapped.items(), key=lambda item: -(item[1]["asks"] or 0))),
             "rules": _rules(kept) if kept else None,
-            "sextant": reader.header.get("sextant"),
+            "pitterpatter": reader.header.get("pitterpatter"),
             "versions": {name: [reader.header.get(name), version] for name, version in here.items()}}
 
 
@@ -420,7 +420,7 @@ def _text(out: dict, ids: bool):
         for thing, (alike, of) in out["ids"]["things"][kind].items() if ids else ():
             yield f"    {thing}: {_percent(alike, of)}"
     entities = out["entities"]
-    yield "All of Sextant's entities that both sides have:"
+    yield "All of PitterPatter's entities that both sides have:"
     yield f"  all {entities['all']['entities']}: {_percent(entities['all']['alike'], entities['all']['of'])}"
     for domain, counts in entities["domains"].items():
         yield f"    {domain} {counts['entities']}: {_percent(counts['alike'], counts['of'])}"
@@ -456,7 +456,7 @@ def _text(out: dict, ids: bool):
         yield f"Rules, by election log rows ({out['rules']['rows']:,}):"
         for field, counts in out["rules"]["fields"].items():
             yield f"  {field}: {_counts(counts)}"
-    yield f"The house ran Sextant {out['sextant']}. A run of other code differs from it by design too; the run does not say which it was."
+    yield f"The house ran PitterPatter {out['pitterpatter']}. A run of other code differs from it by design too; the run does not say which it was."
     for name, (then, now) in out["versions"].items():
         yield f"{name}: {then} in the house, {now} where this report was made" + ("" if then == now else "  <- DIFFERENT")
 

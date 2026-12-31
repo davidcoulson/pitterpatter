@@ -4,7 +4,7 @@ Status: draft for David's approval. Nothing is built.
 
 ## Why
 
-When a room is wrong for a long time, the floor is usually what is wrong. A 3D model of the house looked useful in replay as a tie-breaker for the floor election (`sextant-lagstudy/3d-placement`): for pets with a still collar, the published floor later came round to the tie-breaker's floor for 11.4 hours in 42, against 3.4 hours the other way. But that compares two models with each other. Two models that agree can both be wrong, and the log holds almost no truth: one hand-made pin in those 42 hours.
+When a room is wrong for a long time, the floor is usually what is wrong. A 3D model of the house looked useful in replay as a tie-breaker for the floor election (`pitterpatter-lagstudy/3d-placement`): for pets with a still collar, the published floor later came round to the tie-breaker's floor for 11.4 hours in 42, against 3.4 hours the other way. But that compares two models with each other. Two models that agree can both be wrong, and the log holds almost no truth: one hand-made pin in those 42 hours.
 
 So the thing to build is a way to run a second model beside the live one for every thing and to collect what was really true, at the moments it matters.
 
@@ -32,7 +32,7 @@ So the thing to build is a way to run a second model beside the live one for eve
 ## Approaches considered
 
 1. **Offline only.** Keep replaying the election log each day with any candidate model. The log already holds every input, and the replay reproduces the published floor in 99.8 to 100 % of cycles. Cheapest, no risk to the house. But it cannot ask anyone where the cat is at the moment the models disagree, and without that there is no truth to score against. Stays as the acceptance check, not the product.
-2. **An add-on (Sextant: Lab) through hooks.** Keeps the core small. But the model needs every proxy's raw reading, the floor scores and the election's own functions and state, and the add-on interface passes none of them. It would need three new hooks whose only user is this.
+2. **An add-on (PitterPatter: Lab) through hooks.** Keeps the core small. But the model needs every proxy's raw reading, the floor scores and the election's own functions and state, and the add-on interface passes none of them. It would need three new hooks whose only user is this.
 3. **A shadow inside the core, off by default (chosen).** The core already has the readings in hand each cycle and the election as plain functions on a state object, so a second election on a second state is small. One setting turns it on.
 
 ## Design
@@ -52,14 +52,14 @@ So the thing to build is a way to run a second model beside the live one for eve
 **What it gives out.**
 - Election log: a `shadow` field per row (floor, room, cords, spot, costs), so the day can still be replayed and checked.
 - Two sensors for each thing of the chosen classes (`shadow_classes`: cat, dog, phone, watch and robot by default): the raw 3D floor (lowest cost this cycle) and the tie-breaker floor (the shadow's elected one), written when they change. The raw one is made disabled in the entity registry (up to 2,800 writes a day for a thing) and is enabled by hand for the things to watch; its floor is in the election log either way. A thing of another class has no shadow at all. The shadow's room is in the election log only. (First built as attributes of the location sensor; they doubled its writes.)
-- An event, `sextant_shadow_disagrees`, once per spell when the two floors have differed for five minutes: thing, both floors, both rooms.
-- A service, `sextant.shadow_answer` (thing, `published` / `shadow` / `neither`), which stores the answer with what both said at the time.
+- An event, `pitterpatter_shadow_disagrees`, once per spell when the two floors have differed for five minutes: thing, both floors, both rooms.
+- A service, `pitterpatter.shadow_answer` (thing, `published` / `shadow` / `neither`), which stores the answer with what both said at the time.
 - Saving a truth pin stores an answer by itself: the pin's floor against both.
 - A diagnostic sensor with the counts, there while the shadow is on: asked, published right, shadow right, neither; what barometers answered apart.
 
-**The barometer** (`barometer.py`, added 30 December). A phone's pressure sensor (`thing_pressure_entity`) less one indoor sensor that never moves (tuning `pressure_reference`) less a learned offset is level with a floor, or with none. Rules measured in `sextant-lagstudy/fresh-look/baro_score.py`: 11.8 Pa a metre, readings at most 180 s old, within 10 Pa, settled 30 s. The offset is named once by the published floors (an hour of samples, two floors more than 20 Pa apart, 80 % agreeing) and follows the clusters after that; only a full day of samples can name it anew; it is stored with the answers. It gives a third sensor and a `baro` field in the election log, and runs without the shadow, as it needs none of it. When the two floors have differed for five minutes and the barometer is settled on one of them, it answers (source `barometer`) and nobody is asked.
+**The barometer** (`barometer.py`, added 30 December). A phone's pressure sensor (`thing_pressure_entity`) less one indoor sensor that never moves (tuning `pressure_reference`) less a learned offset is level with a floor, or with none. Rules measured in `pitterpatter-lagstudy/fresh-look/baro_score.py`: 11.8 Pa a metre, readings at most 180 s old, within 10 Pa, settled 30 s. The offset is named once by the published floors (an hour of samples, two floors more than 20 Pa apart, 80 % agreeing) and follows the clusters after that; only a full day of samples can name it anew; it is stored with the answers. It gives a third sensor and a `baro` field in the election log, and runs without the shadow, as it needs none of it. When the two floors have differed for five minutes and the barometer is settled on one of them, it answers (source `barometer`) and nobody is asked.
 
-**Asking.** The question itself is a Home Assistant automation, not Sextant: on the event, an actionable notification to whoever is home ("Fry: Foyer or Catwalk?"), at most one per thing per hour and none at night. The buttons call the service. Set up on the box after install.
+**Asking.** The question itself is a Home Assistant automation, not PitterPatter: on the event, an actionable notification to whoever is home ("Fry: Foyer or Catwalk?"), at most one per thing per hour and none at night. The buttons call the service. Set up on the box after install.
 
 ## Checks before merge
 
@@ -74,4 +74,4 @@ Where exactly the second election is called in `FLOOR_STEPS`, how the hourly rel
 
 ## Open
 
-- Whether a better approach than the 3D model should fill the slot first: the fresh-look session's findings (`sextant-lagstudy/fresh-look/findings.md`) decide.
+- Whether a better approach than the 3D model should fill the slot first: the fresh-look session's findings (`pitterpatter-lagstudy/fresh-look/findings.md`) decide.

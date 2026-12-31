@@ -1,8 +1,8 @@
-// Who gets a heading in the Live page's list (sextant-groups.js personGroups).
+// Who gets a heading in the Live page's list (pitterpatter-groups.js personGroups).
 // Run: node --test tests/frontend
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { personGroups } from "../../custom_components/sextant/frontend/sextant-groups.js";
+import { personGroups } from "../../custom_components/pitterpatter/frontend/pitterpatter-groups.js";
 
 const row = (ent) => ({ ent });
 const rows = ["mika_phone", "emilie_watch", "spirit_tag", "suky_tag", "wallet", "vacuum"].map(row);
@@ -50,7 +50,7 @@ test("an owner that is not a person entity does not group", () => {
 });
 
 test("a pet's battery badge: icon by the nearest ten, tone by band", async () => {
-  const { petBattery } = await import("../../custom_components/sextant/frontend/sextant-groups.js");
+  const { petBattery } = await import("../../custom_components/pitterpatter/frontend/pitterpatter-groups.js");
   assert.deepEqual(petBattery(null), { icon: "mdi:battery-unknown", tone: "none" });
   assert.deepEqual(petBattery(100), { icon: "mdi:battery", tone: "ok" });
   assert.deepEqual(petBattery(51), { icon: "mdi:battery-50", tone: "ok" });

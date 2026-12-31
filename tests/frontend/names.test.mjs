@@ -1,7 +1,7 @@
-// New rooms and spots get a name no other shape has (sextant-shapes.js). Run: node --test tests/frontend/*.test.mjs
+// New rooms and spots get a name no other shape has (pitterpatter-shapes.js). Run: node --test tests/frontend/*.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { freeName, sameName, slugTwin } from "../../custom_components/sextant/frontend/sextant-shapes.js";
+import { freeName, sameName, slugTwin } from "../../custom_components/pitterpatter/frontend/pitterpatter-shapes.js";
 
 test("a new shape takes the first free number, not the count plus one", () => {
   assert.equal(freeName("Room", []), "Room 1");

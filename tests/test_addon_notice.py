@@ -5,15 +5,15 @@ from pathlib import Path
 
 import pytest
 
-import sextant
+import pitterpatter
 from homeassistant.core import CoreState
 from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange, ConfigEntryState
-from sextant.const import ADDON_CALIBRATION, ADDON_NAMES, ADDON_TOYBOX, FAMILY
+from pitterpatter.const import ADDON_CALIBRATION, ADDON_NAMES, ADDON_TOYBOX, FAMILY
 
 from test_requires import house, issues  # noqa: F401 - house is a fixture
 from test_setup import run
 
-NOTICE = ("sextant", f"addon_not_running_{ADDON_TOYBOX}")
+NOTICE = ("pitterpatter", f"addon_not_running_{ADDON_TOYBOX}")
 
 
 def _with_addon(house, monkeypatch, domain):  # noqa: F811
@@ -29,7 +29,7 @@ def _with_addon(house, monkeypatch, domain):  # noqa: F811
     async def custom_components(hass):
         return house.installed
 
-    monkeypatch.setattr(sextant, "async_get_custom_components", custom_components)
+    monkeypatch.setattr(pitterpatter, "async_get_custom_components", custom_components)
     return house
 
 
@@ -39,7 +39,7 @@ def toybox(house, monkeypatch):  # noqa: F811
 
 
 def _start(house):  # noqa: F811
-    run(sextant.async_setup_entry(house.hass, house.entry))
+    run(pitterpatter.async_setup_entry(house.hass, house.entry))
     return issues(house.hass).get(NOTICE)
 
 
@@ -48,7 +48,7 @@ def _to(house, state, *, change="UPDATED", entry=None, **fields):  # noqa: F811
     entry = entry or house.addons[0]
     entry.state = ConfigEntryState[state]
     vars(entry).update(fields)
-    sextant.async_dispatcher_send(house.hass, SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange[change], entry)
+    pitterpatter.async_dispatcher_send(house.hass, SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange[change], entry)
     return issues(house.hass).get(NOTICE)
 
 
@@ -82,7 +82,7 @@ def test_an_add_on_whose_files_are_gone(toybox):
     notice = _start(toybox)
     assert notice["severity"] == "warning" and notice["is_fixable"] is False
     assert notice["translation_key"] == "addon_files_missing", "to install it again first"
-    assert notice["translation_placeholders"] == {"name": "Sextant: Pets Toybox"}
+    assert notice["translation_placeholders"] == {"name": "PitterPatter: Pets Toybox"}
 
 
 def test_one_that_waited_for_the_core_gets_its_next_try(toybox):
@@ -109,7 +109,7 @@ def test_one_not_loaded_once_home_assistant_has_started(toybox, components, rais
 
 
 def test_a_core_set_up_after_home_assistant_started_says_at_once_that_the_code_did_not_load(toybox):
-    """A reload of Sextant: no start is coming to say it, and the add-on's entry changes no state."""
+    """A reload of PitterPatter: no start is coming to say it, and the add-on's entry changes no state."""
     toybox.addons[0].state = ConfigEntryState.NOT_LOADED
     toybox.hass.config.components = set()
     assert toybox.hass.state is CoreState.running
@@ -174,17 +174,17 @@ def test_one_running_entry_is_enough(toybox):
 def test_a_calibration_entry_that_is_not_running_gets_the_core_s_notice(house, monkeypatch):  # noqa: F811
     _with_addon(house, monkeypatch, ADDON_CALIBRATION).addons[0].state = ConfigEntryState.SETUP_ERROR
     assert _start(house) is None, "the Toybox has no entry"
-    notice = issues(house.hass)["sextant", "addon_not_running_sextant_calibration"]
-    assert notice["translation_placeholders"] == {"name": "Sextant: Calibration"}
+    notice = issues(house.hass)["pitterpatter", "addon_not_running_pitterpatter_calibration"]
+    assert notice["translation_placeholders"] == {"name": "PitterPatter: Calibration"}
 
 
 def test_the_text_and_the_names():
-    root = Path(sextant.__file__).parent
+    root = Path(pitterpatter.__file__).parent
     texts = json.loads((root / "translations/en.json").read_text(encoding="utf-8"))["issues"]
     for key in ("addon_not_running", "addon_files_missing"):
         texts[key]["title"].format(name=""), texts[key]["description"].format(name="")   # no other placeholder
-        # Sextant makes none of an add-on's sensors itself any more, so removing the entry gives none back.
-        assert "back to Sextant" not in texts[key]["description"] and "receiver" not in texts[key]["description"].lower()
+        # PitterPatter makes none of an add-on's sensors itself any more, so removing the entry gives none back.
+        assert "back to PitterPatter" not in texts[key]["description"] and "receiver" not in texts[key]["description"].lower()
         assert "stays" in texts[key]["description"]
     assert set(ADDON_NAMES) == set(FAMILY[1:])
     for domain, name in ADDON_NAMES.items():

@@ -3,7 +3,7 @@
 
 A plan drawn for a builder carries far more ink than a positioning map
 needs: a tile hatch over every floor, room names, room dimensions, a
-title block. All of it competes with what Sextant draws on top - the
+title block. All of it competes with what PitterPatter draws on top - the
 rooms you drew, the proxies, the things, the spots the Advice page
 suggests - and on a phone it wins.
 
@@ -27,7 +27,7 @@ dimension strings sit in between. So:
   a stray dimension tick - are dropped.
 
 The result is written as a new image; the original is never touched.
-Check it before pointing Sextant at it: every plan is drawn differently,
+Check it before pointing PitterPatter at it: every plan is drawn differently,
 and ``--thick`` is the knob that matters (raise it if hatch survives,
 lower it if walls break up).
 

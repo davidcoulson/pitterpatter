@@ -1,10 +1,10 @@
-"""The config flow: one Sextant entry, and an options form with the panel toggle and the update interval."""
+"""The config flow: one PitterPatter entry, and an options form with the panel toggle and the update interval."""
 import asyncio
 import types
 
-import sextant  # noqa: F401
-from sextant import config_flow as cf
-from sextant.const import DOMAIN
+import pitterpatter  # noqa: F401
+from pitterpatter import config_flow as cf
+from pitterpatter.const import DOMAIN
 
 
 def run(coro):
@@ -13,16 +13,16 @@ def run(coro):
 
 def test_user_step_creates_the_entry():
     """The manifest's single_config_entry refuses a second one (test_manifests.py)."""
-    flow = cf.SextantConfigFlow()
+    flow = cf.PitterPatterConfigFlow()
     result = run(flow.async_step_user())
-    assert result["type"] == "create_entry" and result["title"] == "Sextant" and result["data"] == {}
-    assert flow.unique_id is None and cf.SextantConfigFlow.domain == DOMAIN
+    assert result["type"] == "create_entry" and result["title"] == "PitterPatter" and result["data"] == {}
+    assert flow.unique_id is None and cf.PitterPatterConfigFlow.domain == DOMAIN
 
 
 def test_options_flow_shows_the_form_then_stores_the_choices():
     entry = types.SimpleNamespace(options={cf.OPTION_UPDATE_INTERVAL: 30})
-    flow = cf.SextantConfigFlow.async_get_options_flow(entry)
-    assert isinstance(flow, cf.SextantOptionsFlow)
+    flow = cf.PitterPatterConfigFlow.async_get_options_flow(entry)
+    assert isinstance(flow, cf.PitterPatterOptionsFlow)
     shown = run(flow.async_step_init())
     assert shown["type"] == "form" and shown["step_id"] == "init"
     saved = run(flow.async_step_init({cf.OPTION_SHOW_SIDEBAR_PANEL: False, cf.OPTION_UPDATE_INTERVAL: 5}))

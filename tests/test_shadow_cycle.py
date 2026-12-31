@@ -15,14 +15,14 @@ from test_cycle_run import _python
 
 import cycle_standin  # test_cycle_run has put tools/ on the path
 
-import sextant
+import pitterpatter
 from conftest import make_hass
-from sextant import api, barometer, election_log, shadow, storage, ws
-from sextant.const import SHADOW_ANSWERS_ENTITY_ID
+from pitterpatter import api, barometer, election_log, shadow, storage, ws
+from pitterpatter.const import SHADOW_ANSWERS_ENTITY_ID
 from test_services import _Call, _hass, run
 
 QUIETED = "No more shadow floor for"
-RAW, TIE, BAROMETER = "_sextant_raw_3d_floor", "_sextant_tie_breaker_floor", "_sextant_barometer_floor"
+RAW, TIE, BAROMETER = "_pitterpatter_raw_3d_floor", "_pitterpatter_tie_breaker_floor", "_pitterpatter_barometer_floor"
 
 
 class _Upstairs:
@@ -172,7 +172,7 @@ def _without_fit(lines, off):
     kept, last, fits, written = [], {}, {}, {(line["i"], line["e"]) for line in off}
     for line in lines:
         rest, fit = ({k: v for k, v in line[SAID].items() if (k in FIT) == want} for want in (False, True))
-        said = line.get("state"), {k: v for k, v in rest.items() if k not in sextant.NOISY_ATTRIBUTES}
+        said = line.get("state"), {k: v for k, v in rest.items() if k not in pitterpatter.NOISY_ATTRIBUTES}
         if (line["i"], line["e"]) in written:
             kept.append({**line, SAID: rest})
         else:
@@ -181,7 +181,7 @@ def _without_fit(lines, off):
     return kept
 
 
-def _fits(lines, entity_id="sensor.phone_sextant_location"):
+def _fits(lines, entity_id="sensor.phone_pitterpatter_location"):
     """What the sensor said of the model, each time that changed."""
     said = [{k: v for k, v in line[SAID].items() if k in FIT} for line in lines if line.get("k") == "state" and line["e"] == entity_id]
     return [fit for i, fit in enumerate(said) if not i or fit != said[i - 1]]
@@ -193,12 +193,12 @@ def test_the_location_sensor_says_which_model_placed_a_thing_that_is_set_to_3d(e
     for mode, why in {"off": "off", "broken": "error", "silent": "no_spot"}.items():
         assert _fits(evenings[f"{mode}-live"]["lines"])[-1] == {"fit_model": "standard", "fit_why": why}
     said = {line["e"] for line in evenings["upstairs-live"]["lines"] if line.get("k") == "state" and FIT[0] in line[SAID]}
-    assert all(e.endswith(("_sextant_location", "_sextant_person_location", "_sextant_pet_location")) for e in said)
+    assert all(e.endswith(("_pitterpatter_location", "_pitterpatter_person_location", "_pitterpatter_pet_location")) for e in said)
 
 
 def test_a_cat_beside_a_proxy_is_on_the_floor_the_3d_model_chose_and_its_spot_is_the_proxys(evenings):
     """2026-12-30: a still cat set to 3D, on the proxy by the couch, had no word of the model."""
-    for sensor in ("sensor.cat_sextant_location", "sensor.felix_sextant_pet_location"):
+    for sensor in ("sensor.cat_pitterpatter_location", "sensor.felix_pitterpatter_pet_location"):
         assert _fits(evenings["anchored-live"]["lines"], sensor)[-1] == {"fit_model": "3d", "fit_spot": "proxy"}
     row = [row for row in evenings["anchored-live"]["log"] if row["ent"] == "cat"][-1]
     assert row["model"] == "3d" and row["anchor"], "as the log had it"
@@ -209,8 +209,8 @@ def test_a_place_a_radar_gives_is_on_the_floor_the_3d_model_chose(evenings):
 
 
 def test_a_pet_that_is_outside_by_its_faint_signal_says_so_beside_the_model(evenings):
-    lines = [line for line in evenings["faint-live"]["lines"] if line.get("k") == "state" and line["e"] == "sensor.cat_sextant_location"]
-    assert {"fit_model": "3d"} in _fits(evenings["upstairs-live"]["lines"], "sensor.cat_sextant_location")
+    lines = [line for line in evenings["faint-live"]["lines"] if line.get("k") == "state" and line["e"] == "sensor.cat_pitterpatter_location"]
+    assert {"fit_model": "3d"} in _fits(evenings["upstairs-live"]["lines"], "sensor.cat_pitterpatter_location")
     outside = [line for line in lines if line.get("state") == "Outside"]
     assert outside and all(line[SAID].get("fit_spot") == "faint" for line in outside), "though a proxy anchors it"
     assert any(line[SAID].get(FIT[0]) == "3d" for line in outside)
@@ -218,7 +218,7 @@ def test_a_pet_that_is_outside_by_its_faint_signal_says_so_beside_the_model(even
 
 def test_the_faint_signal_that_put_a_dog_outside_is_remembered_until_it_is_back_or_far():
     state = types.SimpleNamespace(outside_state={})
-    said = lambda now, dist, faint, margin=2.0: (sextant._outside_election(state, "dog", dist, margin, 10, now, faint), bool(state.outside_state["dog"].get("faint")))   # noqa: E731
+    said = lambda now, dist, faint, margin=2.0: (pitterpatter._outside_election(state, "dog", dist, margin, 10, now, faint), bool(state.outside_state["dog"].get("faint")))   # noqa: E731
     said(0, 0.0, "out")
     assert said(10, 0.0, "out") == said(20, 0.0, "between") == (True, True)
     assert said(30, 0.0, "in") == (True, True), "on the way back in it is still what said Outside"
@@ -231,7 +231,7 @@ def test_the_faint_signal_that_put_a_dog_outside_is_remembered_until_it_is_back_
 
 
 def test_a_persons_location_sensor_says_the_model_of_the_thing_that_speaks_for_them(evenings):
-    robin = "sensor.robin_sextant_person_location"
+    robin = "sensor.robin_pitterpatter_person_location"
     assert _fits(evenings["upstairs"]["lines"], robin) == [{}]
     assert _fits(evenings["upstairs-live"]["lines"], robin)[-1] == {"fit_model": "3d"}
     assert _fits(evenings["silent-live"]["lines"], robin)[-1] == {"fit_model": "standard", "fit_why": "no_spot"}
@@ -279,7 +279,7 @@ def test_the_standard_models_floor_is_solved_though_it_is_not_among_the_nearest(
 def test_the_tie_breakers_sensor_stays_the_tie_breakers(evenings):
     made, live = evenings["upstairs"], evenings["upstairs-live"]
     assert _states(live["lines"], f"sensor.phone{TIE}") == _states(made["lines"], f"sensor.phone{TIE}")
-    assert _states(live["lines"], "sensor.phone_sextant_floor")[-1] == "Up"
+    assert _states(live["lines"], "sensor.phone_pitterpatter_floor")[-1] == "Up"
     assert live["card"]["phone"]["model"] == "3d" and live["card"]["phone"]["said"]["raw"] == {"floor": "Up", "room": "Bedroom"}
 
 
@@ -287,15 +287,15 @@ def test_the_tie_breakers_sensor_stays_the_tie_breakers(evenings):
 
 @pytest.fixture
 def runner(monkeypatch):
-    now = sextant.time.time()
-    monkeypatch.setattr(sextant.time, "time", lambda: now)   # an answer is to what was said lately
+    now = pitterpatter.time.time()
+    monkeypatch.setattr(pitterpatter.time, "time", lambda: now)   # an answer is to what was said lately
     fresh = shadow.Shadow()
-    monkeypatch.setattr(sextant, "_shadow_floor", fresh)
+    monkeypatch.setattr(pitterpatter, "_shadow_floor", fresh)
     return fresh
 
 
 def _apart(runner):
-    runner.said["meg"] = {"t": sextant.time.time(), "published": {"floor": "F", "room": "Kitchen"}, "shadow": {"floor": "Up", "room": "Bedroom"}}
+    runner.said["meg"] = {"t": pitterpatter.time.time(), "published": {"floor": "F", "room": "Kitchen"}, "shadow": {"floor": "Up", "room": "Bedroom"}}
 
 
 def test_the_service_keeps_an_answer_or_says_there_was_no_question(tmp_path, runner):
@@ -312,12 +312,12 @@ def test_the_service_keeps_an_answer_or_says_there_was_no_question(tmp_path, run
 def test_the_sensor_counts(runner):
     said = {}
     hass = make_hass()
-    hass.data["sextant_sensors"] = {SHADOW_ANSWERS_ENTITY_ID: types.SimpleNamespace(
+    hass.data["pitterpatter_sensors"] = {SHADOW_ANSWERS_ENTITY_ID: types.SimpleNamespace(
         hass=hass, _state=None, _attrs={}, async_write_ha_state=lambda: said.update(n=said.get("n", 0) + 1))}
     _apart(runner)
     run(runner.answered(hass, "meg", "neither"))
     runner.show(hass)
-    sensor = hass.data["sextant_sensors"][SHADOW_ANSWERS_ENTITY_ID]
+    sensor = hass.data["pitterpatter_sensors"][SHADOW_ANSWERS_ENTITY_ID]
     assert sensor._attrs.pop("card")["answers"] == 0   # what was tapped on the dashboard card, counted apart
     assert sensor._attrs.pop("witness")["answers"] == 0   # and what the rooms' witnesses said
     assert sensor._attrs.pop("asked_where")["answers"] == 0   # and what was answered to an automation
@@ -345,11 +345,11 @@ def test_saving_a_pin_is_an_answer_and_deleting_it_takes_the_answer_back(tmp_pat
             raise RuntimeError("no references")
 
     monkeypatch.setattr(ws, "save_truth", moved_on)
-    monkeypatch.setattr(sextant, "_replace_truth_marks", worked_out)
+    monkeypatch.setattr(pitterpatter, "_replace_truth_marks", worked_out)
     sent = []
     connection = types.SimpleNamespace(send_result=lambda _id, answer: sent.append(answer), send_error=lambda *a: sent.append(a))
     _apart(runner)
-    pin = {"id": 1, "type": "sextant/truth/mark", "entity": "meg", "floor": "Up", "x": 1.0, "y": 1.0, "window_secs": 60.0}
+    pin = {"id": 1, "type": "pitterpatter/truth/mark", "entity": "meg", "floor": "Up", "x": 1.0, "y": 1.0, "window_secs": 60.0}
     with pytest.raises(RuntimeError) if fails else contextlib.nullcontext():
         run(ws.ws_truth_mark(hass, connection, pin))
     run(ws.ws_truth_mark(hass, connection, pin))   # sent twice: the same pin
@@ -357,11 +357,11 @@ def test_saving_a_pin_is_an_answer_and_deleting_it_takes_the_answer_back(tmp_pat
     with pytest.raises(RuntimeError) if fails else contextlib.nullcontext():
         run(ws.ws_truth_delete(hass, connection, {"id": 2, "mark_id": sent[0]["mark"]["id"]}))
     assert runner.answers.counts()["shadow_right"] == 0
-    sextant._set_truth_marks([])
+    pitterpatter._set_truth_marks([])
 
 
 def test_a_pets_location_sensor_says_the_model_of_its_collar(evenings):
-    collar, felix = (_fits(evenings["pet-live"]["lines"], f"sensor.{e}") for e in ("cat_sextant_location", "felix_sextant_pet_location"))
+    collar, felix = (_fits(evenings["pet-live"]["lines"], f"sensor.{e}") for e in ("cat_pitterpatter_location", "felix_pitterpatter_pet_location"))
     assert collar[-1] == felix[-1] == {"fit_model": "3d"}
 
 
@@ -399,33 +399,33 @@ if __name__ == "__main__":   # test_shadow_cycle.py <folder> <mode>: the evening
 
         cycle_standin._add = _add_enabled
     if mode == "narrow":   # one floor is solved beside the incumbent's: F at first, then Up
-        sextant.FLOOR_CANDIDATES, ranked, asked = 1, sextant.extract_candidate_floors, []
+        pitterpatter.FLOOR_CANDIDATES, ranked, asked = 1, pitterpatter.extract_candidate_floors, []
 
         def _ranked(*a):
             asked.append(a)
             return sorted(ranked(*a), key=lambda c: (c["name"] == "F") == (len(asked) > 10))
 
-        sextant.extract_candidate_floors = _ranked
+        pitterpatter.extract_candidate_floors = _ranked
     if mode in ("anchored", "radar", "faint"):   # a radar and a faint signal say more than the proxy
-        sextant._elect_anchor = lambda *_a, **_kw: {"slug": "p", "x": 300.0, "y": 200.0}
+        pitterpatter._elect_anchor = lambda *_a, **_kw: {"slug": "p", "x": 300.0, "y": 200.0}
     if mode == "radar":
-        sextant.hooks.adjusted_fix = lambda *_a, **_kw: {"cords": (300.0, 200.0), "by": "r", "conf": 0.9}
+        pitterpatter.hooks.adjusted_fix = lambda *_a, **_kw: {"cords": (300.0, 200.0), "by": "r", "conf": 0.9}
     if mode == "faint":
-        sextant._ground_floor = lambda *_a: True
-        pets = sextant._pets
-        sextant._pets = lambda engine: types.SimpleNamespace(**{name: getattr(pets(engine), name) for name in api.PET_CALLS} | {"outside": lambda *_a: "out"})
+        pitterpatter._ground_floor = lambda *_a: True
+        pets = pitterpatter._pets
+        pitterpatter._pets = lambda engine: types.SimpleNamespace(**{name: getattr(pets(engine), name) for name in api.PET_CALLS} | {"outside": lambda *_a: "out"})
     if mode in ("upstairs", "narrow", "enabled", "broken", "silent", "anchored", "radar", "pet"):
         shadow.MODELS["3d"] = lambda *_a, **_kw: _Upstairs(mode)
-    if mode == "barometer":   # a phone upstairs, whatever Sextant says
-        barometer._reading = lambda _hass, entity_id: (100000.0 + (40 - 11.8 * 3 if entity_id == "sensor.phone" else 0), sextant.time.time())
-        sextant._shadow_floor.barometer.load({"phone": {"offset": 40.0, "of": ["sensor.phone", "sensor.house"]}})
+    if mode == "barometer":   # a phone upstairs, whatever PitterPatter says
+        barometer._reading = lambda _hass, entity_id: (100000.0 + (40 - 11.8 * 3 if entity_id == "sensor.phone" else 0), pitterpatter.time.time())
+        pitterpatter._shadow_floor.barometer.load({"phone": {"offset": 40.0, "of": ["sensor.phone", "sensor.house"]}})
     kept, lines, order = [], [], []
-    elect_zone, place = sextant._elect_zone, shadow.Shadow.place
-    learned, learn = [], sextant._learn_range_scale
-    sextant._learn_range_scale = lambda *a: (learned.append(a), learn(*a))
+    elect_zone, place = pitterpatter._elect_zone, shadow.Shadow.place
+    learned, learn = [], pitterpatter._learn_range_scale
+    pitterpatter._learn_range_scale = lambda *a: (learned.append(a), learn(*a))
 
     def _elected(state, entity, *a, **kw):
-        order.append(["live" if state is sextant._engine else "shadow", entity, True])
+        order.append(["live" if state is pitterpatter._engine else "shadow", entity, True])
         return elect_zone(state, entity, *a, **kw)
 
     def _place(self, case, *a):
@@ -433,7 +433,7 @@ if __name__ == "__main__":   # test_shadow_cycle.py <folder> <mode>: the evening
         if self.model is not None and case.entity not in case.state.shadow:
             order.append(["without", case.entity, self.beside.zone_state.get(case.entity) is case.state.zone_state.get(case.entity)])
 
-    sextant._elect_zone, shadow.Shadow.place = _elected, _place
+    pitterpatter._elect_zone, shadow.Shadow.place = _elected, _place
     add = election_log.ElectionLog.add
     election_log.ElectionLog.add = lambda self, row, now: (kept.append(copy.deepcopy(election_log.slim(row, now))), add(self, row, now))[1]
     house = cycle_house.house
@@ -443,8 +443,8 @@ if __name__ == "__main__":   # test_shadow_cycle.py <folder> <mode>: the evening
 
     cycle_house.house = _overheard
     lived = asyncio.run(cycle_house.live_evening(folder))
-    Path(folder, "evening.json").write_text(cycle_standin.text({"runtime": lived[0], "lines": lines, "log": kept, "card": sextant._shadow_floor.feedback.now, "order": order, "learned": learned,
-        "shut_in": [state.shut_in for state in (sextant._engine, sextant._shadow_floor.beside)]}))
+    Path(folder, "evening.json").write_text(cycle_standin.text({"runtime": lived[0], "lines": lines, "log": kept, "card": pitterpatter._shadow_floor.feedback.now, "order": order, "learned": learned,
+        "shut_in": [state.shut_in for state in (pitterpatter._engine, pitterpatter._shadow_floor.beside)]}))
 
 
 def test_the_answers_are_read_after_the_elections_are_restored(monkeypatch, runner):
@@ -457,10 +457,10 @@ def test_the_answers_are_read_after_the_elections_are_restored(monkeypatch, runn
             return answer
         return step
 
-    monkeypatch.setattr(sextant, "_restore_runtime", noted("runtime"))
+    monkeypatch.setattr(pitterpatter, "_restore_runtime", noted("runtime"))
     monkeypatch.setattr(shadow, "load_shadow", noted("shadow", {}))
-    monkeypatch.setattr(sextant, "load_fp_refs", noted("refs", {}))
-    run(sextant._start_engine(make_hass()))
+    monkeypatch.setattr(pitterpatter, "load_fp_refs", noted("refs", {}))
+    run(pitterpatter._start_engine(make_hass()))
     assert order == ["refs", "runtime", "shadow"]
 
 

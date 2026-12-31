@@ -12,19 +12,19 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parent.parent
-ADDON = "sextant_pets_toybox"
+ADDON = "pitterpatter_pets_toybox"
 SOURCE = REPO / "addons" / ADDON
-ADDONS = (ADDON, "sextant_calibration", "sextant_vacuums", "sextant_lab", "sextant_radar", "sextant_wifi", "sextant_people", "sextant_people_apple",
-          "sextant_pets")
+ADDONS = (ADDON, "pitterpatter_calibration", "pitterpatter_vacuums", "pitterpatter_lab", "pitterpatter_radar", "pitterpatter_wifi", "pitterpatter_people", "pitterpatter_people_apple",
+          "pitterpatter_pets")
 
 
-def min_sextant(addon):
-    return re.search(r'^MIN_SEXTANT = "(.+)"$', (REPO / "addons" / addon / "custom_components" / addon / "const.py").read_text(), re.M)[1]
+def min_pitterpatter(addon):
+    return re.search(r'^MIN_PITTERPATTER = "(.+)"$', (REPO / "addons" / addon / "custom_components" / addon / "const.py").read_text(), re.M)[1]
 
 
-MIN_SEXTANT = min_sextant(ADDON)
+MIN_PITTERPATTER = min_pitterpatter(ADDON)
 # Never below an add-on's own minimum, which the build refuses.
-VERSION = max("2026.12.27.1", *map(min_sextant, ADDONS), key=lambda v: [int(n) for n in v.split(".")])
+VERSION = max("2026.12.27.1", *map(min_pitterpatter, ADDONS), key=lambda v: [int(n) for n in v.split(".")])
 RELEASE = REPO / ".github/workflows/release.yaml"
 PUBLISH, VALIDATE = (SOURCE / ".github/workflows" / name for name in ("publish.yaml", "validate.yaml"))   # the install repository's
 
@@ -33,13 +33,13 @@ def build(domain, version, out):
     return subprocess.run(["tools/build_addon.sh", domain, version, str(out)], cwd=REPO, capture_output=True, text=True)
 
 
-@pytest.mark.parametrize(("addon", "name"), [(ADDON, "Sextant: Pets Toybox"), ("sextant_calibration", "Sextant: Calibration"),
-                                              ("sextant_vacuums", "Sextant: Vacuums"), ("sextant_lab", "Sextant: Lab"),
-                                              ("sextant_radar", "Sextant: Radar"), ("sextant_wifi", "Sextant: Wi-Fi"),
-                                              ("sextant_people", "Sextant: People"), ("sextant_people_apple", "Sextant: Apple Devices"),
-                                              ("sextant_pets", "Sextant: Pets")])
+@pytest.mark.parametrize(("addon", "name"), [(ADDON, "PitterPatter: Pets Toybox"), ("pitterpatter_calibration", "PitterPatter: Calibration"),
+                                              ("pitterpatter_vacuums", "PitterPatter: Vacuums"), ("pitterpatter_lab", "PitterPatter: Lab"),
+                                              ("pitterpatter_radar", "PitterPatter: Radar"), ("pitterpatter_wifi", "PitterPatter: Wi-Fi"),
+                                              ("pitterpatter_people", "PitterPatter: People"), ("pitterpatter_people_apple", "PitterPatter: Apple Devices"),
+                                              ("pitterpatter_pets", "PitterPatter: Pets")])
 def test_the_built_tree_is_what_the_marketplace_needs(tmp_path, addon, name):
-    minimum = min_sextant(addon)
+    minimum = min_pitterpatter(addon)
     done = build(addon, VERSION, tmp_path / "tree")
     assert done.returncode == 0, done.stderr
     tree = tmp_path / "tree"
@@ -58,11 +58,11 @@ def test_the_built_tree_is_what_the_marketplace_needs(tmp_path, addon, name):
     assert json.loads((tree / "hacs.json").read_text()) == {
         "name": name, "zip_release": True, "filename": f"{addon}.zip", "homeassistant": "2026.10.0"}
     readme = (tree / "README.md").read_text()
-    assert f"Sextant {minimum} or later" in readme and "@MIN_SEXTANT@" not in readme
+    assert f"PitterPatter {minimum} or later" in readme and "@MIN_PITTERPATTER@" not in readme
 
 
 @pytest.mark.parametrize(("domain", "version"), [
-    ("../sextant", VERSION), ("a;b", VERSION), ("", VERSION), ("no_such_addon", VERSION), (f"{ADDON}\nx", VERSION),
+    ("../pitterpatter", VERSION), ("a;b", VERSION), ("", VERSION), ("no_such_addon", VERSION), (f"{ADDON}\nx", VERSION),
     (ADDON, "1.0$(id)"), (ADDON, "1"), (ADDON, f"v{VERSION}"), (ADDON, f"{VERSION}\nx"), (ADDON, ""),
 ])
 def test_a_domain_or_version_that_is_not_one_is_refused(tmp_path, domain, version):
@@ -73,7 +73,7 @@ def test_a_domain_or_version_that_is_not_one_is_refused(tmp_path, domain, versio
 def test_a_minimum_from_the_future_is_refused(tmp_path):
     done = build(ADDON, "2026.9.30.12", tmp_path / "tree")   # lower by number, higher as text
     assert done.returncode != 0
-    assert "2026.9.30.12" in done.stderr and MIN_SEXTANT in done.stderr
+    assert "2026.9.30.12" in done.stderr and MIN_PITTERPATTER in done.stderr
     assert not list(tmp_path.iterdir())
 
 
@@ -103,7 +103,7 @@ def test_the_workflows_are_hardened(path):
     assert "pull_request_target" not in text and "environment:" not in text
     assert "secrets" not in text   # the built-in token is github.token
     assert "\npermissions:\n  contents: read\n" in text
-    # Writing is for one job each: the one that attaches sextant.zip, and the one that publishes.
+    # Writing is for one job each: the one that attaches pitterpatter.zip, and the one that publishes.
     assert re.findall(r"^ +([\w-]+: write)\b", text, re.M) == ([] if path == VALIDATE else ["contents: write"])
     assert len(run_blocks(text)) == len(re.findall(r"[^\w-]run:", text))
     for script in run_blocks(text):
@@ -117,7 +117,7 @@ def jobs(path):
     return dict(zip(parts[1::2], parts[2::2]))
 
 
-def test_sextants_release_publishes_only_its_own_zip():
+def test_pitterpatters_release_publishes_only_its_own_zip():
     assert list(jobs(RELEASE)) == ["release-zip"]
     assert not (REPO / ".github/workflows/publish-addon.yaml").exists()
 
@@ -158,7 +158,7 @@ def test_every_addon_publishes_itself():
 @pytest.mark.parametrize("addon", ADDONS)
 def test_the_brand_images_are_the_cores(addon):
     mine, cores = ({p.name: p.read_bytes() for p in (package / "brand").glob("*")}
-                   for package in (REPO / "addons" / addon / "custom_components" / addon, REPO / "custom_components/sextant"))
+                   for package in (REPO / "addons" / addon / "custom_components" / addon, REPO / "custom_components/pitterpatter"))
     assert "icon.png" in mine and mine == cores
 
 
@@ -196,7 +196,7 @@ with (root / "gh.log").open("a") as log:
 stop = (root / "stop").read_text() if (root / "stop").exists() else ""
 mine = json.loads((root / "releases.json").read_text())
 option = lambda name: args[args.index(name) + 1] if name in args else None
-git = lambda *a: subprocess.run(["git", f"--git-dir={root}/sextant-pets-toybox.git", *a], check=True)
+git = lambda *a: subprocess.run(["git", f"--git-dir={root}/pitterpatter-pets-toybox.git", *a], check=True)
 
 def answer(data):   # through the caller's own --jq
     sys.exit(subprocess.run(["jq", "-r", option("--jq")], input=json.dumps(data), text=True).returncode)
@@ -220,7 +220,7 @@ def mark():   # left alone when the caller does not say
 
 def publish(release, target):
     release["draft"] = False
-    if not (root / "sextant-pets-toybox.git/refs/tags" / release["tag_name"]).exists():
+    if not (root / "pitterpatter-pets-toybox.git/refs/tags" / release["tag_name"]).exists():
         git("tag", release["tag_name"], target)
     save("publish")
 
@@ -245,13 +245,13 @@ elif args[:2] == ["release", "view"]:
     answer(json.loads((root / "release.json").read_text()))
 elif args[0] == "api":
     path = next(a for a in args[1:] if a.startswith("repos/"))
-    if path == "repos/davidcoulson/sextant/releases/latest":
+    if path == "repos/davidcoulson/pitterpatter/releases/latest":
         answer(json.loads((root / "latest.json").read_text()))
-    elif path.startswith("repos/davidcoulson/sextant/commits/tags/"):
-        tag = path.removeprefix("repos/davidcoulson/sextant/commits/")
-        found = subprocess.run(["git", "-C", root / "sextant", "rev-parse", f"refs/{tag}^{{commit}}"], capture_output=True, text=True)
+    elif path.startswith("repos/davidcoulson/pitterpatter/commits/tags/"):
+        tag = path.removeprefix("repos/davidcoulson/pitterpatter/commits/")
+        found = subprocess.run(["git", "-C", root / "pitterpatter", "rev-parse", f"refs/{tag}^{{commit}}"], capture_output=True, text=True)
         answer({"sha": found.stdout.strip()})
-    elif path.startswith("repos/davidcoulson/sextant-pets-toybox/releases"):
+    elif path.startswith("repos/davidcoulson/pitterpatter-pets-toybox/releases"):
         page = path.partition("per_page=")[2]
         answer(mine[::-1][:int(page)] if page else mine)
     else:
@@ -260,38 +260,38 @@ elif args[0] == "api":
 
 
 class _Publisher:
-    """The real scripts, with a local install repository, a local Sextant and a stand-in for gh."""
+    """The real scripts, with a local install repository, a local PitterPatter and a stand-in for gh."""
 
     def __init__(self, tmp_path):
-        self.root, self.remote, self.work = tmp_path, tmp_path / "sextant-pets-toybox.git", tmp_path / "work"
+        self.root, self.remote, self.work = tmp_path, tmp_path / "pitterpatter-pets-toybox.git", tmp_path / "work"
         (tmp_path / "bin").mkdir()
         (tmp_path / "bin/gh").write_text(f"#!{sys.executable}\nROOT = {str(tmp_path)!r}\n{GH}")
         self.releases([])
         (tmp_path / "bin/gh").chmod(0o755)
         (tmp_path / "gh.log").write_text("")
-        self.sextant_release()
+        self.pitterpatter_release()
         self.env = {**os.environ, "PATH": f"{tmp_path}/bin:{os.environ['PATH']}", "HOME": str(tmp_path),
                     "GIT_CONFIG_GLOBAL": str(tmp_path / "gitconfig"), "GH_TOKEN": TOKEN}
         self.env.pop("GITHUB_OUTPUT", None)
         for name, value in (("init.defaultBranch", "main"), ("user.name", "t"), ("user.email", "t@example.com"),
                             (f"url.file://{tmp_path}/.insteadOf", "https://github.com/davidcoulson/")):
             self.git("config", "--global", name, value)
-        self.sextant = tmp_path / "sextant"
-        shutil.copytree(SOURCE, self.sextant / "addons" / ADDON, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))
-        (self.sextant / "tools").mkdir()
+        self.pitterpatter = tmp_path / "pitterpatter"
+        shutil.copytree(SOURCE, self.pitterpatter / "addons" / ADDON, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))
+        (self.pitterpatter / "tools").mkdir()
         for path in ("LICENSE", "tools/build_addon.sh", "tools/publish_addon.sh"):
-            shutil.copy(REPO / path, self.sextant / path)
+            shutil.copy(REPO / path, self.pitterpatter / path)
         assert shutil.which("gh", path=self.env["PATH"]) == str(tmp_path / "bin/gh")   # never the real one
         # Old, so that these tests can use any version whatever the add-on needs today.
-        const = self.sextant / CODE / "const.py"
-        const.write_text(const.read_text().replace(f'"{MIN_SEXTANT}"', '"2026.1.1.1"'))
-        self.git("init", "-q", cwd=self.sextant)
+        const = self.pitterpatter / CODE / "const.py"
+        const.write_text(const.read_text().replace(f'"{MIN_PITTERPATTER}"', '"2026.1.1.1"'))
+        self.git("init", "-q", cwd=self.pitterpatter)
         self.change("README.md")
 
     def git(self, *args, cwd=None):
         return subprocess.run(["git", *args], cwd=cwd or self.root, env=self.env, check=True, capture_output=True, text=True).stdout.strip()
 
-    def sextant_release(self, draft=False, pre=False):
+    def pitterpatter_release(self, draft=False, pre=False):
         (self.root / "release.json").write_text(json.dumps({"isDraft": draft, "isPrerelease": pre}))
 
     def releases(self, releases=None):
@@ -304,12 +304,12 @@ class _Publisher:
         (self.root / "stop").write_text(step)
 
     def change(self, *paths):
-        """A commit in Sextant that changes these files. A comment, as one of them is the build script."""
+        """A commit in PitterPatter that changes these files. A comment, as one of them is the build script."""
         for path in paths:
-            with (self.sextant / path).open("a") as file:
+            with (self.pitterpatter / path).open("a") as file:
                 file.write("\n# changed\n")
-        self.git("add", "-A", cwd=self.sextant)
-        self.git("commit", "-qm", "change", cwd=self.sextant)
+        self.git("add", "-A", cwd=self.pitterpatter)
+        self.git("commit", "-qm", "change", cwd=self.pitterpatter)
 
     def make_install_repository(self, *tags, manifest=None, message="seed"):
         self.git("init", "-q", "--bare", str(self.remote))
@@ -338,9 +338,9 @@ class _Publisher:
         """The script as the workflow runs it: in an empty folder, on a fresh clone of the install repository."""
         shutil.rmtree(self.work, ignore_errors=True)
         self.work.mkdir()
-        self.git("clone", "-q", "https://github.com/davidcoulson/sextant-pets-toybox.git", "install", cwd=self.work)
-        args = args or [self.git("rev-parse", "HEAD", cwd=self.sextant)]   # a real publish names the approved commit
-        done = subprocess.run([str(self.sextant / "tools/publish_addon.sh"), ADDON, ref, "install", *args], cwd=self.work,
+        self.git("clone", "-q", "https://github.com/davidcoulson/pitterpatter-pets-toybox.git", "install", cwd=self.work)
+        args = args or [self.git("rev-parse", "HEAD", cwd=self.pitterpatter)]   # a real publish names the approved commit
+        done = subprocess.run([str(self.pitterpatter / "tools/publish_addon.sh"), ADDON, ref, "install", *args], cwd=self.work,
                               env={**self.env, **env}, capture_output=True, text=True)
         assert TOKEN not in done.stdout + done.stderr + (self.root / "gh.log").read_text()
         return done
@@ -354,12 +354,12 @@ class _Publisher:
         self.git("push", "-q", cwd=self.root / "by-hand")
 
     def publish(self, version, **env):
-        """A Sextant release of this version, and then the real publish of it."""
-        if version not in self.git("tag", cwd=self.sextant).split():
-            self.git("tag", version, cwd=self.sextant)
-        self.git("checkout", "-q", version, cwd=self.sextant)
+        """A PitterPatter release of this version, and then the real publish of it."""
+        if version not in self.git("tag", cwd=self.pitterpatter).split():
+            self.git("tag", version, cwd=self.pitterpatter)
+        self.git("checkout", "-q", version, cwd=self.pitterpatter)
         done = self.script(version, **env)
-        self.git("checkout", "-q", "-", cwd=self.sextant)
+        self.git("checkout", "-q", "-", cwd=self.pitterpatter)
         return done
 
     def choose(self, ref, dry_run="false"):
@@ -367,7 +367,7 @@ class _Publisher:
         output = self.root / "output"
         output.write_text("")
         done = subprocess.run(["bash", "-e", "-c", run_blocks(PUBLISH.read_text())[0]], cwd=self.root, capture_output=True, text=True,
-                              env={**self.env, "REF": ref, "DRY_RUN": dry_run, "GITHUB_REPOSITORY": "davidcoulson/sextant-pets-toybox",
+                              env={**self.env, "REF": ref, "DRY_RUN": dry_run, "GITHUB_REPOSITORY": "davidcoulson/pitterpatter-pets-toybox",
                                    "GITHUB_OUTPUT": str(output)})
         return done, output.read_text()
 
@@ -384,7 +384,7 @@ class _Publisher:
 
     def built(self):
         """What a publish must leave in the install repository."""
-        code = self.git("ls-files", "custom_components", cwd=self.sextant / "addons" / ADDON).splitlines()
+        code = self.git("ls-files", "custom_components", cwd=self.pitterpatter / "addons" / ADDON).splitlines()
         return sorted([".github/workflows/kept.yaml", "LICENSE", "README.md", "hacs.json", *code])
 
 
@@ -427,10 +427,10 @@ def test_a_manifest_without_a_version_stops_nothing(publisher):
 def test_a_publish_names_the_commit_it_was_built_from(publisher):
     publisher.make_install_repository()
     output = publisher.root / "output"
-    publisher.git("tag", "2026.12.10.1", cwd=publisher.sextant)
+    publisher.git("tag", "2026.12.10.1", cwd=publisher.pitterpatter)
     assert publisher.script("2026.12.10.1", GITHUB_OUTPUT=str(output)).returncode == 0
     made = publisher.git("log", "-1", "--format=%s|%(trailers:key=Source-Commit,valueonly,separator=)|%an <%ae>", cwd=publisher.remote)
-    assert made == (f"Sextant 2026.12.10.1|{publisher.git('rev-parse', 'HEAD', cwd=publisher.sextant)}"
+    assert made == (f"PitterPatter 2026.12.10.1|{publisher.git('rev-parse', 'HEAD', cwd=publisher.pitterpatter)}"
                     "|github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>")
     # The workflow validates this commit.
     assert output.read_text() == f"commit={publisher.git('rev-parse', 'HEAD', cwd=publisher.remote)}\n"
@@ -501,7 +501,7 @@ def test_a_change_reverted_after_an_interrupted_publish_does_not_stay(publisher,
     """The add-on equals its last release again, but main holds what was pushed between."""
     publisher.make_install_repository()
     assert publisher.publish("2026.12.1.1").returncode == 0
-    code = publisher.sextant / CODE / "const.py"
+    code = publisher.pitterpatter / CODE / "const.py"
     before = code.read_text()
     publisher.change(f"{CODE}/const.py")
     interrupted(publisher, "2026.12.2.1", step)
@@ -514,7 +514,7 @@ def test_a_change_reverted_after_an_interrupted_publish_does_not_stay(publisher,
 
 def test_an_interrupted_publish_is_not_overtaken_by_an_older_one(publisher):
     publisher.make_install_repository("2026.12.8.1")
-    publisher.git("tag", "2026.12.9.1", cwd=publisher.sextant)
+    publisher.git("tag", "2026.12.9.1", cwd=publisher.pitterpatter)
     publisher.change(f"{CODE}/const.py")
     interrupted(publisher, "2026.12.10.1", "push")
     before = publisher.state()
@@ -564,10 +564,10 @@ def test_only_a_changed_add_on_is_published(publisher):
 def test_an_add_on_published_from_elsewhere_is_published_again(publisher):
     """Its recorded commit is not one the release was made from: no comparison says what is in it."""
     publisher.make_install_repository()
-    publisher.git("switch", "-qc", "side", cwd=publisher.sextant)
+    publisher.git("switch", "-qc", "side", cwd=publisher.pitterpatter)
     publisher.change("README.md")
     assert publisher.publish("2026.12.1.1").returncode == 0
-    publisher.git("switch", "-q", "main", cwd=publisher.sextant)
+    publisher.git("switch", "-q", "main", cwd=publisher.pitterpatter)
     assert publisher.publish("2026.12.2.1").returncode == 0
     assert publisher.released() == ["2026.12.1.1", "2026.12.2.1"]
 
@@ -579,22 +579,22 @@ def refused(publisher, done, reason):
 
 def test_only_a_published_release_is_published(publisher):
     publisher.make_install_repository()
-    commit = publisher.git("rev-parse", "HEAD", cwd=publisher.sextant)
+    commit = publisher.git("rev-parse", "HEAD", cwd=publisher.pitterpatter)
     for ref in ("main", commit, "v2026.12.1.1", "2026.12.1", "3.4.1", "2026.012.1.1", "2026.12.01.1", "2026.12.1.01"):
-        refused(publisher, publisher.script(ref), "Only a Sextant release tag")
-    publisher.git("branch", "2026.12.1.1", cwd=publisher.sextant)   # it looks like a tag
+        refused(publisher, publisher.script(ref), "Only a PitterPatter release tag")
+    publisher.git("branch", "2026.12.1.1", cwd=publisher.pitterpatter)   # it looks like a tag
     refused(publisher, publisher.script("2026.12.1.1"), "is not at the tag 2026.12.1.1")
-    publisher.git("tag", "2026.12.2.1", cwd=publisher.sextant)
+    publisher.git("tag", "2026.12.2.1", cwd=publisher.pitterpatter)
     for pre in (False, True):
-        publisher.sextant_release(draft=True, pre=pre)
-        refused(publisher, publisher.script("2026.12.2.1"), "not a published Sextant release")
+        publisher.pitterpatter_release(draft=True, pre=pre)
+        refused(publisher, publisher.script("2026.12.2.1"), "not a published PitterPatter release")
     (publisher.root / "release.json").unlink()   # a tag that was never released
-    refused(publisher, publisher.script("2026.12.2.1"), "not a published Sextant release")
-    publisher.sextant_release()
-    with (publisher.sextant / "LICENSE").open("a") as file:
+    refused(publisher, publisher.script("2026.12.2.1"), "not a published PitterPatter release")
+    publisher.pitterpatter_release()
+    with (publisher.pitterpatter / "LICENSE").open("a") as file:
         file.write("edited")
     refused(publisher, publisher.script("2026.12.2.1"), "uncommitted changes")
-    publisher.git("checkout", "-q", "--", ".", cwd=publisher.sextant)
+    publisher.git("checkout", "-q", "--", ".", cwd=publisher.pitterpatter)
     publisher.change("README.md")   # the checkout has moved on from the tag
     refused(publisher, publisher.script("2026.12.2.1"), "is not at the tag 2026.12.2.1")
 
@@ -608,7 +608,7 @@ def after_a_full_release(publisher):
 
 def test_a_pre_release_is_published_as_one(publisher):
     after_a_full_release(publisher)
-    publisher.sextant_release(pre=True)
+    publisher.pitterpatter_release(pre=True)
     done = publisher.publish("2026.12.2.1")
     assert done.returncode == 0, done.stderr
     assert publisher.released() == ["2026.12.1.1", "2026.12.2.1"] and publisher.pre() == ["2026.12.2.1"]
@@ -619,7 +619,7 @@ def test_a_pre_release_leaves_what_a_full_one_published(publisher):
     publisher.make_install_repository()
     assert publisher.publish("2026.12.1.1").returncode == 0
     publisher.change("README.md")
-    publisher.sextant_release(pre=True)
+    publisher.pitterpatter_release(pre=True)
     assert publisher.publish("2026.12.2.1").returncode == 0
     assert publisher.released() == ["2026.12.1.1"] and publisher.pre() == []
 
@@ -630,9 +630,9 @@ def test_a_pre_release_needs_a_full_one_the_marketplace_sees(publisher, before):
     """Without one among the newest 30 releases the Marketplace gives everybody the main branch."""
     publisher.make_install_repository()
     publisher.releases([{"tag_name": tag, "draft": False, "prerelease": pre, "assets": []} for tag, pre in before])
-    publisher.sextant_release(pre=True)
+    publisher.pitterpatter_release(pre=True)
     refused(publisher, publisher.publish("2026.12.2.1"), "has no full release")
-    publisher.sextant_release()   # a full one goes there as ever
+    publisher.pitterpatter_release()   # a full one goes there as ever
     assert publisher.publish("2026.12.2.1").returncode == 0
     assert publisher.released() == ["2026.12.2.1"] and "2026.12.2.1" not in publisher.pre()
 
@@ -642,7 +642,7 @@ def with_the_full_one_at(publisher, place):
     publisher.make_install_repository()
     zipped = [{"name": f"{ADDON}.zip", "state": "uploaded"}]
     publisher.releases([{"tag_name": f"2026.12.1.{n}", "draft": False, "prerelease": n > 1, "assets": zipped} for n in range(1, place + 1)])
-    publisher.sextant_release(pre=True)
+    publisher.pitterpatter_release(pre=True)
 
 
 @pytest.mark.parametrize("later", [False, True], ids=["the same release", "a later release"])
@@ -675,12 +675,12 @@ def test_a_pre_release_never_takes_the_full_ones_place(publisher, new):
 def test_a_full_release_makes_the_pre_release_with_the_same_add_on_full(publisher, version):
     """Else people on full releases would never be offered it: there is nothing new to publish."""
     after_a_full_release(publisher)
-    publisher.sextant_release(pre=True)
+    publisher.pitterpatter_release(pre=True)
     assert publisher.publish("2026.12.2.1").returncode == 0
     before = publisher.state()
     if version != "2026.12.2.1":
         publisher.change("README.md")
-    publisher.sextant_release()
+    publisher.pitterpatter_release()
     done = publisher.publish(version)
     assert done.returncode == 0, done.stderr
     assert publisher.released() == ["2026.12.1.1", "2026.12.2.1"] and publisher.pre() == []
@@ -691,9 +691,9 @@ def test_a_full_release_makes_the_pre_release_with_the_same_add_on_full(publishe
 @pytest.mark.parametrize("step", STEPS)
 def test_an_interrupted_pre_release_is_finished(publisher, step, full):
     after_a_full_release(publisher)
-    publisher.sextant_release(pre=True)
+    publisher.pitterpatter_release(pre=True)
     interrupted(publisher, "2026.12.2.1", step)
-    publisher.sextant_release(pre=not full)
+    publisher.pitterpatter_release(pre=not full)
     done = publisher.publish("2026.12.2.1")
     assert done.returncode == 0, done.stderr
     complete(publisher, "2026.12.2.1", publisher.git("rev-parse", "main", cwd=publisher.remote))
@@ -703,12 +703,12 @@ def test_an_interrupted_pre_release_is_finished(publisher, step, full):
 def test_only_the_approved_commit_is_published(publisher):
     """The workflow approves in one job and publishes in another."""
     publisher.make_install_repository()
-    publisher.git("tag", "2026.12.2.1", cwd=publisher.sextant)
-    approved = publisher.git("rev-parse", "HEAD", cwd=publisher.sextant)
+    publisher.git("tag", "2026.12.2.1", cwd=publisher.pitterpatter)
+    approved = publisher.git("rev-parse", "HEAD", cwd=publisher.pitterpatter)
     publisher.change("README.md")
-    publisher.git("tag", "-f", "2026.12.2.1", cwd=publisher.sextant)   # moved, and checked out at its new place
+    publisher.git("tag", "-f", "2026.12.2.1", cwd=publisher.pitterpatter)   # moved, and checked out at its new place
     refused(publisher, publisher.script("2026.12.2.1", approved), "not at the approved commit")
-    publisher.git("checkout", "-q", approved, cwd=publisher.sextant)   # moved, and checked out where it was
+    publisher.git("checkout", "-q", approved, cwd=publisher.pitterpatter)   # moved, and checked out where it was
     refused(publisher, publisher.script("2026.12.2.1", approved), "is not at the tag 2026.12.2.1")
     for wrong in ("", "HEAD", "2026.12.2.1", approved[:12]):
         refused(publisher, publisher.script("2026.12.2.1", wrong), "usage")
@@ -716,18 +716,18 @@ def test_only_the_approved_commit_is_published(publisher):
 
 def test_a_release_without_the_script_is_named(publisher):
     """Older than this way of publishing."""
-    (publisher.root / "sextant/tools/publish_addon.sh").unlink()
+    (publisher.root / "pitterpatter/tools/publish_addon.sh").unlink()
     for script in run_blocks(PUBLISH.read_text())[1:]:
         done = subprocess.run(["bash", "-e", "-c", script], cwd=publisher.root, env={**publisher.env, "REF": "2026.12.2.1", "COMMIT": "x"},
                               capture_output=True, text=True)
         assert done.returncode == 1
-        assert done.stdout == "::error::Sextant 2026.12.2.1 predates add-on publishing: it has no tools/publish_addon.sh\n"
+        assert done.stdout == "::error::PitterPatter 2026.12.2.1 predates add-on publishing: it has no tools/publish_addon.sh\n"
 
 
 def test_an_install_checkout_with_leftovers_is_refused(publisher):
     publisher.make_install_repository()
-    publisher.git("tag", "2026.12.2.1", cwd=publisher.sextant)
-    approved = publisher.git("rev-parse", "HEAD", cwd=publisher.sextant)
+    publisher.git("tag", "2026.12.2.1", cwd=publisher.pitterpatter)
+    approved = publisher.git("rev-parse", "HEAD", cwd=publisher.pitterpatter)
     publisher.script("2026.12.2.1", "--dry-run")
     install = publisher.work / "install"
     shutil.rmtree(publisher.work / "build")
@@ -735,7 +735,7 @@ def test_an_install_checkout_with_leftovers_is_refused(publisher):
     for path in ("new", "hidden", ".github/workflows/kept.yaml"):
         (install / path).write_text("edited")
         for last in (approved, "--dry-run"):
-            done = subprocess.run([str(publisher.sextant / "tools/publish_addon.sh"), ADDON, "2026.12.2.1", "install", last],
+            done = subprocess.run([str(publisher.pitterpatter / "tools/publish_addon.sh"), ADDON, "2026.12.2.1", "install", last],
                                   cwd=publisher.work, env=publisher.env, capture_output=True, text=True)
             refused(publisher, done, "The install checkout has files of its own")
         publisher.git("checkout", "-q", "--", ".", cwd=install)
@@ -760,14 +760,14 @@ def test_a_workflow_file_that_differs_is_named(publisher):
 
 def test_a_publish_needs_its_token(publisher):
     publisher.make_install_repository()
-    publisher.git("tag", "2026.12.2.1", cwd=publisher.sextant)
+    publisher.git("tag", "2026.12.2.1", cwd=publisher.pitterpatter)
     refused(publisher, publisher.script("2026.12.2.1", GH_TOKEN=""), "GH_TOKEN")
 
 
 def test_a_dry_run_only_builds(publisher):
     publisher.make_install_repository()
-    commit = publisher.git("rev-parse", "HEAD", cwd=publisher.sextant)
-    publisher.git("tag", "2026.12.2.1", cwd=publisher.sextant)
+    commit = publisher.git("rev-parse", "HEAD", cwd=publisher.pitterpatter)
+    publisher.git("tag", "2026.12.2.1", cwd=publisher.pitterpatter)
     for ref in ("main", "feature/some-branch", commit, "2026.12.2.1"):
         done = publisher.script(ref, "--dry-run", GH_TOKEN="")
         assert done.returncode == 0, done.stderr
@@ -804,8 +804,8 @@ def test_a_hostile_ref_is_refused(publisher, ref):
 def test_a_daily_run_waits_while_a_pre_release_is_ahead(publisher):
     """The newest full release would be refused as older, every day until the next one."""
     (publisher.root / "latest.json").write_text('{"tag_name": "2026.12.9.1"}')
-    publisher.git("tag", "2026.12.9.1", cwd=publisher.sextant)
-    chosen = f"commit={publisher.git('rev-parse', 'HEAD', cwd=publisher.sextant)}\nref=2026.12.9.1\n"
+    publisher.git("tag", "2026.12.9.1", cwd=publisher.pitterpatter)
+    chosen = f"commit={publisher.git('rev-parse', 'HEAD', cwd=publisher.pitterpatter)}\nref=2026.12.9.1\n"
     full = {"tag_name": "2026.12.8.1", "prerelease": False}
     for newest, output in (("2026.12.10.1", ""), ("2026.12.9.1", chosen), ("2026.12.8.2", chosen)):
         publisher.releases([full, {"tag_name": newest, "prerelease": True}])
@@ -822,26 +822,26 @@ def test_the_workflow_chooses_the_newest_full_release(publisher):
     commits = {}
     for version in ("2026.12.4.1", "2026.12.5.1"):
         publisher.change("README.md")
-        publisher.git("tag", "-am", "a tag object", version, cwd=publisher.sextant)
-        commits[version] = publisher.git("rev-parse", "HEAD", cwd=publisher.sextant)
+        publisher.git("tag", "-am", "a tag object", version, cwd=publisher.pitterpatter)
+        commits[version] = publisher.git("rev-parse", "HEAD", cwd=publisher.pitterpatter)
     for dry_run in ("", "false"):   # empty on a schedule
         assert publisher.choose("", dry_run)[1] == f"commit={commits['2026.12.5.1']}\nref=2026.12.5.1\n"
     assert publisher.choose("", "true")[1] == "ref=2026.12.5.1\n"
     assert publisher.choose("2026.12.4.1")[1] == f"commit={commits['2026.12.4.1']}\nref=2026.12.4.1\n"
     padded = ("2026.012.4.1", "2026.12.04.1", "2026.12.4.01")   # tags that are there, but not versions as we write them
     for version in padded:
-        publisher.git("tag", version, cwd=publisher.sextant)
+        publisher.git("tag", version, cwd=publisher.pitterpatter)
     for version in ("2026.12.6.1", *padded):   # the first is no tag
         done, output = publisher.choose(version)
         assert done.returncode != 0 and output == "", version
     done, output = publisher.choose("pets-toybox")
     assert done.returncode != 0 and output == ""
     assert publisher.choose("pets-toybox", "true")[1] == "ref=pets-toybox\n"
-    publisher.sextant_release(pre=True)   # by its name alone
+    publisher.pitterpatter_release(pre=True)   # by its name alone
     assert publisher.choose("2026.12.4.1")[1] == f"commit={commits['2026.12.4.1']}\nref=2026.12.4.1\n"
-    publisher.sextant_release(draft=True)   # refused before any of its code runs
+    publisher.pitterpatter_release(draft=True)   # refused before any of its code runs
     done, output = publisher.choose("2026.12.4.1")
-    assert done.returncode != 0 and output == "" and "not a published Sextant release" in done.stdout
+    assert done.returncode != 0 and output == "" and "not a published PitterPatter release" in done.stdout
     assert publisher.choose("2026.12.4.1", "true")[1] == "ref=2026.12.4.1\n"
     (publisher.root / "latest.json").write_text('{"tag_name": "$(touch pwned)"}')
     done, output = publisher.choose("")
@@ -851,7 +851,7 @@ def test_the_workflow_chooses_the_newest_full_release(publisher):
 @pytest.mark.parametrize("trailer", ["$(touch pwned)", "`touch pwned`", "--output=pwned", "HEAD", "0" * 40, "abc1234"])
 def test_hostile_history_in_the_install_repository_is_only_text(publisher, trailer):
     tag = "v$(touch${IFS}pwned)"
-    publisher.make_install_repository("2026.12.1.1", tag, ";id", manifest="2026.12.1.1", message=f"Sextant\n\nSource-Commit: {trailer}")
+    publisher.make_install_repository("2026.12.1.1", tag, ";id", manifest="2026.12.1.1", message=f"PitterPatter\n\nSource-Commit: {trailer}")
     done = publisher.publish("2026.12.2.1")
     assert done.returncode == 0, done.stderr
     assert publisher.released() == ["2026.12.2.1"]
@@ -860,7 +860,7 @@ def test_hostile_history_in_the_install_repository_is_only_text(publisher, trail
 
 def test_a_built_tree_with_workflows_is_refused(publisher):
     publisher.make_install_repository()
-    with (publisher.sextant / "tools/build_addon.sh").open("a") as file:
+    with (publisher.pitterpatter / "tools/build_addon.sh").open("a") as file:
         file.write('\nmkdir -p "$out/.github/workflows"\n')
     publisher.change("README.md")
     refused(publisher, publisher.publish("2026.12.2.1"), "holds .github")
@@ -869,12 +869,12 @@ def test_a_built_tree_with_workflows_is_refused(publisher):
 def test_only_the_add_ons_own_repository_is_written(publisher):
     """The publish replaces every file it finds there."""
     publisher.make_install_repository()
-    publisher.git("tag", "2026.12.2.1", cwd=publisher.sextant)
-    approved = publisher.git("rev-parse", "HEAD", cwd=publisher.sextant)
-    publisher.git("remote", "add", "origin", "unset", cwd=publisher.sextant)
-    for origin in ("davidcoulson/sextant.git", "someone/sextant-pets-toybox", "davidcoulson/x-sextant-pets-toybox"):
-        publisher.git("remote", "set-url", "origin", f"https://github.com/{origin}", cwd=publisher.sextant)
-        done = subprocess.run(["tools/publish_addon.sh", ADDON, "2026.12.2.1", ".", approved], cwd=publisher.sextant, env=publisher.env,
+    publisher.git("tag", "2026.12.2.1", cwd=publisher.pitterpatter)
+    approved = publisher.git("rev-parse", "HEAD", cwd=publisher.pitterpatter)
+    publisher.git("remote", "add", "origin", "unset", cwd=publisher.pitterpatter)
+    for origin in ("davidcoulson/pitterpatter.git", "someone/pitterpatter-pets-toybox", "davidcoulson/x-pitterpatter-pets-toybox"):
+        publisher.git("remote", "set-url", "origin", f"https://github.com/{origin}", cwd=publisher.pitterpatter)
+        done = subprocess.run(["tools/publish_addon.sh", ADDON, "2026.12.2.1", ".", approved], cwd=publisher.pitterpatter, env=publisher.env,
                               capture_output=True, text=True)
-        refused(publisher, done, "not a checkout of davidcoulson/sextant-pets-toybox")
-    assert publisher.git("status", "--porcelain", cwd=publisher.sextant) == ""
+        refused(publisher, done, "not a checkout of davidcoulson/pitterpatter-pets-toybox")
+    assert publisher.git("status", "--porcelain", cwd=publisher.pitterpatter) == ""

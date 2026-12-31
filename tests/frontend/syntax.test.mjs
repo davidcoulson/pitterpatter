@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 
 // Most card files import lit and never load in these tests, so check that every one at least parses.
-const dir = fileURLToPath(new URL("../../custom_components/sextant/frontend/", import.meta.url));
+const dir = fileURLToPath(new URL("../../custom_components/pitterpatter/frontend/", import.meta.url));
 for (const f of readdirSync(dir).filter((f) => f.endsWith(".js")))
   test(`${f} parses`, () => {
     const r = spawnSync(process.execPath, ["--check", join(dir, f)], { encoding: "utf8" });

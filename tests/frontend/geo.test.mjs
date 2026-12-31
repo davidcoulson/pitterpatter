@@ -1,7 +1,7 @@
-// Property view projection (sextant-geo.js). Run: node --test tests/frontend
+// Property view projection (pitterpatter-geo.js). Run: node --test tests/frontend
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { project, unproject, metresPerPixel, houseToWorld } from "../../custom_components/sextant/frontend/sextant-geo.js";
+import { project, unproject, metresPerPixel, houseToWorld } from "../../custom_components/pitterpatter/frontend/pitterpatter-geo.js";
 
 const near = (a, b, eps) => assert.ok(Math.abs(a - b) <= eps, `${a} vs ${b}`);
 
@@ -33,7 +33,7 @@ test("rotation turns the house clockwise", () => {
 });
 
 test("a pinch zooms by the finger spread and keeps the point between the fingers still", async () => {
-  const { pinchView } = await import("../../custom_components/sextant/frontend/sextant-geo.js");
+  const { pinchView } = await import("../../custom_components/pitterpatter/frontend/pitterpatter-geo.js");
   const view = { lat: 51.5, lon: -0.1, zoom: 19 }, W = 800, H = 600;
   const mid0 = { x: 200, y: 150 };
   const v = pinchView(view, mid0, 100, mid0, 200, W, H, 15, 22);
@@ -49,7 +49,7 @@ test("a pinch zooms by the finger spread and keeps the point between the fingers
 });
 
 test("the scale bar picks the longest round length that fits", async () => {
-  const { scaleBar } = await import("../../custom_components/sextant/frontend/sextant-geo.js");
+  const { scaleBar } = await import("../../custom_components/pitterpatter/frontend/pitterpatter-geo.js");
   assert.deepEqual(scaleBar(40), { length: 2, unit: "m", label: "2 m", width: 80 });        // 5 m would be 200 px
   assert.equal(scaleBar(4).label, "20 m");
   // Zoomed far in: a smaller round length, never a bar wider than the limit.

@@ -20,6 +20,6 @@ def test_frontend_node_tests_pass():
 
 @pytest.mark.skipif(NODE is None, reason="node is not installed")
 def test_every_frontend_module_parses():
-    for path in sorted((ROOT / "custom_components" / "sextant" / "frontend").glob("sextant-*.js")):
+    for path in sorted((ROOT / "custom_components" / "pitterpatter" / "frontend").glob("pitterpatter-*.js")):
         run = subprocess.run([NODE, "--check", str(path)], capture_output=True, text=True)
         assert run.returncode == 0, f"{path.name}: {run.stderr}"

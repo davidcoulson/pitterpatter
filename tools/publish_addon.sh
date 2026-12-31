@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Publish an add-on: tools/publish_addon.sh <addon> <ref> <install checkout> <commit>|--dry-run
 # The install repository's own Publish workflow (addons/<addon>/.github/workflows/publish.yaml) runs it. This checkout
-# of Sextant must be at <ref>, with its history, and <install checkout> is the install repository's main, with its tags.
+# of PitterPatter must be at <ref>, with its history, and <install checkout> is the install repository's main, with its tags.
 # The build is left in ./build, which must not exist yet: the tree, and the zip beside it.
-# A publish is one commit pushed there and a release holding the zip. It needs GH_TOKEN, a Sextant release as <ref>, and
+# A publish is one commit pushed there and a release holding the zip. It needs GH_TOKEN, a PitterPatter release as <ref>, and
 # the commit that was approved as that release. A dry run takes any ref and needs no token: it builds and says what a
 # publish would do.
-# From a Sextant pre-release the release there is a pre-release too, until a full Sextant release has the same add-on.
+# From a PitterPatter pre-release the release there is a pre-release too, until a full PitterPatter release has the same add-on.
 # A publish can break off anywhere. Each run looks at what is there and does what is missing, so running it again is
 # always the way to finish.
 set -euo pipefail
@@ -20,7 +20,7 @@ is_last() { [ "$(printf '%s\n' "$1" "$2" | sort -V | tail -n 1)" = "$1" ]; }
 check_full_release() {
   [ "$pre" = false ] || [ "$(gh api "repos/$repo/releases?per_page=30" \
     --jq "(if any(.[]; .tag_name == \"$version\") then . else .[:29] end) | any(.[]; (.draft or .prerelease) | not)")" = true ] \
-    || fail "$repo has no full release among its newest, so everybody would get this pre-release: publish a full Sextant release there first"
+    || fail "$repo has no full release among its newest, so everybody would get this pre-release: publish a full PitterPatter release there first"
 }
 
 [[ $# -eq 4 && "$4" =~ ^([0-9a-f]{40}|--dry-run)$ ]] \
@@ -35,7 +35,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 commit="$(git -C "$root" rev-parse HEAD)"
 build="$PWD/build"
 code="custom_components/$addon"
-# The install repository belongs to whoever the add-on's manifest says owns Sextant.
+# The install repository belongs to whoever the add-on's manifest says owns PitterPatter.
 documentation="$(jq -r .documentation "$root/addons/$addon/$code/manifest.json")"
 [[ "$documentation" =~ ^https://github\.com/([A-Za-z0-9-]+)/ ]] || fail "The manifest's documentation is not on GitHub"
 repo="${BASH_REMATCH[1]}/${addon//_/-}"
@@ -53,23 +53,23 @@ else
 fi
 
 if [ -z "$dry_run" ]; then
-  [ "$version" = "$ref" ] || fail "Only a Sextant release tag can be published; try $ref with --dry-run"
+  [ "$version" = "$ref" ] || fail "Only a PitterPatter release tag can be published; try $ref with --dry-run"
   [ -n "${GH_TOKEN:-}" ] || fail "GH_TOKEN is empty"
-  [ "$commit" = "$approved" ] || fail "This checkout of Sextant is not at the approved commit"
+  [ "$commit" = "$approved" ] || fail "This checkout of PitterPatter is not at the approved commit"
   [ "$(git -C "$root" rev-parse --verify --quiet "refs/tags/$ref^{commit}")" = "$commit" ] \
-    || fail "This checkout of Sextant is not at the tag $ref"
-  git -C "$root" diff --quiet HEAD -- || fail "This checkout of Sextant has uncommitted changes"
-  case "$(gh release view "$ref" -R davidcoulson/sextant --json isDraft,isPrerelease --jq '"\(.isDraft) \(.isPrerelease)"')" in
+    || fail "This checkout of PitterPatter is not at the tag $ref"
+  git -C "$root" diff --quiet HEAD -- || fail "This checkout of PitterPatter has uncommitted changes"
+  case "$(gh release view "$ref" -R davidcoulson/pitterpatter --json isDraft,isPrerelease --jq '"\(.isDraft) \(.isPrerelease)"')" in
     "false false") pre=false ;;
     "false true") pre=true ;;
-    *) fail "$ref is not a published Sextant release" ;;
+    *) fail "$ref is not a published PitterPatter release" ;;
   esac
 fi
 
 # A warning only: the token may not push workflows, so a person has to copy them.
 for file in publish.yaml validate.yaml; do
   cmp -s "$install/.github/workflows/$file" "$root/addons/$addon/.github/workflows/$file" \
-    || echo "::warning::$repo's .github/workflows/$file differs from Sextant's addons/$addon/.github/workflows/$file at $ref: copy it by hand, unless the one there is newer"
+    || echo "::warning::$repo's .github/workflows/$file differs from PitterPatter's addons/$addon/.github/workflows/$file at $ref: copy it by hand, unless the one there is newer"
 done
 
 "$root/tools/build_addon.sh" "$addon" "$version" "$build/tree"
@@ -77,7 +77,7 @@ done
 
 cd "$install"
 newest="$({ git tag | grep -E '^[0-9]+(\.[0-9]+)+$' || true; } | sort -V | tail -n 1)"
-# What main holds: the version, the commit that last changed anything but .github, and the Sextant commit it names.
+# What main holds: the version, the commit that last changed anything but .github, and the PitterPatter commit it names.
 # Of that commit alone, so files edited by hand since do not pass for the published ones.
 pushed="$(jq -r .version "$code/manifest.json" 2> /dev/null || true)"
 [[ "$pushed" =~ ^[0-9]+(\.[0-9]+)+$ ]] || pushed=""
@@ -109,7 +109,7 @@ else
   git add -A
   git config user.name "github-actions[bot]"
   git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-  git diff --cached --quiet || git commit -qm "Sextant $version" -m "Source-Commit: $commit"
+  git diff --cached --quiet || git commit -qm "PitterPatter $version" -m "Source-Commit: $commit"
   gh auth setup-git   # git asks gh for the token, so it is in no URL and no file
   GIT_TERMINAL_PROMPT=0 git push --quiet "https://github.com/$repo.git" HEAD:refs/heads/main
 fi
@@ -130,9 +130,9 @@ case "$release" in   # "<draft> <pre-release> <has its zip>"
     gh release upload "$version" "$zip" -R "$repo" --clobber
     gh release edit "$version" -R "$repo" --draft=false --prerelease="$pre" --target "$made" ;;
   *) gh release create "$version" "$zip" -R "$repo" --target "$made" --prerelease="$pre" \
-    --title "$version" --notes "Built from https://github.com/davidcoulson/sextant/releases/tag/$version" ;;
+    --title "$version" --notes "Built from https://github.com/davidcoulson/pitterpatter/releases/tag/$version" ;;
 esac
-# This full Sextant release has the add-on that was published as a pre-release. Never the other way round.
+# This full PitterPatter release has the add-on that was published as a pre-release. Never the other way round.
 if [ "$pre" = false ] && [[ "$release" == "false true "* ]]; then
   gh release edit "$version" -R "$repo" --prerelease=false
 fi

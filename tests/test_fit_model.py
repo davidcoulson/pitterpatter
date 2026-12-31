@@ -4,9 +4,9 @@ import math
 
 import pytest
 
-import sextant
+import pitterpatter
 from conftest import make_hass
-from sextant import engine_state, feedback, shadow
+from pitterpatter import engine_state, feedback, shadow
 from test_shadow import HOUSE, LAYOUT, UP, _placed, clock  # noqa: F401 - the clock is a fixture
 
 ON = {**HOUSE, "thing_classes": {"x": "cat"}, "thing_fit_models": {"x": "3d"}, "tuning": {"shadow_model": "3d", "shadow_classes": ["cat"]}}
@@ -20,10 +20,10 @@ class _Model:
 
 @pytest.fixture
 def running(clock, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(sextant, "_raw_readings", lambda _layout: ({}, {}))
+    monkeypatch.setattr(pitterpatter, "_raw_readings", lambda _layout: ({}, {}))
     runner, state = shadow.Shadow(), engine_state.EngineState()
     runner.model, runner.frames = _Model(), FRAMES
-    monkeypatch.setattr(sextant, "_shadow_floor", runner)
+    monkeypatch.setattr(pitterpatter, "_shadow_floor", runner)
     return runner, state, clock
 
 
@@ -37,13 +37,13 @@ def _live(running, layout=ON, answer="ask", step=10.0, fp=None, **scores):
         answer = question and question()
     hass, data = make_hass(), [{"entity": "x", "data": layout}]
     solved = {f: {"fix": (100.0, 100.0), "conf": conf, "scale": 100.0, "bounds": None, "weighted": [], "fp": fp, "fp_spec": {"matched": fp},
-                  "zone_polys": sextant._floor_zone_polygons(hass, data, "x", f)} for f, conf in scores.items()}
-    case = sextant._FloorCase(state, hass, "x", layout, [{"name": f, "nearest_m": 3.0} for f in scores], solved, None, incumbent)
+                  "zone_polys": pitterpatter._floor_zone_polygons(hass, data, "x", f)} for f, conf in scores.items()}
+    case = pitterpatter._FloorCase(state, hass, "x", layout, [{"name": f, "nearest_m": 3.0} for f in scores], solved, None, incumbent)
     runner.fit(case, answer)
-    (floor,) = sextant._run_steps(sextant.FLOOR_STEPS, case)
+    (floor,) = pitterpatter._run_steps(pitterpatter.FLOOR_STEPS, case)
     fix = runner.spot(case, floor) or solved[floor]["fix"]
     runner.elect(case, answer)
-    sextant._kalman_position_update(state, "x", floor, fix, 100.0, None)
+    pitterpatter._kalman_position_update(state, "x", floor, fix, 100.0, None)
     runner.place(case, data, {})
     return case, fix
 
@@ -69,7 +69,7 @@ def test_a_thing_on_standard_is_untouched_by_the_setting_of_another(running):
 
 
 def test_the_match_is_blended_into_the_models_spot_as_the_tie_breaker_does(running, monkeypatch):
-    monkeypatch.setattr(sextant, "_fuse_fingerprint", lambda spec, fix, conf: ((fix[0] + spec["match"]["add"], fix[1]), conf, None))
+    monkeypatch.setattr(pitterpatter, "_fuse_fingerprint", lambda spec, fix, conf: ((fix[0] + spec["match"]["add"], fix[1]), conf, None))
     _case, fix = _live(running, fp={"add": 7.0}, Up=0.9)
     assert fix == (UP["Up"][1] * 100 + 7.0, UP["Up"][2] * 100)
 
@@ -199,7 +199,7 @@ def test_a_proxy_kept_out_of_positioning_is_kept_out_of_the_published_model(runn
     """The shadow reads every proxy; what is published heeds the proxy's own switch."""
     asked = []
     monkeypatch.setattr(_Model, "solve", lambda _self, raw, quality, *_a: asked.append((dict(raw), quality)) or dict(UP))
-    monkeypatch.setattr(sextant, "_raw_readings", lambda _layout: ({"in": 1.0, "out": 0.5}, {"out": 0.5}))
+    monkeypatch.setattr(pitterpatter, "_raw_readings", lambda _layout: ({"in": 1.0, "out": 0.5}, {"out": 0.5}))
     house = {**ON, "floor": [*ON["floor"], {"name": "G", "receivers": [{"entity_id": "in"}, {"entity_id": "out", "solve": False}]}]}
     _live(running, layout=house, F=0.9)
     _live(running, layout={**house, "thing_fit_models": {}}, F=0.9)
@@ -233,7 +233,7 @@ def test_the_floor_the_standard_model_holds_is_solved_beside_the_published_ones(
     assert (state.last_floor["x"], runner.beside_floor(state, ON, "x")) == ("Up", "F")
     assert runner.beside_floor(state, {**ON, "thing_fit_models": {}}, "x") is None is runner.beside_floor(state, ON, "y")
     near = [{"name": f, "cords": [0] * 3, "nearest_m": m} for m, f in enumerate(("A", "B", "C", "Up", "F", "D"))]
-    solved = lambda *a: [c["name"] for c in sextant._floors_to_solve(near, *a)]   # noqa: E731
+    solved = lambda *a: [c["name"] for c in pitterpatter._floors_to_solve(near, *a)]   # noqa: E731
     assert solved("Up", set()) == ["A", "B", "C", "Up"]
     assert solved("Up", set(), "F") == ["A", "B", "C", "Up", "F"]
     assert solved("Up", set(), "A") == solved("Up", set(), "gone") == ["A", "B", "C", "Up"]
@@ -250,7 +250,7 @@ def test_a_thing_released_while_the_model_was_asked_is_not_given_up_on(running):
 
 
 def test_a_spot_that_is_no_place_is_none_even_where_the_match_alone_places(running, monkeypatch):
-    monkeypatch.setattr(sextant, "_fuse_fingerprint", lambda *_a: ((5.0, 5.0), 0.5, None))
+    monkeypatch.setattr(pitterpatter, "_fuse_fingerprint", lambda *_a: ((5.0, 5.0), 0.5, None))
     case, fix = _live(running, answer={"F": (0.1, math.nan, 1.0, None), "Up": (0.5, 1.0, 1.0, None)}, fp={"add": 0}, F=0.5, Up=0.48)
     assert "F" not in case.fixes and "F" not in case.answer
 
@@ -278,8 +278,8 @@ def test_a_cycle_without_a_comparison_ends_the_last_one(running):
 
 
 def test_the_row_of_a_thing_back_on_the_standard_model_does_not_name_the_3d_one():
-    rows = sextant.update_or_add_entry([], {"ent": "x", "floor": "F", "model": "3d"})
-    assert sextant.update_or_add_entry(rows, {"ent": "x", "floor": "Up"}) == [{"ent": "x", "floor": "Up"}]
+    rows = pitterpatter.update_or_add_entry([], {"ent": "x", "floor": "F", "model": "3d"})
+    assert pitterpatter.update_or_add_entry(rows, {"ent": "x", "floor": "Up"}) == [{"ent": "x", "floor": "Up"}]
 
 
 def test_a_lean_of_next_to_nothing_is_not_logged_as_nothing(running):

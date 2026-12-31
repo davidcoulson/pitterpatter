@@ -1,4 +1,4 @@
-[Sextant](../README.md) › Getting started
+[PitterPatter](../README.md) › Getting started
 
 # Getting started
 
@@ -20,11 +20,11 @@ You need these four. The first two are the ones people skip.
    distances. The block to add is in
    [What you need](install.md#what-you-need). Shellys already advertise.
 3. **[Bermuda](https://github.com/agittins/bermuda)**, set up and hearing
-   your proxies. For everything Sextant can do, use the
+   your proxies. For everything PitterPatter can do, use the
    [Bermuda fork](https://github.com/davidcoulson/bermuda) (its latest
    release). Upstream Bermuda gives positions; the fork adds managing
    devices from the panel, Find My accessories, Tiles, calibration written
-   back into Bermuda (with [Sextant: Calibration](https://github.com/davidcoulson/sextant-calibration)) and fingerprinting.
+   back into Bermuda (with [PitterPatter: Calibration](https://github.com/davidcoulson/pitterpatter-calibration)) and fingerprinting.
 4. **A floor plan image for each floor**: a PNG or JPEG, ideally drawn to
    scale. A builder's plan full of hatching and dimensions works but is
    noisy; `tools/clean_floorplan.py` strips it back to walls
@@ -37,15 +37,15 @@ scale, and the scale matters more than anything else you will enter.
 ## 1. Install
 
 **Settings → Marketplace → Add from link** → enter
-`davidcoulson/sextant` → install **Sextant** (restart Home Assistant if it
+`davidcoulson/pitterpatter` → install **PitterPatter** (restart Home Assistant if it
 asks). Adding from a link needs a one-time GitHub sign-in. On Home Assistant
 2026.9 or 2026.10, use HACS → ⋮ → **Custom repositories**, add it as an
 Integration, download it and restart. Then **Settings → Devices & Services → Add Integration →
-Sextant**. **Sextant** appears in the sidebar.
+PitterPatter**. **PitterPatter** appears in the sidebar.
 
 ## 2. Draw the first floor
 
-Open **Sextant → Edit**. Start with the floor you spend the most time on.
+Open **PitterPatter → Edit**. Start with the floor you spend the most time on.
 
 1. **Add a floor** under **Floor setup** in the side panel: a name and the plan
    image. The name field offers your Home Assistant floors; picking one
@@ -53,7 +53,7 @@ Open **Sextant → Edit**. Start with the floor you spend the most time on.
    **More options** on the floor's card) if it is the ground floor.
 2. **Set the scale.** Pick **Scale** under **More tools** (the **⋯** button
    in the toolbar), click the two ends of
-   the distance you measured, type it in. Everything Sextant computes is in
+   the distance you measured, type it in. Everything PitterPatter computes is in
    metres through this number, so a scale that is 10 % out makes every
    distance on the floor 10 % out.
 3. **Place the proxies.** Pick **Proxy**, choose one from the list (it is
@@ -81,7 +81,7 @@ estimate is ([Edit](edit.md)).
 ## 3. Track something
 
 Open **Things**. The bottom list is everything Bermuda hears; the top is
-what Sextant tracks.
+what PitterPatter tracks.
 
 - **An iBeacon or a tag with a fixed address** (pet collars, most fitness
   tags): find it in the lower list and press **Track…**. The dialog asks
@@ -105,18 +105,18 @@ in the wrong room:
 - **Is it heard by at least three proxies?** The side panel lists them.
   Fewer, and it can only be placed near the loudest one. The
   **Advice** page of the add-on
-  [Sextant: Lab](https://github.com/davidcoulson/sextant-lab) says which rooms are short of proxies and
+  [PitterPatter: Lab](https://github.com/davidcoulson/pitterpatter-lab) says which rooms are short of proxies and
   where one more would help most.
 - **Are the proxies where the plan says they are?** A proxy placed a room
   away pulls everything toward the wrong room.
 - **Calibrate.** Install the add-on
-  [Sextant: Calibration](https://github.com/davidcoulson/sextant-calibration), which adds the
+  [PitterPatter: Calibration](https://github.com/davidcoulson/pitterpatter-calibration), which adds the
   **Calibration** page. On it, turn **Auto calibration** on and
   leave it for an hour. The proxies range each other at known distances
   and each gets a correction for how loudly it hears.
 - **Pin the truth.** Select the thing, **It's actually here…**, click
   where it really is. On a phone, tap the spot's name to zoom to it first,
-  or pinch. Sextant re-solves the last few minutes under every setting and
+  or pinch. PitterPatter re-solves the last few minutes under every setting and
   offers the ones that would have put it there, and the pin becomes a
   reference for placing that thing there again
   ([Location pins](live.md#location-pins)).
@@ -147,7 +147,7 @@ Add each floor the same way. Then two things matter that did not with one:
 ## 6. Use it
 
 Every tracked thing gets a set of sensors. The one to read is
-`sensor.<thing>_sextant_location`: the spot when the thing is in one, the
+`sensor.<thing>_pitterpatter_location`: the spot when the thing is in one, the
 room when it is not, with `kind`, `room`, `spot` and `floor` as attributes,
 plus `area_id` and `floor_id` when the room is linked to a Home Assistant
 area ([Edit](edit.md)).
@@ -156,7 +156,7 @@ One entity per thing, whatever resolution you want:
 ```yaml
 triggers:
   - trigger: state
-    entity_id: sensor.pepper_sextant_location
+    entity_id: sensor.pepper_pitterpatter_location
     to: "Window Seat"
 actions:
   - action: light.turn_on
@@ -167,7 +167,7 @@ actions:
 # Any room, via the attribute: true while the dog is anywhere in the kitchen,
 # including on a spot inside it
 condition: template
-value_template: "{{ state_attr('sensor.biscuit_sextant_location', 'room') == 'Kitchen' }}"
+value_template: "{{ state_attr('sensor.biscuit_pitterpatter_location', 'room') == 'Kitchen' }}"
 ```
 
 The other sensors, the map card for dashboards, the services and the API
@@ -184,4 +184,4 @@ are in [Sensors, card, services and API](automation.md).
 | A proxy shows orange on Edit | Bermuda does not report it any more: renamed, offline, or its address changed. |
 | Everything on one floor is a little off | That floor's scale. Pins will tell you if it is. |
 
-If none of that helps, or the page itself looks wrong, use **Report a problem** under **Setup → Proxies**. It opens a GitHub issue with this browser's details already filled in: versions, window size and scaling, theme, and any errors Sextant hit in this browser. **Copy debug info** copies the same text instead. Attach HA's diagnostics file too (Settings → Devices & services → Sextant → ⋮ → Download diagnostics). It has counts and timings only, no names, addresses or plan: whether the positioning cycle runs and how long it takes, its last error, and how long since each kind of thing was heard and last moved.
+If none of that helps, or the page itself looks wrong, use **Report a problem** under **Setup → Proxies**. It opens a GitHub issue with this browser's details already filled in: versions, window size and scaling, theme, and any errors PitterPatter hit in this browser. **Copy debug info** copies the same text instead. Attach HA's diagnostics file too (Settings → Devices & services → PitterPatter → ⋮ → Download diagnostics). It has counts and timings only, no names, addresses or plan: whether the positioning cycle runs and how long it takes, its last error, and how long since each kind of thing was heard and last moved.

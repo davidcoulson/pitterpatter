@@ -1,13 +1,13 @@
-// The lists that layers, tools, sections and the rest are drawn from (sextant-addons.js).
+// The lists that layers, tools, sections and the rest are drawn from (pitterpatter-addons.js).
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { SLOTS, slot, builtin, guarded } from "../../custom_components/sextant/frontend/sextant-addons.js";
+import { SLOTS, slot, builtin, guarded } from "../../custom_components/pitterpatter/frontend/pitterpatter-addons.js";
 
 let warnings;
 console.warn = (...a) => warnings.push(a);
-beforeEach(() => { warnings = []; delete globalThis.sextantAddons; });
+beforeEach(() => { warnings = []; delete globalThis.pitterpatterAddons; });
 
-const add = (kind, ...rs) => ((globalThis.sextantAddons ||= { interface: 1, pictures: [] })[kind] ||= []).push(...rs);
+const add = (kind, ...rs) => ((globalThis.pitterpatterAddons ||= { interface: 1, pictures: [] })[kind] ||= []).push(...rs);
 const ids = (kind) => slot(kind).map((r) => r.id);
 const layer = (id, more = {}) => ({ id, draw() {}, ...more });
 
@@ -20,7 +20,7 @@ test("an unknown kind throws", () => {
 
 test("a missing list reads as empty", () => {
   for (const kind of SLOTS) assert.deepEqual(slot(kind), []);
-  globalThis.sextantAddons = { interface: 1, pictures: [], layers: "not a list" };
+  globalThis.pitterpatterAddons = { interface: 1, pictures: [], layers: "not a list" };
   assert.deepEqual(slot("layers"), []);
 });
 

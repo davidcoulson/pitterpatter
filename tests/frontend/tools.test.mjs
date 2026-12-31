@@ -1,4 +1,4 @@
-// The editor's tools as a list (sextant-addons.js "tools"), with Sextant: Wi-Fi's on it.
+// The editor's tools as a list (pitterpatter-addons.js "tools"), with PitterPatter: Wi-Fi's on it.
 // Run: node --test tests/frontend
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
@@ -9,18 +9,18 @@ globalThis.ResizeObserver = class { observe() {} disconnect() {} };
 globalThis.requestAnimationFrame = () => 0;
 globalThis.cancelAnimationFrame = () => {};
 globalThis.window = globalThis.window || { devicePixelRatio: 1 };
-const root = "../../custom_components/sextant/frontend/";
-const addonsJs = await import(root + "sextant-addons.js");
+const root = "../../custom_components/pitterpatter/frontend/";
+const addonsJs = await import(root + "pitterpatter-addons.js");
 const { slot, guarded, answered, said, toolRows, mapTool } = addonsJs;
 globalThis.window.dispatchEvent ||= () => {};
-await import("../../addons/sextant_wifi/custom_components/sextant_wifi/frontend/sextant-tool-wifi.js");
-const { layers, tools } = globalThis.sextantAddons;   // the tool, and the layer its items are on
+await import("../../addons/pitterpatter_wifi/custom_components/pitterpatter_wifi/frontend/pitterpatter-tool-wifi.js");
+const { layers, tools } = globalThis.pitterpatterAddons;   // the tool, and the layer its items are on
 
-const { roomRows } = await import(root + "sextant-settings.js");
+const { roomRows } = await import(root + "pitterpatter-settings.js");
 
 const said_ = [], asked = [], heard = {};
-const source = readFileSync(new URL(root + "sextant-edit.js", import.meta.url), "utf8");
-const { SextantEdit, TOOLS, BASIC_TOOLS } = runInNewContext(source.replace(/^import .*;$/gm, "") + "\n({ SextantEdit, TOOLS, BASIC_TOOLS });", {
+const source = readFileSync(new URL(root + "pitterpatter-edit.js", import.meta.url), "utf8");
+const { PitterPatterEdit, TOOLS, BASIC_TOOLS } = runInNewContext(source.replace(/^import .*;$/gm, "") + "\n({ PitterPatterEdit, TOOLS, BASIC_TOOLS });", {
   LitElement: class { connectedCallback() {} disconnectedCallback() {} }, window: { addEventListener: (name, fn) => { heard[name] = fn; }, removeEventListener() {} },
   roomRows, ROOM_STEPS: [], mapUrlFor: () => null, proxyName: String, uiSwitch: (o) => o, uiColour: (o) => o, uiField: (o) => o, thingHue: () => 0, sameName: () => false, slugTwin: () => null, clearTimeout, answered, css: () => "", sharedStyles: "", widgetStyles: "", mapOverlayStyles: "",
   planKey: JSON.stringify, customElements: { get: () => true }, performance, setTimeout, setInterval, clearInterval, slot, guarded, drawn: addonsJs.drawn, said, toolRows, mapTool, nothing: "",
@@ -29,13 +29,13 @@ const { SextantEdit, TOOLS, BASIC_TOOLS } = runInNewContext(source.replace(/^imp
   toast: (_el, text) => said_.push(text), confirmAsync: async (text) => { asked.push(text); return true; },
 });
 
-beforeEach(() => { globalThis.sextantAddons = { interface: 1, pictures: [], layers: [...layers], tools: [...tools] }; said_.length = 0; asked.length = 0; });
-const register = (kind, r) => ((globalThis.sextantAddons ||= { interface: 1, pictures: [] })[kind] ||= []).push(r);
+beforeEach(() => { globalThis.pitterpatterAddons = { interface: 1, pictures: [], layers: [...layers], tools: [...tools] }; said_.length = 0; asked.length = 0; });
+const register = (kind, r) => ((globalThis.pitterpatterAddons ||= { interface: 1, pictures: [] })[kind] ||= []).push(r);
 const core = () => TOOLS.map(([id, label, icon, tip, order]) => ({ id, label, icon, tip, order }));
 const rows = (opts = {}) => toolRows(core(), slot("tools"), { admin: true, basic: BASIC_TOOLS, ...opts });
 
 function editor(floor) {
-  const el = new SextantEdit();
+  const el = new PitterPatterEdit();
   const map = { layers: {}, setSelection() {}, invalidate() {}, setTool(t) { this.tool = t; }, cancelDraft() {}, setLayerData(id, v) { this.layers[id] = v; }, destroy() {}, setFloor() {}, setOffline() {}, setPinGhosts() {} };
   Object.assign(el, { _map: map, _draft: { floor: [floor] }, floor: floor.name, hass: { user: { is_admin: true }, areas: {}, callWS: async () => null }, data: {}, requestUpdate() {} });
   el._floorObj = () => floor;
@@ -65,7 +65,7 @@ test("a tool that goes away while chosen falls back to select", () => {
   el._startTools(true);
   el._setTool("cams");
   el._dirty = true;
-  globalThis.sextantAddons.tools.length = 0;
+  globalThis.pitterpatterAddons.tools.length = 0;
   el._startTools(false);
   assert.equal(el._tool, "select");
   assert.equal(stopped, 1);
@@ -165,11 +165,11 @@ test("a tap waited for ends with its tool", () => {
   let got = 0;
   const tool = (extra) => ({ id: "cams", create: ({ editor }) => ({ start: () => editor.awaitTap(() => got++), ...extra }) });
   for (const end of [
-    (el) => { globalThis.sextantAddons.tools.length = 0; el._startTools(false); },
-    (el) => { globalThis.sextantAddons.tools[0] = { id: "cams", create: () => ({}) }; el._startTools(false); },
+    (el) => { globalThis.pitterpatterAddons.tools.length = 0; el._startTools(false); },
+    (el) => { globalThis.pitterpatterAddons.tools[0] = { id: "cams", create: () => ({}) }; el._startTools(false); },
     (el) => el.disconnectedCallback(),
   ]) {
-    globalThis.sextantAddons = undefined;
+    globalThis.pitterpatterAddons = undefined;
     register("tools", tool());
     const el = editor({ name: "F" });
     el._startTools(true);
@@ -195,7 +195,7 @@ test("delete still asks when the tool's name() fails, and not when it answers no
     [async () => { throw new Error("boom"); }, { name: "Porch" }, 'Delete camera "Porch"?'],
     [() => "", { name: "Porch" }, null],
   ]) {
-    globalThis.sextantAddons = undefined; asked.length = 0;
+    globalThis.pitterpatterAddons = undefined; asked.length = 0;
     register("layers", addonLayer);
     register("tools", { id: "cams", kind: "camera", noun: "camera", create: () => ({ name }) });
     const floor = { name: "F", cameras: [{ id: "c1", ...item }] };
@@ -252,11 +252,11 @@ test("an editor whose tool was replaced, removed or taken off the page does noth
   const untouched = (el) => assert.deepEqual([el._draft.floor[0].zones.length, el._selection, el._tap, said_.length, el._undo.length, el._map.layers.cams, el._tool],
     [1, null, null, 0, 0, undefined, "cams"]);
   for (const end of [
-    (el) => { globalThis.sextantAddons.tools[0] = { id: "cams", create: () => ({}) }; el._startTools(false); },
-    (el) => { globalThis.sextantAddons.tools.length = 0; el._startTools(false); el._tool = "cams"; },
+    (el) => { globalThis.pitterpatterAddons.tools[0] = { id: "cams", create: () => ({}) }; el._startTools(false); },
+    (el) => { globalThis.pitterpatterAddons.tools.length = 0; el._startTools(false); el._tool = "cams"; },
     (el) => { el.isConnected = false; el.disconnectedCallback(); },
   ]) {
-    globalThis.sextantAddons = undefined; said_.length = 0;
+    globalThis.pitterpatterAddons = undefined; said_.length = 0;
     const { el, api } = handed();
     el._tool = "cams";
     let asked = 0; el.requestUpdate = () => asked++;
@@ -266,7 +266,7 @@ test("an editor whose tool was replaced, removed or taken off the page does noth
     untouched(el);
     assert.equal(asked, 0);
   }
-  globalThis.sextantAddons = undefined;
+  globalThis.pitterpatterAddons = undefined;
   const { el, api } = handed();
   el.isConnected = false; el.disconnectedCallback(); el.isConnected = true;
   api.map.setLayerData("cams", 2);
@@ -306,7 +306,7 @@ test("a tool whose members or answers throw when read stops neither setup, drawi
   try {
     for (const made of [...["then", "start", "stop", "left", "place", "placing", "name", "renamedRoom", "renderPicker", "renderSelection"].map(boom),
       { start: () => boom("then"), stop: () => boom("then"), renderPicker: () => boom("then") }]) {
-      globalThis.sextantAddons = undefined;
+      globalThis.pitterpatterAddons = undefined;
       const { el, floor } = handed({ create: () => made });
       register("tools", { id: "next", create: () => ({ start: () => { floor.started = true; } }) });
       el._startTools(false);
@@ -372,7 +372,7 @@ test("an add-on arriving in Edit leaves unsaved edits, the selection, undo and t
   const had = [el._draft, el._selection, el._undo, el._dirty, el._tool];
   let started = 0;
   register("tools", { id: "cams", create: () => ({ start: () => started++ }) });
-  heard["sextant-addons"]();
+  heard["pitterpatter-addons"]();
   assert.equal(started, 1);
   [el._draft, el._selection, el._undo, el._dirty, el._tool].forEach((now, i) => assert.equal(now, had[i]));
   assert.equal(floor.zones[0].entity_id, "Study");

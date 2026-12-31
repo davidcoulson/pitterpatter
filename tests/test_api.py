@@ -1,4 +1,4 @@
-"""hass.data["sextant"]["api"], what an add-on integration gets of Sextant (api.py)."""
+"""hass.data["pitterpatter"]["api"], what an add-on integration gets of PitterPatter (api.py)."""
 import asyncio
 import importlib.util
 import json
@@ -6,12 +6,12 @@ import types
 
 import pytest
 
-import sextant
+import pitterpatter
 import cycle_house as house
 from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange, ConfigEntryState
 from homeassistant.exceptions import Unauthorized
-from sextant import api, cycle_recorder, ws
-from sextant.const import (ADDON_CALIBRATION, ADDON_COMMANDS, ADDON_NAMES, ADDON_SERVICES, ADDON_TOYBOX, HABIT_PAUSES_ENTITY_ID,
+from pitterpatter import api, cycle_recorder, ws
+from pitterpatter.const import (ADDON_CALIBRATION, ADDON_COMMANDS, ADDON_NAMES, ADDON_SERVICES, ADDON_TOYBOX, HABIT_PAUSES_ENTITY_ID,
                            PEOPLE_HOME_ENTITY_ID, TOYBOX_ENTITY_IDS)
 from conftest import make_hass
 from test_cycle_recorder import _always_off  # noqa: F401 - the fixture is used by being here
@@ -22,8 +22,8 @@ from test_ws import _Conn
 
 def _with_layout(tmp_path, layout):
     hass = make_hass(tmp_path)
-    hass.data["sextant"] = {"layout": layout}
-    hass.data["sextant"]["api"] = api.SextantApi(hass)
+    hass.data["pitterpatter"] = {"layout": layout}
+    hass.data["pitterpatter"]["api"] = api.PitterPatterApi(hass)
     return hass
 
 
@@ -31,42 +31,42 @@ def test_the_api_is_there_while_set_up_and_gone_when_unloaded(tmp_path, monkeypa
     async def register_panel(_hass, **_kw):
         pass
 
-    monkeypatch.setattr(sextant.panel_custom, "async_register_panel", register_panel)
+    monkeypatch.setattr(pitterpatter.panel_custom, "async_register_panel", register_panel)
     entry = _Entry()
     hass = _full_hass(tmp_path, entry)
     assert api.get(hass) is None
 
     async def scenario():
         for _ in range(2):   # a reload brings it back
-            assert await sextant.async_setup_entry(hass, entry) is True
-            assert api.get(hass) is hass.data["sextant"]["api"]
+            assert await pitterpatter.async_setup_entry(hass, entry) is True
+            assert api.get(hass) is hass.data["pitterpatter"]["api"]
             assert api.get(hass).interface == api.INTERFACE == 1
-            assert api.get(hass).release == sextant._CODE_VERSION
-            assert "layout" in hass.data["sextant"]   # added to what was there
-            assert await sextant.async_unload_entry(hass, entry) is True
-            assert api.get(hass) is None and "layout" in hass.data["sextant"]
+            assert api.get(hass).release == pitterpatter._CODE_VERSION
+            assert "layout" in hass.data["pitterpatter"]   # added to what was there
+            assert await pitterpatter.async_unload_entry(hass, entry) is True
+            assert api.get(hass) is None and "layout" in hass.data["pitterpatter"]
 
     asyncio.run(scenario())
 
 
 def test_release_is_the_code_that_made_the_object(tmp_path, monkeypatch):
-    monkeypatch.setattr(sextant, "_CODE_VERSION", "1.2.3")
-    held = api.SextantApi(make_hass(tmp_path))
-    monkeypatch.setattr(sextant, "_CODE_VERSION", "1.2.4")
+    monkeypatch.setattr(pitterpatter, "_CODE_VERSION", "1.2.3")
+    held = api.PitterPatterApi(make_hass(tmp_path))
+    monkeypatch.setattr(pitterpatter, "_CODE_VERSION", "1.2.4")
     assert held.release == "1.2.3"
 
 
 def test_pet_activity_is_a_copy_joined_with_class_and_owner(tmp_path, monkeypatch):
     layout = {"thing_classes": {"socks": "cat", "bag": "tag"}, "thing_owners": {"socks": "person.socks"}}
     hass = _with_layout(tmp_path, layout)
-    monkeypatch.setattr(sextant, "_cat_activity", {"socks": {"3600": 2.5}, "forgotten": {"3600": 1.0}})
+    monkeypatch.setattr(pitterpatter, "_cat_activity", {"socks": {"3600": 2.5}, "forgotten": {"3600": 1.0}})
     got = api.get(hass).pet_activity()
-    assert got["fast_weight"] == sextant.activity_mod.FAST_WEIGHT
+    assert got["fast_weight"] == pitterpatter.activity_mod.FAST_WEIGHT
     assert got["things"] == {"socks": {"class": "cat", "owner": "person.socks", "buckets": {"3600": 2.5}},
                              "bag": {"class": "tag", "owner": None, "buckets": {}}}
     got["things"]["socks"]["buckets"]["3600"] = 99
     got["things"]["bag"]["buckets"]["3600"] = 99
-    assert sextant._cat_activity == {"socks": {"3600": 2.5}, "forgotten": {"3600": 1.0}}
+    assert pitterpatter._cat_activity == {"socks": {"3600": 2.5}, "forgotten": {"3600": 1.0}}
 
 
 @pytest.mark.parametrize("layout", [[], {}, [{"name": "a floor"}]])
@@ -97,11 +97,11 @@ def test_after_cycle_callbacks_survive_a_core_reload_and_one_that_raises_is_cont
     api.run_after_cycle(hass)
     assert calls == ["good"]
 
-    asyncio.run(sextant._reset_runtime_state(hass))   # what reload_code clears between the old code and the new
+    asyncio.run(pitterpatter._reset_runtime_state(hass))   # what reload_code clears between the old code and the new
     assert api.get(hass) is None
     api.run_after_cycle(hass)   # the first pass after a reload can come before the core is all set up
     assert calls == ["good"]
-    hass.data["sextant"] = {"api": api.SextantApi(hass)}
+    hass.data["pitterpatter"] = {"api": api.PitterPatterApi(hass)}
     api.run_after_cycle(hass)
     assert calls == ["good", "good"]
 
@@ -154,13 +154,13 @@ def test_a_pass_calls_them_after_its_push(tmp_path, monkeypatch):
             order.append("bad")
             raise ValueError("an add-on's bug")
 
-        sextant.async_dispatcher_connect(hass, sextant.SIGNAL_BPS_UPDATE, lambda _payload: order.append("push"))
-        hass.data["sextant"]["api"] = api.SextantApi(hass)
+        pitterpatter.async_dispatcher_connect(hass, pitterpatter.SIGNAL_BPS_UPDATE, lambda _payload: order.append("push"))
+        hass.data["pitterpatter"]["api"] = api.PitterPatterApi(hass)
         api.get(hass).after_cycle(bad)
         api.get(hass).after_cycle(lambda: order.append("good"))
-        errors = sextant._cycle_error_at
-        assert not await sextant._cycle_once(hass)
-        assert order == ["push", "bad", "good"] and sextant._cycle_error_at == errors
+        errors = pitterpatter._cycle_error_at
+        assert not await pitterpatter._cycle_once(hass)
+        assert order == ["push", "bad", "good"] and pitterpatter._cycle_error_at == errors
         await cycle_recorder.async_close(hass)
 
     asyncio.run(scenario())
@@ -171,9 +171,9 @@ def test_a_pass_with_too_little_to_solve_calls_them_once_after_the_core_s_sensor
     async def scenario():
         hass, _bermuda, _asked = await house.open_house(tmp_path, monkeypatch)
         await house.start(hass)
-        hass.data["sextant"]["api"] = api.SextantApi(hass)
-        monkeypatch.setattr(sextant.bermuda_source, "async_get_readings", lambda hass, **_kw: {})
-        monkeypatch.setattr(sextant.bermuda_source, "async_get_tracked_device_prefixes", lambda hass: tracked)
+        hass.data["pitterpatter"]["api"] = api.PitterPatterApi(hass)
+        monkeypatch.setattr(pitterpatter.bermuda_source, "async_get_readings", lambda hass, **_kw: {})
+        monkeypatch.setattr(pitterpatter.bermuda_source, "async_get_tracked_device_prefixes", lambda hass: tracked)
         order = []
 
         def noted(name, real):
@@ -189,13 +189,13 @@ def test_a_pass_with_too_little_to_solve_calls_them_once_after_the_core_s_sensor
         async def quiet_pass():
             order.clear()
             with monkeypatch.context() as quiet:
-                quiet.setattr(sextant.asyncio, "sleep", slept)
-                assert await sextant._cycle_once(hass) is True
+                quiet.setattr(pitterpatter.asyncio, "sleep", slept)
+                assert await pitterpatter._cycle_once(hass) is True
             return list(order)
 
         for name in ("_update_people", "_maintain_dead_issues"):
-            monkeypatch.setattr(sextant, name, noted(name, getattr(sextant, name)))
-        sextant.async_dispatcher_connect(hass, sextant.SIGNAL_BPS_UPDATE, lambda _payload: order.append("push"))
+            monkeypatch.setattr(pitterpatter, name, noted(name, getattr(pitterpatter, name)))
+        pitterpatter.async_dispatcher_connect(hass, pitterpatter.SIGNAL_BPS_UPDATE, lambda _payload: order.append("push"))
         # With no add-on: as it always was.
         assert await quiet_pass() == ["_update_people", "_maintain_dead_issues", 10]
         api.get(hass).after_cycle(lambda: order.append("add-on"))
@@ -209,7 +209,7 @@ class _Entries:
     """hass.config_entries with one core entry and the add-on's."""
 
     def __init__(self, *addon):
-        self.by_domain = {"sextant": [types.SimpleNamespace(entry_id="core")], ADDON_TOYBOX: list(addon)}
+        self.by_domain = {"pitterpatter": [types.SimpleNamespace(entry_id="core")], ADDON_TOYBOX: list(addon)}
 
     def async_entries(self, domain):
         return list(self.by_domain.get(domain, ()))
@@ -223,16 +223,16 @@ def test_a_cycle_publishes_neither_toybox_sensor_and_asks_for_no_toybox_entry(tm
     async def scenario():
         hass, _bermuda, asked = await house.open_house(tmp_path, monkeypatch)
         await house.start(hass)
-        sensors = hass.data["sextant_sensors"]
+        sensors = hass.data["pitterpatter_sensors"]
         assert not TOYBOX_ENTITY_IDS & set(sensors)
         written = []
-        real = sextant.update_sextant_sensor_state
-        monkeypatch.setattr(sextant, "update_sextant_sensor_state", lambda hass, entity_id, *a, **k: written.append(entity_id) or real(hass, entity_id, *a, **k))
+        real = pitterpatter.update_pitterpatter_sensor_state
+        monkeypatch.setattr(pitterpatter, "update_pitterpatter_sensor_state", lambda hass, entity_id, *a, **k: written.append(entity_id) or real(hass, entity_id, *a, **k))
         asked.reads.clear()
-        assert not await sextant._cycle_once(hass)
+        assert not await pitterpatter._cycle_once(hass)
         assert PEOPLE_HOME_ENTITY_ID in written and not TOYBOX_ENTITY_IDS & set(written)
         assert not [args for _i, name, args in asked.reads if name == "entries.addon" and args == (ADDON_TOYBOX,)]
-        assert not {"holiday", "_cat_board"} & set(vars(sextant))
+        assert not {"holiday", "_cat_board"} & set(vars(pitterpatter))
         await cycle_recorder.async_close(hass)
 
     asyncio.run(scenario())
@@ -244,28 +244,28 @@ def test_release_entities_unloads_the_sensors_named(tmp_path):
 
     def sensor(name, added=True):
         async def async_remove():
-            assert name not in hass.data["sextant_sensors"]   # a cycle meanwhile no longer finds it
+            assert name not in hass.data["pitterpatter_sensors"]   # a cycle meanwhile no longer finds it
             removed.append(name)
 
         return types.SimpleNamespace(hass=hass if added else None, async_remove=async_remove)
 
     ids = [PEOPLE_HOME_ENTITY_ID, HABIT_PAUSES_ENTITY_ID]
-    hass.data["sextant_sensors"] = {e: sensor(e) for e in (*ids, "sensor.other")}
+    hass.data["pitterpatter_sensors"] = {e: sensor(e) for e in (*ids, "sensor.other")}
     asyncio.run(api.get(hass).release_entities([*ids, "sensor.unknown"]))
-    assert removed == ids and set(hass.data["sextant_sensors"]) == {"sensor.other"}
+    assert removed == ids and set(hass.data["pitterpatter_sensors"]) == {"sensor.other"}
     asyncio.run(api.get(hass).release_entities(ids))   # again: nothing left to do
     assert removed == ids
 
     # Disabled by the user, it was never added to Home Assistant, whose async_remove would raise.
-    hass.data["sextant_sensors"][HABIT_PAUSES_ENTITY_ID] = sensor(HABIT_PAUSES_ENTITY_ID, added=False)
+    hass.data["pitterpatter_sensors"][HABIT_PAUSES_ENTITY_ID] = sensor(HABIT_PAUSES_ENTITY_ID, added=False)
     asyncio.run(api.get(hass).release_entities(ids))
-    assert removed == ids and set(hass.data["sextant_sensors"]) == {"sensor.other"}
+    assert removed == ids and set(hass.data["pitterpatter_sensors"]) == {"sensor.other"}
 
     # Pets Toybox asks for its two before it takes their registry entries: this core has neither loaded, and says nothing.
     asyncio.run(api.get(hass).release_entities(sorted(TOYBOX_ENTITY_IDS)))
-    assert removed == ids and set(hass.data["sextant_sensors"]) == {"sensor.other"}
+    assert removed == ids and set(hass.data["pitterpatter_sensors"]) == {"sensor.other"}
 
-    del hass.data["sextant_sensors"]   # the platform is not set up
+    del hass.data["pitterpatter_sensors"]   # the platform is not set up
     asyncio.run(api.get(hass).release_entities(ids))
 
 
@@ -281,13 +281,13 @@ def test_release_entities_keeps_the_one_that_would_not_go(tmp_path):
 
         return types.SimpleNamespace(hass=hass, async_remove=async_remove)
 
-    hass.data["sextant_sensors"] = {"a": sensor("a", failures=1), "b": sensor("b", failures=2), "c": sensor("c")}
+    hass.data["pitterpatter_sensors"] = {"a": sensor("a", failures=1), "b": sensor("b", failures=2), "c": sensor("c")}
     with pytest.raises(RuntimeError, match="a 1"):   # the first error, after every one was tried
         asyncio.run(api.get(hass).release_entities(["a", "b", "c"]))
-    assert tried == ["a", "b", "c"] and set(hass.data["sextant_sensors"]) == {"a", "b"}
+    assert tried == ["a", "b", "c"] and set(hass.data["pitterpatter_sensors"]) == {"a", "b"}
     with pytest.raises(RuntimeError, match="b 2"):
         asyncio.run(api.get(hass).release_entities(["a", "b", "c"]))
-    assert tried == ["a", "b", "c", "a", "b"] and set(hass.data["sextant_sensors"]) == {"b"}
+    assert tried == ["a", "b", "c", "a", "b"] and set(hass.data["pitterpatter_sensors"]) == {"b"}
 
 
 def test_an_add_on_owns_its_sensors_while_it_has_an_entry(tmp_path):
@@ -304,26 +304,26 @@ def test_the_core_takes_the_sensors_back_when_an_add_ons_entry_is_removed(tmp_pa
     async def register_panel(_hass, **_kw):
         pass
 
-    monkeypatch.setattr(sextant.panel_custom, "async_register_panel", register_panel)
+    monkeypatch.setattr(pitterpatter.panel_custom, "async_register_panel", register_panel)
     entry = _Entry()
     hass = _full_hass(tmp_path, entry)
     reloads = []
     hass.config_entries.async_schedule_reload = reloads.append
 
     def changed(change, domain, state="NOT_LOADED"):
-        sextant.async_dispatcher_send(hass, SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange[change],
+        pitterpatter.async_dispatcher_send(hass, SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange[change],
                                       types.SimpleNamespace(entry_id="toybox", domain=domain, state=ConfigEntryState[state]))
 
-    asyncio.run(sextant.async_setup_entry(hass, entry))
+    asyncio.run(pitterpatter.async_setup_entry(hass, entry))
     for state in ("UNLOAD_IN_PROGRESS", "NOT_LOADED", "SETUP_IN_PROGRESS", "LOADED"):   # a reload; a disable stops halfway
         changed("UPDATED", ADDON_TOYBOX, state)
     changed("ADDED", ADDON_TOYBOX)
     changed("REMOVED", "light")
-    changed("REMOVED", "sextant")
+    changed("REMOVED", "pitterpatter")
     assert reloads == []
     changed("REMOVED", ADDON_TOYBOX)
     assert reloads == ["entry-1"]
-    asyncio.run(sextant.async_unload_entry(hass, entry))
+    asyncio.run(pitterpatter.async_unload_entry(hass, entry))
     for stop in entry.on_unload:
         stop()
     changed("REMOVED", ADDON_TOYBOX)
@@ -334,17 +334,17 @@ def test_an_add_on_removed_during_the_core_s_code_reload_schedules_nothing_yet(t
     async def register_panel(_hass, **_kw):
         pass
 
-    monkeypatch.setattr(sextant.panel_custom, "async_register_panel", register_panel)
+    monkeypatch.setattr(pitterpatter.panel_custom, "async_register_panel", register_panel)
     hass = _full_hass(tmp_path, entry := _Entry())
     reloads = []
     hass.config_entries.async_schedule_reload = reloads.append
-    asyncio.run(sextant.async_setup_entry(hass, entry))
-    hass.data["sextant_reloading"] = True
-    sextant.async_dispatcher_send(hass, SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange.REMOVED,
+    asyncio.run(pitterpatter.async_setup_entry(hass, entry))
+    hass.data["pitterpatter_reloading"] = True
+    pitterpatter.async_dispatcher_send(hass, SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange.REMOVED,
                                   types.SimpleNamespace(entry_id="toybox", domain=ADDON_TOYBOX, state=ConfigEntryState.NOT_LOADED))
     assert reloads == []
-    assert hass.data[sextant._RELOAD_OWED] is True   # reload_code schedules it when it is done
-    asyncio.run(sextant.async_unload_entry(hass, entry))
+    assert hass.data[pitterpatter._RELOAD_OWED] is True   # reload_code schedules it when it is done
+    asyncio.run(pitterpatter.async_unload_entry(hass, entry))
 
 
 def test_a_failing_callback_warns_once_until_it_works_again(tmp_path, caplog):
@@ -396,14 +396,14 @@ def test_a_registration_survives_a_core_reload_and_its_remover_takes_only_its_ow
     async def start(call):
         started.append(call)
 
-    name = "sextant/calibration/status"
+    name = "pitterpatter/calibration/status"
     remove_first = api.get(hass).register_command(name, first)
     remove_second = api.get(hass).register_command(name, second)
     remove_start = api.get(hass).register_service("start_calibration", start)
     remove_window = api.get(hass).range_window_source(lambda: {"r0|r1": [8.0]})
     remove_first()
     assert api.command(hass, name) is second
-    asyncio.run(sextant._reset_runtime_state(hass))   # as reload_code does
+    asyncio.run(pitterpatter._reset_runtime_state(hass))   # as reload_code does
     again = _reloaded_api()
     assert again is not api and again.get(hass) is None
 
@@ -412,7 +412,7 @@ def test_a_registration_survives_a_core_reload_and_its_remover_takes_only_its_ow
     asyncio.run(again.service(hass, "start_calibration")("a call"))
     assert started == ["a call"] and again.range_window(hass) == {"r0|r1": [8.0]}
 
-    hass.data["sextant"] = {"api": again.SextantApi(hass)}
+    hass.data["pitterpatter"] = {"api": again.PitterPatterApi(hass)}
     for remove in (remove_start, remove_second, remove_window):   # the removers from before the reload
         remove()
     assert again.service(hass, "start_calibration") is None and again.command(hass, name) is None
@@ -427,7 +427,7 @@ def test_one_function_registered_twice_is_two_registrations(tmp_path):
         return {}
 
     for register, registered in (
-            (lambda: a.register_command("sextant/calibration/status", same), lambda: api.command(hass, "sextant/calibration/status")),
+            (lambda: a.register_command("pitterpatter/calibration/status", same), lambda: api.command(hass, "pitterpatter/calibration/status")),
             (lambda: a.register_service("start_calibration", same), lambda: api.service(hass, "start_calibration"))):
         remove_first, remove_second = register(), register()
         remove_first()
@@ -445,7 +445,7 @@ def test_one_function_registered_twice_is_two_registrations(tmp_path):
 def test_a_name_off_the_core_s_lists_is_refused(tmp_path):
     a = api.get(_with_layout(tmp_path, {}))
     with pytest.raises(ValueError):
-        a.register_command("sextant/layout/save", None)
+        a.register_command("pitterpatter/layout/save", None)
     with pytest.raises(ValueError):
         a.register_service("set_tuning", None)
 
@@ -470,7 +470,7 @@ def test_the_window_is_asked_each_time_and_one_that_fails_gives_no_samples(tmp_p
         assert api.range_window(hass) == api.range_window(hass) == {}
     assert [r.levelname for r in caplog.records] == ["WARNING"]
     assert __name__ in caplog.text and "Socks" not in caplog.text
-    asyncio.run(sextant._reset_runtime_state(hass))
+    asyncio.run(pitterpatter._reset_runtime_state(hass))
     assert api.range_window(hass) == {}, "it survives a reload of the core"
     remove_bad()
     assert api.range_window(hass) == {"r0|r1": [8.0]}
@@ -478,15 +478,15 @@ def test_the_window_is_asked_each_time_and_one_that_fails_gives_no_samples(tmp_p
     assert api.range_window(hass) is None
 
 
-STATUS, ACTION = "sextant/calibration/status", "sextant/calibration/action"
+STATUS, ACTION = "pitterpatter/calibration/status", "pitterpatter/calibration/action"
 CALLS = {"start_calibration": {"floor": "F"}, "cancel_calibration": {}, "apply_corrections": {"floor": "F"},
          "reset_corrections": {"floor": "F"}, "set_auto_calibration": {"enabled": True}}
 
 
 def _with_calibration(tmp_path, *addon):
-    """A core with a layout and its services, and these config entries of Sextant: Calibration."""
+    """A core with a layout and its services, and these config entries of PitterPatter: Calibration."""
     hass, services = _hass_with_services(tmp_path)
-    hass.data["sextant"]["api"] = api.SextantApi(hass)
+    hass.data["pitterpatter"]["api"] = api.PitterPatterApi(hass)
     hass.config_entries = entries = _Entries()
     entries.by_domain[ADDON_CALIBRATION] = list(addon)
     return hass, services
@@ -505,7 +505,7 @@ def test_commands_and_services_go_to_the_add_on_or_refuse(tmp_path):
 
     # An entry that is not running: no handler, and so no service.
     for conn in (_send(hass, type=STATUS), _send(hass, type=ACTION, action="start", floor="F")):
-        assert conn.results == [] and conn.errors == [(1, "sextant_error", "Sextant: Calibration is not installed, or not running")]
+        assert conn.results == [] and conn.errors == [(1, "pitterpatter_error", "PitterPatter: Calibration is not installed, or not running")]
     assert not ADDON_SERVICES & set(services)
 
     # Running, with every handler registered.
@@ -533,7 +533,7 @@ def test_commands_and_services_go_to_the_add_on_or_refuse(tmp_path):
     assert _send(hass, type=STATUS).results == [(1, {"state": "idle"})]
     assert _send(hass, type=ACTION, action="cancel").results == [(1, {"asked": "cancel"})]
     refused = _send(hass, type=ACTION, action="start")
-    assert refused.results == [] and refused.errors == [(1, "sextant_error", "no such floor")]
+    assert refused.results == [] and refused.errors == [(1, "pitterpatter_error", "no such floor")]
     calls = {name: _Call(**data) for name, data in CALLS.items()}
     for name, call in calls.items():
         asyncio.run(services[name](call))
@@ -556,7 +556,7 @@ def _house_with_every_add_on(tmp_path):
 def _ask(hass, name, is_admin):
     conn = _Conn()
     conn.user = types.SimpleNamespace(is_admin=is_admin)
-    asyncio.run(getattr(ws, "ws_" + name.removeprefix("sextant/").replace("/", "_"))(hass, conn, {"id": 1, "type": name, "action": "start"}))
+    asyncio.run(getattr(ws, "ws_" + name.removeprefix("pitterpatter/").replace("/", "_"))(hass, conn, {"id": 1, "type": name, "action": "start"}))
     return conn
 
 
@@ -571,7 +571,7 @@ def test_a_command_reaches_its_add_on_only_from_an_administrator_and_while_it_ha
     hass.config_entries.by_domain[ADDON_COMMANDS[name]] = []   # removed, and a handler of it left behind
     gone = _ask(hass, name, True)
     assert gone.results == [] and reached == [name]
-    assert gone.errors == [(1, "sextant_error", f"{ADDON_NAMES[ADDON_COMMANDS[name]]} is not installed, or not running")]
+    assert gone.errors == [(1, "pitterpatter_error", f"{ADDON_NAMES[ADDON_COMMANDS[name]]} is not installed, or not running")]
 
 
 def test_a_non_admin_s_service_call_never_reaches_the_add_on(tmp_path):
@@ -625,25 +625,25 @@ def test_the_window_is_copied_out_of_what_the_source_keeps(tmp_path):
 
 def test_the_self_test_reads_the_add_on_s_window(tmp_path, monkeypatch):
     hass, _services = _with_calibration(tmp_path, types.SimpleNamespace(entry_id="cal"))
-    assert sextant._range_samples(hass) == {}
+    assert pitterpatter._range_samples(hass) == {}
     api.get(hass).range_window_source(lambda: {"r0|r1": [8.0] * 5})
-    assert sextant._range_samples(hass) == {"r0|r1": [8.0] * 5}
+    assert pitterpatter._range_samples(hass) == {"r0|r1": [8.0] * 5}
 
     # The readers: the self-test with and without samples given, and what Advice asks for.
     solved = []
-    run_selftest = sextant.run_selftest
+    run_selftest = pitterpatter.run_selftest
 
     def spy(hass, samples=None, *args):
         solved.append(samples)
         return run_selftest(hass, samples, *args)
 
-    monkeypatch.setattr(sextant, "run_selftest", spy)
-    asyncio.run(sextant.async_run_selftest(hass))
-    monkeypatch.setattr(sextant.bermuda_source, "async_get_scanner_directory", lambda _h: {})
-    asyncio.run(api.SextantApi(hass).placement_evidence())
+    monkeypatch.setattr(pitterpatter, "run_selftest", spy)
+    asyncio.run(pitterpatter.async_run_selftest(hass))
+    monkeypatch.setattr(pitterpatter.bermuda_source, "async_get_scanner_directory", lambda _h: {})
+    asyncio.run(api.PitterPatterApi(hass).placement_evidence())
     assert solved == [{"r0|r1": [8.0] * 5}] * 2
     asked = []
-    monkeypatch.setattr(sextant, "_range_samples", lambda h: asked.append(h) or {})
+    monkeypatch.setattr(pitterpatter, "_range_samples", lambda h: asked.append(h) or {})
     run_selftest(hass)
     assert asked == [hass]
 
@@ -656,10 +656,10 @@ def test_the_accuracy_sensor_s_self_test_reads_the_add_on_s_window_or_none(tmp_p
         if addon:
             api._registered(hass, "window")[object()] = lambda: {"c|d": [4.0]}
         solved = []
-        monkeypatch.setattr(sextant, "run_selftest", lambda _h, samples: solved.append(samples) or {})
-        monkeypatch.setattr(sextant, "_sensor_is_live", lambda *_a: True)
-        sextant.update_tracked_entities.last_selftest = 0.0
-        await sextant._cycle_once(hass)
+        monkeypatch.setattr(pitterpatter, "run_selftest", lambda _h, samples: solved.append(samples) or {})
+        monkeypatch.setattr(pitterpatter, "_sensor_is_live", lambda *_a: True)
+        pitterpatter.update_tracked_entities.last_selftest = 0.0
+        await pitterpatter._cycle_once(hass)
         assert solved == [{"c|d": [4.0]} if addon else {}]
         await cycle_recorder.async_close(hass)
 
@@ -676,7 +676,7 @@ def test_calibration_auto_without_enabled_is_refused_and_not_sent_on(tmp_path):
 
     api.get(hass).register_command(ACTION, action)
     conn = _send(hass, type=ACTION, action="auto")
-    assert conn.results == [] and conn.errors == [(1, "sextant_error", 'The "auto" action needs "enabled": true or false')]
+    assert conn.results == [] and conn.errors == [(1, "pitterpatter_error", 'The "auto" action needs "enabled": true or false')]
     assert got == []
     assert _send(hass, type=ACTION, action="auto", enabled=False).errors == [] and len(got) == 1
 
@@ -694,17 +694,17 @@ def test_calibration_auto_without_enabled_is_refused_and_not_sent_on(tmp_path):
 ])
 def test_a_setting_the_pages_could_not_be_sent_is_refused(declared, label, text):
     with pytest.raises(ValueError, match="not a declaration of a setting"):
-        sextant._put_tuning(dict(sextant._CORE_TUNING[0]), {}, ADDON_CALIBRATION, [("g", "", {"new_one": (declared, label, text)})])
+        pitterpatter._put_tuning(dict(pitterpatter._CORE_TUNING[0]), {}, ADDON_CALIBRATION, [("g", "", {"new_one": (declared, label, text)})])
 
 
 @pytest.mark.parametrize("group, after, key", [(frozenset("g"), "", "new_one"), ("g", 7, "new_one"), ("g", "", ("new", "one")), ("\ud800", "", "new_one")])
 def test_a_setting_or_group_whose_name_is_no_text_is_refused(group, after, key):
     with pytest.raises(ValueError, match="not the name of a setting or group"):
-        sextant._put_tuning(dict(sextant._CORE_TUNING[0]), {}, ADDON_CALIBRATION, [(group, after, {key: ((1.0, float, 0.0, 2.0), "Label", "Help")})])
+        pitterpatter._put_tuning(dict(pitterpatter._CORE_TUNING[0]), {}, ADDON_CALIBRATION, [(group, after, {key: ((1.0, float, 0.0, 2.0), "Label", "Help")})])
 
 
 def test_a_setting_with_no_text_registers():
-    sextant._put_tuning(dict(sextant._CORE_TUNING[0]), {}, ADDON_CALIBRATION, [("g", "", {"new_one": ((1.0, float, 0.0, 2.0), None, None)})])
+    pitterpatter._put_tuning(dict(pitterpatter._CORE_TUNING[0]), {}, ADDON_CALIBRATION, [("g", "", {"new_one": ((1.0, float, 0.0, 2.0), None, None)})])
 
 
 def test_a_kind_of_registration_added_by_a_later_version_needs_no_restart(tmp_path):

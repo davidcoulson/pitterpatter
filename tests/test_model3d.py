@@ -3,7 +3,7 @@ import math
 
 import numpy as np
 import pytest
-import sextant.model3d as m3
+import pitterpatter.model3d as m3
 
 PX = 50.0   # pixels a metre
 W, D, UP = 12.0, 8.0, 3.0

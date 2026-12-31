@@ -3,7 +3,7 @@ import math
 
 import pytest
 
-from sextant import registration as reg
+from pitterpatter import registration as reg
 
 # A 12 m x 9 m house. Corner names are the pins.
 HOUSE = {"NW": (0.0, 0.0), "NE": (12.0, 0.0), "SE": (12.0, 9.0), "SW": (0.0, 9.0), "Stair": (5.0, 4.0)}

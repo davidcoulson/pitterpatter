@@ -10,18 +10,18 @@ import types
 from datetime import datetime, timezone
 
 
-import sextant
-from sextant import sensor as sensor_mod, storage as st
+import pitterpatter
+from pitterpatter import sensor as sensor_mod, storage as st
 import apple_addon
 import people_addon
 from conftest import make_hass
 from people_addon import engine
 
-PERSON, LOCATION = "person.robin", "sensor.robin_sextant_person_location"
+PERSON, LOCATION = "person.robin", "sensor.robin_pitterpatter_person_location"
 APP, OTHER, ROUTER = "device_tracker.robins_iphone", "device_tracker.robin_smith", "device_tracker.robins_iphone_wifi"
 KITCHEN = {"ent": "phone", "cls": "phone", "zone": "Kitchen", "sub_zone": "unknown", "floor": "Ground Floor",
            "area": ("kitchen", "ground_floor")}
-LEFT, ARRIVED = ["sextant_person_left", "sextant_everyone_left"], ["sextant_person_arrived", "sextant_first_arrived"]
+LEFT, ARRIVED = ["pitterpatter_person_left", "pitterpatter_everyone_left"], ["pitterpatter_person_arrived", "pitterpatter_first_arrived"]
 
 
 def _tracker(value, lat, ago):
@@ -64,9 +64,9 @@ def _house(tmp_path, monkeypatch, tuning=None, wifi_view=None, wifi_clients=None
     states, written, heard = {}, {}, time.time() - 300
     hass.states = types.SimpleNamespace(get=lambda e: states.get(e))
     if watch:   # a watch left on the charger: heard right now, at rest long before the phone left
-        hass.data.setdefault(sextant.DOMAIN, {})["apitricords"] = [
+        hass.data.setdefault(pitterpatter.DOMAIN, {})["apitricords"] = [
             {"ent": "watch", "updated": time.time(), "zone": "Basement", "sub_zone": "unknown", "floor": "Ground Floor"}]
-        monkeypatch.setattr(sextant, "_arrived_at", lambda *a: time.time() - 5000)
+        monkeypatch.setattr(pitterpatter, "_arrived_at", lambda *a: time.time() - 5000)
     visits = {PERSON: {"arrived": heard - 9000, "departed": None, "via": "ble"}}
     for name, value in {
         "_last_seen": {"phone": {"updated": heard}, **({"watch": {"updated": time.time()}} if watch else {})},
@@ -74,18 +74,18 @@ def _house(tmp_path, monkeypatch, tuning=None, wifi_view=None, wifi_clients=None
         "_person_visits": visits, "_event_visits": dict(visits), "_settle_visits": {}, "_gps_held": {}, "_adverts_held": {}, "_gps_unknown": set(), "_events_from": 0.0, "_settles": 0.0,
         "_gps_fixes": {}, "_gps_asked": {}, "_exit_door_opened": {}, "_exit_out": {}, "_person_sleep": {}, "_person_places": {}, "_person_log_key": {},
         "_wifi_since": {}, "_wifi_held": {}, "_wifi_lost": {}, "_wifi_settle": {}, "_event_places": {}, "_place_pending": {},
-        "update_sextant_sensor_state": lambda h, e, s, a=None: written.__setitem__(e, (s, a)),
+        "update_pitterpatter_sensor_state": lambda h, e, s, a=None: written.__setitem__(e, (s, a)),
         "_ask_phones_for_location": lambda *a: False,
     }.items():
-        monkeypatch.setattr(next(m for m in (engine, sextant) if hasattr(m, name)), name, value)
+        monkeypatch.setattr(next(m for m in (engine, pitterpatter) if hasattr(m, name)), name, value)
     if wifi_view is not None:
-        monkeypatch.setitem(sextant._engine.hooks["presence"], "wifi", Presence(wifi_view, wifi_clients or {}, wifi_word))
+        monkeypatch.setitem(pitterpatter._engine.hooks["presence"], "wifi", Presence(wifi_view, wifi_clients or {}, wifi_word))
     monkeypatch.setattr(sensor_mod, "prune_person_sensors", lambda *a: None)
     monkeypatch.setattr(sensor_mod, "ensure_person_sensors", lambda *a: None)
 
     def cycle():
         hass.events.clear()
-        sextant._update_person_sensors(sextant._engine, hass)
+        pitterpatter._update_person_sensors(pitterpatter._engine, hass)
         state, attrs = written.get(LOCATION) or written[LOCATION.replace("_person_", "_pet_")]
         return state, attrs["source"], attrs["tracker"], [name for name, _ in hass.events]
 
@@ -202,16 +202,16 @@ def test_a_phone_quiet_by_an_outside_door_that_never_opened_stays_in_the_room(tm
     states[door] = types.SimpleNamespace(state="off", attributes={})
     assert cycle()[:2] == ("Kitchen", "held")
     # An opening is shorter than a cycle: the state listener reports it. Other entities are not doors.
-    sextant.note_exit_door("binary_sensor.fridge", types.SimpleNamespace(state="on"))
+    pitterpatter.note_exit_door("binary_sensor.fridge", types.SimpleNamespace(state="on"))
     assert cycle()[:2] == ("Kitchen", "held")
-    sextant.note_exit_door(door, types.SimpleNamespace(state="unavailable"))
+    pitterpatter.note_exit_door(door, types.SimpleNamespace(state="unavailable"))
     assert cycle()[:2] == ("Kitchen", "held")
-    sextant.note_exit_door(door, types.SimpleNamespace(state="on"))
-    assert list(sextant._exit_door_opened) == [door]
-    monkeypatch.setitem(sextant._exit_door_opened, door, time.time() - 350)   # 50 s before they were last heard
+    pitterpatter.note_exit_door(door, types.SimpleNamespace(state="on"))
+    assert list(pitterpatter._exit_door_opened) == [door]
+    monkeypatch.setitem(pitterpatter._exit_door_opened, door, time.time() - 350)   # 50 s before they were last heard
     assert cycle()[:2] == ("Outside", "held")
     # The door opening again an hour on (someone else) does not bring them back in.
-    monkeypatch.setitem(sextant._exit_door_opened, door, time.time() + 3600)
+    monkeypatch.setitem(pitterpatter._exit_door_opened, door, time.time() + 3600)
     assert cycle()[:2] == ("Outside", "held")
 
 
@@ -229,19 +229,19 @@ def test_a_held_place_keeps_the_model_that_made_it_and_outside_by_the_door_has_n
     floor = [{"name": "Ground Floor", "zones": [{"entity_id": "Kitchen", "exit": True, "exit_door": door}]}]
     states, cycle = _house(tmp_path, monkeypatch, floor=floor)
     states[door], said = types.SimpleNamespace(state="off", attributes={}), {}
-    write = sextant.update_sextant_sensor_state
-    monkeypatch.setattr(sextant, "update_sextant_sensor_state", lambda h, e, s, a=None: (said.__setitem__(e, (s, a)), write(h, e, s, a)))
-    held, why = sextant._person_last[PERSON]
-    sextant._person_last[PERSON] = ({**held, "fit_model": "3d"}, why)   # the phone's own sensor has let its place go by now
+    write = pitterpatter.update_pitterpatter_sensor_state
+    monkeypatch.setattr(pitterpatter, "update_pitterpatter_sensor_state", lambda h, e, s, a=None: (said.__setitem__(e, (s, a)), write(h, e, s, a)))
+    held, why = pitterpatter._person_last[PERSON]
+    pitterpatter._person_last[PERSON] = ({**held, "fit_model": "3d"}, why)   # the phone's own sensor has let its place go by now
     cycle()
     state, attrs = said[LOCATION]
     assert (state, attrs["fit_model"]) == ("Kitchen", "3d")
-    monkeypatch.setitem(sextant._exit_door_opened, door, time.time() - 350)
+    monkeypatch.setitem(pitterpatter._exit_door_opened, door, time.time() - 350)
     cycle()
     state, attrs = said[LOCATION]
     assert state == "Outside" and "fit_model" not in attrs
-    held, why = sextant._person_last[PERSON]
-    sextant._person_last[PERSON] = ({**held, "outside": True}, why)   # but one the model had put outside is still its own
+    held, why = pitterpatter._person_last[PERSON]
+    pitterpatter._person_last[PERSON] = ({**held, "outside": True}, why)   # but one the model had put outside is still its own
     cycle()
     state, attrs = said[LOCATION]
     assert (state, attrs["fit_model"]) == ("Outside", "3d")
@@ -251,7 +251,7 @@ def test_a_door_window_shorter_than_the_quiet_wait_still_sees_an_opening_during_
     door = "binary_sensor.back_door"
     floor = [{"name": "Ground Floor", "zones": [{"entity_id": "Kitchen", "exit": True, "exit_door": door}]}]
     states, cycle = _house(tmp_path, monkeypatch, floor=floor, tuning={"exit_door_secs": 60.0})
-    monkeypatch.setitem(sextant._exit_door_opened, door, time.time() - 200)   # 100 s after they were last heard
+    monkeypatch.setitem(pitterpatter._exit_door_opened, door, time.time() - 200)   # 100 s after they were last heard
     assert cycle()[:2] == ("Outside", "held")
 
 
@@ -277,7 +277,7 @@ def test_a_locked_watch_heard_at_home_does_not_keep_them_home(tmp_path, monkeypa
 
 
 def test_a_phone_that_is_not_placed_is_asked_whether_it_is_in_use(tmp_path, monkeypatch):
-    """The add-on's sensor of it goes by what Sextant asks."""
+    """The add-on's sensor of it goes by what PitterPatter asks."""
     asked = []
     apple_addon.says(monkeypatch, in_use=lambda _hass, ent, *_: asked.append(ent))
     _states, cycle = _house(tmp_path, monkeypatch)
@@ -295,7 +295,7 @@ def test_a_locked_watch_still_counts_when_it_is_all_they_have(tmp_path, monkeypa
 def test_the_signal_map_is_sampled_with_this_cycles_view(tmp_path, monkeypatch):
     _states, cycle = _house(tmp_path, monkeypatch, wifi_view={"candidates": {ROUTER: {"home": False}}})
     cycle()
-    source = sextant._presence(sextant._engine)
+    source = pitterpatter._presence(pitterpatter._engine)
     assert source.sampled == [(source.last, {PERSON: ["phone"]})] and source.sampled[0][0] is source.last
     assert source.last["by_person"] == {PERSON: None}
 
@@ -316,6 +316,6 @@ def test_a_quiet_person_whose_phone_joined_a_neighbours_wifi_is_away(tmp_path, m
 
 def test_a_thing_nobody_owns_any_more_loses_its_arrival(tmp_path, monkeypatch):
     _states, cycle = _house(tmp_path, monkeypatch)
-    monkeypatch.setattr(sextant._engine, "arrivals", {"phone": {"since": 1.0}, "given_away": {"since": 2.0}})
+    monkeypatch.setattr(pitterpatter._engine, "arrivals", {"phone": {"since": 1.0}, "given_away": {"since": 2.0}})
     cycle()
-    assert sextant._engine.arrivals == {"phone": {"since": 1.0}}
+    assert pitterpatter._engine.arrivals == {"phone": {"since": 1.0}}

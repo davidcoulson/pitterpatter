@@ -4,8 +4,8 @@ import math
 import random
 
 import pytest
-import sextant
-from sextant import fingerprint as fp
+import pitterpatter
+from pitterpatter import fingerprint as fp
 
 from conftest import make_hass
 from test_positioning import _Sensor, _reset_thing_state, _square_layout, run
@@ -296,28 +296,28 @@ def test_fuse_blends_fix_and_confidence_and_falls_back():
     refs = fp.build_references(_layout_with_addresses(), db.vectors())["F"]
     spec = {"mode": "fused", "thing": _vector_at(0.0, 0.0), "refs": refs,
             "k": 3, "missing_m": 12.0, "weight": 0.5, "floor_weight": 0.5}
-    fix, conf, tele = sextant._fuse_fingerprint(spec, (1000.0, 1000.0), 0.2)
+    fix, conf, tele = pitterpatter._fuse_fingerprint(spec, (1000.0, 1000.0), 0.2)
     assert tele["refs"] and 0 < fix[0] < 1000 and conf > 0.2
     # No geometric fix at all: the fingerprint carries the floor.
-    fix2, conf2, _ = sextant._fuse_fingerprint(spec, None, None)
+    fix2, conf2, _ = pitterpatter._fuse_fingerprint(spec, None, None)
     assert fix2 == (tele["fix"][0], tele["fix"][1]) or math.hypot(fix2[0] - tele["fix"][0], fix2[1] - tele["fix"][1]) < 1
     assert abs(conf2 - tele["conf"]) < 1e-3
     # Fingerprint mode replaces the fit.
     spec["mode"] = "fingerprint"
-    fix3, _, _ = sextant._fuse_fingerprint(spec, (1000.0, 1000.0), 0.2)
+    fix3, _, _ = pitterpatter._fuse_fingerprint(spec, (1000.0, 1000.0), 0.2)
     assert abs(fix3[0] - fix2[0]) < 1e-9
     # No spec, or no match: geometric passes through untouched.
-    assert sextant._fuse_fingerprint(None, (1.0, 2.0), 0.3) == ((1.0, 2.0), 0.3, None)
+    assert pitterpatter._fuse_fingerprint(None, (1.0, 2.0), 0.3) == ((1.0, 2.0), 0.3, None)
     spec["thing"] = {}
-    assert sextant._fuse_fingerprint(spec, (1.0, 2.0), 0.3) == ((1.0, 2.0), 0.3, None)
+    assert pitterpatter._fuse_fingerprint(spec, (1.0, 2.0), 0.3) == ((1.0, 2.0), 0.3, None)
 
 
 def test_full_cycle_fused_mode_publishes_and_places_with_one_receiver(monkeypatch):
     _reset_thing_state()
     hass = make_hass()
-    hass.data["sextant_sensors"] = {f"sensor.e_sextant_{k}": _Sensor() for k in ("zone", "nearest_zone", "floor", "sub_zone")}
-    monkeypatch.setattr(sextant, "_fingerprint_db", fp.ReferenceDB())
-    sextant._fingerprint_db.ingest(_ranging())
+    hass.data["pitterpatter_sensors"] = {f"sensor.e_pitterpatter_{k}": _Sensor() for k in ("zone", "nearest_zone", "floor", "sub_zone")}
+    monkeypatch.setattr(pitterpatter, "_fingerprint_db", fp.ReferenceDB())
+    pitterpatter._fingerprint_db.ingest(_ranging())
     layout = _layout_with_addresses()
     layout["tuning"]["zone_hysteresis"] = False
 
@@ -329,8 +329,8 @@ def test_full_cycle_fused_mode_publishes_and_places_with_one_receiver(monkeypatc
             d = max(0.3, math.hypot(rx["cords"]["x"] / 100.0 - x_m, rx["cords"]["y"] / 100.0 - y_m))
             rx["distance"] = d
             rx["cords"]["r"] = d * 100.0
-        run(sextant.update_trilateration_and_zone(sextant._engine, hass, [{"entity": "e", "data": data}], "e"))
-        return next(i for i in sextant.apitricords if i["ent"] == "e")
+        run(pitterpatter.update_trilateration_and_zone(pitterpatter._engine, hass, [{"entity": "e", "data": data}], "e"))
+        return next(i for i in pitterpatter.apitricords if i["ent"] == "e")
 
     entry = cycle(2.0, 5.0)
     assert entry["estimator"] == "fused"
@@ -339,21 +339,21 @@ def test_full_cycle_fused_mode_publishes_and_places_with_one_receiver(monkeypatc
     # A single receiver hearing the thing cannot be trilaterated, but the
     # fingerprint still places it (at that receiver) instead of going dark.
     _reset_thing_state()
-    hass.data["sextant_sensors"] = {f"sensor.e_sextant_{k}": _Sensor() for k in ("zone", "nearest_zone", "floor", "sub_zone")}
+    hass.data["pitterpatter_sensors"] = {f"sensor.e_pitterpatter_{k}": _Sensor() for k in ("zone", "nearest_zone", "floor", "sub_zone")}
     entry = cycle(0.5, 0.5, only_first=True)
     assert entry["rms_m"] is None and entry["fp"]["refs"][0][0] == layout["floor"][0]["receivers"][0]["entity_id"]
     # The same lone receiver hearing it from 9 m says only "somewhere within
     # 9 m": no fix (a phone in the drive read Couch off the garage proxy).
     _reset_thing_state()
-    sextant.apitricords.clear()
+    pitterpatter.apitricords.clear()
     data = copy.deepcopy(layout)
     rx = data["floor"][0]["receivers"][0]
     rx["distance"], rx["cords"]["r"] = 9.0, 900.0
     for other in data["floor"][0]["receivers"][1:]:
         other.pop("distance", None)
         other["cords"].pop("r", None)
-    run(sextant.update_trilateration_and_zone(sextant._engine, hass, [{"entity": "e", "data": data}], "e"))
-    assert not any(i["ent"] == "e" for i in sextant.apitricords)
+    run(pitterpatter.update_trilateration_and_zone(pitterpatter._engine, hass, [{"entity": "e", "data": data}], "e"))
+    assert not any(i["ent"] == "e" for i in pitterpatter.apitricords)
 
 
 def test_fingerprint_only_fix_far_from_the_nearest_receiver_is_dropped():
@@ -364,7 +364,7 @@ def test_fingerprint_only_fix_far_from_the_nearest_receiver_is_dropped():
                 "weight": 0.5, "floor_weight": 0.5,
                 "refs": [{"slug": "far", "address": "c", "x": ref_x, "y": 0.0, "vector": {"a": 9.0, "b": 9.0}}]}
         job = {"weighted": [(0.0, 0.0, 200.0, 1.0), (300.0, 0.0, 200.0, 1.0)], "scale": 100.0, "fingerprint": spec}
-        return sextant._solve_floor_jobs([job])[0]
+        return pitterpatter._solve_floor_jobs([job])[0]
 
     assert solve(1300.0) is None
     assert solve(150.0)[0] == (150.0, 0.0)
@@ -374,11 +374,11 @@ def test_geometric_mode_never_touches_the_reference_db(monkeypatch):
     _reset_thing_state()
     hass = make_hass()
     calls = []
-    monkeypatch.setattr(sextant.bermuda_source, "async_get_scanner_ranging", lambda *a, **k: calls.append(1))
-    sextant._refresh_fingerprint_references.last = 0.0
-    sextant._refresh_fingerprint_references(hass, _square_layout(), 1e9)
+    monkeypatch.setattr(pitterpatter.bermuda_source, "async_get_scanner_ranging", lambda *a, **k: calls.append(1))
+    pitterpatter._refresh_fingerprint_references.last = 0.0
+    pitterpatter._refresh_fingerprint_references(hass, _square_layout(), 1e9)
     assert calls == []
-    sextant._refresh_fingerprint_references(hass, _square_layout({"position_estimator": "fused"}), 2e9)
+    pitterpatter._refresh_fingerprint_references(hass, _square_layout({"position_estimator": "fused"}), 2e9)
     assert calls == [1]
 
 
@@ -464,36 +464,36 @@ def test_fused_fix_discounts_a_mis_scaled_match(monkeypatch):
     spec = {"mode": "fused", "thing": {"a": 1.0}, "refs": [], "k": 3, "missing_m": 12.0, "weight": 0.5, "floor_weight": 0.5, "gain": 1.0}
     geo = (0.0, 0.0)
     match = {"x": 100.0, "y": 0.0, "conf": 0.5, "score": 0.3, "refs": [], "ratio": 1.0}
-    monkeypatch.setattr(sextant.fingerprint, "match", lambda *a, **k: dict(match))
-    fix, conf, tel = sextant._fuse_fingerprint(spec, geo, 0.5)
+    monkeypatch.setattr(pitterpatter.fingerprint, "match", lambda *a, **k: dict(match))
+    fix, conf, tel = pitterpatter._fuse_fingerprint(spec, geo, 0.5)
     assert fix[0] == 50.0 and tel["trust"] == 1.0           # a matched scale: the plain 50/50 blend
     match["ratio"] = 3.0
-    fix, conf, tel = sextant._fuse_fingerprint(spec, geo, 0.5)
+    fix, conf, tel = pitterpatter._fuse_fingerprint(spec, geo, 0.5)
     assert fix[0] == 0.0 and tel["trust"] == 0.0            # a factor-of-three disagreement: geometric only
 
 
 def test_thing_estimator_override(monkeypatch):
     layout = {"tuning": {"position_estimator": "fused"}, "thing_estimators": {"tile": "geometric", "bad": "nope"}}
-    assert sextant._thing_estimator(layout, "tile") == "geometric"
-    assert sextant._thing_estimator(layout, "phone") == "fused"
-    assert sextant._thing_estimator(layout, "bad") == "fused"     # an unknown value falls back to the tuning
-    assert sextant._fingerprint_wanted({"tuning": {"position_estimator": "geometric"}, "thing_estimators": {"tile": "fused"}})
-    assert not sextant._fingerprint_wanted({"tuning": {"position_estimator": "geometric"}})
+    assert pitterpatter._thing_estimator(layout, "tile") == "geometric"
+    assert pitterpatter._thing_estimator(layout, "phone") == "fused"
+    assert pitterpatter._thing_estimator(layout, "bad") == "fused"     # an unknown value falls back to the tuning
+    assert pitterpatter._fingerprint_wanted({"tuning": {"position_estimator": "geometric"}, "thing_estimators": {"tile": "fused"}})
+    assert not pitterpatter._fingerprint_wanted({"tuning": {"position_estimator": "geometric"}})
 
 
 def test_saved_gains_seed_a_fresh_database_but_never_a_learned_one():
     db = fp.ReferenceDB()
-    saved = sextant._fingerprint_db
-    sextant._fingerprint_db = db
+    saved = pitterpatter._fingerprint_db
+    pitterpatter._fingerprint_db = db
     try:
-        sextant._restore_fp_gains({"learned_gain": 0.41, "thing_gain": {"tile": 0.9, "bad": "x"}})
+        pitterpatter._restore_fp_gains({"learned_gain": 0.41, "thing_gain": {"tile": 0.9, "bad": "x"}})
         assert db.learned_gain == 0.41 and db.gain_for("tile") == 0.41 * 0.9 and "bad" not in db.thing_gain
         db.learn(2.0, conf=1.0, entity="tile")
         before = (db.learned_gain, db.thing_gain["tile"])
-        sextant._restore_fp_gains({"learned_gain": 3.0, "thing_gain": {"tile": 3.0}})
+        pitterpatter._restore_fp_gains({"learned_gain": 3.0, "thing_gain": {"tile": 3.0}})
         assert (db.learned_gain, db.thing_gain["tile"]) == before      # already learned this run: kept
     finally:
-        sextant._fingerprint_db = saved
+        pitterpatter._fingerprint_db = saved
 
 
 def test_vectors_are_computed_once_per_ingest_not_once_per_thing(monkeypatch):
@@ -629,18 +629,18 @@ def test_an_empty_poll_is_not_a_change():
 
 def _refs_lifecycle(monkeypatch, backing=None, raise_on_load=False):
     import asyncio
-    from sextant import storage as storage_mod
+    from pitterpatter import storage as storage_mod
     monkeypatch.setattr(storage_mod, "_bucket", lambda h: h.__dict__.setdefault("_test_bucket", {}))
     hass = make_hass()
     hass.async_create_task = lambda coro: asyncio.get_running_loop().create_task(coro)
     if backing is not None:
-        hass._store_backing = {"sextant_fingerprint_refs": backing}
+        hass._store_backing = {"pitterpatter_fingerprint_refs": backing}
     if raise_on_load:
-        hass._store_raise_on_load = {"sextant_fingerprint_refs"}
-    monkeypatch.setattr(sextant, "_fingerprint_db", fp.ReferenceDB(samples=3))
-    monkeypatch.setattr(sextant, "_fp_refs_state", "unloaded")
+        hass._store_raise_on_load = {"pitterpatter_fingerprint_refs"}
+    monkeypatch.setattr(pitterpatter, "_fingerprint_db", fp.ReferenceDB(samples=3))
+    monkeypatch.setattr(pitterpatter, "_fp_refs_state", "unloaded")
     for k in ("last", "task", "saved_revision"):
-        monkeypatch.setattr(sextant._persist_fp_refs, k, None if k != "last" else 0.0, raising=False)
+        monkeypatch.setattr(pitterpatter._persist_fp_refs, k, None if k != "last" else 0.0, raising=False)
     return hass, asyncio
 
 
@@ -652,16 +652,16 @@ def test_restart_restores_saved_references_and_never_saves_over_them_first(monke
     hass, asyncio = _refs_lifecycle(monkeypatch, backing=_saved(src))
 
     async def go():
-        db = sextant._fingerprint_db
+        db = pitterpatter._fingerprint_db
         db.ingest({"stamp": 5.0, "scanners": {ADDR["a"]: {ADDR["b"]: {"distance_raw": 3.0, "age": 1.0}}}}, positions=pos, now=0.0)
-        assert sextant._persist_fp_refs(hass, 9999.0, force=True) is None      # not loaded yet: no save
-        sextant._set_pending_fp_refs(await sextant.load_fp_refs(hass))
-        assert sextant._persist_fp_refs(hass, 9999.0, force=True) is None      # loaded, not merged: no save
-        sextant._restore_fp_refs(layout)
+        assert pitterpatter._persist_fp_refs(hass, 9999.0, force=True) is None      # not loaded yet: no save
+        pitterpatter._set_pending_fp_refs(await pitterpatter.load_fp_refs(hass))
+        assert pitterpatter._persist_fp_refs(hass, 9999.0, force=True) is None      # loaded, not merged: no save
+        pitterpatter._restore_fp_refs(layout)
         assert db.pairs() == 12 and db.vectors()[ADDR["a"]][ADDR["b"]] == 3.0
-        await sextant._persist_fp_refs(hass, 9999.0, force=True)              # this run's sample is new: saved
-        assert len(hass._store_backing["sextant_fingerprint_refs"]["pairs"]) == 12
-        assert sextant._persist_fp_refs(hass, 99999.0, force=True) is None     # nothing new: no write
+        await pitterpatter._persist_fp_refs(hass, 9999.0, force=True)              # this run's sample is new: saved
+        assert len(hass._store_backing["pitterpatter_fingerprint_refs"]["pairs"]) == 12
+        assert pitterpatter._persist_fp_refs(hass, 99999.0, force=True) is None     # nothing new: no write
 
     asyncio.run(go())
 
@@ -673,10 +673,10 @@ def test_a_clean_restore_is_not_written_back(monkeypatch):
     hass, asyncio = _refs_lifecycle(monkeypatch, backing=_saved(src))
 
     async def go():
-        sextant._set_pending_fp_refs(await sextant.load_fp_refs(hass))
-        sextant._restore_fp_refs(layout)
-        assert sextant._fingerprint_db.pairs() == 12
-        assert sextant._persist_fp_refs(hass, 9999.0, force=True) is None
+        pitterpatter._set_pending_fp_refs(await pitterpatter.load_fp_refs(hass))
+        pitterpatter._restore_fp_refs(layout)
+        assert pitterpatter._fingerprint_db.pairs() == 12
+        assert pitterpatter._persist_fp_refs(hass, 9999.0, force=True) is None
 
     asyncio.run(go())
 
@@ -686,11 +686,11 @@ def test_an_unreadable_store_is_never_overwritten(monkeypatch):
     hass, asyncio = _refs_lifecycle(monkeypatch, backing={"pairs": [["keep", "me", [1.0]]], "at": {}}, raise_on_load=True)
 
     async def go():
-        sextant._set_pending_fp_refs(await sextant.load_fp_refs(hass))
-        sextant._fingerprint_db.ingest(_ranging(), positions=fp.receiver_positions(layout), now=0.0)
-        sextant._restore_fp_refs(layout)
-        assert sextant._persist_fp_refs(hass, 9999.0, force=True) is None
-        assert hass._store_backing["sextant_fingerprint_refs"]["pairs"] == [["keep", "me", [1.0]]]
+        pitterpatter._set_pending_fp_refs(await pitterpatter.load_fp_refs(hass))
+        pitterpatter._fingerprint_db.ingest(_ranging(), positions=fp.receiver_positions(layout), now=0.0)
+        pitterpatter._restore_fp_refs(layout)
+        assert pitterpatter._persist_fp_refs(hass, 9999.0, force=True) is None
+        assert hass._store_backing["pitterpatter_fingerprint_refs"]["pairs"] == [["keep", "me", [1.0]]]
 
     asyncio.run(go())
 
@@ -700,13 +700,13 @@ def test_the_first_samples_after_an_empty_start_are_saved_at_once(monkeypatch):
     hass, asyncio = _refs_lifecycle(monkeypatch)
 
     async def go():
-        sextant._set_pending_fp_refs(await sextant.load_fp_refs(hass))
-        sextant._restore_fp_refs(layout)
-        assert sextant._persist_fp_refs(hass, 10000.0) is None             # nothing yet: the hour does not start
-        sextant._fingerprint_db.ingest(_ranging(), positions=fp.receiver_positions(layout), now=10020.0)
-        await sextant._persist_fp_refs(hass, 10020.0)
-        assert len(hass._store_backing["sextant_fingerprint_refs"]["pairs"]) == 12
-        sextant._fingerprint_db.ingest(_ranging(noise=0.1), positions=fp.receiver_positions(layout), now=10040.0)
-        assert sextant._persist_fp_refs(hass, 10040.0) is None             # then hourly
+        pitterpatter._set_pending_fp_refs(await pitterpatter.load_fp_refs(hass))
+        pitterpatter._restore_fp_refs(layout)
+        assert pitterpatter._persist_fp_refs(hass, 10000.0) is None             # nothing yet: the hour does not start
+        pitterpatter._fingerprint_db.ingest(_ranging(), positions=fp.receiver_positions(layout), now=10020.0)
+        await pitterpatter._persist_fp_refs(hass, 10020.0)
+        assert len(hass._store_backing["pitterpatter_fingerprint_refs"]["pairs"]) == 12
+        pitterpatter._fingerprint_db.ingest(_ranging(noise=0.1), positions=fp.receiver_positions(layout), now=10040.0)
+        assert pitterpatter._persist_fp_refs(hass, 10040.0) is None             # then hourly
 
     asyncio.run(go())

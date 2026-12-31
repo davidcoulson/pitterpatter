@@ -13,8 +13,8 @@ changed while still picking up a real edit (get_layout_version bump).
 """
 from shapely.geometry import Point
 
-import sextant
-from sextant import storage as st
+import pitterpatter
+from pitterpatter import storage as st
 from conftest import make_hass
 
 
@@ -70,22 +70,22 @@ def _new_global_data(layout, entity="pet"):
 def test_find_zone_for_point_matches_the_containing_zone(tmp_path):
     hass = make_hass(tmp_path)
     data = _new_global_data(_layout())
-    assert sextant.find_zone_for_point(hass, data, "pet", "Ground Floor", Point(5, 5)) == "Kitchen"
-    assert sextant.find_zone_for_point(hass, data, "pet", "Ground Floor", Point(500, 500)) == "unknown"
+    assert pitterpatter.find_zone_for_point(hass, data, "pet", "Ground Floor", Point(5, 5)) == "Kitchen"
+    assert pitterpatter.find_zone_for_point(hass, data, "pet", "Ground Floor", Point(500, 500)) == "unknown"
 
 
 def test_find_nearest_zone_matches_even_outside_every_zone(tmp_path):
     hass = make_hass(tmp_path)
     data = _new_global_data(_layout())
-    assert sextant.find_nearest_zone(hass, data, "pet", "Ground Floor", Point(15, 5)) == "Kitchen"
+    assert pitterpatter.find_nearest_zone(hass, data, "pet", "Ground Floor", Point(15, 5)) == "Kitchen"
 
 
 def test_find_sub_zone_for_point_matches_the_containing_sub_zone(tmp_path):
     hass = make_hass(tmp_path)
     data = _new_global_data(_layout())
-    sub, parent = sextant.find_sub_zone_for_point(hass, data, "pet", "Ground Floor", Point(2, 2))
+    sub, parent = pitterpatter.find_sub_zone_for_point(hass, data, "pet", "Ground Floor", Point(2, 2))
     assert (sub, parent) == ("Sink", "Kitchen")
-    sub, parent = sextant.find_sub_zone_for_point(hass, data, "pet", "Ground Floor", Point(8, 8))
+    sub, parent = pitterpatter.find_sub_zone_for_point(hass, data, "pet", "Ground Floor", Point(8, 8))
     assert (sub, parent) == ("unknown", None)
 
 
@@ -94,8 +94,8 @@ def test_a_spot_switched_off_is_never_matched(tmp_path):
     layout = _layout()
     layout["floor"][0]["subzones"][0]["off"] = True
     data = _new_global_data(layout)
-    assert sextant.find_sub_zone_for_point(hass, data, "pet", "Ground Floor", Point(2, 2)) == ("unknown", None)
-    assert sextant._floor_sub_zone_polygons(hass, data, "pet", "Ground Floor") == []
+    assert pitterpatter.find_sub_zone_for_point(hass, data, "pet", "Ground Floor", Point(2, 2)) == ("unknown", None)
+    assert pitterpatter._floor_sub_zone_polygons(hass, data, "pet", "Ground Floor") == []
 
 
 # --- caching -------------------------------------------------------------
@@ -103,8 +103,8 @@ def test_a_spot_switched_off_is_never_matched(tmp_path):
 def test_zone_polygons_are_not_rebuilt_within_the_same_layout_version(tmp_path):
     hass = make_hass(tmp_path)
     data = _new_global_data(_layout())
-    first = sextant._floor_zone_polygons(hass, data, "pet", "Ground Floor")
-    second = sextant._floor_zone_polygons(hass, data, "pet", "Ground Floor")
+    first = pitterpatter._floor_zone_polygons(hass, data, "pet", "Ground Floor")
+    second = pitterpatter._floor_zone_polygons(hass, data, "pet", "Ground Floor")
     # Same list object back: a cache hit, not a rebuild.
     assert first is second
 
@@ -112,8 +112,8 @@ def test_zone_polygons_are_not_rebuilt_within_the_same_layout_version(tmp_path):
 def test_sub_zone_polygons_are_not_rebuilt_within_the_same_layout_version(tmp_path):
     hass = make_hass(tmp_path)
     data = _new_global_data(_layout())
-    first = sextant._floor_sub_zone_polygons(hass, data, "pet", "Ground Floor")
-    second = sextant._floor_sub_zone_polygons(hass, data, "pet", "Ground Floor")
+    first = pitterpatter._floor_sub_zone_polygons(hass, data, "pet", "Ground Floor")
+    second = pitterpatter._floor_sub_zone_polygons(hass, data, "pet", "Ground Floor")
     assert first is second
 
 
@@ -121,8 +121,8 @@ def test_zone_polygon_cache_invalidates_when_the_layout_is_saved(tmp_path):
     hass = make_hass(tmp_path)
     data_v1 = _new_global_data(_layout(kitchen_offset=0.0))
     original = Point(5, 5)
-    assert sextant.find_zone_for_point(hass, data_v1, "pet", "Ground Floor", original) == "Kitchen"
-    before = sextant._floor_zone_polygons(hass, data_v1, "pet", "Ground Floor")
+    assert pitterpatter.find_zone_for_point(hass, data_v1, "pet", "Ground Floor", original) == "Kitchen"
+    before = pitterpatter._floor_zone_polygons(hass, data_v1, "pet", "Ground Floor")
 
     # Edit and save the floorplan: the Kitchen zone moves away from (5, 5).
     run = __import__("asyncio").new_event_loop().run_until_complete
@@ -131,10 +131,10 @@ def test_zone_polygon_cache_invalidates_when_the_layout_is_saved(tmp_path):
 
     # A stale cache would still answer "Kitchen" here (or worse, silently
     # keep returning the v1 polygon list) - it must not.
-    after = sextant._floor_zone_polygons(hass, data_v2, "pet", "Ground Floor")
+    after = pitterpatter._floor_zone_polygons(hass, data_v2, "pet", "Ground Floor")
     assert before is not after
-    assert sextant.find_zone_for_point(hass, data_v2, "pet", "Ground Floor", original) == "unknown"
-    assert sextant.find_zone_for_point(hass, data_v2, "pet", "Ground Floor", Point(1005, 5)) == "Kitchen"
+    assert pitterpatter.find_zone_for_point(hass, data_v2, "pet", "Ground Floor", original) == "unknown"
+    assert pitterpatter.find_zone_for_point(hass, data_v2, "pet", "Ground Floor", Point(1005, 5)) == "Kitchen"
 
 
 def test_zone_polygon_cache_is_per_hass_not_module_global(tmp_path_factory):
@@ -143,10 +143,10 @@ def test_zone_polygon_cache_is_per_hass_not_module_global(tmp_path_factory):
     data_a = _new_global_data(_layout(kitchen_offset=0.0))
     data_b = _new_global_data(_layout(kitchen_offset=1000.0))
 
-    assert sextant.find_zone_for_point(hass_a, data_a, "pet", "Ground Floor", Point(5, 5)) == "Kitchen"
+    assert pitterpatter.find_zone_for_point(hass_a, data_a, "pet", "Ground Floor", Point(5, 5)) == "Kitchen"
     # hass_b must compile its own polygons from data_b, not reuse hass_a's cached ones.
-    assert sextant.find_zone_for_point(hass_b, data_b, "pet", "Ground Floor", Point(5, 5)) == "unknown"
-    assert sextant.find_zone_for_point(hass_b, data_b, "pet", "Ground Floor", Point(1005, 5)) == "Kitchen"
+    assert pitterpatter.find_zone_for_point(hass_b, data_b, "pet", "Ground Floor", Point(5, 5)) == "unknown"
+    assert pitterpatter.find_zone_for_point(hass_b, data_b, "pet", "Ground Floor", Point(1005, 5)) == "Kitchen"
 
 
 # --- derived geometry (rings, snap union, nearest array) -----------------------
@@ -171,15 +171,15 @@ def _two_room_layout():
 def test_floor_zones_carry_their_derived_geometry_once(tmp_path):
     hass = make_hass(tmp_path)
     data = _new_global_data(_two_room_layout())
-    zones = sextant._floor_zone_polygons(hass, data, "pet", "Ground Floor")
-    assert isinstance(zones, sextant._FloorZones)
+    zones = pitterpatter._floor_zone_polygons(hass, data, "pet", "Ground Floor")
+    assert isinstance(zones, pitterpatter._FloorZones)
     assert [z[0] for z in zones] == ["Kitchen", "Void", "Hall"]  # tuples unchanged for other callers
     assert zones.allowed_ids == ["Kitchen", "Hall"]  # no-go zones never in the lookups
     assert len(zones.allowed_geoms) == len(zones.allowed_rings) == len(zones.allowed_boundaries) == 2
     valid, nogo = zones.snap
     assert nogo is not None and valid is not None and not valid.covers(Point(15, 5))
     # Same object, same derived geometry across lookups in the same version.
-    again = sextant._floor_zone_polygons(hass, data, "pet", "Ground Floor")
+    again = pitterpatter._floor_zone_polygons(hass, data, "pet", "Ground Floor")
     assert again is zones and again.snap is zones.snap
 
 
@@ -187,30 +187,30 @@ def test_zone_lookup_soft_buffer_picks_the_closest_edge(tmp_path):
     hass = make_hass(tmp_path)
     data = _new_global_data(_two_room_layout())
     # Just outside the Kitchen (buffer is 5% of its mean side = 0.5).
-    assert sextant.find_zone_for_point(hass, data, "pet", "Ground Floor", Point(10.3, 5)) == "Kitchen"
-    assert sextant.find_zone_for_point(hass, data, "pet", "Ground Floor", Point(19.7, 5)) == "Hall"
-    assert sextant.find_zone_for_point(hass, data, "pet", "Ground Floor", Point(15, 5)) == "unknown"  # in the void
-    assert sextant.find_zone_for_point(hass, data, "pet", "Ground Floor", (25, 5)) == "Hall"  # bare pair accepted
-    assert sextant.find_nearest_zone(hass, data, "pet", "Ground Floor", Point(14, 5)) == "Kitchen"
-    assert sextant.find_nearest_zone(hass, data, "pet", "Ground Floor", Point(16, 5)) == "Hall"
-    assert sextant.find_nearest_zone(hass, data, "pet", "Ground Floor", (15, 5)) == "Kitchen"  # first of equals
+    assert pitterpatter.find_zone_for_point(hass, data, "pet", "Ground Floor", Point(10.3, 5)) == "Kitchen"
+    assert pitterpatter.find_zone_for_point(hass, data, "pet", "Ground Floor", Point(19.7, 5)) == "Hall"
+    assert pitterpatter.find_zone_for_point(hass, data, "pet", "Ground Floor", Point(15, 5)) == "unknown"  # in the void
+    assert pitterpatter.find_zone_for_point(hass, data, "pet", "Ground Floor", (25, 5)) == "Hall"  # bare pair accepted
+    assert pitterpatter.find_nearest_zone(hass, data, "pet", "Ground Floor", Point(14, 5)) == "Kitchen"
+    assert pitterpatter.find_nearest_zone(hass, data, "pet", "Ground Floor", Point(16, 5)) == "Hall"
+    assert pitterpatter.find_nearest_zone(hass, data, "pet", "Ground Floor", (15, 5)) == "Kitchen"  # first of equals
 
 
 def test_snap_uses_the_cached_union_and_still_takes_a_plain_list(tmp_path):
     hass = make_hass(tmp_path)
     data = _new_global_data(_two_room_layout())
-    zones = sextant._floor_zone_polygons(hass, data, "pet", "Ground Floor")
-    assert sextant.snap_point_into_zones(zones, Point(5, 5)) is None  # already in a room
-    snapped = sextant.snap_point_into_zones(zones, Point(15, 5))  # in the void: to a room edge
+    zones = pitterpatter._floor_zone_polygons(hass, data, "pet", "Ground Floor")
+    assert pitterpatter.snap_point_into_zones(zones, Point(5, 5)) is None  # already in a room
+    snapped = pitterpatter.snap_point_into_zones(zones, Point(15, 5))  # in the void: to a room edge
     assert snapped is not None and (snapped.x <= 10 or snapped.x >= 20)
     # Same answer from the tuples alone (no cached geometry).
-    plain = sextant.snap_point_into_zones(list(zones), Point(15, 5))
+    plain = pitterpatter.snap_point_into_zones(list(zones), Point(15, 5))
     assert (plain.x, plain.y) == (snapped.x, snapped.y)
     # A floor with only dead space pushes the point just off it.
     only_void = [z for z in zones if z[3]]
-    off = sextant.snap_point_into_zones(only_void, Point(15, 5))
+    off = pitterpatter.snap_point_into_zones(only_void, Point(15, 5))
     assert off is not None and (off.x < 12 or off.x > 18)
-    assert sextant.snap_point_into_zones([], Point(15, 5)) is None
+    assert pitterpatter.snap_point_into_zones([], Point(15, 5)) is None
 
 
 def test_out_of_a_void_the_snap_keeps_the_room_the_thing_is_in(tmp_path):
@@ -219,20 +219,20 @@ def test_out_of_a_void_the_snap_keeps_the_room_the_thing_is_in(tmp_path):
     her room preferred it stays hers until his wall is clearly nearer."""
     hass = make_hass(tmp_path)
     data = _new_global_data(_two_room_layout())
-    zones = sextant._floor_zone_polygons(hass, data, "pet", "Ground Floor")
+    zones = pitterpatter._floor_zone_polygons(hass, data, "pet", "Ground Floor")
     near_hall = Point(16, 5)  # 6 from the Kitchen's wall, 4 from the Hall's
-    assert sextant.snap_point_into_zones(zones, near_hall).x >= 20, "memoryless: the nearer wall"
-    kept = sextant.snap_point_into_zones(zones, near_hall, prefer="Kitchen", prefer_margin_px=3.0)
+    assert pitterpatter.snap_point_into_zones(zones, near_hall).x >= 20, "memoryless: the nearer wall"
+    kept = pitterpatter.snap_point_into_zones(zones, near_hall, prefer="Kitchen", prefer_margin_px=3.0)
     assert kept.x <= 10, "the Kitchen is only 2 farther: stay in the Kitchen"
-    left = sextant.snap_point_into_zones(zones, near_hall, prefer="Kitchen", prefer_margin_px=1.0)
+    left = pitterpatter.snap_point_into_zones(zones, near_hall, prefer="Kitchen", prefer_margin_px=1.0)
     assert left.x >= 20, "past the margin the nearer wall wins after all"
     # No preference, an unknown or a no-go "room", or a point already in a
     # room: exactly the old behaviour.
     for prefer in (None, "Nowhere", "Void"):
-        assert sextant.snap_point_into_zones(zones, near_hall, prefer=prefer, prefer_margin_px=3.0).x >= 20
-    assert sextant.snap_point_into_zones(zones, Point(25, 5), prefer="Kitchen", prefer_margin_px=100.0) is None
+        assert pitterpatter.snap_point_into_zones(zones, near_hall, prefer=prefer, prefer_margin_px=3.0).x >= 20
+    assert pitterpatter.snap_point_into_zones(zones, Point(25, 5), prefer="Kitchen", prefer_margin_px=100.0) is None
     # The plain tuple list takes the same path.
-    assert sextant.snap_point_into_zones(list(zones), near_hall, prefer="Kitchen", prefer_margin_px=3.0).x <= 10
+    assert pitterpatter.snap_point_into_zones(list(zones), near_hall, prefer="Kitchen", prefer_margin_px=3.0).x <= 10
 
 
 def test_floor_without_allowed_zones_answers_unknown(tmp_path):
@@ -240,29 +240,29 @@ def test_floor_without_allowed_zones_answers_unknown(tmp_path):
     layout = _two_room_layout()
     layout["floor"][0]["zones"] = [z for z in layout["floor"][0]["zones"] if z.get("no_go")]
     data = _new_global_data(layout)
-    assert sextant.find_zone_for_point(hass, data, "pet", "Ground Floor", Point(15, 5)) == "unknown"
-    assert sextant.find_nearest_zone(hass, data, "pet", "Ground Floor", Point(15, 5)) == "unknown"
-    assert sextant._floor_zone_polygons(hass, data, "pet", "Ground Floor").allowed_ids == []
+    assert pitterpatter.find_zone_for_point(hass, data, "pet", "Ground Floor", Point(15, 5)) == "unknown"
+    assert pitterpatter.find_nearest_zone(hass, data, "pet", "Ground Floor", Point(15, 5)) == "unknown"
+    assert pitterpatter._floor_zone_polygons(hass, data, "pet", "Ground Floor").allowed_ids == []
 
 
 def test_preferred_snap_target_is_memoised_on_the_cached_floor(tmp_path):
     hass = make_hass(tmp_path)
     data = _new_global_data(_two_room_layout())
-    zones = sextant._floor_zone_polygons(hass, data, "pet", "Ground Floor")
+    zones = pitterpatter._floor_zone_polygons(hass, data, "pet", "Ground Floor")
     nogo = zones.snap[1]
-    a = sextant._preferred_snap_target(zones, "Kitchen", nogo)
-    assert a is not None and sextant._preferred_snap_target(zones, "Kitchen", nogo) is a
-    assert sextant._preferred_snap_target(zones, "Nowhere", nogo) is None and "Nowhere" in zones.snap_own
+    a = pitterpatter._preferred_snap_target(zones, "Kitchen", nogo)
+    assert a is not None and pitterpatter._preferred_snap_target(zones, "Kitchen", nogo) is a
+    assert pitterpatter._preferred_snap_target(zones, "Nowhere", nogo) is None and "Nowhere" in zones.snap_own
     # Same geometry as the unmemoised path on a plain list.
-    plain = sextant._preferred_snap_target(list(zones), "Kitchen", nogo)
+    plain = pitterpatter._preferred_snap_target(list(zones), "Kitchen", nogo)
     assert plain.equals(a)
 
 
 def test_floor_zones_know_each_rooms_door(tmp_path):
-    """The room election reads a zone's door from here (sextant._closed_rooms)."""
+    """The room election reads a zone's door from here (pitterpatter._closed_rooms)."""
     layout = _layout()
     layout["floor"][0]["zones"][0]["door"] = "binary_sensor.kitchen_door"
-    zones = sextant._floor_zone_polygons(make_hass(tmp_path), _new_global_data(layout), "pet", "Ground Floor")
+    zones = pitterpatter._floor_zone_polygons(make_hass(tmp_path), _new_global_data(layout), "pet", "Ground Floor")
     assert zones.doors == {"Kitchen": "binary_sensor.kitchen_door"}
 
 
@@ -279,12 +279,12 @@ def test_room_pairs_are_per_floor_drawn_as_positioning_draws_them_and_follow_a_s
         {"name": "Second Floor", "scale": 100.0, "zones": [room("Kitchen", 0), room("Hall", 400 + gap)]}]}
     run = __import__("asyncio").new_event_loop().run_until_complete
     run(st.save_layout(hass, layout(1000)))
-    ground = sextant._room_pairs(hass, st.get_layout(hass), "Ground Floor")
+    ground = pitterpatter._room_pairs(hass, st.get_layout(hass), "Ground Floor")
     assert ground == {frozenset(("Kitchen", "Hall"))}            # 2.1 m apart
-    assert sextant._room_pairs(hass, st.get_layout(hass), "Ground Floor") is ground
-    assert sextant._room_pairs(hass, st.get_layout(hass), "Second Floor") == set()   # 10 m apart there
+    assert pitterpatter._room_pairs(hass, st.get_layout(hass), "Ground Floor") is ground
+    assert pitterpatter._room_pairs(hass, st.get_layout(hass), "Second Floor") == set()   # 10 m apart there
     run(st.save_layout(hass, layout(100)))
-    assert sextant._room_pairs(hass, st.get_layout(hass), "Second Floor") == {frozenset(("Kitchen", "Hall"))}
+    assert pitterpatter._room_pairs(hass, st.get_layout(hass), "Second Floor") == {frozenset(("Kitchen", "Hall"))}
 
 
 def test_geometry_of_an_older_layout_is_not_kept_for_the_newer_one(tmp_path):
@@ -303,15 +303,15 @@ def test_geometry_of_an_older_layout_is_not_kept_for_the_newer_one(tmp_path):
     def asked(plan, **more):
         data = [{"entity": "pet", "data": plan, **more}]
         at = "Ground Floor"
-        return ([z[1].bounds for z in sextant._floor_zone_polygons(hass, data, "pet", at)],
-                [z[2].bounds for z in sextant._floor_sub_zone_polygons(hass, data, "pet", at)],
-                len(sextant._room_pairs(hass, plan, at)))
+        return ([z[1].bounds for z in pitterpatter._floor_zone_polygons(hass, data, "pet", at)],
+                [z[2].bounds for z in pitterpatter._floor_sub_zone_polygons(hass, data, "pet", at)],
+                len(pitterpatter._room_pairs(hass, plan, at)))
 
     run(st.save_layout(hass, layout(0)))
     old, version = st.get_layout(hass), st.get_layout_version(hass)
     run(st.save_layout(hass, layout(450)))
     new = st.get_layout(hass)
-    copied = sextant._thing_layout(old)   # what a cycle hands on
+    copied = pitterpatter._thing_layout(old)   # what a cycle hands on
     before = asked(old)
     assert asked(copied, version=version)[:2] == before[:2]
     now = asked(new)

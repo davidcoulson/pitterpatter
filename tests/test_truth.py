@@ -1,8 +1,8 @@
 """Truth marks (truth.py) and the per-thing blend weight."""
 import math
 
-import sextant
-from sextant import truth, fingerprint as fp
+import pitterpatter
+from pitterpatter import truth, fingerprint as fp
 
 
 def _sample(t, floor="F", vec=None, gain=1.0, x=500.0, y=500.0):
@@ -37,11 +37,11 @@ def test_evaluate_scores_the_geometric_fit_against_the_mark():
         jobs, vec, gain = _sample(i, x=500.0, y=500.0)
         b.remember("phone", jobs, vec, gain, "geometric", now=i)
     rows = truth.evaluate(b.samples("phone"), "F", (500.0, 500.0), 100.0, lambda p: "room" if 400 <= p[0] <= 600 else None,
-                          sextant._solve_floor_jobs, lambda gain: None)
+                          pitterpatter._solve_floor_jobs, lambda gain: None)
     assert rows and rows[0]["estimator"] == "geometric" and rows[0]["samples"] == 4
     assert rows[0]["mean_m"] < 0.2 and rows[0]["room_ok"] == 1.0
     # With no references only the geometric row exists; a mark elsewhere reads the error honestly.
-    far = truth.evaluate(b.samples("phone"), "F", (900.0, 500.0), 100.0, lambda p: None, sextant._solve_floor_jobs, lambda gain: None)
+    far = truth.evaluate(b.samples("phone"), "F", (900.0, 500.0), 100.0, lambda p: None, pitterpatter._solve_floor_jobs, lambda gain: None)
     assert far[0]["mean_m"] > 3.5
 
 
@@ -51,7 +51,7 @@ def test_evaluate_sweeps_blend_and_gain_when_references_exist():
         jobs, vec, gain = _sample(i, vec={"a": 2.0, "b": 8.0}, gain=1.0)
         b.remember("tag", jobs, vec, gain, "fused", now=i)
     refs = [{"slug": "r1", "address": "a", "x": 500.0, "y": 500.0, "vector": {"a": 0.5, "b": 8.0}}]
-    rows = truth.evaluate(b.samples("tag"), "F", (500.0, 500.0), 100.0, lambda p: None, sextant._solve_floor_jobs, lambda gain: refs)
+    rows = truth.evaluate(b.samples("tag"), "F", (500.0, 500.0), 100.0, lambda p: None, pitterpatter._solve_floor_jobs, lambda gain: refs)
     weights = {r["weight"] for r in rows}
     assert weights == {0.0, 0.25, 0.5, 0.75, 1.0}
     assert len([r for r in rows if r["weight"] == 0.0]) == 1              # gain is meaningless for geometric
@@ -81,23 +81,23 @@ def test_summarize_averages_marks_per_thing():
 
 def test_blend_weight_decides_the_estimator_and_is_validated():
     layout = {"tuning": {"position_estimator": "fused"}, "thing_fp_weights": {"tile": 0.0, "watch": 1.0, "cat": 0.3, "bad": 7}, "thing_estimators": {"bad": "geometric"}}
-    assert sextant._thing_fp_weight(layout, "cat") == 0.3 and sextant._thing_fp_weight(layout, "bad") is None
-    assert sextant._thing_estimator(layout, "tile") == "geometric"
-    assert sextant._thing_estimator(layout, "watch") == "fingerprint"
-    assert sextant._thing_estimator(layout, "cat") == "fused"
-    assert sextant._thing_estimator(layout, "bad") == "geometric"      # invalid weight: the override still counts
-    assert sextant._fingerprint_wanted({"tuning": {"position_estimator": "geometric"}, "thing_fp_weights": {"cat": 0.3}})
+    assert pitterpatter._thing_fp_weight(layout, "cat") == 0.3 and pitterpatter._thing_fp_weight(layout, "bad") is None
+    assert pitterpatter._thing_estimator(layout, "tile") == "geometric"
+    assert pitterpatter._thing_estimator(layout, "watch") == "fingerprint"
+    assert pitterpatter._thing_estimator(layout, "cat") == "fused"
+    assert pitterpatter._thing_estimator(layout, "bad") == "geometric"      # invalid weight: the override still counts
+    assert pitterpatter._fingerprint_wanted({"tuning": {"position_estimator": "geometric"}, "thing_fp_weights": {"cat": 0.3}})
     db = fp.ReferenceDB()
-    saved = sextant._fingerprint_db
-    sextant._fingerprint_db = db
+    saved = pitterpatter._fingerprint_db
+    pitterpatter._fingerprint_db = db
     try:
-        sextant._seed_thing_gain({"thing_fp_gains": {"tile": 1.8}}, "tile")
+        pitterpatter._seed_thing_gain({"thing_fp_gains": {"tile": 1.8}}, "tile")
         assert db.gain_for("tile") == 1.8
         db.thing_gain["tile"] = 1.2
-        sextant._seed_thing_gain({"thing_fp_gains": {"tile": 1.8}}, "tile")
+        pitterpatter._seed_thing_gain({"thing_fp_gains": {"tile": 1.8}}, "tile")
         assert db.gain_for("tile") == 1.2                                  # a learned gain is not overwritten
     finally:
-        sextant._fingerprint_db = saved
+        pitterpatter._fingerprint_db = saved
 
 
 # --- rebase: marks follow the corrections in force now --------------------- #
@@ -163,7 +163,7 @@ def test_the_buffer_holds_its_points_as_tuples_the_collector_ignores():
     per thing of these, replaced continuously."""
     import gc
 
-    from sextant import truth as truth_mod
+    from pitterpatter import truth as truth_mod
 
     buf = truth_mod.Buffer()
     buf.remember("e", [{"floor": "F", "weighted": [[1, 2, 3, 0.5], [4.0, 5.0, 6.0, 1.0]], "bounds": [0, 0, 10, 10],
@@ -188,7 +188,7 @@ def test_a_mark_scores_the_fit_with_the_other_floors_proxies_beside_it():
         b.remember("cat", [job], {}, 1.0, "geometric", now=i, cross={"F": below} if i else None)
     samples = b.samples("cat")
     assert "cross" not in samples[0]["floors"]["F"] and samples[1]["floors"]["F"]["cross"] == below
-    args = (samples, "F", (300.0, 300.0), S, lambda p: None, sextant._solve_floor_jobs, lambda gain: None)
+    args = (samples, "F", (300.0, 300.0), S, lambda p: None, pitterpatter._solve_floor_jobs, lambda gain: None)
     assert all(not r.get("cross") for r in truth.evaluate(*args))
     rows = truth.evaluate(*args, cross=True)
     shadow = next(r for r in rows if r.get("cross"))
@@ -291,18 +291,18 @@ class _Hass:
 
 
 def test_kept_pins_refresh_only_when_due_and_still_a_whole_window(monkeypatch):
-    monkeypatch.setattr(sextant, "_truth_marks", [{"id": 7, "entity": "w", "floor": "F", "keep": True}, {"id": 8, "entity": "w", "floor": "F"}, {"id": 9, "entity": "x", "floor": "F", "keep": True}, {"id": 10, "entity": "w", "floor": "G", "keep": True}])
-    monkeypatch.setattr(sextant, "_kept_pin_tried", {})
-    monkeypatch.setattr(sextant._engine, "zone_state", {"w": {"still_since": 1000.0}})
+    monkeypatch.setattr(pitterpatter, "_truth_marks", [{"id": 7, "entity": "w", "floor": "F", "keep": True}, {"id": 8, "entity": "w", "floor": "F"}, {"id": 9, "entity": "x", "floor": "F", "keep": True}, {"id": 10, "entity": "w", "floor": "G", "keep": True}])
+    monkeypatch.setattr(pitterpatter, "_kept_pin_tried", {})
+    monkeypatch.setattr(pitterpatter._engine, "zone_state", {"w": {"still_since": 1000.0}})
     hass = _Hass()
-    sextant._keep_pins_fresh(sextant._engine, hass, "w", "F", 1000.0 + truth.DEFAULT_WINDOW_SECS - 1)
+    pitterpatter._keep_pins_fresh(pitterpatter._engine, hass, "w", "F", 1000.0 + truth.DEFAULT_WINDOW_SECS - 1)
     assert not hass.tasks                      # not still long enough
-    sextant._keep_pins_fresh(sextant._engine, hass, "w", "F", 1000.0 + truth.DEFAULT_WINDOW_SECS)
-    assert len(hass.tasks) == 1 and sextant._kept_pin_tried == {7: 1000.0 + truth.DEFAULT_WINDOW_SECS}
-    sextant._keep_pins_fresh(sextant._engine, hass, "w", "F", 2000.0)
+    pitterpatter._keep_pins_fresh(pitterpatter._engine, hass, "w", "F", 1000.0 + truth.DEFAULT_WINDOW_SECS)
+    assert len(hass.tasks) == 1 and pitterpatter._kept_pin_tried == {7: 1000.0 + truth.DEFAULT_WINDOW_SECS}
+    pitterpatter._keep_pins_fresh(pitterpatter._engine, hass, "w", "F", 2000.0)
     assert len(hass.tasks) == 1                # tried within the hour
-    sextant._engine.zone_state["w"]["still_since"] = None
-    sextant._keep_pins_fresh(sextant._engine, hass, "w", "F", 1000.0 + truth.KEEP_EVERY_S + truth.DEFAULT_WINDOW_SECS)
+    pitterpatter._engine.zone_state["w"]["still_since"] = None
+    pitterpatter._keep_pins_fresh(pitterpatter._engine, hass, "w", "F", 1000.0 + truth.KEEP_EVERY_S + truth.DEFAULT_WINDOW_SECS)
     assert len(hass.tasks) == 1                # moving
     for c in hass.tasks:
         c.close()
@@ -318,16 +318,16 @@ def test_refresh_kept_pins_saves_fresh_samples(monkeypatch, hass):
 
     async def save(_h, s):
         saved.append(s)
-    monkeypatch.setattr(sextant, "load_truth", load)
-    monkeypatch.setattr(sextant, "save_truth", save)
+    monkeypatch.setattr(pitterpatter, "load_truth", load)
+    monkeypatch.setattr(pitterpatter, "save_truth", save)
     buf = truth.Buffer()
-    monkeypatch.setattr(sextant, "_truth_buffer", buf)
+    monkeypatch.setattr(pitterpatter, "_truth_buffer", buf)
     for t in (100.0, 110.0, 120.0):
         buf._by_entity.setdefault("w", __import__("collections").deque()).append(_raw(t, scale=1.1))
-    __import__("asyncio").run(sextant._refresh_kept_pins(hass, "w", [7, 8], 130.0))
+    __import__("asyncio").run(pitterpatter._refresh_kept_pins(hass, "w", [7, 8], 130.0))
     assert saved and store["marks"][0]["refreshed"] == 130.0 and len(store["marks"][0]["samples"]) == 3
     assert "refreshed" not in store["marks"][1]   # not kept
-    assert sextant._truth_marks == store["marks"]
+    assert pitterpatter._truth_marks == store["marks"]
 
 
 def _run(vals, t0=0.0):
@@ -400,16 +400,16 @@ def test_truth_marks_score_candidate_corrections():
     mark = {"id": 1, "entity": "phone", "floor": "F", "x": 500.0, "y": 500.0, "samples": [sample] * 4}
     other_floor = {**mark, "id": 2, "floor": "G"}
     slugs = [f"sensor.{k}" for k in corners]
-    out = sextant.truth_errors_by_corrections(layout, [mark, other_floor], "F", {
+    out = pitterpatter.truth_errors_by_corrections(layout, [mark, other_floor], "F", {
         "none": {s: 1.0 for s in slugs},
         "new": {s: (1 / 1.5 if s == "sensor.a" else 1.0) for s in slugs},
     })
     assert out["marks"] == 1
     assert out["new_m"] < 0.05 < out["none_m"]
-    assert sextant.truth_errors_by_corrections(layout, [other_floor], "F", {"none": {}}) is None
+    assert pitterpatter.truth_errors_by_corrections(layout, [other_floor], "F", {"none": {}}) is None
     # A mark from before raw readings were kept cannot tell the candidates apart: left out.
     legacy = {**mark, "samples": [{k: v for k, v in sample.items() if k != "raw_vec"}] * 4}
-    assert sextant.truth_errors_by_corrections(layout, [legacy], "F", {"none": {}, "new": {}}) is None
+    assert pitterpatter.truth_errors_by_corrections(layout, [legacy], "F", {"none": {}, "new": {}}) is None
 
 
 # --- where a pin is missing ------------------------------------------------------- #

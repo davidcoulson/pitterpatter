@@ -1,7 +1,7 @@
 // How the panel refers to a thing: never "it" for people and pets.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { pronounKey, pronounsFor } from "../../custom_components/sextant/frontend/sextant-pronouns.js";
+import { pronounKey, pronounsFor } from "../../custom_components/pitterpatter/frontend/pitterpatter-pronouns.js";
 
 test("a thing's own pronouns win, then its class, and people and pets default to they", () => {
   const layout = {

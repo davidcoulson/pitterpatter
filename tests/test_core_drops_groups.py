@@ -7,9 +7,9 @@ from string import Formatter
 
 import pytest
 
-import sextant
-from sextant import api, const, storage as st
-from sextant.const import ADDON_LAB, ADDON_PEOPLE, ADDON_PEOPLE_APPLE, ADDON_PETS, ADDON_RADAR, ADDON_VACUUMS, ADDON_WIFI
+import pitterpatter
+from pitterpatter import api, const, storage as st
+from pitterpatter.const import ADDON_LAB, ADDON_PEOPLE, ADDON_PEOPLE_APPLE, ADDON_PETS, ADDON_RADAR, ADDON_VACUUMS, ADDON_WIFI
 
 from test_addon_notice import _to, _with_addon
 from test_api_groups import BLOCKS, GROUPS, _call, _core_as_it_was, _own, _owners, hass  # noqa: F401 - the fixtures
@@ -17,7 +17,7 @@ from test_person_cycle import PERSON
 from test_requires import house, issues  # noqa: F401 - house is a fixture
 from test_setup import run
 
-TEXTS = json.loads((Path(sextant.__file__).parent / "translations/en.json").read_text(encoding="utf-8"))["issues"]
+TEXTS = json.loads((Path(pitterpatter.__file__).parent / "translations/en.json").read_text(encoding="utf-8"))["issues"]
 ALL = frozenset({*GROUPS, ADDON_LAB})
 FLOOR = {"name": "F", "scale": 100.0, "receivers": [], "zones": [], "subzones": []}
 OWNED = {"floor": [FLOOR], "thing_owners": {"robin_phone": "person.robin"}, "thing_classes": {"robin_phone": "phone"}}
@@ -41,7 +41,7 @@ def _setup(house, layout, addon=None):  # noqa: F811
     house.private_ble = [types.SimpleNamespace(entry_id="p", domain="private_ble_device", state=None, data={})] if addon == ADDON_PEOPLE_APPLE else []
     entries = house.hass.config_entries.async_entries
     house.hass.config_entries.async_entries = lambda domain: house.private_ble if domain == "private_ble_device" else entries(domain)
-    run(sextant.async_setup_entry(house.hass, house.entry))
+    run(pitterpatter.async_setup_entry(house.hass, house.entry))
 
 
 def _notices(house):  # noqa: F811
@@ -86,7 +86,7 @@ def test_a_house_that_used_none_of_it_is_told_nothing(house):  # noqa: F811
 
 
 def test_a_fresh_install_is_told_nothing(house, caplog):  # noqa: F811
-    run(sextant.async_setup_entry(house.hass, house.entry))
+    run(pitterpatter.async_setup_entry(house.hass, house.entry))
     assert _notices(house) == {} and "has moved to" not in caplog.text
 
 
@@ -111,18 +111,18 @@ def test_a_notice_that_stands_is_not_deleted_first(house, monkeypatch):  # noqa:
     """Home Assistant forgets with the notice that the user ignored it."""
     _setup(house, PET)
     gone = []
-    monkeypatch.setattr(sextant.ir, "async_delete_issue", lambda _hass, _domain, issue: gone.append(issue))
-    run(sextant._check_moved_groups(house.hass))
+    monkeypatch.setattr(pitterpatter.ir, "async_delete_issue", lambda _hass, _domain, issue: gone.append(issue))
+    run(pitterpatter._check_moved_groups(house.hass))
     assert "moved_" + ADDON_PETS not in gone
 
 
 def test_a_store_that_cannot_be_read_fails_no_setup_and_changes_no_notice(house, monkeypatch, caplog):  # noqa: F811
     async def broken(_hass):
         raise ValueError("unreadable")
-    monkeypatch.setattr(sextant, "load_kpi_baselines", broken)
+    monkeypatch.setattr(pitterpatter, "load_kpi_baselines", broken)
     _setup(house, PET)
-    assert house.hass.data.get("sextant_initialized") and set(_notices(house)) == {ADDON_PETS}
-    assert "Sextant: Lab" in caplog.text
+    assert house.hass.data.get("pitterpatter_initialized") and set(_notices(house)) == {ADDON_PETS}
+    assert "PitterPatter: Lab" in caplog.text
 
 
 def test_a_signal_map_that_cannot_be_read_changes_no_notice(house, monkeypatch):  # noqa: F811
@@ -132,13 +132,13 @@ def test_a_signal_map_that_cannot_be_read_changes_no_notice(house, monkeypatch):
     async def broken():
         raise OSError("unreadable")
     monkeypatch.setattr(st._wifi_heat_store(house.hass), "async_load", broken)
-    run(sextant._check_moved_groups(house.hass))
+    run(pitterpatter._check_moved_groups(house.hass))
     assert set(_notices(house)) == {ADDON_WIFI}
 
 
 def test_every_group_has_a_notice_text_of_its_own():
-    assert set(sextant._MOVED) == ALL
-    for addon in sextant._MOVED:
+    assert set(pitterpatter._MOVED) == ALL
+    for addon in pitterpatter._MOVED:
         text, name = TEXTS["moved_" + addon], const.ADDON_NAMES[addon]
         assert set(text) == {"title", "description"} and name in text["title"] and f"[{name}]({{url}})" in text["description"]
         assert "Nothing stored is lost" in text["description"] and "Marketplace" in text["description"] and "Devices & services" in text["description"]
@@ -149,15 +149,15 @@ def test_every_group_has_a_notice_text_of_its_own():
 
 @pytest.mark.parametrize("addons", [*[(addon,) for addon in GROUPS], tuple(GROUPS)], ids=lambda a: a[0] if len(a) == 1 else "all")
 def test_without_the_add_on_the_hooks_are_those_of_one_that_serves_nothing(hass, addons):  # noqa: F811
-    spec = dict(sextant.TUNING_SPEC)
+    spec = dict(pitterpatter.TUNING_SPEC)
     _own(hass, *addons)
     late = _owners()
     hass.config_entries.by_domain.clear()
-    sextant._sync_addons(hass)
+    pitterpatter._sync_addons(hass)
     # Without an entry nobody is coming: the pets are nobody's, and People says so.
     assert _owners() == {**late, "pets": [], "people": [ADDON_PEOPLE]}
-    assert sextant._engine.hooks == sextant._hooks_with(()), "what a replay runs with"
-    assert sextant.TUNING_SPEC == spec, "nothing declared or undeclared by an entry going"
+    assert pitterpatter._engine.hooks == pitterpatter._hooks_with(()), "what a replay runs with"
+    assert pitterpatter.TUNING_SPEC == spec, "nothing declared or undeclared by an entry going"
 
 
 def test_an_add_on_whose_entry_is_gone_serves_nothing_any_more(hass):  # noqa: F811
@@ -167,39 +167,39 @@ def test_an_add_on_whose_entry_is_gone_serves_nothing_any_more(hass):  # noqa: F
     api.get(hass).register_hook(ADDON_VACUUMS, "things", lambda layout: {"rocky": True})
     api.get(hass).register_tuning(ADDON_VACUUMS, BLOCKS)
     api.get(hass).room_presence(ADDON_RADAR, {("F", "Den"): {"count": 1, "held": 0}})
-    assert _owners()["things"] == [ADDON_VACUUMS] and sextant.TUNING_SPEC["robot_poll_secs"][0] == 45.0
-    assert "mmwave_fusion" in sextant.TUNING_SPEC
+    assert _owners()["things"] == [ADDON_VACUUMS] and pitterpatter.TUNING_SPEC["robot_poll_secs"][0] == 45.0
+    assert "mmwave_fusion" in pitterpatter.TUNING_SPEC
     hass.config_entries.by_domain.clear()
-    sextant._sync_addons(hass)
-    assert _owners()["things"] == ["vacuums"] and not {"robot_poll_secs", "mmwave_fusion"} & set(sextant.TUNING_SPEC)
+    pitterpatter._sync_addons(hass)
+    assert _owners()["things"] == ["vacuums"] and not {"robot_poll_secs", "mmwave_fusion"} & set(pitterpatter.TUNING_SPEC)
     with pytest.raises(ValueError, match="does not have the radar group"):
         api.get(hass).room_presence(ADDON_RADAR, {("F", "Den"): {"count": 1, "held": 0}})
 
 
 def test_the_pets_of_an_add_on_that_is_late_wait_and_of_none_do_not(hass):  # noqa: F811
-    sextant._sync_addons(hass)
-    assert sextant._pets(sextant._engine).outside() is None
+    pitterpatter._sync_addons(hass)
+    assert pitterpatter._pets(pitterpatter._engine).outside() is None
     _own(hass, ADDON_PETS)
-    assert sextant._pets(sextant._engine).outside() == api.UNREAD
+    assert pitterpatter._pets(pitterpatter._engine).outside() == api.UNREAD
 
 
 def test_what_the_devices_last_said_is_held_for_an_add_on_that_is_late_and_not_for_none(hass, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(sextant, "_adverts_held", {("worn", "watch", 60): (False, time.time())})
+    monkeypatch.setattr(pitterpatter, "_adverts_held", {("worn", "watch", 60): (False, time.time())})
     _own(hass, ADDON_PEOPLE_APPLE)
-    assert sextant._advert(sextant._engine, "worn", hass, "watch", 60) is False
+    assert pitterpatter._advert(pitterpatter._engine, "worn", hass, "watch", 60) is False
     hass.config_entries.by_domain.clear()
-    sextant._sync_addons(hass)
-    assert sextant._advert(sextant._engine, "worn", hass, "watch", 60) is None
+    pitterpatter._sync_addons(hass)
+    assert pitterpatter._advert(pitterpatter._engine, "worn", hass, "watch", 60) is None
 
 
 def test_the_last_word_of_wi_fi_and_gps_is_held_for_an_add_on_that_is_late_and_not_for_none(hass, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(sextant, "_wifi_held", {PERSON: ({"home": True}, time.time())})
-    monkeypatch.setattr(sextant, "_gps_held", {PERSON: ({"sources": []}, time.time())})
+    monkeypatch.setattr(pitterpatter, "_wifi_held", {PERSON: ({"home": True}, time.time())})
+    monkeypatch.setattr(pitterpatter, "_gps_held", {PERSON: ({"sources": []}, time.time())})
     _own(hass, ADDON_WIFI, ADDON_PEOPLE)
-    assert sextant._wifi_held and sextant._gps_held
+    assert pitterpatter._wifi_held and pitterpatter._gps_held
     hass.config_entries.by_domain.clear()
-    sextant._sync_addons(hass)
-    assert not sextant._wifi_held and not sextant._gps_held
+    pitterpatter._sync_addons(hass)
+    assert not pitterpatter._wifi_held and not pitterpatter._gps_held
 
 
 def test_the_commands_of_an_add_on_say_that_it_is_not_installed(hass):  # noqa: F811

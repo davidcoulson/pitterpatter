@@ -1,4 +1,4 @@
-"""The real core and the real Sextant: Radar: the add-on runs the radars, and Sextant goes on without it."""
+"""The real core and the real PitterPatter: Radar: the add-on runs the radars, and PitterPatter goes on without it."""
 import asyncio
 import logging
 import sys
@@ -10,17 +10,17 @@ import pytest
 from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange, ConfigEntryState
 from homeassistant.exceptions import ConfigEntryNotReady
 
-import sextant
-from sextant import api, storage, tuning_page, world
-from sextant.const import ADDON_RADAR
+import pitterpatter
+from pitterpatter import api, storage, tuning_page, world
+from pitterpatter.const import ADDON_RADAR
 from test_setup import _Entry, _full_hass
 
-_ADDON = Path(__file__).resolve().parents[1] / "addons/sextant_radar"
+_ADDON = Path(__file__).resolve().parents[1] / "addons/pitterpatter_radar"
 sys.path += [str(_ADDON / "custom_components"), str(_ADDON / "tests")]
-import sextant_radar as radar  # noqa: E402
+import pitterpatter_radar as radar  # noqa: E402
 from house import SPEC, office, state  # noqa: E402
-from sextant_radar import engine, handover, resources  # noqa: E402
-from sextant_radar.const import ENTITY_ID  # noqa: E402
+from pitterpatter_radar import engine, handover, resources  # noqa: E402
+from pitterpatter_radar.const import ENTITY_ID  # noqa: E402
 
 _TAKE_OVER, _GIVE_BACK = handover.take_over, handover.give_back   # House stands in for both
 OFFICE = ("Office Floor", "Office")
@@ -30,7 +30,7 @@ class Registry:
     """The entity registry's move, keeping the entry: its id is what the user's history and names hang on."""
 
     def __init__(self):
-        self.entries = {ENTITY_ID: ("sextant", "entry-1")}
+        self.entries = {ENTITY_ID: ("pitterpatter", "entry-1")}
 
     def async_get_entity_id(self, domain, platform, unique_id):
         return next((e for e, (p, _) in self.entries.items() if p == platform), None)
@@ -64,13 +64,13 @@ class _AddOnEntry:
 
 
 class House:
-    """Home Assistant with Sextant's entry, and Sextant: Radar's once it is installed."""
+    """Home Assistant with PitterPatter's entry, and PitterPatter: Radar's once it is installed."""
 
     def __init__(self, tmp_path, monkeypatch):
         self.core_entry = entry = _Entry()
-        entry.domain, entry.state, entry.disabled_by = "sextant", ConfigEntryState.LOADED, None
+        entry.domain, entry.state, entry.disabled_by = "pitterpatter", ConfigEntryState.LOADED, None
         self.hass = hass = _full_hass(tmp_path, entry)
-        self.owned, self.reloads, self.entry, self.sensor_fails = {"sextant": [entry]}, [], None, False
+        self.owned, self.reloads, self.entry, self.sensor_fails = {"pitterpatter": [entry]}, [], None, False
         hass.config_entries.async_entries = lambda domain=None, **_: list(self.owned.get(domain, []))
         hass.config_entries.async_schedule_reload = self.reloads.append
         hass.config.path = lambda *parts: str(tmp_path.joinpath(*parts))
@@ -91,8 +91,8 @@ class House:
         async def nothing(*_args, **_kw):
             return None
 
-        monkeypatch.setattr(sextant.panel_custom, "async_register_panel", nothing)
-        monkeypatch.setattr(radar.requires, "read_manifest_version", lambda path: radar.MIN_SEXTANT)
+        monkeypatch.setattr(pitterpatter.panel_custom, "async_register_panel", nothing)
+        monkeypatch.setattr(radar.requires, "read_manifest_version", lambda path: radar.MIN_PITTERPATTER)
         monkeypatch.setattr(radar.requires, "verdict", lambda *_: "ok")
         monkeypatch.setattr(radar.requires, "report", lambda hass, **kw: kw["state"] == "ok")
         monkeypatch.setattr(radar, "_clear_marketplace_restart", lambda hass: None)
@@ -102,15 +102,15 @@ class House:
         monkeypatch.setattr(engine, "_find_radars", lambda hass: {})
 
     async def core_up(self):
-        assert await sextant.async_setup_entry(self.hass, self.core_entry) is True
+        assert await pitterpatter.async_setup_entry(self.hass, self.core_entry) is True
 
     async def core_down(self):
-        assert await sextant.async_unload_entry(self.hass, self.core_entry) is True
+        assert await pitterpatter.async_unload_entry(self.hass, self.core_entry) is True
         while self.core_entry.on_unload:
             self.core_entry.on_unload.pop()()
 
     def _changed(self, change):
-        sextant.async_dispatcher_send(self.hass, SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange[change], self.entry)
+        pitterpatter.async_dispatcher_send(self.hass, SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange[change], self.entry)
 
     def install(self):
         self.entry = _AddOnEntry()
@@ -139,41 +139,41 @@ class House:
         """Who reads the radars now, whose rules the engine must follow: nobody while the add-on is away."""
         state = self.hass.data.get(ADDON_RADAR) or {}
         found = ["add-on"] if state.get("loop") and not state["loop"].done() else []
-        if self.hass.data["sextant"].get("api") is not None:
-            assert list(sextant._engine.hooks["adjust_fix"]) == [ADDON_RADAR] * len(found)
+        if self.hass.data["pitterpatter"].get("api") is not None:
+            assert list(pitterpatter._engine.hooks["adjust_fix"]) == [ADDON_RADAR] * len(found)
         return found
 
 
 @pytest.fixture
 def house(tmp_path, monkeypatch):
-    was = sextant._engine.hooks, dict(sextant.TUNING_SPEC), {group: dict(rows) for group, rows in tuning_page.PAGE.items()}
+    was = pitterpatter._engine.hooks, dict(pitterpatter.TUNING_SPEC), {group: dict(rows) for group, rows in tuning_page.PAGE.items()}
     monkeypatch.setattr(api, "_failing", set())
     monkeypatch.setattr(world, "TICKS", dict(world.TICKS))   # the add-on's loop taps its own
     yield House(tmp_path, monkeypatch)
-    sextant._engine.hooks = was[0]
-    for table, before in ((sextant.TUNING_SPEC, was[1]), (tuning_page.PAGE, was[2])):
+    pitterpatter._engine.hooks = was[0]
+    for table, before in ((pitterpatter.TUNING_SPEC, was[1]), (tuning_page.PAGE, was[2])):
         table.clear()
         table.update(before)
     engine.reset()
 
 
-def test_installed_on_a_running_sextant_then_reloaded_and_removed(house):
+def test_installed_on_a_running_pitterpatter_then_reloaded_and_removed(house):
     async def go():
         await house.core_up()
         house.install()
         assert house.running() == []
         await house.add_on_up()
         assert house.running() == ["add-on"]
-        assert api.addon_hooks(house.hass) and sextant.addon_payload("positions")["radar_targets"] == []
+        assert api.addon_hooks(house.hass) and pitterpatter.addon_payload("positions")["radar_targets"] == []
 
         await house.add_on_down()
         assert house.running() == []
         await house.add_on_up()   # a reload of the add-on
         assert house.running() == ["add-on"] and house.reloads == []
 
-        await house.core_down()   # a reload of Sextant, with the add-on up
+        await house.core_down()   # a reload of PitterPatter, with the add-on up
         assert house.running() == ["add-on"]
-        await asyncio.sleep(0)   # its loop passes a Sextant that is not there
+        await asyncio.sleep(0)   # its loop passes a PitterPatter that is not there
         await house.core_up()
         assert house.running() == ["add-on"]
 
@@ -197,10 +197,10 @@ def test_removal_after_the_entry_has_gone_hands_the_sensor_and_the_rooms_back(ho
         house.install()
         await house.add_on_up()
         registry.entries[ENTITY_ID] = (ADDON_RADAR, "ra1")
-        house.hass.data["sextant_radar_rooms"] = {OFFICE: {"count": 1, "held": 0}}
+        house.hass.data["pitterpatter_radar_rooms"] = {OFFICE: {"count": 1, "held": 0}}
         await house.remove()
-        assert registry.entries == {ENTITY_ID: ("sextant", "entry-1")}
-        assert not house.hass.data.get("sextant_radar_rooms")
+        assert registry.entries == {ENTITY_ID: ("pitterpatter", "entry-1")}
+        assert not house.hass.data.get("pitterpatter_radar_rooms")
         await house.core_down()
 
     asyncio.run(go())
@@ -210,7 +210,7 @@ def test_a_restart_with_it_installed_in_either_order(house):
     async def go():
         house.entry = _AddOnEntry()
         house.owned[ADDON_RADAR] = [house.entry]
-        with pytest.raises(ConfigEntryNotReady):   # before Sextant: it waits, with nothing left behind
+        with pytest.raises(ConfigEntryNotReady):   # before PitterPatter: it waits, with nothing left behind
             await house.add_on_up()
         await house.core_up()
         assert house.running() == []
@@ -230,7 +230,7 @@ def test_a_setup_that_fails_or_a_disable_leaves_neither_running(house):
         with pytest.raises(ConfigEntryNotReady):
             await house.add_on_up()
         assert house.running() == [] and api.addon_hooks(house.hass) == []
-        assert sextant.addon_payload("positions") == {"radar_targets": [], "wifi_aps": {}}
+        assert pitterpatter.addon_payload("positions") == {"radar_targets": [], "wifi_aps": {}}
         house.sensor_fails = False
         await house.add_on_up()   # the next try
         assert house.running() == ["add-on"]
@@ -252,16 +252,16 @@ def test_a_setup_that_fails_or_a_disable_leaves_neither_running(house):
     asyncio.run(go())
 
 
-def test_installed_while_sextant_starts(house, monkeypatch):
+def test_installed_while_pitterpatter_starts(house, monkeypatch):
     """Before the core listens for entries, and after it has looked: only possible in a reload."""
-    start = sextant._start_engine
+    start = pitterpatter._start_engine
 
     async def and_then(hass):
         await start(hass)
         house.entry = _AddOnEntry()
         house.owned[ADDON_RADAR] = [house.entry]
 
-    monkeypatch.setattr(sextant, "_start_engine", and_then)
+    monkeypatch.setattr(pitterpatter, "_start_engine", and_then)
 
     async def go():
         await house.core_up()
@@ -284,38 +284,38 @@ def test_one_radar_through_install_reading_reloads_and_removal(house, monkeypatc
     monkeypatch.setattr(radar.handover, "give_back", _GIVE_BACK)
     monkeypatch.setattr(handover, "er", types.SimpleNamespace(async_get=lambda hass: registry))
     monkeypatch.setattr(radar, "ROOMS_KEEP_S", 0.6)
-    monkeypatch.setattr(sextant, "apitricords", [])
+    monkeypatch.setattr(pitterpatter, "apitricords", [])
     published, pushed = [], []
-    publish = sextant._publish_rooms
-    monkeypatch.setattr(sextant, "_publish_rooms",
-                        lambda hass: (published.append(dict(hass.data.get("sextant_radar_rooms") or {})), publish(hass)))
-    sextant.async_dispatcher_connect(hass, sextant.SIGNAL_BPS_UPDATE, pushed.append)
+    publish = pitterpatter._publish_rooms
+    monkeypatch.setattr(pitterpatter, "_publish_rooms",
+                        lambda hass: (published.append(dict(hass.data.get("pitterpatter_radar_rooms") or {})), publish(hass)))
+    pitterpatter.async_dispatcher_connect(hass, pitterpatter.SIGNAL_BPS_UPDATE, pushed.append)
 
     def rooms():
-        return hass.data.get("sextant_radar_rooms") or {}
+        return hass.data.get("pitterpatter_radar_rooms") or {}
 
     def targets():
         return [p["radar_targets"] for p in pushed if p.get("radar")]
 
     async def go():
-        hass.data["sextant"] = {}
+        hass.data["pitterpatter"] = {}
         await storage.save_layout(hass, {**office(), "tuning": {"mmwave_verify_s": 0.2, "mmwave_tick_s": 0.05}})
         await house.core_up()
         house.install()
         await house.add_on_up()
-        assert registry.entries == {ENTITY_ID: ("sextant_radar", "ra1")}
+        assert registry.entries == {ENTITY_ID: ("pitterpatter_radar", "ra1")}
         await _until(lambda: rooms().get(OFFICE, {}).get("count") == 1)
         assert targets()[-1][0]["cords"] == [500.0, 800.0]
-        sextant.apitricords.append({"ent": "phone", "floor": "Office Floor", "raw": [520, 815], "cords": [520, 815],
+        pitterpatter.apitricords.append({"ent": "phone", "floor": "Office Floor", "raw": [520, 815], "cords": [520, 815],
                                     "updated": time.time(), "speed": 0.0})
-        fix = sextant._engine.hooks["adjust_fix"][ADDON_RADAR]
+        fix = pitterpatter._engine.hooks["adjust_fix"][ADDON_RADAR]
         await _until(lambda: fix("phone", "Office Floor", storage.get_layout(hass)) is not None)
         assert fix("phone", "Office Floor", storage.get_layout(hass))["cords"] == [500.0, 800.0]
 
         await house.core_down()
         await asyncio.sleep(0.1)
         await house.core_up()
-        assert rooms()[OFFICE]["count"] == 1, "a reload of Sextant does not empty the room"
+        assert rooms()[OFFICE]["count"] == 1, "a reload of PitterPatter does not empty the room"
 
         del published[:], pushed[:]
         await house.add_on_down()
@@ -340,39 +340,39 @@ def test_one_radar_through_install_reading_reloads_and_removal(house, monkeypatc
         del pushed[:]
         await house.remove()
         assert not rooms() and targets()[-1] == []
-        assert registry.entries == {ENTITY_ID: ("sextant", "entry-1")}
+        assert registry.entries == {ENTITY_ID: ("pitterpatter", "entry-1")}
         await house.core_down()
 
     asyncio.run(go())
 
 
 @pytest.mark.parametrize("disabled", [False, True])
-def test_rooms_kept_over_a_reload_of_sextant_do_not_outlast_a_silent_add_on(house, monkeypatch, disabled):
-    monkeypatch.setattr(sextant, "RADAR_ROOMS_KEEP_S", 0.05)
+def test_rooms_kept_over_a_reload_of_pitterpatter_do_not_outlast_a_silent_add_on(house, monkeypatch, disabled):
+    monkeypatch.setattr(pitterpatter, "RADAR_ROOMS_KEEP_S", 0.05)
 
     async def go():
         await house.core_up()
         house.install()
         house.entry.disabled_by = "user" if disabled else None
         await house.core_down()
-        house.hass.data["sextant_radar_rooms"] = {("F", "Den"): {"count": 1, "held": 0}}
+        house.hass.data["pitterpatter_radar_rooms"] = {("F", "Den"): {"count": 1, "held": 0}}
         await house.core_up()
-        assert bool(house.hass.data.get("sextant_radar_rooms")) is not disabled
+        assert bool(house.hass.data.get("pitterpatter_radar_rooms")) is not disabled
         await asyncio.sleep(0.15)
-        assert not house.hass.data.get("sextant_radar_rooms")
+        assert not house.hass.data.get("pitterpatter_radar_rooms")
         await house.core_down()
 
     asyncio.run(go())
 
 
-def test_a_code_reload_of_sextant_keeps_the_add_on_s_word_on_the_rooms(house):
+def test_a_code_reload_of_pitterpatter_keeps_the_add_on_s_word_on_the_rooms(house):
     async def go():
         await house.core_up()
         house.install()
-        house.hass.data["sextant_radar_rooms"] = {("F", "Den"): {"count": 1, "held": 0}}
+        house.hass.data["pitterpatter_radar_rooms"] = {("F", "Den"): {"count": 1, "held": 0}}
         await house.core_down()
-        await sextant._reset_runtime_state(house.hass)
-        assert house.hass.data["sextant_radar_rooms"]
+        await pitterpatter._reset_runtime_state(house.hass)
+        assert house.hass.data["pitterpatter_radar_rooms"]
 
     asyncio.run(go())
 
@@ -383,11 +383,11 @@ def test_the_time_limit_on_the_kept_rooms_ends_with_the_core_and_with_a_new_answ
         house.install()
         await house.core_down()
         for end in ("answer", "unload"):
-            house.hass.data["sextant_radar_rooms"] = {("F", "Den"): {"count": 1, "held": 0}}
+            house.hass.data["pitterpatter_radar_rooms"] = {("F", "Den"): {"count": 1, "held": 0}}
             await house.core_up()
-            timer = house.hass.data["sextant_rooms_timer"]
+            timer = house.hass.data["pitterpatter_rooms_timer"]
             if end == "answer":
-                sextant.radar_rooms(house.hass, {("F", "Den"): {"count": 2, "held": 0}})
+                pitterpatter.radar_rooms(house.hass, {("F", "Den"): {"count": 2, "held": 0}})
                 assert timer.cancelled()
             await house.core_down()
             assert timer.cancelled()
@@ -395,22 +395,22 @@ def test_the_time_limit_on_the_kept_rooms_ends_with_the_core_and_with_a_new_answ
     asyncio.run(go())
 
 
-def test_reloads_of_sextant_do_not_start_the_kept_rooms_time_again(house, monkeypatch):
-    monkeypatch.setattr(sextant, "RADAR_ROOMS_KEEP_S", 0.3)
+def test_reloads_of_pitterpatter_do_not_start_the_kept_rooms_time_again(house, monkeypatch):
+    monkeypatch.setattr(pitterpatter, "RADAR_ROOMS_KEEP_S", 0.3)
 
     async def go():
         await house.core_up()
         house.install()
-        house.hass.data["sextant_radar_rooms"] = {("F", "Den"): {"count": 1, "held": 0}}
+        house.hass.data["pitterpatter_radar_rooms"] = {("F", "Den"): {"count": 1, "held": 0}}
         for _ in range(2):   # an entry reload, then a code reload
             await house.core_down()
             await house.core_up()
             await asyncio.sleep(0.1)
         await house.core_down()
-        await sextant._reset_runtime_state(house.hass)
+        await pitterpatter._reset_runtime_state(house.hass)
         await house.core_up()
         await asyncio.sleep(0.2)
-        assert not house.hass.data["sextant_radar_rooms"]
+        assert not house.hass.data["pitterpatter_radar_rooms"]
         await house.core_down()
 
     asyncio.run(go())
@@ -423,9 +423,9 @@ def test_home_assistant_stopping_ends_the_wait_on_the_kept_rooms(house):
         await house.core_up()
         house.install()
         await house.core_down()
-        house.hass.data["sextant_radar_rooms"] = {("F", "Den"): {"count": 1, "held": 0}}
+        house.hass.data["pitterpatter_radar_rooms"] = {("F", "Den"): {"count": 1, "held": 0}}
         await house.core_up()
-        timer = house.hass.data["sextant_rooms_timer"]
+        timer = house.hass.data["pitterpatter_rooms_timer"]
         for stop in [cb for cb in stops if cb.__name__ == "handle_homeassistant_stop"]:
             await stop(None)
         assert timer.cancelled()

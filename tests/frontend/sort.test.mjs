@@ -1,7 +1,7 @@
-// A table sorted by one column (sortRows, sextant-sort.js). Run: node --test tests/frontend/*.test.mjs
+// A table sorted by one column (sortRows, pitterpatter-sort.js). Run: node --test tests/frontend/*.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sortRows } from "../../custom_components/sextant/frontend/sextant-sort.js";
+import { sortRows } from "../../custom_components/pitterpatter/frontend/pitterpatter-sort.js";
 
 test("numbers sort by value either way, and blanks stay last", () => {
   const rows = [{ v: -70 }, { v: null }, { v: -50 }, { v: NaN }, { v: -90 }];

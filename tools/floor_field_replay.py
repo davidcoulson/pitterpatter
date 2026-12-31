@@ -2,10 +2,10 @@
 """
 Re-score logged floor elections under a proposed bias field, before shipping it.
 
-A bias field (custom_components/sextant/floor_field.py) is a prior, and a prior
+A bias field (custom_components/pitterpatter/floor_field.py) is a prior, and a prior
 painted by eye is a guess. This takes cycles that really happened - each one
 carrying every contending floor's own fix and score, the ``floor_cands`` block
-Sextant publishes per cycle - and asks what the election would have made of
+PitterPatter publishes per cycle - and asks what the election would have made of
 them under a different field. The fits and the proximity weighting are taken
 as logged; only the bias is recomputed, which is exactly the part a field
 changes.
@@ -18,7 +18,7 @@ conjure a contender.
 
 Usage::
 
-    # 1. log a thing (any subscriber to sextant/subscribe that keeps
+    # 1. log a thing (any subscriber to pitterpatter/subscribe that keeps
     #    "floor_cands" and "updated" will do), one JSON object per line
     # 2. take a copy of the layout and shape its field, or point at the store
     python tools/floor_field_replay.py meg_cycles.jsonl --layout layout.json
@@ -42,7 +42,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-_FF_PATH = Path(__file__).resolve().parent.parent / "custom_components" / "sextant" / "floor_field.py"
+_FF_PATH = Path(__file__).resolve().parent.parent / "custom_components" / "pitterpatter" / "floor_field.py"
 _spec = importlib.util.spec_from_file_location("floor_field", _FF_PATH)
 floor_field = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(floor_field)
@@ -117,7 +117,7 @@ def rescore(cycle: dict, floors: dict[str, dict]) -> dict[str, float]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("log", type=Path, help="JSONL of per-cycle payloads carrying floor_cands")
-    ap.add_argument("--layout", type=Path, required=True, help="layout JSON (bare, or HA's .storage/sextant)")
+    ap.add_argument("--layout", type=Path, required=True, help="layout JSON (bare, or HA's .storage/pitterpatter)")
     ap.add_argument("--paint", action="append", default=[], metavar="FLOOR:AREA=VALUE")
     ap.add_argument("--truth", help="the floor the thing was really on, for the whole window")
     ap.add_argument("--since", type=float)

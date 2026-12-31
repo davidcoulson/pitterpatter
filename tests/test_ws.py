@@ -1,4 +1,4 @@
-"""Websocket commands behind the rebuilt panel (sextant/ws.py)."""
+"""Websocket commands behind the rebuilt panel (pitterpatter/ws.py)."""
 import asyncio
 import json
 import sys
@@ -6,9 +6,9 @@ import types
 
 import pytest
 
-import sextant
-from sextant import ws
-from sextant import storage as st
+import pitterpatter
+from pitterpatter import ws
+from pitterpatter import storage as st
 
 from conftest import make_hass
 
@@ -32,7 +32,7 @@ class _Conn:
 def _hass_with_layout(tmp_path, layout=None):
     hass = make_hass(tmp_path)
     hass.states = types.SimpleNamespace(async_all=lambda domain=None: [])
-    hass.data["sextant"] = {}
+    hass.data["pitterpatter"] = {}
     if layout is not None:
         run(st.save_layout(hass, layout))
     else:
@@ -41,15 +41,15 @@ def _hass_with_layout(tmp_path, layout=None):
 
 
 def tuning_page(hass):
-    """The Tuning page as it is drawn now: the settings as sextant/layout/get gives them, and what is stored."""
-    return ws._tuning_spec_json(sextant.TUNING_SPEC), dict(st.get_layout(hass).get("tuning") or {})
+    """The Tuning page as it is drawn now: the settings as pitterpatter/layout/get gives them, and what is stored."""
+    return ws._tuning_spec_json(pitterpatter.TUNING_SPEC), dict(st.get_layout(hass).get("tuning") or {})
 
 
 async def tuning_page_sends(hass, page, changed=None):
-    """Apply on that page with these values changed, or Restore defaults: as sextant-health.js sends it
+    """Apply on that page with these values changed, or Restore defaults: as pitterpatter-health.js sends it
     (tests/frontend/tuning-page.test.mjs holds it to that). The settings stored after it."""
     spec, stored = page
-    msg = {"id": 2, "type": "sextant/tuning/set", "reset": True, "shown": list(spec)}
+    msg = {"id": 2, "type": "pitterpatter/tuning/set", "reset": True, "shown": list(spec)}
     if changed is not None:
         values = {**stored, **changed}
         msg |= {"keep_maps": True, "settings": {k: v for k, v in values.items() if k in spec and spec[k]["type"] != "map" and v != spec[k]["default"]}}
@@ -66,12 +66,12 @@ def _layout():
 
 def test_layout_get_reports_layout_maps_and_tuning_spec(tmp_path):
     hass = _hass_with_layout(tmp_path, _layout())
-    maps = tmp_path / "sextant_maps"
+    maps = tmp_path / "pitterpatter_maps"
     maps.mkdir(parents=True)
     (maps / "F.png").write_bytes(b"png")
     (maps / "notes.txt").write_text("x")
     conn = _Conn()
-    run(ws.ws_layout_get(hass, conn, {"id": 1, "type": "sextant/layout/get"}))
+    run(ws.ws_layout_get(hass, conn, {"id": 1, "type": "pitterpatter/layout/get"}))
     _id, result = conn.results[0]
     assert result["layout"]["floor"][0]["name"] == "F"
     assert result["maps"] == ["F.png"]
@@ -96,7 +96,7 @@ def test_layout_get_never_sends_the_device_ids(tmp_path):
     ask for the layout, so it stays on the server."""
     hass = _hass_with_layout(tmp_path, _layout_with_ids())
     conn = _Conn()
-    run(ws.ws_layout_get(hass, conn, {"id": 1, "type": "sextant/layout/get"}))
+    run(ws.ws_layout_get(hass, conn, {"id": 1, "type": "pitterpatter/layout/get"}))
     sent = conn.results[0][1]
     assert "thing_ids" not in sent["layout"] and _DEVICE_ID not in json.dumps(sent, default=str)
     assert sent["layout"]["thing_names"] == {"davids_iphone": "Phone"}, "the other thing tables still go"
@@ -106,10 +106,10 @@ def test_layout_get_never_sends_the_device_ids(tmp_path):
 def test_saving_the_copy_the_panel_was_sent_keeps_the_device_ids(tmp_path):
     hass = _hass_with_layout(tmp_path, _layout_with_ids())
     conn = _Conn()
-    run(ws.ws_layout_get(hass, conn, {"id": 1, "type": "sextant/layout/get"}))
+    run(ws.ws_layout_get(hass, conn, {"id": 1, "type": "pitterpatter/layout/get"}))
     copy = json.loads(json.dumps(conn.results[0][1]["layout"]))
     assert "thing_ids" not in copy
-    run(ws.ws_layout_save(hass, conn, {"id": 2, "type": "sextant/layout/save", "layout": copy}))
+    run(ws.ws_layout_save(hass, conn, {"id": 2, "type": "pitterpatter/layout/save", "layout": copy}))
     assert not conn.errors, conn.errors
     assert st.get_layout(hass)["thing_ids"] == {"davids_iphone": _DEVICE_ID}
 
@@ -135,16 +135,16 @@ def test_layout_get_gives_each_proxy_its_wifi_mac(tmp_path, monkeypatch):
     monkeypatch.setattr(ws.bermuda_source, "async_get_scanner_directory", lambda h: {
         "aa:bb:cc:dd:ee:01": {"slug": "hall", "name": "Hall", "address_wifi_mac": "aa:bb:cc:dd:ee:00"}})
     conn = _Conn()
-    run(ws.ws_layout_get(hass, conn, {"id": 1, "type": "sextant/layout/get"}))
+    run(ws.ws_layout_get(hass, conn, {"id": 1, "type": "pitterpatter/layout/get"}))
     assert conn.results[0][1]["scanners"]["aa:bb:cc:dd:ee:01"]["wifi_mac"] == "aa:bb:cc:dd:ee:00"
 
 
 def test_layout_save_validates_then_persists(tmp_path):
     hass = _hass_with_layout(tmp_path)
     conn = _Conn()
-    run(ws.ws_layout_save(hass, conn, {"id": 2, "type": "sextant/layout/save", "layout": {"floor": "nope"}}))
+    run(ws.ws_layout_save(hass, conn, {"id": 2, "type": "pitterpatter/layout/save", "layout": {"floor": "nope"}}))
     assert conn.errors and "floor" in conn.errors[0][2]
-    run(ws.ws_layout_save(hass, conn, {"id": 3, "type": "sextant/layout/save", "layout": _layout()}))
+    run(ws.ws_layout_save(hass, conn, {"id": 3, "type": "pitterpatter/layout/save", "layout": _layout()}))
     assert conn.results[-1][1]["version"] >= 1
     assert st.get_layout(hass)["floor"][0]["name"] == "F"
 
@@ -157,18 +157,18 @@ def test_layout_save_clips_each_spot_to_its_one_room(tmp_path):
     layout["floor"][0]["subzones"] = [{"sub_zone_id": "c", "entity_id": "Couch", "parent": "gr", "poly": True,
                                        "cords": square(300, 500)}]
     conn = _Conn()
-    run(ws.ws_layout_save(hass, conn, {"id": 3, "type": "sextant/layout/save", "layout": layout}))
+    run(ws.ws_layout_save(hass, conn, {"id": 3, "type": "pitterpatter/layout/save", "layout": layout}))
     assert conn.results[-1][1]["confined"] == ["Couch"]
     xs = {c["x"] for c in st.get_layout(hass)["floor"][0]["subzones"][0]["cords"]}
     assert xs == {300, 400}
 
 
 def test_the_panels_apply_with_a_stored_removed_setting_succeeds(tmp_path):
-    """The Tuning page sends every stored key back (sextant-health.js _saveTuning): one that is no longer a setting too."""
+    """The Tuning page sends every stored key back (pitterpatter-health.js _saveTuning): one that is no longer a setting too."""
     hass = _hass_with_layout(tmp_path, _layout())
-    hass.data["sextant"]["layout"]["tuning"] = {"zone_cross_secs": 4, "zone_circle_exit_secs": 45, "zone_switch_secs": 30}   # as an older store holds it
+    hass.data["pitterpatter"]["layout"]["tuning"] = {"zone_cross_secs": 4, "zone_circle_exit_secs": 45, "zone_switch_secs": 30}   # as an older store holds it
     conn = _Conn()
-    run(ws.ws_tuning_set(hass, conn, {"id": 4, "type": "sextant/tuning/set", "settings": {"zone_cross_secs": 4, "zone_circle_exit_secs": 45, "zone_switch_secs": 30},
+    run(ws.ws_tuning_set(hass, conn, {"id": 4, "type": "pitterpatter/tuning/set", "settings": {"zone_cross_secs": 4, "zone_circle_exit_secs": 45, "zone_switch_secs": 30},
                                       "reset": True, "keep_maps": True}))
     assert not conn.errors and conn.results[-1][1]["tuning"] == {"zone_switch_secs": 30}
     assert st.get_layout(hass)["tuning"] == {"zone_switch_secs": 30}
@@ -177,19 +177,19 @@ def test_the_panels_apply_with_a_stored_removed_setting_succeeds(tmp_path):
 def test_tuning_set_and_thing_tune_write_the_layout(tmp_path):
     hass = _hass_with_layout(tmp_path, _layout())
     conn = _Conn()
-    run(ws.ws_tuning_set(hass, conn, {"id": 4, "type": "sextant/tuning/set", "settings": {"position_estimator": "fused"}}))
+    run(ws.ws_tuning_set(hass, conn, {"id": 4, "type": "pitterpatter/tuning/set", "settings": {"position_estimator": "fused"}}))
     assert conn.results[-1][1]["tuning"] == {"zone_switch_secs": 30, "position_estimator": "fused"}
-    run(ws.ws_tuning_set(hass, conn, {"id": 5, "type": "sextant/tuning/set", "settings": {"nope": 1}}))
+    run(ws.ws_tuning_set(hass, conn, {"id": 5, "type": "pitterpatter/tuning/set", "settings": {"nope": 1}}))
     assert "unknown tuning key" in conn.errors[-1][2]
-    run(ws.ws_thing_tune(hass, conn, {"id": 6, "type": "sextant/thing/tune", "entity": "fry",
-                                        "ref_offset_db": 3.0, "height": 0.3, "icon": "/local/sextant_icons/cat.png"}))
+    run(ws.ws_thing_tune(hass, conn, {"id": 6, "type": "pitterpatter/thing/tune", "entity": "fry",
+                                        "ref_offset_db": 3.0, "height": 0.3, "icon": "/local/pitterpatter_icons/cat.png"}))
     layout = st.get_layout(hass)
     assert layout["thing_ref_offsets"] == {"fry": 3.0} and layout["thing_heights"] == {"fry": 0.3}
-    assert layout["thing_icons"] == {"fry": "/local/sextant_icons/cat.png"}
-    run(ws.ws_thing_tune(hass, conn, {"id": 7, "type": "sextant/thing/tune", "entity": "fry", "ref_offset_db": None, "height": None}))
+    assert layout["thing_icons"] == {"fry": "/local/pitterpatter_icons/cat.png"}
+    run(ws.ws_thing_tune(hass, conn, {"id": 7, "type": "pitterpatter/thing/tune", "entity": "fry", "ref_offset_db": None, "height": None}))
     layout = st.get_layout(hass)
     assert layout["thing_ref_offsets"] == {} and layout["thing_heights"] == {}
-    run(ws.ws_thing_tune(hass, conn, {"id": 8, "type": "sextant/thing/tune", "entity": "fry", "height": 9.0}))
+    run(ws.ws_thing_tune(hass, conn, {"id": 8, "type": "pitterpatter/thing/tune", "entity": "fry", "height": 9.0}))
     assert "height" in conn.errors[-1][2]
 
 
@@ -234,33 +234,33 @@ def test_bermuda_commands_pass_through_the_management_api(tmp_path, monkeypatch)
     monkeypatch.setitem(sys.modules, "custom_components.bermuda.api", api)
 
     conn = _Conn()
-    run(ws.ws_bermuda_candidates(hass, conn, {"id": 1, "type": "sextant/bermuda/candidates"}))
+    run(ws.ws_bermuda_candidates(hass, conn, {"id": 1, "type": "pitterpatter/bermuda/candidates"}))
     assert conn.results[-1][1]["candidates"][0]["config_value"] == "AA"
-    run(ws.ws_bermuda_track(hass, conn, {"id": 2, "type": "sextant/bermuda/track", "add": ["aa"], "remove": []}))
+    run(ws.ws_bermuda_track(hass, conn, {"id": 2, "type": "pitterpatter/bermuda/track", "add": ["aa"], "remove": []}))
     assert calls == [("track", ["aa"], [])] and conn.results[-1][1]["configured_devices"] == ["AA"]
-    # Untracking takes the device's Sextant sensors and device with it, resolved
+    # Untracking takes the device's PitterPatter sensors and device with it, resolved
     # from the address the Things page sends to the slug the sensors carry.
     from homeassistant.helpers import device_registry as dr
     from homeassistant.helpers import entity_registry as er
     api.async_get_tracked_devices = lambda _h: {"aa": {"name": "A", "slug": "phone"}, "bb": {"name": "B", "slug": "watch"}}
     for slug in ("phone", "watch"):
-        dr.async_get(hass).add({("sextant", slug)}, device_id=f"dev_{slug}")
-        for suffix in ("sextant_room", "sextant_floor", "sextant_nearest_room", "sextant_spot"):
+        dr.async_get(hass).add({("pitterpatter", slug)}, device_id=f"dev_{slug}")
+        for suffix in ("pitterpatter_room", "pitterpatter_floor", "pitterpatter_nearest_room", "pitterpatter_spot"):
             er.async_get(hass).add(f"sensor.{slug}_{suffix}", unique_id=f"{suffix}_{slug}", device_id=f"dev_{slug}")
-    run(ws.ws_bermuda_track(hass, conn, {"id": 20, "type": "sextant/bermuda/track", "add": [], "remove": ["AA"]}))
+    run(ws.ws_bermuda_track(hass, conn, {"id": 20, "type": "pitterpatter/bermuda/track", "add": [], "remove": ["AA"]}))
     assert calls[-1] == ("track", [], ["AA"])
     assert not any(e.startswith("sensor.phone_") for e in er.async_get(hass).entities)
-    assert dr.async_get(hass).async_get_device(identifiers={("sextant", "phone")}) is None
+    assert dr.async_get(hass).async_get_device(identifiers={("pitterpatter", "phone")}) is None
     assert sum(e.startswith("sensor.watch_") for e in er.async_get(hass).entities) == 4
-    run(ws.ws_bermuda_options_set(hass, conn, {"id": 3, "type": "sextant/bermuda/options/set", "options": {"bad": 1}}))
+    run(ws.ws_bermuda_options_set(hass, conn, {"id": 3, "type": "pitterpatter/bermuda/options/set", "options": {"bad": 1}}))
     assert "managed option" in conn.errors[-1][2]
-    run(ws.ws_bermuda_tiles(hass, conn, {"id": 4, "type": "sextant/bermuda/tiles"}))
+    run(ws.ws_bermuda_tiles(hass, conn, {"id": 4, "type": "pitterpatter/bermuda/tiles"}))
     assert conn.results[-1][1]["tiles"] == {"handovers": 2}
-    run(ws.ws_bermuda_tile_identities(hass, conn, {"id": 5, "type": "sextant/bermuda/tile_identities"}))
+    run(ws.ws_bermuda_tile_identities(hass, conn, {"id": 5, "type": "pitterpatter/bermuda/tile_identities"}))
     assert conn.results[-1][1]["identities"]["cafe01"]["addresses"] == ["aa"]
-    run(ws.ws_bermuda_tile_bind(hass, conn, {"id": 6, "type": "sextant/bermuda/tile/bind", "tile_id": "tile_1", "uid": "cafe01"}))
+    run(ws.ws_bermuda_tile_bind(hass, conn, {"id": 6, "type": "pitterpatter/bermuda/tile/bind", "tile_id": "tile_1", "uid": "cafe01"}))
     assert calls[-1] == ("bind", "tile_1", "cafe01") and conn.results[-1][1]["address"] == "aa"
-    run(ws.ws_bermuda_tile_bind(hass, conn, {"id": 7, "type": "sextant/bermuda/tile/bind", "tile_id": "tile_1", "uid": "taken"}))
+    run(ws.ws_bermuda_tile_bind(hass, conn, {"id": 7, "type": "pitterpatter/bermuda/tile/bind", "tile_id": "tile_1", "uid": "taken"}))
     assert "already declared" in conn.errors[-1][2]
 
 
@@ -268,7 +268,7 @@ def test_bermuda_commands_explain_a_missing_api(tmp_path, monkeypatch):
     hass = _hass_with_layout(tmp_path)
     monkeypatch.setitem(sys.modules, "custom_components.bermuda.api", None)
     conn = _Conn()
-    run(ws.ws_bermuda_candidates(hass, conn, {"id": 1, "type": "sextant/bermuda/candidates"}))
+    run(ws.ws_bermuda_candidates(hass, conn, {"id": 1, "type": "pitterpatter/bermuda/candidates"}))
     assert "update Bermuda" in conn.errors[-1][2]
 
 
@@ -277,10 +277,10 @@ def test_scanner_ranging_passes_through_and_explains_a_missing_api(tmp_path, mon
     conn = _Conn()
     payload = {"stamp": 1.0, "scanners": {"aa": {"bb": {"distance": 3.2, "age": 1.0}}}}
     monkeypatch.setattr(ws.bermuda_source, "async_get_scanner_ranging", lambda hass, max_age=None: payload)
-    run(ws.ws_bermuda_scanner_ranging(hass, conn, {"id": 1, "type": "sextant/bermuda/scanner_ranging", "max_age": 30}))
+    run(ws.ws_bermuda_scanner_ranging(hass, conn, {"id": 1, "type": "pitterpatter/bermuda/scanner_ranging", "max_age": 30}))
     assert conn.results[-1][1] == payload
     monkeypatch.setattr(ws.bermuda_source, "async_get_scanner_ranging", lambda hass, max_age=None: None)
-    run(ws.ws_bermuda_scanner_ranging(hass, conn, {"id": 2, "type": "sextant/bermuda/scanner_ranging"}))
+    run(ws.ws_bermuda_scanner_ranging(hass, conn, {"id": 2, "type": "pitterpatter/bermuda/scanner_ranging"}))
     assert "scanner_ranging" in conn.errors[-1][2]
 
 
@@ -300,14 +300,14 @@ def test_thing_names_come_from_bermuda_tidied_and_user_renames_win(tmp_path, mon
 def test_pin_health_names_the_pin_that_drags_its_neighbours(tmp_path, monkeypatch):
     import math
     import time as _time
-    from sextant import truth
+    from pitterpatter import truth
     pts = [(0.0, 0.0), (1000.0, 0.0), (1000.0, 1000.0), (0.0, 1000.0)]
     layout = {"floor": [{"name": "F", "scale": 100.0, "receivers": [{"entity_id": f"r{i}", "cords": {"x": x, "y": y}} for i, (x, y) in enumerate(pts)],
                          "zones": [], "subzones": []}], "thing_fp_weights": {"phone": 1.0}}
     hass = _hass_with_layout(tmp_path, layout)
     hass.async_add_executor_job = lambda fn, *a: asyncio.sleep(0, result=fn(*a))
     buf = truth.Buffer()
-    monkeypatch.setattr(sextant, "_truth_buffer", buf)
+    monkeypatch.setattr(pitterpatter, "_truth_buffer", buf)
     conn, start = _Conn(), _time.time() - 100
     weighted = [(px, py, math.hypot(px - 500, py - 500), 1.0, math.hypot(px - 500, py - 500)) for px, py in pts]
     # The phone never leaves the middle of the floor. It is pinned there, then 2.8 m off, then there again.
@@ -315,74 +315,74 @@ def test_pin_health_names_the_pin_that_drags_its_neighbours(tmp_path, monkeypatc
         for i in range(4):
             buf.remember("phone", [{"floor": "F", "weighted": weighted, "bounds": (-100, -100, 1100, 1100), "min_wr": 50.0, "scale": 100.0}],
                          {"a": 5.0, "b": 5.0}, 1.0, "fingerprint", now=start + n * 10 + i)
-        run(ws.ws_truth_mark(hass, conn, {"id": n, "type": "sextant/truth/mark", "entity": "phone", "floor": "F", "x": x, "y": y, "window_secs": 300}))
+        run(ws.ws_truth_mark(hass, conn, {"id": n, "type": "pitterpatter/truth/mark", "entity": "phone", "floor": "F", "x": x, "y": y, "window_secs": 300}))
     assert not conn.errors, conn.errors
-    assert [m["id"] for m in sextant._truth_marks] == [1, 2, 3]      # the same point from new cycles is a new pin
-    run(ws.ws_truth_health(hass, conn, {"id": 9, "type": "sextant/truth/health"}))
+    assert [m["id"] for m in pitterpatter._truth_marks] == [1, 2, 3]      # the same point from new cycles is a new pin
+    run(ws.ws_truth_health(hass, conn, {"id": 9, "type": "pitterpatter/truth/health"}))
     health = conn.results[-1][1]
     # Pins 1 and 3 each land 1.4 m off with pin 2 among their matches and on the spot without it.
     assert [(p["id"], p["reasons"], p["hurts"], p["helps"], p["used_by"]) for p in health["pins"]] == [(2, ["hurts"], 2, 0, 2)]
     assert 1.3 < health["pins"][0]["net_m"] < 1.5 and health["checked"] == 3 and health["gaps"] == []
-    sextant._set_truth_marks([])
+    pitterpatter._set_truth_marks([])
 
 
 def test_truth_marks_are_recorded_evaluated_listed_applied_and_deleted(tmp_path, monkeypatch):
     import math
-    from sextant import truth
+    from pitterpatter import truth
     layout = {"floor": [{"name": "F", "scale": 100.0, "receivers": [{"entity_id": f"r{i}", "cords": {"x": x, "y": y}} for i, (x, y) in enumerate([(0, 0), (1000, 0), (1000, 1000), (0, 1000)])],
                          "zones": [{"entity_id": "Room", "cords": [{"x": 300, "y": 300}, {"x": 700, "y": 300}, {"x": 700, "y": 700}, {"x": 300, "y": 700}]}], "subzones": []}]}
     hass = _hass_with_layout(tmp_path, layout)
     hass.async_add_executor_job = lambda fn, *a: asyncio.sleep(0, result=fn(*a))
     buf = truth.Buffer()
-    monkeypatch.setattr(sextant, "_truth_buffer", buf)
+    monkeypatch.setattr(pitterpatter, "_truth_buffer", buf)
     pts = [(0.0, 0.0), (1000.0, 0.0), (1000.0, 1000.0), (0.0, 1000.0)]
     for i in range(4):
         weighted = [(px, py, math.hypot(px - 500, py - 500), 1.0, math.hypot(px - 500, py - 500)) for px, py in pts]
         buf.remember("phone", [{"floor": "F", "weighted": weighted, "bounds": (-100, -100, 1100, 1100), "min_wr": 50.0, "scale": 100.0}], {"a": 1.0}, 1.0, "geometric")
     conn = _Conn()
-    run(ws.ws_truth_mark(hass, conn, {"id": 1, "type": "sextant/truth/mark", "entity": "phone", "floor": "F", "x": 500.0, "y": 500.0, "window_secs": 300}))
+    run(ws.ws_truth_mark(hass, conn, {"id": 1, "type": "pitterpatter/truth/mark", "entity": "phone", "floor": "F", "x": 500.0, "y": 500.0, "window_secs": 300}))
     assert not conn.errors, conn.errors
     result = conn.results[-1][1]
     assert result["mark"]["id"] == 1 and result["mark"]["samples"] == 4
     assert result["rows"][0]["estimator"] == "geometric" and result["rows"][0]["mean_m"] < 0.2 and result["rows"][0]["room_ok"] == 1.0
-    run(ws.ws_truth_mark(hass, conn, {"id": 2, "type": "sextant/truth/mark", "entity": "ghost", "floor": "F", "x": 1, "y": 1, "window_secs": 300}))
+    run(ws.ws_truth_mark(hass, conn, {"id": 2, "type": "pitterpatter/truth/mark", "entity": "ghost", "floor": "F", "x": 1, "y": 1, "window_secs": 300}))
     assert conn.errors and "cycle" in conn.errors[-1][2]
-    run(ws.ws_truth_list(hass, conn, {"id": 3, "type": "sextant/truth/list", "entity": "phone"}))
+    run(ws.ws_truth_list(hass, conn, {"id": 3, "type": "pitterpatter/truth/list", "entity": "phone"}))
     assert [m["id"] for m in conn.results[-1][1]["marks"]] == [1] and "samples" in conn.results[-1][1]["marks"][0]
     # The same pin submitted again from the same cycles is that pin; a copy would take every match slot.
-    run(ws.ws_truth_mark(hass, conn, {"id": 40, "type": "sextant/truth/mark", "entity": "phone", "floor": "F", "x": 500.0, "y": 500.0, "window_secs": 300}))
-    assert conn.results[-1][1]["mark"]["id"] == 1 and [m["id"] for m in sextant._truth_marks] == [1]
+    run(ws.ws_truth_mark(hass, conn, {"id": 40, "type": "pitterpatter/truth/mark", "entity": "phone", "floor": "F", "x": 500.0, "y": 500.0, "window_secs": 300}))
+    assert conn.results[-1][1]["mark"]["id"] == 1 and [m["id"] for m in pitterpatter._truth_marks] == [1]
     # Pin health: one pin, nothing to flag; three hours resting 2.1 m from it is a place without a pin.
     import time as _time
-    hist, now = sextant.get_position_history(hass), _time.time()
+    hist, now = pitterpatter.get_position_history(hass), _time.time()
     for dt in range(-3 * 3600, 1, 60):
         hist.record("phone", now + dt, 3.5, 3.5, "F", 100.0, "Room", None)
-    run(ws.ws_truth_health(hass, conn, {"id": 41, "type": "sextant/truth/health"}))
+    run(ws.ws_truth_health(hass, conn, {"id": 41, "type": "pitterpatter/truth/health"}))
     health = conn.results[-1][1]
     assert health["pins"] == [] and health["checked"] == 1 and 2.9 < health["history_hours"] < 3.1
     assert [(g["entity"], g["room"], g["hours"], g["nearest_pin_m"]) for g in health["gaps"]] == [("phone", "Room", 3.0, 2.1)]
-    run(ws.ws_truth_evaluate(hass, conn, {"id": 4, "type": "sextant/truth/evaluate"}))
+    run(ws.ws_truth_evaluate(hass, conn, {"id": 4, "type": "pitterpatter/truth/evaluate"}))
     summary = conn.results[-1][1]
     assert summary["things"]["phone"]["marks"] == 1 and summary["things"]["phone"]["mean_m"] < 0.2
-    run(ws.ws_truth_apply(hass, conn, {"id": 5, "type": "sextant/truth/apply", "entity": "phone", "weight": 0.25, "gain": 1.4}))
+    run(ws.ws_truth_apply(hass, conn, {"id": 5, "type": "pitterpatter/truth/apply", "entity": "phone", "weight": 0.25, "gain": 1.4}))
     applied = conn.results[-1][1]
     assert applied["fp_weight"] == 0.25 and applied["estimator"] == "fused" and abs(applied["thing_gain"] - 1.4) < 1e-6
     saved = st.get_layout(hass)
     assert saved["thing_fp_weights"]["phone"] == 0.25 and saved["thing_fp_gains"]["phone"] == 1.4
-    run(ws.ws_thing_tune(hass, conn, {"id": 6, "type": "sextant/thing/tune", "entity": "phone", "fp_weight": None}))
+    run(ws.ws_thing_tune(hass, conn, {"id": 6, "type": "pitterpatter/thing/tune", "entity": "phone", "fp_weight": None}))
     assert "phone" not in st.get_layout(hass)["thing_fp_weights"]
-    run(ws.ws_thing_tune(hass, conn, {"id": 7, "type": "sextant/thing/tune", "entity": "phone", "fp_weight": 1.5}))
+    run(ws.ws_thing_tune(hass, conn, {"id": 7, "type": "pitterpatter/thing/tune", "entity": "phone", "fp_weight": 1.5}))
     assert conn.errors[-1][2].startswith("fp_weight")
-    run(ws.ws_truth_evaluate(hass, conn, {"id": 8, "type": "sextant/truth/evaluate", "mark_id": 1}))
+    run(ws.ws_truth_evaluate(hass, conn, {"id": 8, "type": "pitterpatter/truth/evaluate", "mark_id": 1}))
     assert conn.results[-1][1]["mark"]["id"] == 1 and len(conn.results[-1][1]["rows"]) >= 1
-    run(ws.ws_truth_delete(hass, conn, {"id": 9, "type": "sextant/truth/delete", "mark_id": 1}))
-    assert conn.results[-1][1]["removed"] == 1 and sextant._truth_marks == []
+    run(ws.ws_truth_delete(hass, conn, {"id": 9, "type": "pitterpatter/truth/delete", "mark_id": 1}))
+    assert conn.results[-1][1]["removed"] == 1 and pitterpatter._truth_marks == []
 
 
 def test_a_pin_reload_walks_the_samples_off_the_event_loop(tmp_path, monkeypatch):
     """Reading the pins back and rebuilding their references took most of a second on the loop."""
     import threading
-    from sextant import storage, truth
+    from pitterpatter import storage, truth
     layout = {"floor": [{"name": "F", "scale": 100.0, "receivers": [{"entity_id": "r0", "address": "aa", "cords": {"x": 0, "y": 0}}]}]}
     hass = _hass_with_layout(tmp_path, layout)
     sample = {"t": 1.0, "gain": 1.0, "thing_vec": {"aa": 2.0, "bb": 3.0}, "floors": {}}
@@ -401,12 +401,12 @@ def test_a_pin_reload_walks_the_samples_off_the_event_loop(tmp_path, monkeypatch
         monkeypatch.setattr(mod, name, spy)
     conn = _Conn()
     try:
-        run(ws.ws_truth_keep(hass, conn, {"id": 1, "type": "sextant/truth/keep", "mark_id": 1, "keep": True}))
+        run(ws.ws_truth_keep(hass, conn, {"id": 1, "type": "pitterpatter/truth/keep", "mark_id": 1, "keep": True}))
         assert not conn.errors, conn.errors
-        refs = sextant._all_mark_refs(sextant.get_layout(hass))   # the next cycle
+        refs = pitterpatter._all_mark_refs(pitterpatter.get_layout(hass))   # the next cycle
         assert [r["slug"] for r in refs] == ["mark:1"] and refs[0]["vector"] == {"aa": 2.0, "bb": 3.0}
     finally:
-        sextant._set_truth_marks([])
+        pitterpatter._set_truth_marks([])
     assert on_loop == []
 
 
@@ -418,19 +418,19 @@ def test_pins_that_were_saved_are_the_ones_used_when_their_rebuild_stops(tmp_pat
     def stop(*_a):
         raise error
 
-    monkeypatch.setattr(sextant, "_build_mark_refs", stop)
+    monkeypatch.setattr(pitterpatter, "_build_mark_refs", stop)
     try:
-        sextant._set_truth_marks([{"id": 1}, {"id": 2}])
+        pitterpatter._set_truth_marks([{"id": 1}, {"id": 2}])
         with pytest.raises(type(error)):
-            run(sextant._replace_truth_marks(hass, [{"id": 2}]))
-        assert sextant._truth_marks == [{"id": 2}] and sextant._mark_ref_cache["key"] is None
+            run(pitterpatter._replace_truth_marks(hass, [{"id": 2}]))
+        assert pitterpatter._truth_marks == [{"id": 2}] and pitterpatter._mark_ref_cache["key"] is None
     finally:
-        sextant._set_truth_marks([])
+        pitterpatter._set_truth_marks([])
 
 
 def test_two_reads_of_the_pins_at_once_do_not_share_them(tmp_path, monkeypatch):
     """Home Assistant's Store hands overlapping loads one object, and the rename and the callers change it."""
-    from sextant import storage
+    from pitterpatter import storage
     hass = _hass_with_layout(tmp_path, {"floor": []})
     run(storage.save_truth(hass, {"marks": [{"id": 1}], "next_id": 2}))
     store = storage._truth_store(hass)
@@ -459,11 +459,11 @@ def test_a_start_waits_for_a_pin_change_in_progress(tmp_path, monkeypatch):
     held = []
 
     async def load(_hass):
-        held.append(sextant.TRUTH_LOCK.locked())
+        held.append(pitterpatter.TRUTH_LOCK.locked())
         raise ValueError("enough")
 
-    monkeypatch.setattr(sextant, "load_truth", load)
-    run(sextant._start_engine(hass))
+    monkeypatch.setattr(pitterpatter, "load_truth", load)
+    run(pitterpatter._start_engine(hass))
     assert held == [True]
 
 
@@ -476,11 +476,11 @@ def test_every_websocket_handler_is_registered():
 def test_thing_colour_is_validated_and_stored(tmp_path):
     hass = _hass_with_layout(tmp_path, _layout())
     conn = _Conn()
-    run(ws.ws_thing_tune(hass, conn, {"id": 1, "type": "sextant/thing/tune", "entity": "fry", "color": "#6D4C41"}))
+    run(ws.ws_thing_tune(hass, conn, {"id": 1, "type": "pitterpatter/thing/tune", "entity": "fry", "color": "#6D4C41"}))
     assert st.get_layout(hass)["thing_colors"]["fry"] == "#6d4c41" and conn.results[-1][1]["color"] == "#6d4c41"
-    run(ws.ws_thing_tune(hass, conn, {"id": 2, "type": "sextant/thing/tune", "entity": "fry", "color": "brown"}))
+    run(ws.ws_thing_tune(hass, conn, {"id": 2, "type": "pitterpatter/thing/tune", "entity": "fry", "color": "brown"}))
     assert conn.errors[-1][2].startswith("color")
-    run(ws.ws_thing_tune(hass, conn, {"id": 3, "type": "sextant/thing/tune", "entity": "fry", "color": None}))
+    run(ws.ws_thing_tune(hass, conn, {"id": 3, "type": "pitterpatter/thing/tune", "entity": "fry", "color": None}))
     assert "fry" not in st.get_layout(hass)["thing_colors"]
 
 
@@ -502,7 +502,7 @@ def test_layout_save_keeps_what_the_server_owns(tmp_path):
         "tuning": {}, "thing_colors": {},
     }
     conn = _Conn()
-    run(ws.ws_layout_save(hass, conn, {"id": 9, "type": "sextant/layout/save", "layout": editor_copy}))
+    run(ws.ws_layout_save(hass, conn, {"id": 9, "type": "pitterpatter/layout/save", "layout": editor_copy}))
     assert conn.results and not conn.errors
     saved = st.get_layout(hass)
     assert saved["tuning"] == {"zone_switch_secs": 45} and saved["thing_colors"] == {"willow": "#6d4c41"} and saved["auto_calibration"] is True
@@ -528,7 +528,7 @@ def test_a_proxy_out_of_calibration_owns_its_correction_through_a_save(tmp_path)
                          "receivers": [{"entity_id": "tablet", "cords": {"x": 0, "y": 0}, "correction": 1.0, "calibrate": False},
                                        {"entity_id": "r0", "cords": {"x": 1, "y": 1}, "correction": 0.5}]}]}
     conn = _Conn()
-    run(ws.ws_layout_save(hass, conn, {"id": 9, "type": "sextant/layout/save", "layout": editor}))
+    run(ws.ws_layout_save(hass, conn, {"id": 9, "type": "pitterpatter/layout/save", "layout": editor}))
     recs = {r["entity_id"]: r for r in st.get_layout(hass)["floor"][0]["receivers"]}
     assert recs["tablet"]["correction"] == 1.0 and recs["tablet"]["calibrate"] is False
     assert recs["r0"]["correction"] == 0.9      # everything else still the server's
@@ -537,7 +537,7 @@ def test_a_proxy_out_of_calibration_owns_its_correction_through_a_save(tmp_path)
 def test_layout_save_on_a_fresh_install_takes_the_editor_layout_whole(tmp_path):
     hass = _hass_with_layout(tmp_path)
     conn = _Conn()
-    run(ws.ws_layout_save(hass, conn, {"id": 10, "type": "sextant/layout/save", "layout": _layout()}))
+    run(ws.ws_layout_save(hass, conn, {"id": 10, "type": "pitterpatter/layout/save", "layout": _layout()}))
     assert st.get_layout(hass)["floor"][0]["receivers"][0]["entity_id"] == "r0"
 
 
@@ -562,7 +562,7 @@ def test_every_write_and_bermuda_command_requires_admin():
 
 
 def test_a_scanner_is_unplaced_unless_its_address_or_slug_is_on_a_floor_or_it_is_long_gone(tmp_path, monkeypatch):
-    from sextant import bermuda_source
+    from pitterpatter import bermuda_source
     hass = _hass_with_layout(tmp_path, {"floor": [{"name": "F", "receivers": [{"entity_id": "x", "address": "AA:01"}, {"entity_id": "b"}]}]})
     monkeypatch.setattr(bermuda_source, "async_get_scanner_directory", lambda _h: {
         "aa:01": {"slug": "a", "last_seen_age": 3.0}, "aa:02": {"slug": "b", "last_seen_age": 3.0},
@@ -571,7 +571,7 @@ def test_a_scanner_is_unplaced_unless_its_address_or_slug_is_on_a_floor_or_it_is
 
 
 def test_ignored_scanners_leave_the_unplaced_lists_and_survive_an_editor_save(tmp_path, monkeypatch):
-    from sextant import bermuda_source
+    from pitterpatter import bermuda_source
     layout = {"floor": [{"name": "F", "scale": 100.0, "subzones": [], "zones": [],
                          "receivers": [{"entity_id": "a", "address": "aa:aa:aa:aa:aa:01", "cords": {"x": 20, "y": 20}}]}]}
     hass = _hass_with_layout(tmp_path, layout)
@@ -584,23 +584,23 @@ def test_ignored_scanners_leave_the_unplaced_lists_and_survive_an_editor_save(tm
     assert [u["slug"] for u in ws._unplaced_scanners(hass, st.get_layout(hass))] == ["kiosk", "shed"]
 
     conn = _Conn()
-    run(ws.ws_scanner_ignore(hass, conn, {"id": 1, "type": "sextant/scanner/ignore", "address": "CC:CC:CC:CC:CC:03", "ignored": True}))
+    run(ws.ws_scanner_ignore(hass, conn, {"id": 1, "type": "pitterpatter/scanner/ignore", "address": "CC:CC:CC:CC:CC:03", "ignored": True}))
     assert conn.results[-1][1] == {"ignored": [{"address": "cc:cc:cc:cc:cc:03", "slug": "kiosk", "name": "Kiosk"}]}
     assert st.get_layout(hass)["ignored_scanners"] == ["cc:cc:cc:cc:cc:03"]
     assert [u["slug"] for u in ws._unplaced_scanners(hass, st.get_layout(hass))] == ["shed"]
 
-    run(ws.ws_receivers(hass, conn, {"id": 2, "type": "sextant/receivers"}))
+    run(ws.ws_receivers(hass, conn, {"id": 2, "type": "pitterpatter/receivers"}))
     rx = conn.results[-1][1]
     assert [u["slug"] for u in rx["unplaced"]] == ["shed"] and [u["slug"] for u in rx["ignored"]] == ["kiosk"]
 
     # The editor owns floor geometry only: a save from it keeps the list.
-    run(ws.ws_layout_save(hass, conn, {"id": 3, "type": "sextant/layout/save", "layout": {"floor": st.get_layout(hass)["floor"]}}))
+    run(ws.ws_layout_save(hass, conn, {"id": 3, "type": "pitterpatter/layout/save", "layout": {"floor": st.get_layout(hass)["floor"]}}))
     assert st.get_layout(hass)["ignored_scanners"] == ["cc:cc:cc:cc:cc:03"]
 
-    run(ws.ws_scanner_ignore(hass, conn, {"id": 4, "type": "sextant/scanner/ignore", "address": "cc:cc:cc:cc:cc:03", "ignored": False}))
+    run(ws.ws_scanner_ignore(hass, conn, {"id": 4, "type": "pitterpatter/scanner/ignore", "address": "cc:cc:cc:cc:cc:03", "ignored": False}))
     assert conn.results[-1][1] == {"ignored": []}
     assert [u["slug"] for u in ws._unplaced_scanners(hass, st.get_layout(hass))] == ["kiosk", "shed"]
-    run(ws.ws_scanner_ignore(hass, conn, {"id": 5, "type": "sextant/scanner/ignore", "address": "  ", "ignored": True}))
+    run(ws.ws_scanner_ignore(hass, conn, {"id": 5, "type": "pitterpatter/scanner/ignore", "address": "  ", "ignored": True}))
     assert conn.errors
     assert ws.ignored_scanners({"ignored_scanners": "nope"}) == set() and ws.ignored_scanners(None) == set()
     assert getattr(ws.ws_scanner_ignore, "_ws_admin", False)
@@ -633,7 +633,7 @@ def _flow_hass(tmp_path, result, *, init_raises=None):
 def test_adding_a_phone_by_irk_drives_the_home_assistant_flow(tmp_path):
     hass = _flow_hass(tmp_path, {"type": "create_entry", "title": "Pixel 9"})
     conn = _Conn()
-    run(ws.ws_irk_add(hass, conn, {"id": 1, "type": "sextant/irk/add", "irk": "  irk:aabb  "}))
+    run(ws.ws_irk_add(hass, conn, {"id": 1, "type": "pitterpatter/irk/add", "irk": "  irk:aabb  "}))
     assert conn.results[-1][1] == {"title": "Pixel 9", "irk": "irk:aabb"}
     assert hass._flow_calls[0] == ("init", "private_ble_device", {"source": "user"})
     assert hass._flow_calls[1] == ("configure", "flow1", {"irk": "irk:aabb"})
@@ -647,7 +647,7 @@ def test_irk_failures_are_explained_and_the_flow_is_not_left_open(tmp_path):
                            ("something_else", "something_else")):
         hass = _flow_hass(tmp_path, {"type": "form", "errors": {"irk": reason}})
         conn = _Conn()
-        run(ws.ws_irk_add(hass, conn, {"id": 1, "type": "sextant/irk/add", "irk": "aabb"}))
+        run(ws.ws_irk_add(hass, conn, {"id": 1, "type": "pitterpatter/irk/add", "irk": "aabb"}))
         assert conn.errors, reason
         assert expect in str(conn.errors[-1]), (reason, conn.errors[-1])
         assert ("abort", "flow1") in hass._flow_calls, reason  # no half-open flow left behind
@@ -655,19 +655,19 @@ def test_irk_failures_are_explained_and_the_flow_is_not_left_open(tmp_path):
     # An abort (rather than a form) carries its reason in another key.
     hass = _flow_hass(tmp_path, {"type": "abort", "reason": "bluetooth_not_available"})
     conn = _Conn()
-    run(ws.ws_irk_add(hass, conn, {"id": 1, "type": "sextant/irk/add", "irk": "aabb"}))
+    run(ws.ws_irk_add(hass, conn, {"id": 1, "type": "pitterpatter/irk/add", "irk": "aabb"}))
     assert "no Bluetooth scanner" in str(conn.errors[-1])
 
 
 def test_irk_add_rejects_an_empty_key_and_survives_a_broken_flow(tmp_path):
     hass = _flow_hass(tmp_path, {})
     conn = _Conn()
-    run(ws.ws_irk_add(hass, conn, {"id": 1, "type": "sextant/irk/add", "irk": "   "}))
+    run(ws.ws_irk_add(hass, conn, {"id": 1, "type": "pitterpatter/irk/add", "irk": "   "}))
     assert "Paste the key" in str(conn.errors[-1]) and not hass._flow_calls
 
     hass = _flow_hass(tmp_path, {}, init_raises=RuntimeError("no such integration"))
     conn = _Conn()
-    run(ws.ws_irk_add(hass, conn, {"id": 2, "type": "sextant/irk/add", "irk": "aabb"}))
+    run(ws.ws_irk_add(hass, conn, {"id": 2, "type": "pitterpatter/irk/add", "irk": "aabb"}))
     assert "could not take the key" in str(conn.errors[-1])
     assert getattr(ws.ws_irk_add, "_ws_admin", False)
 
@@ -675,7 +675,7 @@ def test_irk_add_rejects_an_empty_key_and_survives_a_broken_flow(tmp_path):
 def test_a_stale_editor_save_cannot_erase_a_bias_field_and_pins_go_through(tmp_path):
     """The bias field is written by its service while the Edit page sits open
     on an older copy. Its Save must not take the field out with it."""
-    from sextant import floor_field
+    from pitterpatter import floor_field
     layout = _layout()
     hass = _hass_with_layout(tmp_path, layout)
     stale = st.get_layout_for_edit(hass)                       # what the editor loaded
@@ -685,13 +685,13 @@ def test_a_stale_editor_save_cannot_erase_a_bias_field_and_pins_go_through(tmp_p
     stale["floor"][0]["pins"] = [{"pin_id": "p1", "name": "NW", "cords": {"x": 10, "y": 20}}]
     stale["floor"][0]["elevation"] = 3.66
     conn = _Conn()
-    run(ws.ws_layout_save(hass, conn, {"id": 9, "type": "sextant/layout/save", "layout": stale}))
+    run(ws.ws_layout_save(hass, conn, {"id": 9, "type": "pitterpatter/layout/save", "layout": stale}))
     saved = st.get_layout(hass)["floor"][0]
     assert floor_field.describe(saved)["max"] == 1.5           # the field survived
     assert saved["pins"][0]["name"] == "NW" and saved["elevation"] == 3.66
     # And the editor cannot smuggle a field in either: it does not own the key.
     stale["floor"][0]["bias_field"] = {"cell_m": 1.0, "x0": 0, "y0": 0, "values": [[9.0]]}
-    run(ws.ws_layout_save(hass, conn, {"id": 10, "type": "sextant/layout/save", "layout": stale}))
+    run(ws.ws_layout_save(hass, conn, {"id": 10, "type": "pitterpatter/layout/save", "layout": stale}))
     assert floor_field.describe(st.get_layout(hass)["floor"][0])["max"] == 1.5
 
 
@@ -702,13 +702,13 @@ def test_registration_grades_a_draft_or_the_stored_layout(tmp_path):
                 "pins": [{"pin_id": f"{name}{k}", "name": k, "cords": {"x": x * scale + dx, "y": y * scale}} for k, (x, y) in pts.items()]}
     hass = _hass_with_layout(tmp_path, {"floor": [floor("G", 0, 100.0, 0), floor("U", 1, 125.0, 40)]})
     conn = _Conn()
-    run(ws.ws_registration(hass, conn, {"id": 1, "type": "sextant/registration"}))
+    run(ws.ws_registration(hass, conn, {"id": 1, "type": "pitterpatter/registration"}))
     stored = conn.results[-1][1]
     assert stored["reference"] == "G" and stored["floors"]["U"]["ok"] and stored["floors"]["U"]["rms_m"] == 0.0
     assert stored["floors"]["U"]["elevation"] == 3.0
     draft = {"floor": [floor("G", 0, 100.0, 0), floor("U", 1, 125.0, 40)]}
     draft["floor"][1]["pins"][1]["cords"]["x"] += 100          # drag one pin 0.8 m in the unsaved draft
-    run(ws.ws_registration(hass, conn, {"id": 2, "type": "sextant/registration", "layout": draft}))
+    run(ws.ws_registration(hass, conn, {"id": 2, "type": "pitterpatter/registration", "layout": draft}))
     graded = conn.results[-1][1]["floors"]["U"]
     assert graded["worst"] == "NE" and graded["rms_m"] > 0.2
 
@@ -716,12 +716,12 @@ def test_registration_grades_a_draft_or_the_stored_layout(tmp_path):
 def test_history_timeline_is_served_for_the_last_hours(tmp_path):
     import time as _time
     hass = _hass_with_layout(tmp_path, _layout())
-    h = sextant.get_position_history(hass)
+    h = pitterpatter.get_position_history(hass)
     now = _time.time()
     for dt in range(-7200, -59, 60):                  # heard every minute for two hours
         h.record("cat", now + dt, 1.0, 1.0, "F", 100.0, "Office", "Desk" if dt >= -3600 else None)
     conn = _Conn()
-    run(ws.ws_history_timeline(hass, conn, {"id": 1, "type": "sextant/history/timeline", "entity": "cat", "hours": 1.5}))
+    run(ws.ws_history_timeline(hass, conn, {"id": 1, "type": "pitterpatter/history/timeline", "entity": "cat", "hours": 1.5}))
     result = conn.results[-1][1]
     # 1.5 h back reaches into the "no spot" stretch but not to where the record starts.
     assert [(s["room"], s["spot"]) for s in result["stays"]] == [("Office", None), ("Office", "Desk")]
@@ -733,25 +733,25 @@ def test_history_timeline_is_served_for_the_last_hours(tmp_path):
 def test_thing_tune_sets_and_clears_an_owner_and_pronouns(tmp_path):
     hass = _hass_with_layout(tmp_path, _layout())
     conn = _Conn()
-    run(ws.ws_thing_tune(hass, conn, {"id": 1, "type": "sextant/thing/tune", "entity": "watch",
+    run(ws.ws_thing_tune(hass, conn, {"id": 1, "type": "pitterpatter/thing/tune", "entity": "watch",
                                         "owner": "person.alex", "pronouns": "it"}))
     layout = st.get_layout(hass)
     assert layout["thing_owners"] == {"watch": "person.alex"} and layout["thing_pronouns"] == {"watch": "it"}
-    run(ws.ws_thing_tune(hass, conn, {"id": 2, "type": "sextant/thing/tune", "entity": "watch", "owner": ""}))
+    run(ws.ws_thing_tune(hass, conn, {"id": 2, "type": "pitterpatter/thing/tune", "entity": "watch", "owner": ""}))
     assert st.get_layout(hass)["thing_owners"] == {}
 
 
 def test_thing_tune_sets_and_clears_an_on_charger_sensor(tmp_path):
     hass = _hass_with_layout(tmp_path, _layout())
     conn = _Conn()
-    run(ws.ws_thing_tune(hass, conn, {"id": 1, "type": "sextant/thing/tune", "entity": "watch",
+    run(ws.ws_thing_tune(hass, conn, {"id": 1, "type": "pitterpatter/thing/tune", "entity": "watch",
                                         "charging_entity": "sensor.alex_apple_watch_battery_status"}))
     assert st.get_layout(hass)["thing_charging_entity"] == {"watch": "sensor.alex_apple_watch_battery_status"}
     # Not a sensor: refused, nothing stored.
-    run(ws.ws_thing_tune(hass, conn, {"id": 2, "type": "sextant/thing/tune", "entity": "watch",
+    run(ws.ws_thing_tune(hass, conn, {"id": 2, "type": "pitterpatter/thing/tune", "entity": "watch",
                                         "charging_entity": "light.kitchen"}))
     assert conn.errors and st.get_layout(hass)["thing_charging_entity"] == {"watch": "sensor.alex_apple_watch_battery_status"}
-    run(ws.ws_thing_tune(hass, conn, {"id": 3, "type": "sextant/thing/tune", "entity": "watch", "charging_entity": None}))
+    run(ws.ws_thing_tune(hass, conn, {"id": 3, "type": "pitterpatter/thing/tune", "entity": "watch", "charging_entity": None}))
     assert st.get_layout(hass)["thing_charging_entity"] == {}
 
 
@@ -760,20 +760,20 @@ def test_thing_tune_sets_and_clears_a_battery_sensor(tmp_path):
     went quiet, which reads exactly like a cat that has left the house."""
     hass = _hass_with_layout(tmp_path, _layout())
     conn = _Conn()
-    run(ws.ws_thing_tune(hass, conn, {"id": 1, "type": "sextant/thing/tune", "entity": "socks",
+    run(ws.ws_thing_tune(hass, conn, {"id": 1, "type": "pitterpatter/thing/tune", "entity": "socks",
                                         "battery_entity": "sensor.great_room_holy_iot_sensors_socks_battery"}))
     assert st.get_layout(hass)["thing_battery_entity"] == {"socks": "sensor.great_room_holy_iot_sensors_socks_battery"}
     # A battery LEVEL is a sensor; anything else is refused and nothing changes.
-    run(ws.ws_thing_tune(hass, conn, {"id": 2, "type": "sextant/thing/tune", "entity": "socks",
+    run(ws.ws_thing_tune(hass, conn, {"id": 2, "type": "pitterpatter/thing/tune", "entity": "socks",
                                         "battery_entity": "binary_sensor.socks_low"}))
     assert conn.errors and st.get_layout(hass)["thing_battery_entity"] == {"socks": "sensor.great_room_holy_iot_sensors_socks_battery"}
-    run(ws.ws_thing_tune(hass, conn, {"id": 3, "type": "sextant/thing/tune", "entity": "socks", "battery_entity": None}))
+    run(ws.ws_thing_tune(hass, conn, {"id": 3, "type": "pitterpatter/thing/tune", "entity": "socks", "battery_entity": None}))
     assert st.get_layout(hass)["thing_battery_entity"] == {}
 
 
 def test_thing_tune_sets_and_clears_a_pressure_sensor(tmp_path):
     hass, conn = _hass_with_layout(tmp_path, _layout()), _Conn()
-    tune = lambda value: run(ws.ws_thing_tune(hass, conn, {"id": 1, "type": "sextant/thing/tune", "entity": "phone", "pressure_entity": value}))
+    tune = lambda value: run(ws.ws_thing_tune(hass, conn, {"id": 1, "type": "pitterpatter/thing/tune", "entity": "phone", "pressure_entity": value}))
     tune("sensor.phone_pressure")
     assert st.get_layout(hass)["thing_pressure_entity"] == {"phone": "sensor.phone_pressure"} and not conn.errors
     tune("light.kitchen")
@@ -784,7 +784,7 @@ def test_thing_tune_sets_and_clears_a_pressure_sensor(tmp_path):
 
 def test_thing_tune_sets_and_clears_the_fit_model(tmp_path):
     hass, conn = _hass_with_layout(tmp_path, _layout()), _Conn()
-    tune = lambda value: run(ws.ws_thing_tune(hass, conn, {"id": 1, "type": "sextant/thing/tune", "entity": "phone", "fit_model": value}))
+    tune = lambda value: run(ws.ws_thing_tune(hass, conn, {"id": 1, "type": "pitterpatter/thing/tune", "entity": "phone", "fit_model": value}))
     tune("3d")
     assert st.get_layout(hass)["thing_fit_models"] == {"phone": "3d"} and not conn.errors
     for standard in ("standard", None):
@@ -808,7 +808,7 @@ def test_a_layout_with_the_single_thing_height_saves(tmp_path):
     hass = _hass_with_layout(tmp_path, layout)
     conn = _Conn()
     # The editor sends back its whole copy, the setting included.
-    run(ws.ws_layout_save(hass, conn, {"id": 1, "type": "sextant/layout/save", "layout": dict(layout)}))
+    run(ws.ws_layout_save(hass, conn, {"id": 1, "type": "pitterpatter/layout/save", "layout": dict(layout)}))
     assert conn.results and not conn.errors, conn.errors
     assert st.get_layout(hass)["thing_height"] == 0.7
 
@@ -817,9 +817,9 @@ def test_thing_tune_sets_and_clears_always_home_and_locates_owner(tmp_path):
     hass = _hass_with_layout(tmp_path, _layout())
     conn = _Conn()
     for key in ("always_home", "locates_owner"):
-        run(ws.ws_thing_tune(hass, conn, {"id": 1, "type": "sextant/thing/tune", "entity": "tile", key: True}))
+        run(ws.ws_thing_tune(hass, conn, {"id": 1, "type": "pitterpatter/thing/tune", "entity": "tile", key: True}))
         assert st.get_layout(hass)[f"thing_{key}"] == {"tile": True}
-        run(ws.ws_thing_tune(hass, conn, {"id": 2, "type": "sextant/thing/tune", "entity": "tile", key: None}))
+        run(ws.ws_thing_tune(hass, conn, {"id": 2, "type": "pitterpatter/thing/tune", "entity": "tile", key: None}))
         assert st.get_layout(hass)[f"thing_{key}"] == {}, "None is back to the class"
 
 
@@ -828,16 +828,16 @@ def test_thing_tune_sets_the_class_always_home_and_a_home_tracker(tmp_path):
     layout["thing_classes"] = {"model_s": "car"}
     hass = _hass_with_layout(tmp_path, layout)
     conn = _Conn()
-    run(ws.ws_thing_tune(hass, conn, {"id": 1, "type": "sextant/thing/tune", "entity": "model_s", "class_always_home": True,
+    run(ws.ws_thing_tune(hass, conn, {"id": 1, "type": "pitterpatter/thing/tune", "entity": "model_s", "class_always_home": True,
                                         "home_entity": "device_tracker.model_s_location"}))
     assert st.get_layout(hass)["class_always_home"] == {"car": True}
     assert st.get_layout(hass)["thing_home_entity"] == {"model_s": "device_tracker.model_s_location"}
-    run(ws.ws_thing_tune(hass, conn, {"id": 2, "type": "sextant/thing/tune", "entity": "model_s", "home_entity": "sensor.model_s_range"}))
+    run(ws.ws_thing_tune(hass, conn, {"id": 2, "type": "pitterpatter/thing/tune", "entity": "model_s", "home_entity": "sensor.model_s_range"}))
     assert conn.errors and st.get_layout(hass)["thing_home_entity"] == {"model_s": "device_tracker.model_s_location"}
-    run(ws.ws_thing_tune(hass, conn, {"id": 3, "type": "sextant/thing/tune", "entity": "model_s", "home_entity": None}))
-    run(ws.ws_thing_tune(hass, conn, {"id": 4, "type": "sextant/thing/tune", "entity": "model_s", "home_entity": "person.alex"}))
+    run(ws.ws_thing_tune(hass, conn, {"id": 3, "type": "pitterpatter/thing/tune", "entity": "model_s", "home_entity": None}))
+    run(ws.ws_thing_tune(hass, conn, {"id": 4, "type": "pitterpatter/thing/tune", "entity": "model_s", "home_entity": "person.alex"}))
     assert len(conn.errors) == 2, "a person is kept home by their other things"
-    run(ws.ws_thing_tune(hass, conn, {"id": 5, "type": "sextant/thing/tune", "entity": "model_s", "thing_class": "luggage",
+    run(ws.ws_thing_tune(hass, conn, {"id": 5, "type": "pitterpatter/thing/tune", "entity": "model_s", "thing_class": "luggage",
                                         "class_always_home": False}))
     assert st.get_layout(hass)["class_always_home"] == {"car": True, "luggage": False}, "the class it was just given"
     assert st.get_layout(hass)["thing_home_entity"] == {}
@@ -887,7 +887,7 @@ def test_thing_readings_show_the_stale_rule_giving_way_below_three_receivers(tmp
 
     def stale():
         conn = _Conn()
-        run(ws.ws_thing_readings(hass, conn, {"id": 1, "type": "sextant/thing/readings", "entity": "e"}))
+        run(ws.ws_thing_readings(hass, conn, {"id": 1, "type": "pitterpatter/thing/readings", "entity": "e"}))
         return [r["stale"] for r in conn.results[0][1]["receivers"]]
 
     assert stale() == [True, False, False, False]
@@ -898,11 +898,11 @@ def test_thing_readings_show_the_stale_rule_giving_way_below_three_receivers(tmp
 def test_a_pin_refused_for_a_recent_move_saves_nothing(tmp_path, monkeypatch):
     import math
     import time as _time
-    from sextant import truth
+    from pitterpatter import truth
     layout = {"floor": [{"name": "F", "scale": 100.0, "receivers": [], "zones": [], "subzones": []}]}
     hass = _hass_with_layout(tmp_path, layout)
     buf = truth.Buffer()
-    monkeypatch.setattr(sextant, "_truth_buffer", buf)
+    monkeypatch.setattr(pitterpatter, "_truth_buffer", buf)
     weighted = [(0.0, 0.0, 5.0, 1.0, 5.0)]
     now = _time.time()
     for i in range(6):          # six cycles at one spot, then two at another
@@ -911,7 +911,7 @@ def test_a_pin_refused_for_a_recent_move_saves_nothing(tmp_path, monkeypatch):
     for i in range(2):
         buf.remember("phone", [{"floor": "F", "weighted": weighted, "bounds": None, "min_wr": 50.0, "scale": 100.0}], {"a": 4.0, "b": 2.0, "c": 4.0}, 1.0, "fused", now=now - 10 + i * 5)
     conn = _Conn()
-    run(ws.ws_truth_mark(hass, conn, {"id": 1, "type": "sextant/truth/mark", "entity": "phone", "floor": "F", "x": 500.0, "y": 500.0, "window_secs": 300}))
+    run(ws.ws_truth_mark(hass, conn, {"id": 1, "type": "pitterpatter/truth/mark", "entity": "phone", "floor": "F", "x": 500.0, "y": 500.0, "window_secs": 300}))
     assert conn.errors and "hold still" in conn.errors[0][2] and not conn.results
     assert not (run(ws.load_truth(hass)).get("marks"))
 
@@ -923,22 +923,22 @@ def test_mark_public_span_follows_the_current_samples():
 
 def test_restoring_a_snapshot_puts_its_kept_plan_back(tmp_path):
     import hashlib
-    import sextant.snapshots as sn
+    import pitterpatter.snapshots as sn
     hass = _hass_with_layout(tmp_path, None)
-    maps = tmp_path / "sextant_maps"
+    maps = tmp_path / "pitterpatter_maps"
     maps.mkdir(parents=True)
     old = hashlib.sha256(b"old plan").hexdigest()[:16]
     (maps / "F.png").write_bytes(b"old plan")
     run(st.save_layout(hass, _layout()))              # the save names the plan it sits on
     assert st.get_layout(hass)["floor"][0]["map_sha"] == old
     # The editor replaces the plan: the old file is kept, not deleted.
-    sextant._keep_removed_plan(maps / "F.png")
+    pitterpatter._keep_removed_plan(maps / "F.png")
     (maps / "F.png").write_bytes(b"a newer and longer plan")   # size differs: the hash cache keys on mtime and size
     run(st.save_layout(hass, {**_layout(), "tuning": {"zone_switch_secs": 31}}))
     assert st.get_layout(hass)["floor"][0]["map_sha"] != old
     snap = run(sn.listing(hass))[0]["id"]
     conn = _Conn()
-    run(ws.ws_snapshots_restore(hass, conn, {"type": "sextant/snapshots/restore", "id": snap}))
+    run(ws.ws_snapshots_restore(hass, conn, {"type": "pitterpatter/snapshots/restore", "id": snap}))
     assert not conn.errors
     assert (maps / "F.png").read_bytes() == b"old plan"
     assert st.get_layout(hass)["floor"][0]["map_sha"] == old
@@ -946,9 +946,9 @@ def test_restoring_a_snapshot_puts_its_kept_plan_back(tmp_path):
 
 def test_a_floor_deleted_by_a_save_is_still_named_in_its_snapshot(tmp_path):
     import hashlib
-    import sextant.snapshots as sn
+    import pitterpatter.snapshots as sn
     hass = _hass_with_layout(tmp_path, None)
-    maps = tmp_path / "sextant_maps"
+    maps = tmp_path / "pitterpatter_maps"
     maps.mkdir(parents=True)
     (maps / "F.png").write_bytes(b"kitchen plan")
     run(st.save_layout(hass, _layout()))

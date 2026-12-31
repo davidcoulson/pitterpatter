@@ -4,7 +4,7 @@
 
 ## Why
 
-Two models that agree prove nothing; only what is really so does. So far that reaches Sextant by a notification after
+Two models that agree prove nothing; only what is really so does. So far that reaches PitterPatter by a notification after
 five minutes of two floors differing, by a truth pin, or by the barometer of a phone. On 2026-12-30 the dog was in the
 Morning Room, the published room said Foyer and the 3D spot said Morning Room, and there was nowhere to say so.
 
@@ -13,7 +13,7 @@ A dashboard card shows what each model says of a person, a pet or a thing, and a
 ## Approaches
 
 - **(a) A card with a websocket read and answers of its own kind.** Chosen.
-- **(b) `sextant.shadow_answer` from buttons on an entities card.** Rejected: it takes published / shadow / neither, about a
+- **(b) `pitterpatter.shadow_answer` from buttons on an entities card.** Rejected: it takes published / shadow / neither, about a
   floor, during a disagreement, and such a card cannot see the shadow's room or the raw floor.
 - **(c) A sensor for each model and a template card.** Rejected: it brings back the recorder writes that were just removed.
 
@@ -34,13 +34,13 @@ replay is what it was. With the shadow off, or for a thing of a class it does no
 
 ## Websocket
 
-- `sextant/feedback/get` `{things, classes}`, any user: a row per thing (name, picture, class, age, whether fresh, the
+- `pitterpatter/feedback/get` `{things, classes}`, any user: a row per thing (name, picture, class, age, whether fresh, the
   answers), the floors with their rooms for the picker, and the tally. `things` takes a thing's key or a `person.*`: a
   person gets a row per line, all with the same `person`, `via` naming the thing and `speaks` on the one their sensors follow;
   or one row without a thing, its `word` saying *away* or *not heard*.
   On a thing's row that is not fresh `word` is *not placed* while it is still heard, else *not heard*, and `age` is for how long.
-- `sextant/feedback/answer` `{thing, t, said, truth: {floor, room}, none}`, administrators only.
-- `sextant/feedback/undo` `{answer}`, administrators only.
+- `pitterpatter/feedback/answer` `{thing, t, said, truth: {floor, room}, none}`, administrators only.
+- `pitterpatter/feedback/undo` `{answer}`, administrators only.
 
 **What was on screen.** The card sends back the row it drew (`t`, `said`), so the answer keeps what the person saw,
 whatever a cycle has changed since. One older than five minutes is refused: a page left open would otherwise judge an old
@@ -75,14 +75,14 @@ One row a thing: picture, name, then a button for each distinct answer with the 
 
 It asks every five seconds while the page is in view.
 
-**Loading.** Sextant rewrites the version in dashboard resources that exist; it does not add any. The card is loaded the way
+**Loading.** PitterPatter rewrites the version in dashboard resources that exist; it does not add any. The card is loaded the way
 the add-ons load theirs, as an extra module of the frontend, which needs no resource and works with YAML dashboards too.
 As every page then loads it, it imports only Lit and two small files; the rest comes when a card is drawn.
 
 ## Keeping and counting
 
 Answers go to the shadow's store under `card`, apart from the answers to disagreements, the barometer's and the pins': the
-newest 2,000. `sensor.sextant_shadow_answers` has a `card` attribute: `answers`, and for each model `floor_right`,
+newest 2,000. `sensor.pitterpatter_shadow_answers` has a `card` attribute: `answers`, and for each model `floor_right`,
 `floor_wrong`, `room_right`, `room_wrong` (the barometer on the floor alone). The card shows a line of it.
 
 A model is counted only on what it said and what the answer settles:
@@ -105,5 +105,5 @@ What is published, notifications, a second dot on the Live map, the model, the e
 1. `feedback.py` (answers per model, scoring, the kept answers) and its place in the shadow's store and counts sensor; tests in `test_feedback.py`.
 2. The hook in the cycle; the election log's line and its readers.
 3. The three commands; tests for who may, what is refused, and an answer kept as it was shown.
-4. `sextant-feedback.js` (grouping, payload, tally line; node tests), `sextant-feedback-card.js` with its editor; the extra module.
+4. `pitterpatter-feedback.js` (grouping, payload, tally line; node tests), `pitterpatter-feedback-card.js` with its editor; the extra module.
 5. Docs, all suites, replays with the shadow off, the card looked at in a browser.

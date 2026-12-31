@@ -1,4 +1,4 @@
-[Sextant](../README.md) › Data and development
+[PitterPatter](../README.md) › Data and development
 
 # Data and development
 
@@ -14,13 +14,13 @@ to know; the numbers before it (up to 3.17.76) were sequential.
 
 | What | Where |
 |---|---|
-| Layout: floors, rooms, spots, proxies, heights, corrections, tuning, thing names and classes | `config/.storage/sextant` |
-| Calibration solves and the rolling sample window (the add-on Sextant: Calibration's) | `config/.storage/sextant_calibration_state` |
-| Stability baselines (the add-on Sextant: Lab's) | `config/.storage/sextant_kpi_baselines` |
-| Location pins with their samples | `config/.storage/sextant_truth` |
-| Learned fingerprint gains, saved every five minutes so a restart starts warm | `config/.storage/sextant_fingerprint_gains` |
-| Position history, one NDJSON segment per day, pruned to the retention | `config/.storage/sextant_history/` |
-| Floor-plan images, served only to a signed-in user via `/api/sextant/map/<file>` | `config/sextant_maps/` |
+| Layout: floors, rooms, spots, proxies, heights, corrections, tuning, thing names and classes | `config/.storage/pitterpatter` |
+| Calibration solves and the rolling sample window (the add-on PitterPatter: Calibration's) | `config/.storage/pitterpatter_calibration_state` |
+| Stability baselines (the add-on PitterPatter: Lab's) | `config/.storage/pitterpatter_kpi_baselines` |
+| Location pins with their samples | `config/.storage/pitterpatter_truth` |
+| Learned fingerprint gains, saved every five minutes so a restart starts warm | `config/.storage/pitterpatter_fingerprint_gains` |
+| Position history, one NDJSON segment per day, pruned to the retention | `config/.storage/pitterpatter_history/` |
+| Floor-plan images, served only to a signed-in user via `/api/pitterpatter/map/<file>` | `config/pitterpatter_maps/` |
 
 Nothing under `.storage` is served over HTTP. Edit the layout from the
 panel or the services, not the file: a hand edit under a running Home
@@ -81,16 +81,16 @@ pytest tests
 
 - `tools/flap_kpi.py` computes the stability KPI from the recorder from a
   shell (`--hours 12 --json before.json`, later `--baseline before.json`).
-- `tools/sextant_eval.py` replays a layout against recorded readings;
+- `tools/pitterpatter_eval.py` replays a layout against recorded readings;
   `tools/solver_bench.py` benchmarks the numpy solver against SciPy.
 - `tools/replay_floors.py` replays every thing's floor election from an
   election log (set `election_log_hours` on the Tuning page, then point it at
-  `config/sextant_election_log`) under other margins, dwells and proximity
+  `config/pitterpatter_election_log`) under other margins, dwells and proximity
   weights, and grades a thing against where it really was;
   `tools/floor_capture.py` records the same cycles from outside, over the
   websocket, when the log is not on.
 - Three tools work on a recording of the engine's cycles (a folder under
-  `config/sextant_cycle_log`). `tools/cycle_run.py <recording> --out run.jsonl`
+  `config/pitterpatter_cycle_log`). `tools/cycle_run.py <recording> --out run.jsonl`
   plays it through this checkout's engine and writes all that it publishes.
   `tools/cycle_gate.py --base main <recording>` plays it through two versions
   and fails when they publish anything different: run it on a change that
@@ -106,15 +106,15 @@ pytest tests
   in `tuning_page.py` (group, label and help) and its line in `docs/tuning.md`.
   An add-on's setting has both in the `TUNING` it registers instead.
 - `tools/brand/` builds the logo from the same compass rose the sidebar uses.
-- The panel is plain Lit modules under `custom_components/sextant/frontend/`
+- The panel is plain Lit modules under `custom_components/pitterpatter/frontend/`
   with no build step. The backend registers the panel module with the
   manifest version in its URL, so a Live or Occupancy page loaded before an
   update reloads itself the next time it is in view, once per version. Edit
   does too when it comes back into view with nothing in hand (no unsaved draft,
   tool or placement waiting, redo, half-filled form or open question). Other pages may hold a draft, so they offer a
   Reload button instead. Both first
-  drop Sextant's files from Home Assistant's service-worker cache, which
+  drop PitterPatter's files from Home Assistant's service-worker cache, which
   otherwise serves the old panel once more before refreshing its copy.
 
 Issues and pull requests are welcome on
-[davidcoulson/sextant](https://github.com/davidcoulson/sextant).
+[davidcoulson/pitterpatter](https://github.com/davidcoulson/pitterpatter).

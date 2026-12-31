@@ -5,7 +5,7 @@ import math
 import numpy as np
 import pytest
 
-from sextant import runtime
+from pitterpatter import runtime
 
 
 def _kf(ts=1000.0, floor="Ground Floor"):
@@ -114,29 +114,29 @@ def test_the_floor_election_comes_back_so_the_floor_is_not_new():
     elections - the restore undone a second after it ran."""
     import json
 
-    import sextant
+    import pitterpatter
 
-    sextant._engine.floor_since.clear(); sextant._engine.floor_probability.clear()
-    sextant._engine.last_floor.clear()
-    sextant._engine.last_floor["watch"] = "Second Floor"
-    sextant._engine.floor_since["watch"] = 4100.0
-    sextant._engine.floor_probability["watch"] = {"Second Floor": 0.96, "Ground Floor": 0.04}
-    sextant._engine.floor_challenge.clear()
-    sextant._engine.floor_challenge["watch"] = {"floor": "Ground Floor", "led": 4800.0, "since": 4900.0}
+    pitterpatter._engine.floor_since.clear(); pitterpatter._engine.floor_probability.clear()
+    pitterpatter._engine.last_floor.clear()
+    pitterpatter._engine.last_floor["watch"] = "Second Floor"
+    pitterpatter._engine.floor_since["watch"] = 4100.0
+    pitterpatter._engine.floor_probability["watch"] = {"Second Floor": 0.96, "Ground Floor": 0.04}
+    pitterpatter._engine.floor_challenge.clear()
+    pitterpatter._engine.floor_challenge["watch"] = {"floor": "Ground Floor", "led": 4800.0, "since": 4900.0}
 
-    saved = json.loads(json.dumps(runtime.snapshot(5000.0, floors=sextant._floor_elections(sextant._engine))))
+    saved = json.loads(json.dumps(runtime.snapshot(5000.0, floors=pitterpatter._floor_elections(pitterpatter._engine))))
     back = runtime.restore(saved, 5030.0)
 
-    sextant._engine.floor_since.clear(); sextant._engine.floor_probability.clear(); sextant._engine.floor_challenge.clear()
-    sextant._engine.last_floor.clear()
-    sextant._restore_floor_elections(sextant._engine, back["floors"], gap=back["age"])
+    pitterpatter._engine.floor_since.clear(); pitterpatter._engine.floor_probability.clear(); pitterpatter._engine.floor_challenge.clear()
+    pitterpatter._engine.last_floor.clear()
+    pitterpatter._restore_floor_elections(pitterpatter._engine, back["floors"], gap=back["age"])
 
     # The challenger's clock too, so a reload does not restart a floor change in progress;
     # paused over the 30 s down, so the downtime does not count as a lead held.
-    assert sextant._engine.floor_challenge.pop("watch") == {"floor": "Ground Floor", "led": 4830.0, "since": 4930.0}
-    assert sextant._engine.last_floor["watch"] == "Second Floor"      # not a floor change
-    assert sextant._engine.floor_since["watch"] == 4100.0                 # keeps its tenure
-    assert sextant._engine.floor_probability["watch"]["Second Floor"] == 0.96
+    assert pitterpatter._engine.floor_challenge.pop("watch") == {"floor": "Ground Floor", "led": 4830.0, "since": 4930.0}
+    assert pitterpatter._engine.last_floor["watch"] == "Second Floor"      # not a floor change
+    assert pitterpatter._engine.floor_since["watch"] == 4100.0                 # keeps its tenure
+    assert pitterpatter._engine.floor_probability["watch"]["Second Floor"] == 0.96
 
 
 def test_a_thing_with_no_sighting_still_keeps_its_election():
@@ -158,53 +158,53 @@ def test_the_live_dicts_go_out_and_come_back(monkeypatch):
     into the module's own state - a restart without the cold start."""
     import json
 
-    import sextant
+    import pitterpatter
 
-    sextant._engine.kf_position_state.clear(); sextant._engine.zone_state.clear()
-    sextant._engine.subzone_state.clear(); sextant._engine.arrivals.clear(); sextant._last_seen.clear()
+    pitterpatter._engine.kf_position_state.clear(); pitterpatter._engine.zone_state.clear()
+    pitterpatter._engine.subzone_state.clear(); pitterpatter._engine.arrivals.clear(); pitterpatter._last_seen.clear()
     now = 5000.0
-    sextant._engine.kf_position_state["watch"] = _kf(ts=now - 5, floor="Second Floor")
-    sextant._engine.zone_state["watch"] = {"floor": "Second Floor", "zone": "Master Bedroom", "since": now - 900,
+    pitterpatter._engine.kf_position_state["watch"] = _kf(ts=now - 5, floor="Second Floor")
+    pitterpatter._engine.zone_state["watch"] = {"floor": "Second Floor", "zone": "Master Bedroom", "since": now - 900,
                                     "probs": {"Master Bedroom": 0.94}, "locked": True, "born": now - 900,
                                     "challenge": None, "still_since": now - 800}
-    sextant._engine.subzone_state["watch"] = {"floor": "Second Floor", "zone": "Master Bedroom",
+    pitterpatter._engine.subzone_state["watch"] = {"floor": "Second Floor", "zone": "Master Bedroom",
                                        "value": ("Alex Bedside Table", "Master Bedroom"),
                                        "probs": {"Alex Bedside Table": 0.7}, "pending": None}
-    sextant._engine.arrivals["watch"] = {"floor": "Second Floor", "x": 5.3, "y": 6.2, "since": now - 40000,
+    pitterpatter._engine.arrivals["watch"] = {"floor": "Second Floor", "x": 5.3, "y": 6.2, "since": now - 40000,
                                   "provisional": False, "first_seen": now - 40000, "away_since": None}
     rows = [{"ent": "watch", "zone": "Master Bedroom", "sub_zone": "Alex Bedside Table",
              "floor": "Second Floor", "updated": now - 5, "cords": [540.0, 632.0]}]
 
-    saved = json.loads(json.dumps(sextant.runtime_mod.snapshot(
-        now, kf=sextant._engine.kf_position_state, zones=sextant._engine.zone_state,
-        spots=sextant._engine.subzone_state, arrivals=sextant._engine.arrivals, rows=rows)))
+    saved = json.loads(json.dumps(pitterpatter.runtime_mod.snapshot(
+        now, kf=pitterpatter._engine.kf_position_state, zones=pitterpatter._engine.zone_state,
+        spots=pitterpatter._engine.subzone_state, arrivals=pitterpatter._engine.arrivals, rows=rows)))
 
     # Down for twenty seconds, and restarted: the dicts are empty again.
-    sextant._engine.kf_position_state.clear(); sextant._engine.zone_state.clear()
-    sextant._engine.subzone_state.clear(); sextant._engine.arrivals.clear()
-    back = sextant.runtime_mod.restore(saved, now + 20)
+    pitterpatter._engine.kf_position_state.clear(); pitterpatter._engine.zone_state.clear()
+    pitterpatter._engine.subzone_state.clear(); pitterpatter._engine.arrivals.clear()
+    back = pitterpatter.runtime_mod.restore(saved, now + 20)
     for entity, kf in back["kf"].items():
-        sextant._engine.kf_position_state[entity] = {"x": np.array(kf["x"]), "P": np.array(kf["P"]),
+        pitterpatter._engine.kf_position_state[entity] = {"x": np.array(kf["x"]), "P": np.array(kf["P"]),
                                               "ts": kf["ts"], "floor": kf["floor"]}
     for entity, state in back["zone"].items():
-        sextant._engine.zone_state[entity] = {**sextant._new_zone_state(state.get("floor"), now), **state}
+        pitterpatter._engine.zone_state[entity] = {**pitterpatter._new_zone_state(state.get("floor"), now), **state}
     for entity, state in back["spot"].items():
         value = state.get("value")
         state = {**state, "value": tuple(value) if isinstance(value, list) else value}
-        sextant._engine.subzone_state[entity] = {**sextant._new_subzone_state(state.get("floor"), state.get("zone"), now), **state}
-    sextant._engine.arrivals.update(back["arrivals"])
+        pitterpatter._engine.subzone_state[entity] = {**pitterpatter._new_subzone_state(state.get("floor"), state.get("zone"), now), **state}
+    pitterpatter._engine.arrivals.update(back["arrivals"])
 
     # Every key the elections index by name, or the first cycle raises.
-    assert set(sextant._engine.zone_state["watch"]) >= set(sextant._new_zone_state("Second Floor", now))
-    assert set(sextant._engine.subzone_state["watch"]) >= set(sextant._new_subzone_state("Second Floor", "Master Bedroom", now))
-    assert sextant._engine.zone_state["watch"]["zone"] == "Master Bedroom"
-    assert sextant._engine.zone_state["watch"]["locked"] is True
+    assert set(pitterpatter._engine.zone_state["watch"]) >= set(pitterpatter._new_zone_state("Second Floor", now))
+    assert set(pitterpatter._engine.subzone_state["watch"]) >= set(pitterpatter._new_subzone_state("Second Floor", "Master Bedroom", now))
+    assert pitterpatter._engine.zone_state["watch"]["zone"] == "Master Bedroom"
+    assert pitterpatter._engine.zone_state["watch"]["locked"] is True
     # The spot election compares this against its own answer, so it has to be
     # the tuple it was, not the list JSON made of it.
-    assert sextant._engine.subzone_state["watch"]["value"] == ("Alex Bedside Table", "Master Bedroom")
+    assert pitterpatter._engine.subzone_state["watch"]["value"] == ("Alex Bedside Table", "Master Bedroom")
     # It has been on the table for eleven hours; it did not just arrive.
-    assert now - sextant._engine.arrivals["watch"]["since"] > 39000
-    assert sextant._engine.kf_position_state["watch"]["x"].tolist() == [1.0, 2.0, 0.1, -0.2]
+    assert now - pitterpatter._engine.arrivals["watch"]["since"] > 39000
+    assert pitterpatter._engine.kf_position_state["watch"]["x"].tolist() == [1.0, 2.0, 0.1, -0.2]
     assert back["last"]["watch"]["updated"] == now - 5
 
 
@@ -213,7 +213,7 @@ def test_a_quiet_thing_keeps_its_last_sighting_through_the_snapshot():
     and was pruned out of the published rows as stale. The snapshot built its
     record of last sightings from those rows alone, so the 15:34 restart lost
     him completely and the Live page said he was last heard 20,717 days ago."""
-    import sextant
+    import pitterpatter
 
     rows = [{"ent": "meg", "zone": "Catwalk", "sub_zone": "Meg's Cafe", "floor": "Second Floor",
              "updated": 5000.0, "cords": [1.0, 2.0]}]
@@ -221,7 +221,7 @@ def test_a_quiet_thing_keeps_its_last_sighting_through_the_snapshot():
         "meg": {"zone": "Catwalk", "spot": "Meg's Cafe", "floor": "Second Floor", "updated": 5000.0, "cords": [1.0, 2.0]},
         "socks": {"zone": "Dining Room", "spot": None, "floor": "Ground Floor", "updated": 1000.0, "cords": [5.0, 6.0]},
     }
-    merged = sextant._rows_with_last_seen(rows, last_seen)
+    merged = pitterpatter._rows_with_last_seen(rows, last_seen)
     assert [r["ent"] for r in merged] == ["meg", "socks"]          # the live row is not duplicated
 
     back = runtime.restore(runtime.snapshot(5000.0, rows=merged), 5000.0 + 3600)
@@ -233,30 +233,30 @@ def test_the_history_fills_in_a_last_sighting_once_it_has_loaded():
     """The restore asked the history before the history was read off disk, so
     this fallback never fired on a real restart. It now runs again after the
     load - this is that second call, with the room and floor recovered too."""
-    import sextant
-    from sextant import history as history_mod
+    import pitterpatter
+    from pitterpatter import history as history_mod
 
     hist = history_mod.PositionHistory(history_mod.history_config({}))
     hist.record("socks", 1000.0, 3.0, 4.0, "Ground Floor", 100.0, zone="Dining Room")
     hist.record("socks", 1060.0, 3.1, 4.0, "Ground Floor", 100.0, zone="Dining Room")
 
     class Hass:
-        data = {sextant.DOMAIN: {"_history": hist}}
+        data = {pitterpatter.DOMAIN: {"_history": hist}}
 
-    sextant._last_seen.clear()
-    sextant._seed_last_seen_from_history(Hass())
-    seen = sextant._last_seen["socks"]
+    pitterpatter._last_seen.clear()
+    pitterpatter._seed_last_seen_from_history(Hass())
+    seen = pitterpatter._last_seen["socks"]
     assert seen["updated"] == 1060.0
     assert seen["floor"] == "Ground Floor" and seen["zone"] == "Dining Room"
 
     # Something already remembered is never overwritten by the history's guess.
-    sextant._last_seen["socks"] = {"zone": "Kitchen", "spot": None, "floor": "Ground Floor", "updated": 2000.0, "cords": None}
-    sextant._seed_last_seen_from_history(Hass())
-    assert sextant._last_seen["socks"]["zone"] == "Kitchen"
+    pitterpatter._last_seen["socks"] = {"zone": "Kitchen", "spot": None, "floor": "Ground Floor", "updated": 2000.0, "cords": None}
+    pitterpatter._seed_last_seen_from_history(Hass())
+    assert pitterpatter._last_seen["socks"]["zone"] == "Kitchen"
 
 
 def test_location_asks_come_back_whatever_the_gap():
-    from sextant import runtime
+    from pitterpatter import runtime
     data = runtime.snapshot(1000.0, asked={"person.alex": 870.5, "person.bad": "x"})
     assert data["asked"] == {"person.alex": 870.5}
     assert runtime.restore(data, 1000.0 + 10 * 86400)["asked"] == {"person.alex": 870.5}
@@ -270,7 +270,7 @@ def test_location_asks_come_back_whatever_the_gap():
 
 
 def test_visits_come_back_whatever_the_gap():
-    from sextant import runtime
+    from pitterpatter import runtime
     data = runtime.snapshot(1000.0, visits={"person.alex": {"arrived": 900.0, "departed": None, "via": "ble"}, "person.bad": "x"})
     assert data["people"] == {"person.alex": {"arrived": 900.0, "departed": None, "via": "ble"}}
     short = runtime.restore(data, 1010.0)
@@ -287,7 +287,7 @@ def test_visits_come_back_whatever_the_gap():
 
 
 def test_the_wifi_store_rides_with_the_runtime_whatever_the_gap():
-    from sextant import runtime
+    from pitterpatter import runtime
     store = {"aps": {"8c:ed": {"floors": {"Ground Floor": 12.0}, "rooms": {"Kitchen": 12.0}}}, "matches": {"device_tracker.iphone": {"person.alex": {"agree": 10.0, "cycles": 12.0}}}, "names": {"device_tracker.iphone": "iPhone"}}
     data = runtime.snapshot(1000.0, wifi=store)
     back = runtime.restore(data, 1000.0 + 30 * 86400)["wifi"]

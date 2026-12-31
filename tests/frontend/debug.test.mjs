@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 const listeners = {};
 globalThis.window = { addEventListener: (type, fn) => { listeners[type] = fn; } };
-const { debugInfo, reportUrl, scrub } = await import("../../custom_components/sextant/frontend/sextant-debug.js");
+const { debugInfo, reportUrl, scrub } = await import("../../custom_components/pitterpatter/frontend/pitterpatter-debug.js");
 
 const win = { innerWidth: 390, innerHeight: 844, screen: { width: 390, height: 844 }, devicePixelRatio: 3,
   visualViewport: { scale: 1.5 }, navigator: { userAgent: "TestBrowser/1" } };
@@ -19,32 +19,32 @@ test("the debug block says what a layout bug depends on", () => {
   assert.match(text, /errors in this browser: none/);
 });
 
-test("only Sextant's own errors are kept, without the host, ten at most", () => {
+test("only PitterPatter's own errors are kept, without the host, ten at most", () => {
   listeners.error({ message: "not ours", filename: "http://ha:8123/frontend_latest/app.js", lineno: 1 });
-  for (let i = 0; i < 12; i++) listeners.error({ message: `boom ${i}`, filename: "http://10.0.0.1:8123/sextant/v/1/sextant-map.js?x=1", lineno: 40 });
+  for (let i = 0; i < 12; i++) listeners.error({ message: `boom ${i}`, filename: "http://10.0.0.1:8123/pitterpatter/v/1/pitterpatter-map.js?x=1", lineno: 40 });
   const text = debugInfo(hass, data, win);
   assert.doesNotMatch(text, /not ours|boom 1\b|10\.0\.0\.1/);
-  assert.match(text, /boom 11 \(\/sextant\/v\/1\/sextant-map\.js:40\)/);
+  assert.match(text, /boom 11 \(\/pitterpatter\/v\/1\/pitterpatter-map\.js:40\)/);
   assert.equal(text.split("\n").filter((l) => l.includes("boom")).length, 10);
 });
 
 test("the report link prefills the issue form's debug field", () => {
-  assert.equal(reportUrl("a b&c"), "https://github.com/davidcoulson/sextant/issues/new?template=bug_report.yml&debug=a%20b%26c");
+  assert.equal(reportUrl("a b&c"), "https://github.com/davidcoulson/pitterpatter/issues/new?template=bug_report.yml&debug=a%20b%26c");
 });
 
 test("rejections keep the first frame of ours, Chrome or Firefox, and odd reasons do not throw", () => {
-  listeners.unhandledrejection({ reason: { message: "ff sensor.alex_phone", stack: "refresh@http://ha.local:8123/sextant/v/1/sextant-edit.js:12:3\nx@y" } });
-  listeners.unhandledrejection({ reason: { message: "arr", stack: ["sextant-edit.js"] } });
+  listeners.unhandledrejection({ reason: { message: "ff sensor.alex_phone", stack: "refresh@http://ha.local:8123/pitterpatter/v/1/pitterpatter-edit.js:12:3\nx@y" } });
+  listeners.unhandledrejection({ reason: { message: "arr", stack: ["pitterpatter-edit.js"] } });
   listeners.unhandledrejection({ reason: null });
   listeners.unhandledrejection({ reason: "a string" });
   const text = debugInfo(hass, data, win);
-  assert.match(text, /ff <entity> \(refresh@\/sextant\/v\/1\/sextant-edit\.js:12:3\)/);
+  assert.match(text, /ff <entity> \(refresh@\/pitterpatter\/v\/1\/pitterpatter-edit\.js:12:3\)/);
   assert.doesNotMatch(text, /ha\.local|alex|arr/);
 });
 
 test("scrub takes out hosts, entity ids and addresses but keeps file names", () => {
-  assert.equal(scrub("x at http://10.0.0.1:8123/sextant/a.js?v=1:3 for sensor.alex_phone aa:bb:cc:dd:ee:ff"),
-    "x at /sextant/a.js:3 for <entity> <address>");
+  assert.equal(scrub("x at http://10.0.0.1:8123/pitterpatter/a.js?v=1:3 for sensor.alex_phone aa:bb:cc:dd:ee:ff"),
+    "x at /pitterpatter/a.js:3 for <entity> <address>");
 });
 
 test("a long block is cut by whole lines to a link GitHub takes, emoji and all", () => {

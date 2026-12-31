@@ -8,9 +8,9 @@ import json
 import types
 
 import pytest
-import sextant  # noqa: F401
-from sextant import binary_sensor as platform
-from sextant import rooms, storage, switch
+import pitterpatter  # noqa: F401
+from pitterpatter import binary_sensor as platform
+from pitterpatter import rooms, storage, switch
 
 LAYOUT = {"floor": [
     {"name": "Ground Floor", "floor_id": "ground", "zones": [
@@ -48,13 +48,13 @@ def test_room_keys_skip_no_go_zones_and_keep_the_links():
 
 def test_a_room_name_shared_by_two_floors_gets_the_floor_in_its_entity_id():
     ids = rooms.ids_for(rooms.room_keys(LAYOUT))
-    assert ids[("Ground Floor", "Kitchen")]["entity_id"] == "binary_sensor.kitchen_sextant_occupancy"
-    assert ids[("Ground Floor", "Office")]["entity_id"] == "binary_sensor.ground_floor_office_sextant_occupancy"
-    assert ids[("Second Floor", "Office")]["entity_id"] == "binary_sensor.second_floor_office_sextant_occupancy"
+    assert ids[("Ground Floor", "Kitchen")]["entity_id"] == "binary_sensor.kitchen_pitterpatter_occupancy"
+    assert ids[("Ground Floor", "Office")]["entity_id"] == "binary_sensor.ground_floor_office_pitterpatter_occupancy"
+    assert ids[("Second Floor", "Office")]["entity_id"] == "binary_sensor.second_floor_office_pitterpatter_occupancy"
     # The unique id always carries the floor, whatever the entity id shows.
-    assert ids[("Ground Floor", "Kitchen")]["unique_id"] == "sextant_room_occupancy_ground_floor_kitchen"
-    assert ids[("Ground Floor", "Office")]["name"] == "Office (Ground Floor) Sextant Occupancy"
-    assert ids[("Second Floor", "Master Bedroom")]["name"] == "Master Bedroom Sextant Occupancy"
+    assert ids[("Ground Floor", "Kitchen")]["unique_id"] == "pitterpatter_room_occupancy_ground_floor_kitchen"
+    assert ids[("Ground Floor", "Office")]["name"] == "Office (Ground Floor) PitterPatter Occupancy"
+    assert ids[("Second Floor", "Master Bedroom")]["name"] == "Master Bedroom PitterPatter Occupancy"
 
 
 ROWS = [
@@ -136,8 +136,8 @@ def test_people_home_counts_the_people_heard_and_keeps_the_pets_apart():
 # --- the platform --------------------------------------------------------------
 
 def _added(hass):
-    hass.data["sextant_room_sensors"] = {}
-    hass.data["sextant_room_add"] = lambda entities, update_before_add=False: added.extend(entities)
+    hass.data["pitterpatter_room_sensors"] = {}
+    hass.data["pitterpatter_room_add"] = lambda entities, update_before_add=False: added.extend(entities)
     added = []
     return added
 
@@ -146,8 +146,8 @@ def test_sensors_are_created_once_per_room_and_pruned_with_the_plan(hass):
     added = _added(hass)
     platform.ensure_room_sensors(hass, LAYOUT)
     assert [s.entity_id for s in added if "people" not in s.entity_id] == [
-        "binary_sensor.kitchen_sextant_occupancy", "binary_sensor.ground_floor_office_sextant_occupancy",
-        "binary_sensor.second_floor_office_sextant_occupancy", "binary_sensor.master_bedroom_sextant_occupancy"]
+        "binary_sensor.kitchen_pitterpatter_occupancy", "binary_sensor.ground_floor_office_pitterpatter_occupancy",
+        "binary_sensor.second_floor_office_pitterpatter_occupancy", "binary_sensor.master_bedroom_pitterpatter_occupancy"]
     assert len(added) == 8                                   # each room has a people-only sensor too
     platform.ensure_room_sensors(hass, LAYOUT)
     assert len(added) == 8                                   # nothing created twice
@@ -155,37 +155,37 @@ def test_sensors_are_created_once_per_room_and_pruned_with_the_plan(hass):
     from homeassistant.helpers import device_registry as dr
     from homeassistant.helpers import entity_registry as er
     ent_reg, dev_reg = er.async_get(hass), dr.async_get(hass)
-    dev = dev_reg.add({("sextant", "room_ground_floor_kitchen")})
-    ent_reg.add("binary_sensor.kitchen_sextant_occupancy", unique_id="sextant_room_occupancy_ground_floor_kitchen", device_id=dev.id)
-    ent_reg.add("binary_sensor.kitchen_sextant_people_occupancy", unique_id="sextant_room_people_ground_floor_kitchen", device_id=dev.id)
+    dev = dev_reg.add({("pitterpatter", "room_ground_floor_kitchen")})
+    ent_reg.add("binary_sensor.kitchen_pitterpatter_occupancy", unique_id="pitterpatter_room_occupancy_ground_floor_kitchen", device_id=dev.id)
+    ent_reg.add("binary_sensor.kitchen_pitterpatter_people_occupancy", unique_id="pitterpatter_room_people_ground_floor_kitchen", device_id=dev.id)
     renamed = {"floor": [{"name": "Ground Floor", "zones": [{"entity_id": "Cook House", "cords": [{"x": 0, "y": 0}] * 3}]}]}
     platform.prune_room_sensors(hass, renamed)
-    assert ("Ground Floor", "Kitchen") not in hass.data["sextant_room_sensors"]
-    assert ent_reg.async_get("binary_sensor.kitchen_sextant_occupancy") is None
-    assert ent_reg.async_get("binary_sensor.kitchen_sextant_people_occupancy") is None
-    assert ("Ground Floor", "Kitchen") not in hass.data["sextant_room_people"]
+    assert ("Ground Floor", "Kitchen") not in hass.data["pitterpatter_room_sensors"]
+    assert ent_reg.async_get("binary_sensor.kitchen_pitterpatter_occupancy") is None
+    assert ent_reg.async_get("binary_sensor.kitchen_pitterpatter_people_occupancy") is None
+    assert ("Ground Floor", "Kitchen") not in hass.data["pitterpatter_room_people"]
     assert dev.id not in dev_reg.devices
 
 
 def test_the_room_device_is_put_in_its_area_once_and_never_moved_back(hass):
     _added(hass)
     platform.ensure_room_sensors(hass, LAYOUT)
-    assert ("Ground Floor", "Kitchen") in hass.data["sextant_room_unlinked"]
+    assert ("Ground Floor", "Kitchen") in hass.data["pitterpatter_room_unlinked"]
     # Not added to HA yet: waits.
     platform.link_room_areas(hass, LAYOUT)
-    assert ("Ground Floor", "Kitchen") in hass.data["sextant_room_unlinked"]
+    assert ("Ground Floor", "Kitchen") in hass.data["pitterpatter_room_unlinked"]
     from homeassistant.helpers import device_registry as dr
     dev_reg = dr.async_get(hass)
-    dev = dev_reg.add({("sextant", "room_ground_floor_kitchen")})
-    for s in hass.data["sextant_room_sensors"].values():
+    dev = dev_reg.add({("pitterpatter", "room_ground_floor_kitchen")})
+    for s in hass.data["pitterpatter_room_sensors"].values():
         s.hass = hass
     platform.link_room_areas(hass, LAYOUT)
     assert dev.area_id == "kitchen"
     # Rooms without an area are done; a linked room whose device is not
     # registered yet keeps waiting for the next cycle.
-    assert hass.data["sextant_room_unlinked"] == {("Second Floor", "Office")}
+    assert hass.data["pitterpatter_room_unlinked"] == {("Second Floor", "Office")}
     dev.area_id = "pantry"                                   # the user moved it
-    hass.data["sextant_room_unlinked"].add(("Ground Floor", "Kitchen"))
+    hass.data["pitterpatter_room_unlinked"].add(("Ground Floor", "Kitchen"))
     platform.link_room_areas(hass, LAYOUT)
     assert dev.area_id == "pantry"
 
@@ -193,7 +193,7 @@ def test_the_room_device_is_put_in_its_area_once_and_never_moved_back(hass):
 def test_set_occupancy_writes_only_on_change(hass):
     _added(hass)
     platform.ensure_room_sensors(hass, LAYOUT)
-    sensor = hass.data["sextant_room_sensors"][("Ground Floor", "Kitchen")]
+    sensor = hass.data["pitterpatter_room_sensors"][("Ground Floor", "Kitchen")]
     writes = []
     sensor.hass = hass
     sensor.async_write_ha_state = lambda: writes.append(1)
@@ -215,12 +215,12 @@ def test_two_names_that_slug_the_same_stay_two_sensors():
     assert a["entity_id"].startswith("binary_sensor.guest_room_") and b["entity_id"].startswith("binary_sensor.guest_room_")
     assert a["entity_id"] != b["entity_id"] and a["unique_id"] != b["unique_id"]
     # Neither shows the plain slug, so neither depends on which was drawn first...
-    assert a["entity_id"] != "binary_sensor.guest_room_sextant_occupancy"
+    assert a["entity_id"] != "binary_sensor.guest_room_pitterpatter_occupancy"
     layout["floor"][0]["zones"].reverse()
     assert rooms.ids_for(rooms.room_keys(layout))[("Ground Floor", "Guest Room")]["entity_id"] == a["entity_id"]
     # ...and alone, a room has its plain slug.
     del layout["floor"][0]["zones"][0]
-    assert rooms.ids_for(rooms.room_keys(layout))[("Ground Floor", "Guest Room")]["entity_id"] == "binary_sensor.guest_room_sextant_occupancy"
+    assert rooms.ids_for(rooms.room_keys(layout))[("Ground Floor", "Guest Room")]["entity_id"] == "binary_sensor.guest_room_pitterpatter_occupancy"
 
 
 def test_a_twin_left_alone_takes_the_plain_entity_id_registry_entry_included(hass):
@@ -228,7 +228,7 @@ def test_a_twin_left_alone_takes_the_plain_entity_id_registry_entry_included(has
     twins = {"floor": [{"name": "Ground Floor", "zones": [
         {"entity_id": "Guest Room", "cords": [{"x": 0, "y": 0}] * 3}, {"entity_id": "Guest-Room", "cords": [{"x": 0, "y": 0}] * 3}]}]}
     platform.ensure_room_sensors(hass, twins)
-    sensor = hass.data["sextant_room_sensors"][("Ground Floor", "Guest Room")]
+    sensor = hass.data["pitterpatter_room_sensors"][("Ground Floor", "Guest Room")]
     old_entity_id, old_unique_id = sensor.entity_id, sensor._attr_unique_id
     from homeassistant.helpers import entity_registry as er
     ent_reg = er.async_get(hass)
@@ -236,9 +236,9 @@ def test_a_twin_left_alone_takes_the_plain_entity_id_registry_entry_included(has
     alone = {"floor": [{"name": "Ground Floor", "zones": [{"entity_id": "Guest Room", "cords": [{"x": 0, "y": 0}] * 3}]}]}
     platform.prune_room_sensors(hass, alone)
     platform.ensure_room_sensors(hass, alone)
-    assert sensor.entity_id == "binary_sensor.guest_room_sextant_occupancy"
+    assert sensor.entity_id == "binary_sensor.guest_room_pitterpatter_occupancy"
     assert sensor._attr_unique_id == old_unique_id      # for good
-    entry = ent_reg.async_get("binary_sensor.guest_room_sextant_occupancy")
+    entry = ent_reg.async_get("binary_sensor.guest_room_pitterpatter_occupancy")
     assert entry is not None and entry.unique_id == sensor._attr_unique_id
     assert ent_reg.async_get(old_entity_id) is None
 
@@ -247,18 +247,18 @@ def test_a_room_that_gains_a_namesake_moves_to_the_floor_qualified_id(hass):
     _added(hass)
     one = {"floor": [{"name": "Ground Floor", "zones": [{"entity_id": "Office", "cords": [{"x": 0, "y": 0}] * 3}]}]}
     platform.ensure_room_sensors(hass, one)
-    sensor = hass.data["sextant_room_sensors"][("Ground Floor", "Office")]
-    assert sensor.entity_id == "binary_sensor.office_sextant_occupancy"
+    sensor = hass.data["pitterpatter_room_sensors"][("Ground Floor", "Office")]
+    assert sensor.entity_id == "binary_sensor.office_pitterpatter_occupancy"
     from homeassistant.helpers import entity_registry as er
     ent_reg = er.async_get(hass)
-    ent_reg.add("binary_sensor.office_sextant_occupancy", unique_id=sensor._attr_unique_id)
+    ent_reg.add("binary_sensor.office_pitterpatter_occupancy", unique_id=sensor._attr_unique_id)
     two = {"floor": one["floor"] + [{"name": "Second Floor", "zones": [{"entity_id": "Office", "cords": [{"x": 0, "y": 0}] * 3}]}]}
     platform.ensure_room_sensors(hass, two)
-    assert sensor.entity_id == "binary_sensor.ground_floor_office_sextant_occupancy"
-    assert sensor._attr_name == "Office (Ground Floor) Sextant Occupancy"
-    assert ent_reg.async_get("binary_sensor.ground_floor_office_sextant_occupancy") is not None
-    assert ent_reg.async_get("binary_sensor.office_sextant_occupancy") is None
-    assert hass.data["sextant_room_sensors"][("Second Floor", "Office")].entity_id == "binary_sensor.second_floor_office_sextant_occupancy"
+    assert sensor.entity_id == "binary_sensor.ground_floor_office_pitterpatter_occupancy"
+    assert sensor._attr_name == "Office (Ground Floor) PitterPatter Occupancy"
+    assert ent_reg.async_get("binary_sensor.ground_floor_office_pitterpatter_occupancy") is not None
+    assert ent_reg.async_get("binary_sensor.office_pitterpatter_occupancy") is None
+    assert hass.data["pitterpatter_room_sensors"][("Second Floor", "Office")].entity_id == "binary_sensor.second_floor_office_pitterpatter_occupancy"
 
 
 def test_people_home_with_nobody_is_zero():
@@ -286,47 +286,47 @@ def test_floor_and_house_occupancy_sum_the_rooms():
     assert floors["Second Floor"][0] is False
     assert house[0] is True and house[1]["people"] == ["Ann"] and house[1]["rooms"] == ["Ground Floor: Kitchen"]
     assert rooms.aggregate(keys, {})[1][0] is False
-    assert rooms.floor_ids(keys)["Second Floor"]["entity_id"] == "binary_sensor.second_floor_sextant_floor_occupancy"
+    assert rooms.floor_ids(keys)["Second Floor"]["entity_id"] == "binary_sensor.second_floor_pitterpatter_floor_occupancy"
 
 
 def test_the_force_switch_sits_beside_its_room_sensor():
     ids = rooms.ids_for(rooms.room_keys(LAYOUT))[("Ground Floor", "Kitchen")]
     sw = rooms.switch_ids(ids)
-    assert sw["entity_id"] == "switch.kitchen_sextant_force_occupied" and sw["unique_id"] == "sextant_room_force_ground_floor_kitchen"
+    assert sw["entity_id"] == "switch.kitchen_pitterpatter_force_occupied" and sw["unique_id"] == "pitterpatter_room_force_ground_floor_kitchen"
     assert sw["name"] == "Kitchen Force Occupied"
 
 
 def test_publish_rooms_holds_forces_and_sums(hass):
-    from sextant import switch as sw_platform
+    from pitterpatter import switch as sw_platform
     added = _added(hass)
-    hass.data["sextant_room_keys"] = rooms.room_keys(LAYOUT)
-    hass.data["sextant_aggregate_sensors"] = {}
+    hass.data["pitterpatter_room_keys"] = rooms.room_keys(LAYOUT)
+    hass.data["pitterpatter_aggregate_sensors"] = {}
     platform.ensure_room_sensors(hass, LAYOUT)
     platform.ensure_aggregate_sensors(hass, LAYOUT)
-    assert all(s._attr_is_on is None for s in hass.data["sextant_aggregate_sensors"].values())   # unknown until the first cycle
-    hass.data["sextant_room_switches"], hass.data["sextant_switch_add"] = {}, lambda e, **k: None
+    assert all(s._attr_is_on is None for s in hass.data["pitterpatter_aggregate_sensors"].values())   # unknown until the first cycle
+    hass.data["pitterpatter_room_switches"], hass.data["pitterpatter_switch_add"] = {}, lambda e, **k: None
     sw_platform.ensure_room_switches(hass, LAYOUT)
     kitchen = ("Ground Floor", "Kitchen")
-    hass.data["sextant_room_answers"] = {kitchen: (False, None)}
-    sextant._publish_rooms(hass)
-    assert hass.data["sextant_room_sensors"][kitchen]._attr_is_on is False
-    hass.data["sextant_room_switches"][kitchen]._attr_is_on = True        # "force occupied"
-    sextant._publish_rooms(hass)
-    sensor = hass.data["sextant_room_sensors"][kitchen]
+    hass.data["pitterpatter_room_answers"] = {kitchen: (False, None)}
+    pitterpatter._publish_rooms(hass)
+    assert hass.data["pitterpatter_room_sensors"][kitchen]._attr_is_on is False
+    hass.data["pitterpatter_room_switches"][kitchen]._attr_is_on = True        # "force occupied"
+    pitterpatter._publish_rooms(hass)
+    sensor = hass.data["pitterpatter_room_sensors"][kitchen]
     assert sensor._attr_is_on is True and sensor._attr_extra_state_attributes["forced"] is True
-    house = hass.data["sextant_aggregate_sensors"][("house", None)]
+    house = hass.data["pitterpatter_aggregate_sensors"][("house", None)]
     assert house._attr_is_on is True
     # forced counts as people; a pet alone does not turn the people roll-ups on
-    assert hass.data["sextant_aggregate_sensors"][("house_people", None)]._attr_is_on is True
-    hass.data["sextant_room_switches"][kitchen]._attr_is_on = False
-    hass.data["sextant_room_answers"] = {kitchen: (True, {"room": "Kitchen", "floor": "Ground Floor", "count": 1, "humans": 0, "people": [],
+    assert hass.data["pitterpatter_aggregate_sensors"][("house_people", None)]._attr_is_on is True
+    hass.data["pitterpatter_room_switches"][kitchen]._attr_is_on = False
+    hass.data["pitterpatter_room_answers"] = {kitchen: (True, {"room": "Kitchen", "floor": "Ground Floor", "count": 1, "humans": 0, "people": [],
                                                            "pets": ["Fry"], "things": []})}
-    hass.data["sextant_room_sensors"][kitchen].memory = hass.data["sextant_room_people"][kitchen].memory = None
-    sextant._publish_rooms(hass)
+    hass.data["pitterpatter_room_sensors"][kitchen].memory = hass.data["pitterpatter_room_people"][kitchen].memory = None
+    pitterpatter._publish_rooms(hass)
     assert house._attr_is_on is True
-    people = hass.data["sextant_aggregate_sensors"][("house_people", None)]
-    assert people._attr_is_on is False and people.entity_id == "binary_sensor.sextant_house_people_occupancy"
-    assert hass.data["sextant_aggregate_sensors"][("floor_people", "Ground Floor")].entity_id == "binary_sensor.ground_floor_sextant_floor_people_occupancy"
+    people = hass.data["pitterpatter_aggregate_sensors"][("house_people", None)]
+    assert people._attr_is_on is False and people.entity_id == "binary_sensor.pitterpatter_house_people_occupancy"
+    assert hass.data["pitterpatter_aggregate_sensors"][("floor_people", "Ground Floor")].entity_id == "binary_sensor.ground_floor_pitterpatter_floor_people_occupancy"
     assert people._attr_device_info["identifiers"] == house._attr_device_info["identifiers"]
 
 
@@ -365,47 +365,47 @@ def test_publish_rooms_keep_sleep_mode_event_and_force_auto_off(hass, monkeypatc
     layout = {"tuning": {"room_force_max_secs": 60}, "floor": [{"name": "Ground Floor", "floor_id": "ground", "zones": [
         {"entity_id": "Den", "inputs": "binary_sensor.den_motion", "keep": "media_player.den_tv", "mode_entity": "input_select.den",
          "sleep_entity": "input_boolean.den_asleep", "room_sleep_hold_secs": 900, "cords": [{"x": 0, "y": 0}] * 3}]}]}
-    from sextant import switch as sw_platform
+    from pitterpatter import switch as sw_platform
     _added(hass)
-    monkeypatch.setattr(sextant, "get_layout", lambda h: layout)
-    hass.data["sextant_room_keys"] = rooms.room_keys(layout)
-    hass.data["sextant_aggregate_sensors"] = {}
+    monkeypatch.setattr(pitterpatter, "get_layout", lambda h: layout)
+    hass.data["pitterpatter_room_keys"] = rooms.room_keys(layout)
+    hass.data["pitterpatter_aggregate_sensors"] = {}
     platform.ensure_room_sensors(hass, layout)
-    hass.data["sextant_room_switches"], hass.data["sextant_switch_add"] = {}, lambda e, **k: None
+    hass.data["pitterpatter_room_switches"], hass.data["pitterpatter_switch_add"] = {}, lambda e, **k: None
     sw_platform.ensure_room_switches(hass, layout)
     key = ("Ground Floor", "Den")
     states = {"binary_sensor.den_motion": "off", "media_player.den_tv": "playing", "input_select.den": "Movie", "input_boolean.den_asleep": "off"}
     hass.states = type("S", (), {"get": staticmethod(lambda e: type("St", (), {"state": states[e]})() if e in states else None)})()
     fired = hass.events
-    hass.data["sextant_room_answers"] = {key: (False, None)}
+    hass.data["pitterpatter_room_answers"] = {key: (False, None)}
     clock = [1000.0]
-    monkeypatch.setattr(sextant.time, "time", lambda: clock[0])
-    monkeypatch.setattr(sextant, "_rooms_from", 1.0)      # long past the settle after a start, when no room event fires
-    sensor = hass.data["sextant_room_sensors"][key]
-    sextant._publish_rooms(hass)
+    monkeypatch.setattr(pitterpatter.time, "time", lambda: clock[0])
+    monkeypatch.setattr(pitterpatter, "_rooms_from", 1.0)      # long past the settle after a start, when no room event fires
+    sensor = hass.data["pitterpatter_room_sensors"][key]
+    pitterpatter._publish_rooms(hass)
     assert sensor._attr_is_on is False and not fired                 # the TV alone never starts a stay
     states["binary_sensor.den_motion"] = "on"
-    sextant._publish_rooms(hass)
+    pitterpatter._publish_rooms(hass)
     attrs = sensor._attr_extra_state_attributes
     assert sensor._attr_is_on is True and attrs["mode"] == "Movie" and attrs["asleep"] is False
-    assert fired[-1][0] == "sextant_room_occupancy_changed" and fired[-1][1]["state"] == "occupied" and fired[-1][1]["previous"] == "clear"
+    assert fired[-1][0] == "pitterpatter_room_occupancy_changed" and fired[-1][1]["state"] == "occupied" and fired[-1][1]["previous"] == "clear"
     states["binary_sensor.den_motion"] = "off"
-    sextant._publish_rooms(hass)
+    pitterpatter._publish_rooms(hass)
     attrs = sensor._attr_extra_state_attributes
     assert sensor._attr_is_on is True and "keep" in attrs["sources"] and attrs["hold_over"] is False   # the TV keeps it
     states["media_player.den_tv"], states["input_boolean.den_asleep"] = "off", "on"
     clock[0] += 600
-    sextant._publish_rooms(hass)
+    pitterpatter._publish_rooms(hass)
     assert sensor._attr_is_on is True and sensor._attr_extra_state_attributes["hold_over"] is True      # asleep: 900 s, not 0
     states["input_boolean.den_asleep"] = "off"
-    sextant._publish_rooms(hass)
+    pitterpatter._publish_rooms(hass)
     assert sensor._attr_is_on is False and [d["state"] for _n, d in fired] == ["occupied", "extended", "clear"]
-    switch = hass.data["sextant_room_switches"][key]
+    switch = hass.data["pitterpatter_room_switches"][key]
     switch._attr_is_on, switch.on_since, switch.async_write_ha_state = True, clock[0], lambda: None
-    sextant._publish_rooms(hass)
+    pitterpatter._publish_rooms(hass)
     assert sensor._attr_is_on is True
     clock[0] += 61
-    sextant._publish_rooms(hass)
+    pitterpatter._publish_rooms(hass)
     assert switch._attr_is_on is False and sensor._attr_is_on is False                                   # the force switch timed out
 
 
@@ -414,24 +414,24 @@ def _sleepy_bedroom(hass, monkeypatch):
     layout = {"floor": [{"name": "Ground Floor", "floor_id": "ground", "zones": [
         {"entity_id": "Bedroom", "sleep_entity": "binary_sensor.bedroom_asleep", "room_sleep_hold_secs": 7200, "cords": [{"x": 0, "y": 0}] * 3}]}]}
     _added(hass)
-    monkeypatch.setattr(sextant, "get_layout", lambda h: layout)
-    hass.data["sextant_room_keys"] = rooms.room_keys(layout)
-    hass.data["sextant_aggregate_sensors"] = {}
+    monkeypatch.setattr(pitterpatter, "get_layout", lambda h: layout)
+    hass.data["pitterpatter_room_keys"] = rooms.room_keys(layout)
+    hass.data["pitterpatter_aggregate_sensors"] = {}
     platform.ensure_room_sensors(hass, layout)
-    hass.data["sextant_room_switches"] = {}
+    hass.data["pitterpatter_room_switches"] = {}
     hass.states = type("S", (), {"get": staticmethod(lambda e: type("St", (), {"state": "on"})())})()
     clock = [1000.0]
-    monkeypatch.setattr(sextant.time, "time", lambda: clock[0])
+    monkeypatch.setattr(pitterpatter.time, "time", lambda: clock[0])
     key = ("Ground Floor", "Bedroom")
-    sensors = (hass.data["sextant_room_sensors"][key], hass.data["sextant_room_people"][key])
+    sensors = (hass.data["pitterpatter_room_sensors"][key], hass.data["pitterpatter_room_people"][key])
     here = {"room": "Bedroom", "floor": "Ground Floor", "pets": []}
 
     def cycle(bedroom=(), kitchen=(), anonymous=0, after=60):
         clock[0] += after
         n = len(bedroom) + anonymous
-        hass.data["sextant_room_answers"] = {key: (n > 0, {**here, "count": n, "humans": n, "people": list(bedroom)}),
+        hass.data["pitterpatter_room_answers"] = {key: (n > 0, {**here, "count": n, "humans": n, "people": list(bedroom)}),
                                              ("Ground Floor", "Kitchen"): (bool(kitchen), {"people": list(kitchen)})}
-        sextant._publish_rooms(hass)
+        pitterpatter._publish_rooms(hass)
         return tuple(s._attr_is_on for s in sensors)
     return cycle, sensors
 
@@ -484,7 +484,7 @@ def test_inputs_on_and_door_closed():
 
 
 def test_a_number_past_a_threshold_is_an_input():
-    z = {"entity_id": "X", "inputs": "sensor.tv_power>20, sensor.lux<5 sensor.p>= sensor.sextant_x_occupancy>1 binary_sensor.d>3", "door": "binary_sensor.d"}
+    z = {"entity_id": "X", "inputs": "sensor.tv_power>20, sensor.lux<5 sensor.p>= sensor.pitterpatter_x_occupancy>1 binary_sensor.d>3", "door": "binary_sensor.d"}
     assert rooms.room_options(z)["inputs"] == ["sensor.tv_power>20", "sensor.lux<5"]
     states = {"sensor.tv_power": "85.5", "sensor.lux": "12", "sensor.dead": "unavailable", "sensor.nan": "nan"}
     specs = ["sensor.tv_power>20", "sensor.lux<5", "sensor.lux<=12", "sensor.dead>1", "sensor.nan>1", "sensor.gone<9", "sensor.tv_power>=85.5"]
@@ -575,20 +575,20 @@ def test_publish_rooms_uses_a_rooms_own_timing_inputs_and_door(hass):
         {"entity_id": "Kitchen", "room_hold_secs": 600, "inputs": "binary_sensor.kitchen_motion", "door": "binary_sensor.kitchen_door",
          "cords": [{"x": 0, "y": 0}] * 3}]}]}
     _added(hass)
-    hass.data["sextant_room_keys"] = rooms.room_keys(layout)
-    hass.data["sextant_aggregate_sensors"] = {}
+    hass.data["pitterpatter_room_keys"] = rooms.room_keys(layout)
+    hass.data["pitterpatter_aggregate_sensors"] = {}
     platform.ensure_room_sensors(hass, layout)
-    hass.data["sextant_room_switches"] = {}
+    hass.data["pitterpatter_room_switches"] = {}
     key = ("Ground Floor", "Kitchen")
     states = {"binary_sensor.kitchen_motion": "on", "binary_sensor.kitchen_door": "off"}
     hass.states = type("S", (), {"get": staticmethod(lambda e: type("St", (), {"state": states[e]})() if e in states else None)})()
-    hass.data["sextant_room_answers"] = {key: (False, None)}
-    sextant._publish_rooms(hass)
-    sensor = hass.data["sextant_room_sensors"][key]
+    hass.data["pitterpatter_room_answers"] = {key: (False, None)}
+    pitterpatter._publish_rooms(hass)
+    sensor = hass.data["pitterpatter_room_sensors"][key]
     assert sensor._attr_is_on is True                               # nothing BLE here: the motion sensor is the evidence
     assert sensor._attr_extra_state_attributes["inputs"] == ["binary_sensor.kitchen_motion"]
     states["binary_sensor.kitchen_motion"] = "off"
-    sextant._publish_rooms(hass)
+    pitterpatter._publish_rooms(hass)
     attrs = sensor._attr_extra_state_attributes
     assert sensor._attr_is_on is True and attrs["hold_over"] is True   # its own 600 s hold, the global is 0
 
@@ -597,22 +597,22 @@ def test_people_sensor_ignores_a_pets_tag_but_not_a_person_or_a_sensor(hass):
     layout = {"floor": [{"name": "Ground Floor", "floor_id": "ground", "zones": [
         {"entity_id": "Kitchen", "inputs": "binary_sensor.kitchen_motion", "cords": [{"x": 0, "y": 0}] * 3}]}]}
     _added(hass)
-    hass.data["sextant_room_keys"] = rooms.room_keys(layout)
-    hass.data["sextant_aggregate_sensors"] = {}
+    hass.data["pitterpatter_room_keys"] = rooms.room_keys(layout)
+    hass.data["pitterpatter_aggregate_sensors"] = {}
     platform.ensure_room_sensors(hass, layout)
-    hass.data["sextant_room_switches"] = {}
+    hass.data["pitterpatter_room_switches"] = {}
     key = ("Ground Floor", "Kitchen")
     states = {"binary_sensor.kitchen_motion": "off"}
     hass.states = type("S", (), {"get": staticmethod(lambda e: type("St", (), {"state": states[e]})() if e in states else None)})()
-    anyone, people = hass.data["sextant_room_sensors"][key], hass.data["sextant_room_people"][key]
+    anyone, people = hass.data["pitterpatter_room_sensors"][key], hass.data["pitterpatter_room_people"][key]
     assert (anyone.icon, people.icon) == ("mdi:map-marker-radius-outline", "mdi:account-outline")
-    assert people.entity_id == "binary_sensor.kitchen_sextant_people_occupancy"
-    assert people._attr_unique_id == "sextant_room_people_" + anyone._attr_unique_id[len("sextant_room_occupancy_"):]
+    assert people.entity_id == "binary_sensor.kitchen_pitterpatter_people_occupancy"
+    assert people._attr_unique_id == "pitterpatter_room_people_" + anyone._attr_unique_id[len("pitterpatter_room_occupancy_"):]
 
     def answer(humans, count):
-        hass.data["sextant_room_answers"] = {key: (count > 0, {"room": "Kitchen", "floor": "Ground Floor", "count": count, "humans": humans,
+        hass.data["pitterpatter_room_answers"] = {key: (count > 0, {"room": "Kitchen", "floor": "Ground Floor", "count": count, "humans": humans,
                                                               "people": [], "pets": ["Fry"], "things": []})}
-        sextant._publish_rooms(hass)
+        pitterpatter._publish_rooms(hass)
     answer(0, 1)                                                    # only the cat's tag
     assert anyone._attr_is_on is True and people._attr_is_on is False
     answer(1, 2)
@@ -626,8 +626,8 @@ def test_people_sensor_ignores_a_pets_tag_but_not_a_person_or_a_sensor(hass):
     answer(0, 1)
     assert people._attr_is_on is False and anyone._attr_is_on is True
     answer(0, 2)                                                    # a named person with no tag row yet still counts
-    hass.data["sextant_room_answers"][key][1]["people"] = ["David"]
-    sextant._publish_rooms(hass)
+    hass.data["pitterpatter_room_answers"][key][1]["people"] = ["David"]
+    pitterpatter._publish_rooms(hass)
     assert people._attr_is_on is True
 
 
@@ -636,28 +636,28 @@ def test_a_room_that_was_on_stays_on_over_a_restart_until_the_grace_runs_out(has
     import types
     layout = {"floor": [{"name": "Ground Floor", "floor_id": "ground", "zones": [{"entity_id": "Kitchen", "cords": [{"x": 0, "y": 0}] * 3}]}]}
     _added(hass)
-    hass.data["sextant_room_keys"] = rooms.room_keys(layout)
-    hass.data["sextant_aggregate_sensors"] = {}
+    hass.data["pitterpatter_room_keys"] = rooms.room_keys(layout)
+    hass.data["pitterpatter_aggregate_sensors"] = {}
     platform.ensure_room_sensors(hass, layout)
-    hass.data["sextant_room_switches"] = {}
+    hass.data["pitterpatter_room_switches"] = {}
     key = ("Ground Floor", "Kitchen")
-    for s in (hass.data["sextant_room_sensors"][key], hass.data["sextant_room_people"][key]):
+    for s in (hass.data["pitterpatter_room_sensors"][key], hass.data["pitterpatter_room_people"][key]):
         s.hass = hass
         s.async_write_ha_state = lambda: None
         s._test_last_state = types.SimpleNamespace(state="on", attributes={})
         asyncio.run(s.async_added_to_hass())
-    anyone, people = hass.data["sextant_room_sensors"][key], hass.data["sextant_room_people"][key]
+    anyone, people = hass.data["pitterpatter_room_sensors"][key], hass.data["pitterpatter_room_people"][key]
     assert anyone._attr_is_on and people._attr_is_on        # carried over, nothing placed yet
     assert anyone._attr_extra_state_attributes["sources"] == ["restored"]
     hass.states = type("S", (), {"get": staticmethod(lambda e: None)})()
-    hass.data["sextant_room_answers"] = {}
-    sextant._publish_rooms(hass)
+    hass.data["pitterpatter_room_answers"] = {}
+    pitterpatter._publish_rooms(hass)
     assert anyone._attr_is_on is True and people._attr_is_on is True
     anyone.restore_until = people.restore_until = 1.0       # grace over
-    sextant._publish_rooms(hass)
+    pitterpatter._publish_rooms(hass)
     assert anyone._attr_is_on is False and people._attr_is_on is False
     # a reload after the deadline gets no new grace; the sensors' own memory was never fed by it
-    hass.data["sextant_restore_deadline"] = 1.0
+    hass.data["pitterpatter_restore_deadline"] = 1.0
     anyone._attr_is_on = False
     anyone._test_last_state = types.SimpleNamespace(state="on", attributes={})
     asyncio.run(anyone.async_added_to_hass())
@@ -669,22 +669,22 @@ def test_a_door_hold_survives_a_restart_and_lets_go_when_the_door_opens(hass):
     import types
     layout = {"floor": [{"name": "Ground Floor", "floor_id": "ground", "zones": [{"entity_id": "Bedroom", "cords": [{"x": 0, "y": 0}] * 3}]}]}
     _added(hass)
-    hass.data["sextant_room_keys"] = rooms.room_keys(layout)
-    hass.data["sextant_aggregate_sensors"] = {}
+    hass.data["pitterpatter_room_keys"] = rooms.room_keys(layout)
+    hass.data["pitterpatter_aggregate_sensors"] = {}
     platform.ensure_room_sensors(hass, layout)
-    hass.data["sextant_room_switches"] = {}
+    hass.data["pitterpatter_room_switches"] = {}
     key = ("Ground Floor", "Bedroom")
-    anyone = hass.data["sextant_room_sensors"][key]
+    anyone = hass.data["pitterpatter_room_sensors"][key]
     anyone.hass = hass
     anyone.async_write_ha_state = lambda: None
     anyone._test_last_state = types.SimpleNamespace(state="on", attributes={"door_hold": True})
     asyncio.run(anyone.async_added_to_hass())
     hass.states = type("S", (), {"get": staticmethod(lambda e: None)})()
-    hass.data["sextant_room_answers"] = {}
-    sextant._publish_rooms(hass)
+    hass.data["pitterpatter_room_answers"] = {}
+    pitterpatter._publish_rooms(hass)
     assert anyone.memory["door_hold"] is True and anyone.memory["on"] is True
     anyone.restore_until = 1.0                              # grace over: the door hold still keeps the room on
-    sextant._publish_rooms(hass)
+    pitterpatter._publish_rooms(hass)
     assert anyone._attr_is_on is True and anyone._attr_extra_state_attributes["sources"] == ["door"]
 
 
@@ -693,20 +693,20 @@ def _restart_bedroom(hass, attrs, door_state=None, answers=None):
     import types
     layout = {"floor": [{"name": "Ground Floor", "floor_id": "ground", "zones": [{"entity_id": "Bedroom", "cords": [{"x": 0, "y": 0}] * 3}]}]}
     _added(hass)
-    hass.data["sextant_room_keys"] = rooms.room_keys(layout)
-    hass.data["sextant_room_keys"][0]["door"] = "binary_sensor.door" if door_state else None
-    hass.data["sextant_aggregate_sensors"] = {}
+    hass.data["pitterpatter_room_keys"] = rooms.room_keys(layout)
+    hass.data["pitterpatter_room_keys"][0]["door"] = "binary_sensor.door" if door_state else None
+    hass.data["pitterpatter_aggregate_sensors"] = {}
     platform.ensure_room_sensors(hass, layout)
-    hass.data["sextant_room_switches"] = {}
+    hass.data["pitterpatter_room_switches"] = {}
     key = ("Ground Floor", "Bedroom")
-    anyone = hass.data["sextant_room_sensors"][key]
+    anyone = hass.data["pitterpatter_room_sensors"][key]
     anyone.hass = hass
     anyone.async_write_ha_state = lambda: None
     anyone._test_last_state = types.SimpleNamespace(state="on", attributes=attrs)
     asyncio.run(anyone.async_added_to_hass())
     st = types.SimpleNamespace(state=door_state)
     hass.states = type("S", (), {"get": staticmethod(lambda e: st if door_state else None)})()
-    hass.data["sextant_room_answers"] = answers or {}
+    hass.data["pitterpatter_room_answers"] = answers or {}
     anyone.restore_until = 1.0
     return anyone, key
 
@@ -714,20 +714,20 @@ def _restart_bedroom(hass, attrs, door_state=None, answers=None):
 def test_a_restart_does_not_renew_the_door_hold_timeout(hass):
     import time
     anyone, _ = _restart_bedroom(hass, {"door_hold": True, "door_at": time.time() - 10 ** 6})
-    sextant._publish_rooms(hass)
+    pitterpatter._publish_rooms(hass)
     assert anyone.memory["door_hold"] is False and anyone._attr_is_on is False
 
 
 def test_an_open_door_after_a_restart_ends_the_door_hold(hass):
     anyone, _ = _restart_bedroom(hass, {"door_hold": True}, door_state="on")
-    sextant._publish_rooms(hass)
+    pitterpatter._publish_rooms(hass)
     assert anyone.memory["door_hold"] is False and anyone._attr_is_on is False
 
 
 def test_a_restored_door_hold_lets_go_when_its_people_are_elsewhere(hass):
     anyone, key = _restart_bedroom(hass, {"door_hold": True, "door_people": ["David"]}, door_state="off",
                                    answers={("Ground Floor", "Kitchen"): (True, {"people": ["David"]})})
-    sextant._publish_rooms(hass)
+    pitterpatter._publish_rooms(hass)
     assert anyone.memory["door_hold"] is False and anyone._attr_is_on is False
 
 
@@ -739,7 +739,7 @@ def test_sources_say_why_a_room_is_on():
 
 
 def test_inputs_never_include_our_own_sensors_or_the_door():
-    o = rooms.room_options({"inputs": "binary_sensor.kitchen_sextant_occupancy, binary_sensor.door, binary_sensor.m", "door": "binary_sensor.door"})
+    o = rooms.room_options({"inputs": "binary_sensor.kitchen_pitterpatter_occupancy, binary_sensor.door, binary_sensor.m", "door": "binary_sensor.door"})
     assert o["inputs"] == ["binary_sensor.m"]
 
 
@@ -762,13 +762,13 @@ def test_review_two_fixes_in_rooms():
     s = rooms.settle(s, True, 100.0, door=True)
     assert rooms.settle(s, False, 200.0, door=None)["door_hold"]
     assert not rooms.settle(s, False, 100.0 + 29000.0, door=None)["door_hold"]
-    # no Sextant occupancy sensor (room, floor or house) and no malformed id is an input
-    o = rooms.room_options({"inputs": "binary_sensor.sextant_house_occupancy, binary_sensor.a_sextant_floor_occupancy, binary_sensor._motion, binary_sensor.ok"})
+    # no PitterPatter occupancy sensor (room, floor or house) and no malformed id is an input
+    o = rooms.room_options({"inputs": "binary_sensor.pitterpatter_house_occupancy, binary_sensor.a_pitterpatter_floor_occupancy, binary_sensor._motion, binary_sensor.ok"})
     assert o["inputs"] == ["binary_sensor.ok"]
 
 
-def test_room_inputs_drop_suffixed_sextant_occupancy_entities():
-    zone = {"inputs": ["binary_sensor.den_sextant_people_occupancy_2", "binary_sensor.motion"]}
+def test_room_inputs_drop_suffixed_pitterpatter_occupancy_entities():
+    zone = {"inputs": ["binary_sensor.den_pitterpatter_people_occupancy_2", "binary_sensor.motion"]}
     assert rooms.room_options(zone)["inputs"] == ["binary_sensor.motion"]
 
 
@@ -785,7 +785,7 @@ def test_household_floor_names_a_floor_only_when_everyone_home_is_on_it():
 def test_sensor_clocks_outlive_a_restart():
     """last_changed starts again with Home Assistant; the saved clocks do not."""
     from datetime import datetime, timezone
-    from sextant import runtime
+    from pitterpatter import runtime
     now = 1_000_000.0
     keys = [{"floor": "G", "room": "R", "inputs": ["binary_sensor.mm", "binary_sensor.dead"], "door": None}]
     bad, on = {}, {}
@@ -816,14 +816,14 @@ def test_a_room_keeps_its_since_over_a_restart(hass):
     layout = {"floor": [{"name": "Ground Floor", "floor_id": "ground", "zones": [
         {"entity_id": n, "cords": [{"x": 0, "y": 0}] * 3} for n in ("Kitchen", "Office", "Hall")]}]}
     _added(hass)
-    hass.data["sextant_room_keys"] = rooms.room_keys(layout)
-    hass.data["sextant_aggregate_sensors"] = {}
+    hass.data["pitterpatter_room_keys"] = rooms.room_keys(layout)
+    hass.data["pitterpatter_aggregate_sensors"] = {}
     platform.ensure_room_sensors(hass, layout)
-    hass.data["sextant_room_switches"] = {}
+    hass.data["pitterpatter_room_switches"] = {}
     then = time.time() - 3600
     iso = datetime.fromtimestamp(then, timezone.utc).isoformat(timespec="seconds")
     was = {"Kitchen": "on", "Office": "on", "Hall": "off"}
-    sensors = {n: hass.data["sextant_room_sensors"][("Ground Floor", n)] for n in was}
+    sensors = {n: hass.data["pitterpatter_room_sensors"][("Ground Floor", n)] for n in was}
     for n, s in sensors.items():
         s.hass = hass
         s.async_write_ha_state = lambda: None
@@ -834,15 +834,15 @@ def test_a_room_keeps_its_since_over_a_restart(hass):
     def shown(n):
         a = sensors[n]._attr_extra_state_attributes
         return sensors[n]._attr_is_on, a["state"], datetime.fromisoformat(a["since"]).timestamp()
-    hass.data["sextant_room_answers"] = {}
-    sextant._publish_rooms(hass)                      # nothing placed yet: the restored states show, with their since
+    hass.data["pitterpatter_room_answers"] = {}
+    pitterpatter._publish_rooms(hass)                      # nothing placed yet: the restored states show, with their since
     assert shown("Kitchen") == (True, "extended", int(then)) and shown("Hall") == (False, "clear", int(then))
-    hass.data["sextant_room_answers"] = {("Ground Floor", "Kitchen"): (True, None)}
-    sextant._publish_rooms(hass)                      # the kitchen is confirmed: still the long stay it was
-    sextant._publish_rooms(hass)
+    hass.data["pitterpatter_room_answers"] = {("Ground Floor", "Kitchen"): (True, None)}
+    pitterpatter._publish_rooms(hass)                      # the kitchen is confirmed: still the long stay it was
+    pitterpatter._publish_rooms(hass)
     assert shown("Kitchen") == (True, "extended", int(then))
     sensors["Office"].restore_until = 1.0             # the office never was: it cleared now, not an hour ago
-    sextant._publish_rooms(hass)
+    pitterpatter._publish_rooms(hass)
     assert shown("Office")[:2] == (False, "clear") and shown("Office")[2] > then + 3000
     assert shown("Hall") == (False, "clear", int(then))
 
@@ -894,10 +894,10 @@ def test_spot_keys_find_each_spots_room_and_name_two_sensors():
     assert [(k["floor"], k["room"], k["parent"], k["area_id"]) for k in keys] == [
         ("Ground Floor", "Peninsula", "Kitchen", "kitchen"), ("Ground Floor", "Pantry", "Kitchen", "kitchen")]
     ids = rooms.spot_ids(keys)[("Ground Floor", "Peninsula")]
-    assert ids["all"] == {"unique_id": "sextant_spot_occupancy_ground_floor_peninsula", "entity_id": "binary_sensor.peninsula_sextant_spot_occupancy",
-                          "name": "Peninsula Sextant Spot Occupancy"}
-    assert ids["people"]["entity_id"] == "binary_sensor.peninsula_sextant_spot_people_occupancy"
-    assert ids["people"]["unique_id"] == "sextant_spot_people_ground_floor_peninsula"
+    assert ids["all"] == {"unique_id": "pitterpatter_spot_occupancy_ground_floor_peninsula", "entity_id": "binary_sensor.peninsula_pitterpatter_spot_occupancy",
+                          "name": "Peninsula PitterPatter Spot Occupancy"}
+    assert ids["people"]["entity_id"] == "binary_sensor.peninsula_pitterpatter_spot_people_occupancy"
+    assert ids["people"]["unique_id"] == "pitterpatter_spot_people_ground_floor_peninsula"
 
 
 def test_a_spot_switched_off_has_no_sensors_and_gets_the_same_ids_back():
@@ -910,44 +910,44 @@ def test_a_spot_switched_off_has_no_sensors_and_gets_the_same_ids_back():
 
 def test_spot_sensors_sit_on_their_rooms_device_and_go_with_the_spot(hass):
     added = _added(hass)
-    hass.data["sextant_spot_sensors"] = {}
+    hass.data["pitterpatter_spot_sensors"] = {}
     platform.ensure_spot_sensors(hass, SPOTS)
     assert [s.entity_id for s in added] == [
-        "binary_sensor.peninsula_sextant_spot_occupancy", "binary_sensor.peninsula_sextant_spot_people_occupancy",
-        "binary_sensor.pantry_sextant_spot_occupancy", "binary_sensor.pantry_sextant_spot_people_occupancy"]
-    pen = hass.data["sextant_spot_sensors"][(("Ground Floor", "Peninsula"), "people")]
-    assert pen._attr_device_info["identifiers"] == {("sextant", "room_ground_floor_kitchen")} and pen.icon == "mdi:account-outline"
+        "binary_sensor.peninsula_pitterpatter_spot_occupancy", "binary_sensor.peninsula_pitterpatter_spot_people_occupancy",
+        "binary_sensor.pantry_pitterpatter_spot_occupancy", "binary_sensor.pantry_pitterpatter_spot_people_occupancy"]
+    pen = hass.data["pitterpatter_spot_sensors"][(("Ground Floor", "Peninsula"), "people")]
+    assert pen._attr_device_info["identifiers"] == {("pitterpatter", "room_ground_floor_kitchen")} and pen.icon == "mdi:account-outline"
     assert pen._attr_is_on is None                           # unknown, not off, until the first cycle
     platform.ensure_spot_sensors(hass, SPOTS)
     assert len(added) == 4                                   # nothing created twice
     from homeassistant.helpers import entity_registry as er
     ent_reg = er.async_get(hass)
-    ent_reg.add("binary_sensor.pantry_sextant_spot_occupancy", unique_id="sextant_spot_occupancy_ground_floor_pantry")
-    ent_reg.add("binary_sensor.kitchen_sextant_occupancy", unique_id="sextant_room_occupancy_ground_floor_kitchen")
+    ent_reg.add("binary_sensor.pantry_pitterpatter_spot_occupancy", unique_id="pitterpatter_spot_occupancy_ground_floor_pantry")
+    ent_reg.add("binary_sensor.kitchen_pitterpatter_occupancy", unique_id="pitterpatter_room_occupancy_ground_floor_kitchen")
     fewer = json.loads(json.dumps(SPOTS))
     fewer["floor"][0]["subzones"] = fewer["floor"][0]["subzones"][:1]
     platform.ensure_spot_sensors(hass, fewer)
-    assert (("Ground Floor", "Pantry"), "all") not in hass.data["sextant_spot_sensors"]
-    assert ent_reg.async_get("binary_sensor.pantry_sextant_spot_occupancy") is None
-    assert ent_reg.async_get("binary_sensor.kitchen_sextant_occupancy") is not None   # the room's own sensor stays
+    assert (("Ground Floor", "Pantry"), "all") not in hass.data["pitterpatter_spot_sensors"]
+    assert ent_reg.async_get("binary_sensor.pantry_pitterpatter_spot_occupancy") is None
+    assert ent_reg.async_get("binary_sensor.kitchen_pitterpatter_occupancy") is not None   # the room's own sensor stays
 
 
 def test_spot_sensors_tell_a_person_at_the_peninsula_from_the_cat(hass):
     _added(hass)
-    hass.data["sextant_spot_sensors"] = {}
+    hass.data["pitterpatter_spot_sensors"] = {}
     platform.ensure_spot_sensors(hass, SPOTS)
     keys = rooms.spot_keys(SPOTS)
     rows = [{"ent": "meg", "zone": "Kitchen", "floor": "Ground Floor", "sub_zone": "Peninsula"},
             {"ent": "alex_phone", "zone": "Kitchen", "floor": "Ground Floor", "sub_zone": "Pantry"}]
     at = [{**r, "zone": r["sub_zone"]} for r in rows]
-    sensors = hass.data["sextant_spot_sensors"]
+    sensors = hass.data["pitterpatter_spot_sensors"]
     pen, pen_people = sensors[(("Ground Floor", "Peninsula"), "all")], sensors[(("Ground Floor", "Peninsula"), "people")]
-    sextant._publish_spots(hass, rooms.occupancy(keys, at, PRESENCE.get, CLASSES, NAMES), keys, 0.0, 1000.0)
+    pitterpatter._publish_spots(hass, rooms.occupancy(keys, at, PRESENCE.get, CLASSES, NAMES), keys, 0.0, 1000.0)
     assert pen._attr_is_on is True and pen_people._attr_is_on is False        # only the cat
     assert pen._attr_extra_state_attributes["pets"] == ["Meg"] and pen._attr_extra_state_attributes["room"] == "Kitchen"
     assert sensors[(("Ground Floor", "Pantry"), "people")]._attr_is_on is True   # a phone nobody owns counts by its class
     # Alex's sensor puts Alex at the Peninsula.
-    sextant._publish_spots(hass, rooms.occupancy(keys, at, PRESENCE.get, CLASSES, NAMES, {"Alex": ("Ground Floor", "Peninsula")}), keys, 0.0, 1060.0)
+    pitterpatter._publish_spots(hass, rooms.occupancy(keys, at, PRESENCE.get, CLASSES, NAMES, {"Alex": ("Ground Floor", "Peninsula")}), keys, 0.0, 1060.0)
     assert pen_people._attr_is_on is True and pen_people._attr_extra_state_attributes["people"] == ["Alex"]
     assert pen_people._attr_extra_state_attributes["pets"] == ["Meg"] and pen_people._attr_extra_state_attributes["since"] == "1970-01-01T00:17:40+00:00"
     assert pen._attr_extra_state_attributes["since"] == "1970-01-01T00:16:40+00:00"   # the cat was there first
@@ -955,23 +955,23 @@ def test_spot_sensors_tell_a_person_at_the_peninsula_from_the_cat(hass):
 
 def test_class_sensors_count_a_phone_whoever_it_speaks_for(hass):
     added = _added(hass)
-    hass.data["sextant_class_sensors"] = {}
+    hass.data["pitterpatter_class_sensors"] = {}
     platform.ensure_class_sensors(hass, SPOTS)
     assert [s.entity_id for s in added][:3] == [
-        "binary_sensor.kitchen_sextant_phone_occupancy", "binary_sensor.peninsula_sextant_spot_phone_occupancy",
-        "binary_sensor.pantry_sextant_spot_phone_occupancy"]
+        "binary_sensor.kitchen_pitterpatter_phone_occupancy", "binary_sensor.peninsula_pitterpatter_spot_phone_occupancy",
+        "binary_sensor.pantry_pitterpatter_spot_phone_occupancy"]
     assert len(added) == 9 and all(s._attr_entity_registry_enabled_default is False for s in added)   # enabled one by one
-    sensors = hass.data["sextant_class_sensors"]
+    sensors = hass.data["pitterpatter_class_sensors"]
     pen = sensors[("spot", ("Ground Floor", "Peninsula"), "phone")]
-    assert pen._attr_unique_id == "sextant_class_occupancy_spot_phone_ground_floor_peninsula"
-    assert pen._attr_name == "Peninsula Sextant Spot Phone Occupancy" and pen.icon == "mdi:cellphone-off"
-    assert pen._attr_device_info["identifiers"] == {("sextant", "room_ground_floor_kitchen")}
+    assert pen._attr_unique_id == "pitterpatter_class_occupancy_spot_phone_ground_floor_peninsula"
+    assert pen._attr_name == "Peninsula PitterPatter Spot Phone Occupancy" and pen.icon == "mdi:cellphone-off"
+    assert pen._attr_device_info["identifiers"] == {("pitterpatter", "room_ground_floor_kitchen")}
     platform.ensure_class_sensors(hass, SPOTS)
     assert len(added) == 9                                   # nothing created twice
     # Alex's phone on the Peninsula while the watch speaks for Alex: the spot's own sensors say no one, this one says a phone.
     rows = [{"ent": "alex_phone", "zone": "Kitchen", "floor": "Ground Floor", "sub_zone": "Peninsula"},
             {"ent": "meg", "zone": "Kitchen", "floor": "Ground Floor", "sub_zone": "Pantry"}]
-    sextant._publish_classes(hass, rooms.room_keys(SPOTS), rooms.spot_keys(SPOTS), rows, PRESENCE.get, CLASSES, NAMES, 60.0, 1000.0)
+    pitterpatter._publish_classes(hass, rooms.room_keys(SPOTS), rooms.spot_keys(SPOTS), rows, PRESENCE.get, CLASSES, NAMES, 60.0, 1000.0)
     kitchen = sensors[("room", ("Ground Floor", "Kitchen"), "phone")]
     assert pen._attr_is_on is True and kitchen._attr_is_on is True
     assert pen._attr_extra_state_attributes["things"] == ["Alex Phone"] and pen._attr_extra_state_attributes["room"] == "Kitchen"
@@ -979,21 +979,21 @@ def test_class_sensors_count_a_phone_whoever_it_speaks_for(hass):
     assert sensors[("spot", ("Ground Floor", "Pantry"), "phone")]._attr_is_on is False       # the cat is no phone
     assert sensors[("spot", ("Ground Floor", "Peninsula"), "watch")]._attr_is_on is False
     # Picked up: held for the hold, then off.
-    sextant._publish_classes(hass, rooms.room_keys(SPOTS), rooms.spot_keys(SPOTS), rows[1:], PRESENCE.get, CLASSES, NAMES, 60.0, 1030.0)
+    pitterpatter._publish_classes(hass, rooms.room_keys(SPOTS), rooms.spot_keys(SPOTS), rows[1:], PRESENCE.get, CLASSES, NAMES, 60.0, 1030.0)
     assert pen._attr_is_on is True
-    sextant._publish_classes(hass, rooms.room_keys(SPOTS), rooms.spot_keys(SPOTS), rows[1:], PRESENCE.get, CLASSES, NAMES, 60.0, 1100.0)
+    pitterpatter._publish_classes(hass, rooms.room_keys(SPOTS), rooms.spot_keys(SPOTS), rows[1:], PRESENCE.get, CLASSES, NAMES, 60.0, 1100.0)
     assert pen._attr_is_on is False
     # A dropped spot takes its class sensors with it; the room's stay.
     from homeassistant.helpers import entity_registry as er
     ent_reg = er.async_get(hass)
-    ent_reg.add("binary_sensor.pantry_sextant_spot_phone_occupancy", unique_id="sextant_class_occupancy_spot_phone_ground_floor_pantry")
-    ent_reg.add("binary_sensor.kitchen_sextant_phone_occupancy", unique_id="sextant_class_occupancy_room_phone_ground_floor_kitchen")
+    ent_reg.add("binary_sensor.pantry_pitterpatter_spot_phone_occupancy", unique_id="pitterpatter_class_occupancy_spot_phone_ground_floor_pantry")
+    ent_reg.add("binary_sensor.kitchen_pitterpatter_phone_occupancy", unique_id="pitterpatter_class_occupancy_room_phone_ground_floor_kitchen")
     fewer = json.loads(json.dumps(SPOTS))
     fewer["floor"][0]["subzones"] = fewer["floor"][0]["subzones"][:1]
     platform.ensure_class_sensors(hass, fewer)
     assert ("spot", ("Ground Floor", "Pantry"), "phone") not in sensors
-    assert ent_reg.async_get("binary_sensor.pantry_sextant_spot_phone_occupancy") is None
-    assert ent_reg.async_get("binary_sensor.kitchen_sextant_phone_occupancy") is not None
+    assert ent_reg.async_get("binary_sensor.pantry_pitterpatter_spot_phone_occupancy") is None
+    assert ent_reg.async_get("binary_sensor.kitchen_pitterpatter_phone_occupancy") is not None
 
 
 # What Home Assistant 2026.12's slugify makes of these (the stub in conftest gives a name back as it is).
@@ -1012,7 +1012,7 @@ def _plan(_spot=None, **floors):
 
 
 def _shown(layout):
-    return [i["entity_id"][len("binary_sensor."):-len("_sextant_occupancy")] for i in rooms.ids_for(rooms.room_keys(layout)).values()]
+    return [i["entity_id"][len("binary_sensor."):-len("_pitterpatter_occupancy")] for i in rooms.ids_for(rooms.room_keys(layout)).values()]
 
 
 def _code(name):
@@ -1022,9 +1022,9 @@ def _code(name):
 def test_a_plain_english_name_keeps_the_ids_it_always_had(ha_slugs):
     ids = rooms.ids_for(rooms.room_keys(_plan(Ground=["Guest's Room", "1,000 Books", "R&D"])))
     assert [(i["entity_id"], i["unique_id"]) for i in ids.values()] == [
-        ("binary_sensor.guest_s_room_sextant_occupancy", "sextant_room_occupancy_ground_guest_s_room"),
-        ("binary_sensor.1_000_books_sextant_occupancy", "sextant_room_occupancy_ground_1_000_books"),
-        ("binary_sensor.r_d_sextant_occupancy", "sextant_room_occupancy_ground_r_d")]
+        ("binary_sensor.guest_s_room_pitterpatter_occupancy", "pitterpatter_room_occupancy_ground_guest_s_room"),
+        ("binary_sensor.1_000_books_pitterpatter_occupancy", "pitterpatter_room_occupancy_ground_1_000_books"),
+        ("binary_sensor.r_d_pitterpatter_occupancy", "pitterpatter_room_occupancy_ground_r_d")]
     assert _shown(_plan(Ground=["Hall", "Ground Hall"], First=["Hall"])) == ["ground_hall", "ground_hall", "first_hall"]    # Home Assistant numbers the second
 
 
@@ -1035,7 +1035,7 @@ def test_other_alphabets_get_entity_ids_that_read_as_the_name(ha_slugs):
     assert _shown(_plan(**{"Первый этаж": ["Кухня"], "Второй этаж": ["Спальня"]})) == ["kukhnia", "spalnia"]
     assert _shown(_plan(**CYRILLIC)) == ["pervyi_etazh_spalnia", "vtoroi_etazh_spalnia"]
     floors = rooms.floor_ids(rooms.room_keys(_plan(**CYRILLIC)))
-    assert [i["entity_id"] for i in floors.values()] == ["binary_sensor.pervyi_etazh_sextant_floor_occupancy", "binary_sensor.vtoroi_etazh_sextant_floor_occupancy"]
+    assert [i["entity_id"] for i in floors.values()] == ["binary_sensor.pervyi_etazh_pitterpatter_floor_occupancy", "binary_sensor.vtoroi_etazh_pitterpatter_floor_occupancy"]
 
 
 CYRILLIC = {"Первый этаж": ["Спальня"], "Второй этаж": ["Спальня"]}
@@ -1094,7 +1094,7 @@ def test_of_twins_the_one_whose_own_spelling_stays_keeps_its_tail():
 
 def test_a_file_of_ids_that_cannot_be_read_is_not_written_over(hass, caplog):
     asyncio.run(storage.save_ids(hass, {"rooms": [["Ground", "Hall", "ground_hall"]]}))
-    hass._store_raise_on_load.add("sextant_ids")
+    hass._store_raise_on_load.add("pitterpatter_ids")
     assert asyncio.run(storage.load_ids(hass)) is None and "Could not load the room sensors' ids" in caplog.text
     asyncio.run(storage.save_ids(hass, {}))
     hass._store_raise_on_load.clear()
@@ -1121,7 +1121,7 @@ class _House:
             domain = s.entity_id.split(".")[0]
             identifiers = s._attr_device_info["identifiers"]
             device = self.dev_reg.async_get_device(identifiers) or self.dev_reg.add(identifiers)
-            entity_id = self.ent_reg.async_get_entity_id(domain, "sextant", s._attr_unique_id)
+            entity_id = self.ent_reg.async_get_entity_id(domain, "pitterpatter", s._attr_unique_id)
             assert entity_id is None or (domain, s._attr_unique_id) not in self.loaded, "Home Assistant refuses it: does not generate unique IDs"
             self.loaded.add((domain, s._attr_unique_id))
             if entity_id is None:
@@ -1135,10 +1135,10 @@ class _House:
     def restart(self, layout):
         self.layout, self.loaded = layout, set()
         for name in PLATFORMS:
-            self.hass.data.pop(f"sextant_{name}", None)
+            self.hass.data.pop(f"pitterpatter_{name}", None)
         while self.saves:
             asyncio.run(self.saves.pop(0))
-        self.hass.data["sextant_id_tails"] = rooms.tails_from(asyncio.run(storage.load_ids(self.hass)))
+        self.hass.data["pitterpatter_id_tails"] = rooms.tails_from(asyncio.run(storage.load_ids(self.hass)))
         asyncio.run(platform.async_setup_entry(self.hass, None, self.add))
         asyncio.run(switch.async_setup_entry(self.hass, None, self.add))
         return self.now()
@@ -1152,7 +1152,7 @@ class _House:
     def now(self):
         """{what the sensor is of: (its unique id, entity id, device)}: every sensor has an entry, and every entry a sensor."""
         entries = {e.unique_id: (e.unique_id, e.entity_id, e.device_id) for e in self.ent_reg.entities.values()}
-        out = {(name, key): entries[s._attr_unique_id] for name in PLATFORMS for key, s in self.hass.data[f"sextant_{name}"].items()}
+        out = {(name, key): entries[s._attr_unique_id] for name in PLATFORMS for key, s in self.hass.data[f"pitterpatter_{name}"].items()}
         assert len({uid for uid, _e, _d in out.values()}) == len(out) == len(entries)
         return out
 
@@ -1163,18 +1163,18 @@ def house(hass, monkeypatch, ha_slugs):
 
 
 def test_the_sensor_two_floors_fought_over_stays_the_firsts_with_its_entity_id(house):
-    dev = house.dev_reg.add({("sextant", "room_room_room")})
-    old = {"binary_sensor.a": "sextant_room_occupancy_room_room", "binary_sensor.b": "sextant_room_people_room_room",
-           "binary_sensor.c": "sextant_class_occupancy_room_phone_room_room", "binary_sensor.d": "sextant_spot_occupancy_room_room",
-           "binary_sensor.e": "sextant_spot_people_room_room", "binary_sensor.f": "sextant_class_occupancy_spot_watch_room_room",
-           "switch.g": "sextant_room_force_room_room"}
+    dev = house.dev_reg.add({("pitterpatter", "room_room_room")})
+    old = {"binary_sensor.a": "pitterpatter_room_occupancy_room_room", "binary_sensor.b": "pitterpatter_room_people_room_room",
+           "binary_sensor.c": "pitterpatter_class_occupancy_room_phone_room_room", "binary_sensor.d": "pitterpatter_spot_occupancy_room_room",
+           "binary_sensor.e": "pitterpatter_spot_people_room_room", "binary_sensor.f": "pitterpatter_class_occupancy_spot_watch_room_room",
+           "switch.g": "pitterpatter_room_force_room_room"}
     for entity_id, unique_id in old.items():
         house.ent_reg.add(entity_id, unique_id=unique_id, device_id=dev.id)
     first = house.restart(_plan("寝室", **CYRILLIC))
     assert {(uid, entity_id, dev.id) for entity_id, uid in old.items()} <= set(first.values())
-    sensors = house.hass.data["sextant_room_sensors"]
+    sensors = house.hass.data["pitterpatter_room_sensors"]
     assert sensors[("Первый этаж", "Спальня")].entity_id == "binary_sensor.a"
-    assert sensors[("Второй этаж", "Спальня")].entity_id == "binary_sensor.vtoroi_etazh_spalnia_sextant_occupancy"
+    assert sensors[("Второй этаж", "Спальня")].entity_id == "binary_sensor.vtoroi_etazh_spalnia_pitterpatter_occupancy"
     assert house.restart(_plan("寝室", **CYRILLIC)) == first
 
 
@@ -1192,7 +1192,7 @@ def test_no_edit_or_restart_changes_the_unique_id_or_device_of_a_room_that_stays
     # The first floor goes, the two that read like it stay as they are, over a restart too.
     last = _plan(spot, **{k: v for k, v in three.items() if k != "Первый этаж"})
     d = house.edit(last)
-    assert kept(d, c) and {uid for uid, *_ in d.values()} & {uid for uid, *_ in a.values()} == {"sextant_house_occupancy", "sextant_house_people_occupancy"}
+    assert kept(d, c) and {uid for uid, *_ in d.values()} & {uid for uid, *_ in a.values()} == {"pitterpatter_house_occupancy", "pitterpatter_house_people_occupancy"}
     assert house.restart(last) == d
 
 
@@ -1206,18 +1206,18 @@ def test_a_restart_with_one_entry_removed_and_the_plan_reordered_moves_no_ids(ho
 @pytest.mark.parametrize("spot", [None, "Desk"])
 def test_a_respelled_room_keeps_its_sensors(house, spot):
     before = house.restart(_plan(spot, Ground=["Hall", "Den"]))
-    sensor = house.hass.data["sextant_room_sensors"][("Ground", "Hall")]
+    sensor = house.hass.data["pitterpatter_room_sensors"][("Ground", "Hall")]
     after = house.edit(_plan(spot and "DESK", GROUND=["HALL", "Den"]))
     assert sorted(after.values()) == sorted(before.values())
-    assert house.hass.data["sextant_room_sensors"][("GROUND", "HALL")] is sensor and sensor._attr_name == "HALL Sextant Occupancy"
-    assert house.hass.data["sextant_room_unlinked"] == {("GROUND", "HALL"), ("GROUND", "Den")}      # its area link was still to come
+    assert house.hass.data["pitterpatter_room_sensors"][("GROUND", "HALL")] is sensor and sensor._attr_name == "HALL PitterPatter Occupancy"
+    assert house.hass.data["pitterpatter_room_unlinked"] == {("GROUND", "HALL"), ("GROUND", "Den")}      # its area link was still to come
     assert house.restart(_plan(spot and "DESK", GROUND=["HALL", "Den"])) == after
 
 
 def test_a_renamed_room_has_its_sensors_at_once_and_reads_as_its_new_name(house):
     house.restart(_plan(**{"Первый этаж": ["Кухня"]}))
     house.edit(_plan(**{"Первый этаж": ["Спальня"]}))
-    assert house.hass.data["sextant_room_sensors"][("Первый этаж", "Спальня")].entity_id == "binary_sensor.spalnia_sextant_occupancy"
+    assert house.hass.data["pitterpatter_room_sensors"][("Первый этаж", "Спальня")].entity_id == "binary_sensor.spalnia_pitterpatter_occupancy"
     house.edit(_plan(**{"Первый этаж": ["Кухня"]}))
 
 
@@ -1232,18 +1232,18 @@ def test_a_room_takes_an_entity_id_that_is_given_up_in_the_same_edit(house):
     house.restart(_plan(Ground=["Hall", "Ground Hall"]))
     house.edit(_plan(Ground=["Hall"], First=["Hall"]))
     for name in ("room_sensors", "room_switches"):
-        assert house.hass.data[f"sextant_{name}"][("Ground", "Hall")].entity_id.split(".")[1].startswith("ground_hall_sextant")
+        assert house.hass.data[f"pitterpatter_{name}"][("Ground", "Hall")].entity_id.split(".")[1].startswith("ground_hall_pitterpatter")
 
 
 def test_an_entity_id_the_user_or_an_older_version_chose_stays(house):
     first = {uid: e for uid, e, _d in house.restart(_plan(Ground=["Küche", "Hall"])).values()}
-    phone = "sextant_class_occupancy_room_phone_ground_hall"        # made disabled
-    for uid, chosen in (("sextant_room_occupancy_ground_k_che", "binary_sensor.k_che_sextant_occupancy"),
-                        ("sextant_room_occupancy_ground_hall", "binary_sensor.mine"), (phone, "binary_sensor.my_phone")):
+    phone = "pitterpatter_class_occupancy_room_phone_ground_hall"        # made disabled
+    for uid, chosen in (("pitterpatter_room_occupancy_ground_k_che", "binary_sensor.k_che_pitterpatter_occupancy"),
+                        ("pitterpatter_room_occupancy_ground_hall", "binary_sensor.mine"), (phone, "binary_sensor.my_phone")):
         house.ent_reg.async_update_entity(first[uid], new_entity_id=chosen)
     house.restart(_plan(Ground=["Küche", "Hall"]))
     after = {uid: e for uid, e, _d in house.edit(_plan(Ground=["Küche", "Köche", "Hall"], First=["Hall"])).values()}
-    assert after["sextant_room_occupancy_ground_k_che"] == "binary_sensor.k_che_sextant_occupancy"
-    assert after["sextant_room_occupancy_ground_hall"] == "binary_sensor.mine" and after[phone] == "binary_sensor.my_phone"
-    assert after["sextant_room_people_ground_hall"] == "binary_sensor.ground_hall_sextant_people_occupancy"    # ours: it follows
-    assert house.hass.data["sextant_room_sensors"][("Ground", "Hall")]._attr_name == "Hall (Ground) Sextant Occupancy"
+    assert after["pitterpatter_room_occupancy_ground_k_che"] == "binary_sensor.k_che_pitterpatter_occupancy"
+    assert after["pitterpatter_room_occupancy_ground_hall"] == "binary_sensor.mine" and after[phone] == "binary_sensor.my_phone"
+    assert after["pitterpatter_room_people_ground_hall"] == "binary_sensor.ground_hall_pitterpatter_people_occupancy"    # ours: it follows
+    assert house.hass.data["pitterpatter_room_sensors"][("Ground", "Hall")]._attr_name == "Hall (Ground) PitterPatter Occupancy"

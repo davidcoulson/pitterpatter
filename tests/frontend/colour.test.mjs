@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 
 globalThis.ResizeObserver = class { observe() {} disconnect() {} };
 globalThis.window = globalThis.window || { devicePixelRatio: 1 };
-const { withAlpha, distanceColour, thingColor, thingHue } = await import("../../custom_components/sextant/frontend/sextant-map.js");
+const { withAlpha, distanceColour, thingColor, thingHue } = await import("../../custom_components/pitterpatter/frontend/pitterpatter-map.js");
 
 test("withAlpha makes hex, rgb and hsl see-through", () => {
   assert.equal(withAlpha("#2a9d8f", 0.22), "rgba(42, 157, 143, 0.22)");

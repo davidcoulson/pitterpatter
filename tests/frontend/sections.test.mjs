@@ -3,13 +3,13 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { builtin } from "../../custom_components/sextant/frontend/sextant-addons.js";
-import { Sections, thingDraft, optionRows, saveSettings, roomRows } from "../../custom_components/sextant/frontend/sextant-settings.js";
-import "../../custom_components/sextant/frontend/sextant-option-battery.js";
+import { builtin } from "../../custom_components/pitterpatter/frontend/pitterpatter-addons.js";
+import { Sections, thingDraft, optionRows, saveSettings, roomRows } from "../../custom_components/pitterpatter/frontend/pitterpatter-settings.js";
+import "../../custom_components/pitterpatter/frontend/pitterpatter-option-battery.js";
 
 const warnings = [];
 console.warn = (...a) => warnings.push(a.join(" "));
-const added = () => (globalThis.sextantAddons = { interface: 1, pictures: [] });
+const added = () => (globalThis.pitterpatterAddons = { interface: 1, pictures: [] });
 beforeEach(added);
 
 const lit = { html: (strings, ...values) => ({ strings, values }), nothing: "" };
@@ -64,7 +64,7 @@ test("a section for admins is not drawn for others; a replaced one is stopped", 
   user.load(false);
   user.load(false);
   assert.deepEqual(log, ["load all", "load all"]);
-  globalThis.sextantAddons.thingsSections.push({ id: "b", create: section("new") });
+  globalThis.pitterpatterAddons.thingsSections.push({ id: "b", create: section("new") });
   assert.deepEqual(user.render(false), ["new"]);
   assert.deepEqual(log.slice(2), ["stop all", "load new"]);
   user.stop();
@@ -92,7 +92,7 @@ test("after stop nothing is made or loaded until the page is attached again", ()
   const sections = new Sections(() => ({}));
   sections.load(false);
   sections.stop();
-  globalThis.sextantAddons.thingsSections.push({ id: "b", create: section("b") });
+  globalThis.pitterpatterAddons.thingsSections.push({ id: "b", create: section("b") });
   sections.load(false);
   assert.deepEqual(sections.render(false), ["a", ""]);
   assert.deepEqual(log, ["create a", "load a", "stop a"]);
@@ -108,7 +108,7 @@ test("a paused section that was replaced is not stopped twice", () => {
   const sections = new Sections(() => ({}));
   sections.load(false);
   sections.stop();
-  globalThis.sextantAddons.thingsSections.push({ id: "a", create: section("new") });
+  globalThis.pitterpatterAddons.thingsSections.push({ id: "a", create: section("new") });
   sections.attach();
   sections.load(false);
   assert.deepEqual(log, ["stop old"]);
@@ -116,8 +116,8 @@ test("a paused section that was replaced is not stopped twice", () => {
 
 // ws_thing_tune is what Save sends to: read() must find each of its settings under the name it takes them by.
 test("read() gets every per-thing setting by the name Save sends", () => {
-  const ws = readFileSync(new URL("../../custom_components/sextant/ws.py", import.meta.url), "utf8");
-  const schema = ws.slice(ws.indexOf('"sextant/thing/tune"'), ws.indexOf("async def ws_thing_tune"));
+  const ws = readFileSync(new URL("../../custom_components/pitterpatter/ws.py", import.meta.url), "utf8");
+  const schema = ws.slice(ws.indexOf('"pitterpatter/thing/tune"'), ws.indexOf("async def ws_thing_tune"));
   const names = [...schema.matchAll(/vol\.(?:Optional|Required)\("(\w+)"\)/g)].map((m) => m[1]).filter((n) => !["type", "entity"].includes(n));
   const stores = { ref_offset_db: "thing_ref_offsets", height: "thing_heights", color: "thing_colors", icon: "thing_icons", fp_weight: "thing_fp_weights",
     estimator: "thing_estimators", name: "thing_names", thing_class: "thing_classes", pronouns: "thing_pronouns", owner: "thing_owners",
@@ -136,7 +136,7 @@ test("an option replaced while the dialog is open reads what is stored", () => {
   added();
   const draft = thingDraft(layout, "tag", true);
   optionRows(draft, thing, true, { lit, ui, hass }, () => {})[0].values[0].onChange("sensor.other");
-  globalThis.sextantAddons.thingOptions = [{ id: "battery", render: () => "", read: (s) => s.battery_entity, write: (v) => ({ battery_entity: v }) }];
+  globalThis.pitterpatterAddons.thingOptions = [{ id: "battery", render: () => "", read: (s) => s.battery_entity, write: (v) => ({ battery_entity: v }) }];
   assert.deepEqual(saveSettings({}, draft, thing, true), { battery_entity: "sensor.tag_battery" });
 });
 
@@ -145,7 +145,7 @@ test("read() cannot change the stored settings the other options read", () => {
   assert.deepEqual(saveSettings({}, thingDraft(layout, "tag", true), thing, true), { battery_entity: "sensor.tag_battery" });
 });
 
-test("write() adds only the per-thing settings Sextant takes, and the others are warned about once", () => {
+test("write() adds only the per-thing settings PitterPatter takes, and the others are warned about once", () => {
   warnings.length = 0;
   added().thingOptions = [{ id: "a", render: () => "", read: () => 1, write: () => ({ fp_weight: 2, class_habit_gain: 3, other: 4, type: "x" }) }];
   const draft = thingDraft({}, "tag", true);
@@ -167,12 +167,12 @@ test("a section dropped or paused while busy releases the page, and its later bu
   const sections = new Sections(() => ({ host: { busy: (v) => held.push(v) } }));
   sections.load(false);
   const first = busy;
-  globalThis.sextantAddons.thingsSections[0] = { id: "a", create: () => ({ load() {}, render: () => "", stop() {} }) };
+  globalThis.pitterpatterAddons.thingsSections[0] = { id: "a", create: () => ({ load() {}, render: () => "", stop() {} }) };
   sections.sync(false);
   assert.deepEqual(held, [true, null]);
   first(true);
   assert.deepEqual(held, [true, null]);
-  globalThis.sextantAddons.thingsSections[0] = { id: "a", create: section };
+  globalThis.pitterpatterAddons.thingsSections[0] = { id: "a", create: section };
   sections.sync(false);
   held.length = 0;
   sections.stop();

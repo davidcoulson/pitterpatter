@@ -16,10 +16,10 @@ let log = [];
 globalThis.Path2D = class {
   constructor() { this.ops = []; for (const n of ["moveTo", "lineTo", "arc", "closePath", "rect"]) this[n] = (...a) => this.ops.push([n, ...a.map(round)]); }
 };
-const { SextantMap } = await import("../../custom_components/sextant/frontend/sextant-map.js");
+const { PitterPatterMap } = await import("../../custom_components/pitterpatter/frontend/pitterpatter-map.js");
 globalThis.window.dispatchEvent ||= () => {};
-await import("../../addons/sextant_wifi/custom_components/sextant_wifi/frontend/sextant-layer-wifi.js");   // Sextant: Wi-Fi's, in the places it has among the core's
-const { slot } = await import("../../custom_components/sextant/frontend/sextant-addons.js");
+await import("../../addons/pitterpatter_wifi/custom_components/pitterpatter_wifi/frontend/pitterpatter-layer-wifi.js");   // PitterPatter: Wi-Fi's, in the places it has among the core's
+const { slot } = await import("../../custom_components/pitterpatter/frontend/pitterpatter-addons.js");
 
 const FIXTURE = new URL("./fixtures/layer-calls.json", import.meta.url);
 const WIFI = slot("layers").find((l) => l.id === "access_points");   // withLayers takes the add-on's out; put this one back
@@ -69,7 +69,7 @@ const floorOf = () => ({
 });
 
 function mapOf(mode, floor = floorOf(), ctx, host = {}) {
-  const map = new SextantMap(canvas(ctx), host);
+  const map = new PitterPatterMap(canvas(ctx), host);
   map.floor = floor;
   map.view = { k: 1, tx: 0, ty: 0 };
   map._fitted = true;
@@ -175,7 +175,7 @@ test("a Shift room drag carries every layer's items and any unregistered point l
 
 // Add-on layers. Each test takes its own out again.
 function withLayers(layers, fn) {
-  const addons = (globalThis.sextantAddons ||= { interface: 1, pictures: [] });
+  const addons = (globalThis.pitterpatterAddons ||= { interface: 1, pictures: [] });
   addons.layers = layers;
   const warn = console.warn, warnings = [];
   console.warn = (...a) => warnings.push(a);
@@ -354,8 +354,8 @@ test("a floor without an image is sized to every layer's points", () => {
 
 test("the map redraws when an add-on arrives, until it is destroyed", () => {
   const listeners = new Set();
-  Object.assign(globalThis.window, { addEventListener: (t, f) => t === "sextant-addons" && listeners.add(f), removeEventListener: (t, f) => listeners.delete(f) });
-  const map = new SextantMap(canvas(), {});
+  Object.assign(globalThis.window, { addEventListener: (t, f) => t === "pitterpatter-addons" && listeners.add(f), removeEventListener: (t, f) => listeners.delete(f) });
+  const map = new PitterPatterMap(canvas(), {});
   let redraws = 0;
   map.invalidate = () => redraws++;
   listeners.forEach((f) => f());
@@ -409,7 +409,7 @@ test("the map has no setter that only a test calls", () => {
 
 test("a layer of the signal lines is drawn with them, for the selected thing only", () => {
   const seen = [];
-  globalThis.sextantAddons = { interface: 1, pictures: [], layers: [
+  globalThis.pitterpatterAddons = { interface: 1, pictures: [], layers: [
     { id: "wire", place: "lines", draw: (ctx, m) => { seen.push(m.thing); m.label("wire", 1, 2); } },
     { id: "wire-off", place: "lines", toggle: { option: "wire_off", label: "Off" }, draw: () => seen.push("off") },
     { id: "wire-bad", place: "lines", draw: () => { throw new Error("no"); } },
@@ -427,7 +427,7 @@ test("a layer of the signal lines is drawn with them, for the selected thing onl
     map.setOptions({ links: false });
     map.draw();
     assert.equal(seen.length, 1, "off with the lines");
-  } finally { console.warn = warn; delete globalThis.sextantAddons; }
+  } finally { console.warn = warn; delete globalThis.pitterpatterAddons; }
 });
 
 test("overlays are drawn over the plan and told what the pointer is on, except in the editor", () => {

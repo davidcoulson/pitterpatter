@@ -7,14 +7,14 @@ def logo(height, tagline, out):
     m = mark.resize((height, height), Image.LANCZOS)
     f1 = ImageFont.truetype(FONT, int(height * 0.50)); f2 = ImageFont.truetype(FONT_R, int(height * 0.16))
     tmp = ImageDraw.Draw(Image.new("RGBA", (10, 10)))
-    w1 = tmp.textbbox((0, 0), "Sextant", font=f1); w2 = tmp.textbbox((0, 0), tagline, font=f2) if tagline else (0, 0, 0, 0)
+    w1 = tmp.textbbox((0, 0), "PitterPatter", font=f1); w2 = tmp.textbbox((0, 0), tagline, font=f2) if tagline else (0, 0, 0, 0)
     gap = int(height * 0.10); tw = max(w1[2] - w1[0], w2[2] - w2[0])
     W = height + gap + tw + int(height * 0.06); H = height
     im = Image.new("RGBA", (W, H), (0, 0, 0, 0)); im.paste(m, (0, 0), m)
     d = ImageDraw.Draw(im)
     th = (w1[3] - w1[1]) + ((w2[3] - w2[1]) + int(height * 0.06) if tagline else 0)
     y = (H - th) // 2 - w1[1]
-    d.text((height + gap, y), "Sextant", font=f1, fill=TEAL)
+    d.text((height + gap, y), "PitterPatter", font=f1, fill=TEAL)
     if tagline:
         d.text((height + gap + 2, y + (w1[3] - w1[1]) + int(height * 0.06) - w2[1] + w1[1]), tagline, font=f2, fill=GREY)
     im.save(out)

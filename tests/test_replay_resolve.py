@@ -2,9 +2,9 @@
 import copy
 import math
 
-import sextant
-from sextant import election_log, replay
-from sextant import fingerprint as fp
+import pitterpatter
+from pitterpatter import election_log, replay
+from pitterpatter import fingerprint as fp
 from conftest import make_hass
 from test_fingerprint import ADDR, _ranging
 from test_positioning import _Sensor, _reset_thing_state, _square_layout, run
@@ -51,34 +51,34 @@ def _cycle(hass, layout, x_m, y_m, on, k, heard):
             reading = {"distance": max(0.3, d * (1.0 + 0.08 * math.sin(3 * k + 7 * i + len(floor["name"])))),
                        "age": 1.0, "q": 0.8 if i == 3 else 1.0}
             heard[("e", rx["address"]) if "address" in rx else ("slug", rx["entity_id"])] = reading
-    eids = {"entity": "e", "data": sextant._thing_layout(layout)}
-    run(sextant.update_receiver_radii(hass, eids))
-    run(sextant.update_trilateration_and_zone(sextant._engine, hass, [eids], "e"))
+    eids = {"entity": "e", "data": pitterpatter._thing_layout(layout)}
+    run(pitterpatter.update_receiver_radii(hass, eids))
+    run(pitterpatter.update_trilateration_and_zone(pitterpatter._engine, hass, [eids], "e"))
 
 
 def _logged(tmp_path, monkeypatch):
     """A walk from the ground floor up to U, through the election log and back."""
     _reset_thing_state()
     hass = make_hass(tmp_path)
-    hass.data["sextant_sensors"] = {f"sensor.e_sextant_{k}": _Sensor() for k in ("zone", "nearest_zone", "floor", "sub_zone")}
-    monkeypatch.setattr(sextant, "_fingerprint_db", fp.ReferenceDB())
-    sextant._fingerprint_db.ingest(_ranging())
-    sextant._election_log_settings.__dict__.pop("fp", None)
+    hass.data["pitterpatter_sensors"] = {f"sensor.e_pitterpatter_{k}": _Sensor() for k in ("zone", "nearest_zone", "floor", "sub_zone")}
+    monkeypatch.setattr(pitterpatter, "_fingerprint_db", fp.ReferenceDB())
+    pitterpatter._fingerprint_db.ingest(_ranging())
+    pitterpatter._election_log_settings.__dict__.pop("fp", None)
     heard = {}
-    monkeypatch.setattr(sextant.bermuda_source, "async_get_readings_by_address",
+    monkeypatch.setattr(pitterpatter.bermuda_source, "async_get_readings_by_address",
                         lambda _h, **_kw: {key: r for key, r in heard.items() if key[0] == "e"})
-    monkeypatch.setattr(sextant.bermuda_source, "async_get_readings",
+    monkeypatch.setattr(pitterpatter.bermuda_source, "async_get_readings",
                         lambda _h, **_kw: {("e", key[1]): r for key, r in heard.items() if key[0] == "slug"})
-    monkeypatch.setattr(sextant, "_median_distance", lambda reading, _w, _n: (reading["distance"], reading["q"]))
+    monkeypatch.setattr(pitterpatter, "_median_distance", lambda reading, _w, _n: (reading["distance"], reading["q"]))
     clock = {"t": 1_800_000_000.0}
-    monkeypatch.setattr(sextant.time, "time", lambda: clock["t"])
+    monkeypatch.setattr(pitterpatter.time, "time", lambda: clock["t"])
     layout = _layout()
     log = election_log.get(hass)
     path = [(2.0 + 0.3 * k, 5.0, "F") for k in range(8)] + [(4.5, 5.0 + 0.2 * k, "U") for k in range(10)]
     for k, (x, y, on) in enumerate(path):
         clock["t"] += 5.0
         _cycle(hass, layout, x, y, on, k, heard)
-        run(log.flush(24.0, now=clock["t"], settings=lambda: sextant._election_log_settings(layout, 7)))
+        run(log.flush(24.0, now=clock["t"], settings=lambda: pitterpatter._election_log_settings(layout, 7)))
     return layout, list(election_log.iter_rows(log.dirpath))
 
 
@@ -88,7 +88,7 @@ def test_every_logged_cycle_replays_to_its_published_floor_and_fixes(tmp_path, m
     things = [r for r in rows if r.get("ent")]
     assert len(things) == 18 and {r["floor"] for r in things} == {"F", "U"}
     for rematch in (False, True):
-        got = list(replay.resolve_rows(sextant, rows, rematch=rematch))
+        got = list(replay.resolve_rows(pitterpatter, rows, rematch=rematch))
         assert len(got) == len(things)
         for row, out in got:
             assert out["floor"] == row["floor"]
@@ -114,7 +114,7 @@ def test_a_fingerprint_match_with_no_gain_ratio_still_positions_and_replays(tmp_
     things = [r for r in rows if r.get("ent")]
     assert len(things) == 18 and {r["floor"] for r in things} == {"F", "U"}
     assert any(r["rp"]["f"].get("F", {}).get("fpm", [0] * 4)[3] is None for r in things)
-    for row, out in replay.resolve_rows(sextant, rows):
+    for row, out in replay.resolve_rows(pitterpatter, rows):
         assert out["floor"] == row["floor"]
 
 
@@ -131,17 +131,17 @@ def test_a_changed_correction_or_vote_changes_the_replay(tmp_path, monkeypatch):
             rx["floor_vote"] = False
         return lay
 
-    base = {r["t"]: out for r, out in replay.resolve_rows(sextant, rows, rematch=True)}
-    stretched = {r["t"]: out for r, out in replay.resolve_rows(sextant, rows, edit=stretch, rematch=True)}
+    base = {r["t"]: out for r, out in replay.resolve_rows(pitterpatter, rows, rematch=True)}
+    stretched = {r["t"]: out for r, out in replay.resolve_rows(pitterpatter, rows, edit=stretch, rematch=True)}
     t = next(t for t, out in base.items() if "F" in out["floors"])
     assert math.dist(base[t]["floors"]["F"]["fix"], stretched[t]["floors"]["F"]["fix"]) > 5.0
-    unvoted = {r["t"]: out for r, out in replay.resolve_rows(sextant, rows, edit=no_votes)}
+    unvoted = {r["t"]: out for r, out in replay.resolve_rows(pitterpatter, rows, edit=no_votes)}
     assert any(unvoted[t]["floors"].get("U", {}).get("prox") != out["floors"].get("U", {}).get("prox") for t, out in base.items())
 
 
 def test_rows_without_replay_inputs_or_settings_are_skipped():
-    assert replay.resolve(sextant, {"floor": []}, {"ent": "e"}) is None
-    assert list(replay.resolve_rows(sextant, [{"t": 1.0, "ent": "e", "rp": {"raw": {}, "f": {}}}])) == []
+    assert replay.resolve(pitterpatter, {"floor": []}, {"ent": "e"}) is None
+    assert list(replay.resolve_rows(pitterpatter, [{"t": 1.0, "ent": "e", "rp": {"raw": {}, "f": {}}}])) == []
 
 
 def test_an_edit_changes_which_floors_are_solved(tmp_path, monkeypatch):
@@ -152,14 +152,14 @@ def test_an_edit_changes_which_floors_are_solved(tmp_path, monkeypatch):
             rx["solve"] = False
         return lay
 
-    got = list(replay.resolve_rows(sextant, rows, edit=two_left_upstairs))
+    got = list(replay.resolve_rows(pitterpatter, rows, edit=two_left_upstairs))
     assert got and all("U" not in out["floors"] and out["floor"] == "F" for _r, out in got)
 
 
 def test_a_proxy_on_two_floors_corrected_on_one_keys_the_mark_basis():
     layout = _layout()
     layout["floor"][1]["receivers"][0]["address"] = layout["floor"][0]["receivers"][1]["address"]
-    assert sextant._mark_basis(layout)   # 0.9 against None: sorted by repr, no TypeError
+    assert pitterpatter._mark_basis(layout)   # 0.9 against None: sorted by repr, no TypeError
 
 
 def test_settings_that_fail_cost_the_line_not_the_rows(tmp_path):
@@ -191,15 +191,15 @@ def test_settings_lines_survive_a_mid_hour_start_and_a_clear(tmp_path):
 def test_a_still_collar_holds_the_floor_like_a_shut_door_and_replays(tmp_path, monkeypatch):
     # The call site: a collar that holds (_collar_holds_floor) reaches _elect_floor as shut_in and the log.
     asked = []
-    elect = sextant._elect_floor
-    monkeypatch.setattr(sextant, "_collar_holds_floor", lambda state, layout, ent, now: True)
-    monkeypatch.setattr(sextant, "_elect_floor", lambda *a, **kw: asked.append(kw["shut_in"]) or elect(*a, **kw))
+    elect = pitterpatter._elect_floor
+    monkeypatch.setattr(pitterpatter, "_collar_holds_floor", lambda state, layout, ent, now: True)
+    monkeypatch.setattr(pitterpatter, "_elect_floor", lambda *a, **kw: asked.append(kw["shut_in"]) or elect(*a, **kw))
     _layout_, rows = _logged(tmp_path, monkeypatch)
     things = [r for r in rows if r.get("ent")]
     assert asked and all(asked)
     assert all(r["rp"]["el"]["collar"] for r in things if r["rp"]["el"]["inc"] is not None)
     assert things[-1]["floor"] == "U"   # the walk upstairs is a lead over the margin: it still wins after the dwell
-    for row, out in replay.resolve_rows(sextant, rows):
+    for row, out in replay.resolve_rows(pitterpatter, rows):
         assert out["floor"] == row["floor"]
 
 
@@ -209,50 +209,50 @@ def test_a_cycle_logged_with_a_cross_over_floor_says_so(tmp_path, monkeypatch):
     for row in rows:
         if row.get("ent"):
             row["rp"]["el"]["xo"] = "U"
-    got = list(replay.resolve_rows(sextant, rows))
+    got = list(replay.resolve_rows(pitterpatter, rows))
     assert got and all(out["xo"] == "U" and out["floor"] == out["pick"] == row["floor"] for row, out in got)
-    assert all(out["xo"] is None for _row, out in replay.resolve_rows(sextant, _logged(tmp_path, monkeypatch)[1]))
+    assert all(out["xo"] is None for _row, out in replay.resolve_rows(pitterpatter, _logged(tmp_path, monkeypatch)[1]))
 
 
 def test_a_cycle_logged_with_the_cross_over_on_says_so_without_a_floor_pull(tmp_path, monkeypatch):
     """Codex review: on one floor the elector moved rooms and never wrote ``xo``. The settings line and the row's ``cross`` field tell."""
     _layout_, rows = _logged(tmp_path, monkeypatch)
-    assert all(out["cross_on"] is False for _row, out in replay.resolve_rows(sextant, rows))
+    assert all(out["cross_on"] is False for _row, out in replay.resolve_rows(pitterpatter, rows))
     for row in rows:
         if "settings" in row:
             row["settings"]["layout"]["tuning"] = {**(row["settings"]["layout"].get("tuning") or {}), "zone_cross_secs": 4, "zone_hysteresis": True}
             row["settings"]["layout"]["thing_classes"] = {"e": "phone"}
-    assert all(out["cross_on"] is False for _row, out in replay.resolve_rows(sextant, rows))   # stored, but rows written since it went
+    assert all(out["cross_on"] is False for _row, out in replay.resolve_rows(pitterpatter, rows))   # stored, but rows written since it went
     for row in rows:
         if row.get("ent"):
             row["cross"] = None
-    got = list(replay.resolve_rows(sextant, rows))
+    got = list(replay.resolve_rows(pitterpatter, rows))
     assert got and all(out["cross_on"] is True and out["xo"] is None for _row, out in got)
 
 
 def test_a_log_without_marks_never_borrows_the_live_ones(monkeypatch):
     live = [{"slug": "mark:live", "entity": "cat", "floor": "Main", "x": 1.0, "y": 1.0, "vector": {"aa": 1.0}}]
-    monkeypatch.setattr(sextant, "_all_mark_refs", lambda _layout: live)
+    monkeypatch.setattr(pitterpatter, "_all_mark_refs", lambda _layout: live)
     given = []
-    monkeypatch.setattr(sextant.fingerprint, "build_references", lambda *_a, extra=None: given.append(extra))
+    monkeypatch.setattr(pitterpatter.fingerprint, "build_references", lambda *_a, extra=None: given.append(extra))
     for marks in (None, [], [{**live[0], "slug": "mark:logged"}]):
-        replay.fp_references(sextant, {"tuning": {"fingerprint_marks_scope": "all"}}, "cat", 1.0, {}, marks)
+        replay.fp_references(pitterpatter, {"tuning": {"fingerprint_marks_scope": "all"}}, "cat", 1.0, {}, marks)
     assert given == [None, None, [{**live[0], "slug": "mark:logged"}]]
 
 
 def test_resolving_a_logged_cycle_asks_no_floor_factor(tmp_path, monkeypatch):
     _layout_, rows = _logged(tmp_path, monkeypatch)
-    logged = [out for _row, out in replay.resolve_rows(sextant, rows)]
+    logged = [out for _row, out in replay.resolve_rows(pitterpatter, rows)]
     asked = []
-    monkeypatch.setitem(sextant._engine.hooks["floor_factors"], "test", lambda *a: asked.append(a) or {})
-    assert [out for _row, out in replay.resolve_rows(sextant, rows)] == logged
+    monkeypatch.setitem(pitterpatter._engine.hooks["floor_factors"], "test", lambda *a: asked.append(a) or {})
+    assert [out for _row, out in replay.resolve_rows(pitterpatter, rows)] == logged
     assert logged and not asked
 
 
 def test_the_lean_of_a_thing_fitted_by_the_3d_model_is_multiplied_in(tmp_path, monkeypatch):
     layout, rows = _logged(tmp_path, monkeypatch)
     row = next(r for r in rows if r.get("ent") and set(r["floor_cands"]) == {"F", "U"})
-    plain = replay.resolve(sextant, layout, row)["floors"]
+    plain = replay.resolve(pitterpatter, layout, row)["floors"]
     row["floor_cands"]["F"]["lean"] = 0.5
-    leaned = replay.resolve(sextant, layout, row)["floors"]
+    leaned = replay.resolve(pitterpatter, layout, row)["floors"]
     assert leaned["F"]["score"] == 0.5 * plain["F"]["score"] and leaned["U"]["score"] == plain["U"]["score"]

@@ -6,9 +6,9 @@ from collections import Counter
 
 import pytest
 
-import sextant
+import pitterpatter
 import cycle_house as house
-from sextant import cycle_log, cycle_recorder, world
+from pitterpatter import cycle_log, cycle_recorder, world
 from test_cycle_recorder import _absent, _always_off, _folders, _lines  # noqa: F401 - the fixture is used by being here
 
 
@@ -18,10 +18,10 @@ def test_what_real_engine_passes_leave_on_disk(tmp_path, monkeypatch, caplog):
         await house.start(hass)
         for x in (2.0, 2.2):
             bermuda(True, x)
-            assert not await sextant._cycle_once(hass)
+            assert not await pitterpatter._cycle_once(hass)
         bermuda(False)   # an older Bermuda, or none: the engine reads the distance sensors
-        monkeypatch.setattr(sextant.asyncio, "sleep", _at_once)
-        await sextant._cycle_once(hass)
+        monkeypatch.setattr(pitterpatter.asyncio, "sleep", _at_once)
+        await pitterpatter._cycle_once(hass)
         assert world.mode == "record"
         bermuda(True, 2.2)   # else the last pass is not written
         await cycle_recorder.async_close(hass)
@@ -66,16 +66,16 @@ def test_a_quiet_pass_says_it_has_waited(tmp_path, monkeypatch, tracked, recordi
         await house.start(hass)
         if not recording:
             world.off()
-        monkeypatch.setattr(sextant.bermuda_source, "async_get_tracked_device_prefixes", lambda hass: tracked)
-        monkeypatch.setattr(sextant.bermuda_source, "async_get_readings", lambda hass, **_kw: {})
+        monkeypatch.setattr(pitterpatter.bermuda_source, "async_get_tracked_device_prefixes", lambda hass: tracked)
+        monkeypatch.setattr(pitterpatter.bermuda_source, "async_get_readings", lambda hass, **_kw: {})
         waits = []
 
         async def sleep(secs, result=None):
             waits.append(secs)
 
         with monkeypatch.context() as quiet:
-            quiet.setattr(sextant.asyncio, "sleep", sleep)
-            assert await sextant._cycle_once(hass) is True
+            quiet.setattr(pitterpatter.asyncio, "sleep", sleep)
+            assert await pitterpatter._cycle_once(hass) is True
         assert waits == [10]
 
     asyncio.run(scenario())
@@ -91,7 +91,7 @@ def test_a_fresh_install_without_a_floor_plan_runs_its_cycles(tmp_path, monkeypa
         hass._store_backing.pop(house.storage.STORAGE_KEY_LAYOUT)
         await house.start(hass)
         assert not house.storage.get_layout(hass), "nothing drawn yet"
-        assert not await sextant._cycle_once(hass)
+        assert not await pitterpatter._cycle_once(hass)
     asyncio.run(live())
     assert [r.getMessage() for r in caplog.records if r.levelname in ("WARNING", "ERROR")] == []
 
@@ -105,14 +105,14 @@ def test_a_floor_plan_that_cannot_be_read_costs_nobody_their_sensors(tmp_path, m
         hass._store_backing.pop(house.storage.STORAGE_KEY_LAYOUT)
         await house.start(hass)
         monkeypatch.setattr(house.sensor, "prune_person_sensors", lambda hass, people: pruned.append(people))
-        await sextant._cycle_once(hass)
+        await pitterpatter._cycle_once(hass)
     asyncio.run(live())
     assert pruned == []
 
 
 def test_a_layout_s_floor_frames_and_room_pairs_are_made_once_and_never_of_an_older_layout(tmp_path, monkeypatch):
     """The cycle's things have a copy each of the layout it began with, and a save does not wait for them."""
-    solve, publish = sextant.registration.solve, sextant._publish_presence
+    solve, publish = pitterpatter.registration.solve, pitterpatter._publish_presence
     solved, pairs, save_at = [], [], []
 
     def up_scale(layout):
@@ -126,7 +126,7 @@ def test_a_layout_s_floor_frames_and_room_pairs_are_made_once_and_never_of_an_ol
         return answer
 
     def publishing(state, hass, layout):
-        pairs.append(sextant._room_pairs(hass, layout, "F"))
+        pairs.append(pitterpatter._room_pairs(hass, layout, "F"))
         return publish(state, hass, layout)
 
     def save(scale):
@@ -139,8 +139,8 @@ def test_a_layout_s_floor_frames_and_room_pairs_are_made_once_and_never_of_an_ol
         solved.clear()
         pairs.clear()
         house.set_bermuda(hass, monkeypatch, True, more=house._evening_places(0), layout=house._evening_layout())
-        assert not await sextant._cycle_once(hass)
-        placed = {row["ent"] for row in sextant.apitricords if row.get("floor_cands")}
+        assert not await pitterpatter._cycle_once(hass)
+        placed = {row["ent"] for row in pitterpatter.apitricords if row.get("floor_cands")}
         assert {"phone", "tag", "cat", "keys"} <= placed, "each of them asks for the frames"
         return list(solved), pairs[-1]
 
@@ -149,8 +149,8 @@ def test_a_layout_s_floor_frames_and_room_pairs_are_made_once_and_never_of_an_ol
         hass, _bermuda, _asked = await house.open_house(tmp_path, monkeypatch)
         hass._store_backing[house.storage.STORAGE_KEY_LAYOUT] = house._evening_layout()
         await house.start(hass)
-        monkeypatch.setattr(sextant.registration, "solve", solving)
-        monkeypatch.setattr(sextant, "_publish_presence", publishing)
+        monkeypatch.setattr(pitterpatter.registration, "solve", solving)
+        monkeypatch.setattr(pitterpatter, "_publish_presence", publishing)
 
         frames, rooms = await cycle()
         assert frames == [100.0]
@@ -166,7 +166,7 @@ def test_a_layout_s_floor_frames_and_room_pairs_are_made_once_and_never_of_an_ol
         assert (await cycle())[0] == [60.0]
         now = house.storage.get_layout(hass)
         assert up_scale(now) == 50.0
-        sextant._floor_frames(hass, now)
+        pitterpatter._floor_frames(hass, now)
         assert solved == [60.0, 50.0], "made anew, not those the cycle made of the older one"
         assert (await cycle())[0] == [], "kept, for the cycles after it"
 
