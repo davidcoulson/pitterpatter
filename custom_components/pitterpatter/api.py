@@ -646,6 +646,13 @@ class PitterPatterApi:
         return await core._add_auto_pin(self._hass, str(entity), target, scale, time.time(), frame,
                                         since=_finite(since, "since"), source=source)
 
+    async def take_over(self, domain: str, entry) -> None:
+        """An add-on's setup, before it makes anything: what the entry under its old name ("Sextant: ...") left
+        becomes this entry's. Nothing to do on an install that never had the old name."""
+        from . import from_sextant  # noqa: PLC0415
+
+        await from_sextant.take_over(self._hass, entry, domain, files=False)
+
     async def release_entities(self, entity_ids) -> None:
         """Unload these of the core's sensors, so an add-on can take them over. Their registry entries stay.
 

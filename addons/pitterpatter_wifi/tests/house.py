@@ -8,6 +8,9 @@ AP_DOWN, AP_UP = "aa:bb:cc:00:00:01", "aa:bb:cc:00:00:02"
 class Api:
     interface, release = 1, "2026.12.29.1"
 
+    async def take_over(self, domain, entry):
+        """An install from before the rename: none here."""
+
     def __init__(self):
         self.registered, self.layout, self.trackers, self.saved = {}, {}, [], []
         self.values = {"wifi_floor_weight": 0.25}

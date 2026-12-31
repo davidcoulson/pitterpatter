@@ -13,6 +13,9 @@ SLEEP, PET_SLEEP = "sensor.robin_pitterpatter_person_sleep", "sensor.meg_pitterp
 class Api:
     interface, release = 1, "2026.12.29.1"
 
+    async def take_over(self, domain, entry):
+        """An install from before the rename: none here."""
+
     def __init__(self):
         self.registered, self.layout, self.saved, self.released, self.states, self.taps = {}, {"floor": []}, 0, [], {}, {}
         self.values = {"gps_stale_secs": 7200.0, "gps_leave_m": 200.0, "sleep_start_hour": 0.0, "sleep_end_hour": 24.0}

@@ -145,6 +145,7 @@ async def async_setup_entry(hass, entry) -> bool:
         _wait(hass, entry)
         raise ConfigEntryNotReady("Waiting for PitterPatter and PitterPatter: People in versions that this one can use; "
                                   "if both are running, see Repairs")
+    await hass.data["pitterpatter"]["api"].take_over(DOMAIN, entry)   # an install from before the rename: its entry's devices and entities
     _clear_marketplace_restart(hass)
 
     async def _check_again() -> None:

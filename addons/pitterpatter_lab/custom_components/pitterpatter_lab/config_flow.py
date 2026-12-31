@@ -14,3 +14,7 @@ class LabConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is None:
             return self.async_show_form(step_id="user")
         return self.async_create_entry(title="PitterPatter: Lab", data={})
+
+    async def async_step_import(self, _data=None):
+        """PitterPatter starts this for an add-on that has an entry from before the rename: nothing to ask."""
+        return self.async_create_entry(title="PitterPatter: Lab", data={})

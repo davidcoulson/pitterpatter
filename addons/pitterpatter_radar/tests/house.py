@@ -29,6 +29,9 @@ class FakeCore:
     interface = 1
     release = MIN_PITTERPATTER
 
+    async def take_over(self, domain, entry):
+        """An install from before the rename: none here."""
+
     def __init__(self, hass, layout):
         self.hass, self.layout, self.version = hass, layout, 0
         self.tuned = {"mmwave_verify_s": 0.0}   # counted at once

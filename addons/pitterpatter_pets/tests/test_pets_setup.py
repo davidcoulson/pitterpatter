@@ -25,6 +25,9 @@ NOTICE = (DOMAIN, "needs_pitterpatter")
 class Api:
     interface, release = 1, MIN_PITTERPATTER
 
+    async def take_over(self, domain, entry):
+        """An install from before the rename: none here."""
+
     def __init__(self):
         self.registered = {}
 

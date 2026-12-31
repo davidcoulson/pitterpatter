@@ -73,6 +73,7 @@ async def async_setup_entry(hass, entry) -> bool:
     """Set up, or wait for PitterPatter: Home Assistant tries again by itself."""
     if not await check_parent(hass):
         raise ConfigEntryNotReady("Waiting for a PitterPatter that this version can use; if PitterPatter is running, see Repairs")
+    await hass.data["pitterpatter"]["api"].take_over(DOMAIN, entry)   # an install from before the rename: its entry's devices and entities
     _clear_marketplace_restart(hass)
 
     async def _check_again() -> None:

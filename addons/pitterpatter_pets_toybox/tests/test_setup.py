@@ -35,6 +35,10 @@ class _Entry:
         asyncio.run(coro)
 
 
+async def _no_old_install(domain, entry):
+    """An install from before the rename: none here."""
+
+
 def _house(tmp_path, *, on_disk=None, release=MIN_PITTERPATTER, interface=INTERFACES[-1], state="LOADED"):
     """Home Assistant with a running PitterPatter that will do, unless told otherwise. ``release`` None: it has no api."""
     hass = make_hass(tmp_path)
@@ -52,7 +56,7 @@ def _house(tmp_path, *, on_disk=None, release=MIN_PITTERPATTER, interface=INTERF
         return True
 
     if release is not None:
-        house.api = types.SimpleNamespace(interface=interface, release=release)
+        house.api = types.SimpleNamespace(interface=interface, release=release, take_over=_no_old_install)
         hass.data["pitterpatter"] = {"api": house.api}
     if on_disk is not None:
         manifest = tmp_path / "custom_components/pitterpatter/manifest.json"

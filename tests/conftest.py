@@ -132,7 +132,8 @@ class FakeEntityRegistry:
     def async_remove(self, entity_id):
         self.entities.pop(entity_id, None)
 
-    def async_update_entity(self, entity_id, new_unique_id=None, new_entity_id=None, **_kw):
+    def async_update_entity(self, entity_id, new_unique_id=None, new_entity_id=None, **changes):
+        vars(self.entities[entity_id]).update(changes)
         # Taken by an entry, or by a state without one: Home Assistant refuses either.
         if new_entity_id and new_entity_id != entity_id and (new_entity_id in self.entities or new_entity_id in self.states):
             raise ValueError("Entity with this ID is already registered")
@@ -151,12 +152,13 @@ class FakeEntityRegistry:
         return next((e.entity_id for e in self.entities.values() if e.entity_id.startswith(f"{domain}.")
                      and (e.platform, e.unique_id) == (platform, unique_id)), None)
 
-    def async_update_entity_platform(self, entity_id, new_platform, *, new_config_entry_id):
+    def async_update_entity_platform(self, entity_id, new_platform, *, new_config_entry_id, new_unique_id=None):
         # A removed entity's state stays as "restored" while its registry entry is there; any other is a loaded one's.
         if not self.states.get(entity_id, {"restored": True}).get("restored"):
             raise ValueError("Only entities that haven't been loaded can be migrated")
         entry = self.entities[entity_id]
         entry.platform, entry.config_entry_id = new_platform, new_config_entry_id
+        entry.unique_id = new_unique_id or entry.unique_id
         return entry
 
 
@@ -389,7 +391,8 @@ def _install_homeassistant_stubs():
         pass
 
     import enum
-    _module("homeassistant.config_entries", ConfigFlow=_FakeConfigFlow, OptionsFlow=_FakeOptionsFlow,
+    _module("homeassistant.config_entries", ConfigFlow=_FakeConfigFlow, OptionsFlow=_FakeOptionsFlow, SOURCE_IMPORT="import",
+            ConfigEntryDisabler=enum.Enum("ConfigEntryDisabler", "USER"),
             AbortFlow=_AbortFlow, HANDLERS={}, ConfigEntryState=enum.Enum(
                 "ConfigEntryState", "LOADED NOT_LOADED SETUP_ERROR SETUP_RETRY FAILED_UNLOAD MIGRATION_ERROR SETUP_IN_PROGRESS UNLOAD_IN_PROGRESS"),
             ConfigEntryChange=enum.Enum("ConfigEntryChange", "ADDED REMOVED UPDATED"), SIGNAL_CONFIG_ENTRY_CHANGED="config_entry_changed")

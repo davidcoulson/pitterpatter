@@ -89,6 +89,7 @@ from .storage import (
 )
 from .const import BERMUDA_FEATURES, BERMUDA_URL, MIN_BERMUDA_FORK, NEIGHBOUR_REACH_M
 from .const import ACCURACY_ENTITY_ID, ADDON_CALIBRATION, ADDON_LAB, ADDON_PEOPLE, ADDON_PEOPLE_APPLE, ADDON_PETS, ADDON_RADAR, ADDON_TOYBOX, ADDON_VACUUMS, ADDON_WIFI, CAT_ACTIVITY_ENTITY_ID, HABIT_PAUSES_ENTITY_ID, HANDED_OVER, HOLIDAY_ENTITY_ID, HOUSEHOLD_FLOOR_ENTITY_ID, PEOPLE_HOME_ENTITY_ID
+from . import from_sextant
 from . import history as history_mod
 from . import habits as habits_mod
 from . import shadow as shadow_mod
@@ -10539,6 +10540,14 @@ async def async_setup(hass, config):
         _LOGGER.debug("PitterPatter already initialized in current runtime; skipping duplicate init.")
         return True  # Abort if already running
 
+    # Before anything is read or made: an install under the old name, Sextant, becomes this one's. A failure fails the setup.
+    for entry in hass.config_entries.async_entries(DOMAIN)[:1]:
+        if await from_sextant.take_over(hass, entry):
+            await from_sextant.set_aside_addons(hass)
+            ir.async_create_issue(
+                hass, DOMAIN, "from_sextant", is_fixable=False, is_persistent=True, severity=ir.IssueSeverity.WARNING,
+                translation_key="from_sextant", learn_more_url="https://github.com/davidcoulson/pitterpatter/blob/main/docs/from-sextant.md")
+
     hass.data["pitterpatter_initialized"] = True  # Set flag
     # At a restart this runs before the entry is set up: the first point before either start step.
     await cycle_recorder.async_open(hass, _CODE_VERSION)
@@ -10976,6 +10985,7 @@ async def _set_up_entry(hass, entry):
     entry.async_on_unload(hass.bus.async_listen("hot_reload", _on_hot_reload))
     # In the background: neither setup nor Home Assistant's start waits for it.
     entry.async_create_background_task(hass, _check_bermuda(hass), "pitterpatter check bermuda")
+    entry.async_create_background_task(hass, from_sextant.adopt_addons(hass), "pitterpatter adopt add-ons")
     for addon in FAMILY[1:]:
         # One that is waiting may be waiting for this very setup: its next try decides.
         if retrying := [e.entry_id for e in hass.config_entries.async_entries(addon) if e.state is ConfigEntryState.SETUP_RETRY]:
@@ -11015,7 +11025,8 @@ async def _set_up_entry(hass, entry):
 
 
 # A dashboard resource of PitterPatter's: /pitterpatter/<file>.js or /pitterpatter/v/<any version>/<file>.js, maybe with a ?query.
-_CARD_RESOURCE = re.compile(r"^/pitterpatter/(?:v/[^/?]+/)?([\w.-]+\.js)(?:\?.*)?$")
+# Or one from before the rename: /sextant/v/<version>/sextant-<file>.js.
+_CARD_RESOURCE = re.compile(r"^/(?:pitterpatter|sextant)/(?:v/[^/?]+/)?([\w.-]+\.js)(?:\?.*)?$")
 
 
 async def _bump_card_resources(hass) -> None:
@@ -11037,6 +11048,7 @@ async def _bump_card_resources(hass) -> None:
         names = await hass.async_add_executor_job(lambda: {p.name for p in FRONTEND_PATH.glob("*.js")})
         for item in list(res.async_items()):
             m = _CARD_RESOURCE.match(item.get("url") or "")
+            m = m and (m[0], m[1].replace(from_sextant.OLD, DOMAIN, 1))
             if m and m[1] == _CAT_BOARD_FILE:
                 if stored:
                     await res.async_delete_item(item["id"])
