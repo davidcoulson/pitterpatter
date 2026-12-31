@@ -685,11 +685,11 @@ test("an administrator keeps them, with the estimator slider behind Expert", () 
 });
 
 test("the simple view leaves out what is for measuring, and Expert puts it back", () => {
-  register("layers", { id: "beams", expert: true, draw() {} }, { id: "plain", draw() {} }, { id: "odd", expert: "yes", draw() {} });
+  register("layers", { id: "beams", expert: true, draw() {}, toggle: { option: "access_points", label: "Beams", icon: "mdi:wifi" } }, { id: "plain", draw() {} }, { id: "odd", expert: "yes", draw() {} });
   const states = { "sensor.sam_pitterpatter_person_location": { entity_id: "sensor.sam_pitterpatter_person_location", state: "Office", attributes: { watches: { phone: true }, phones: { phone: "in use" } } } };
   const see = (expert) => {
     const el = live({ selected: "phone", states, expert, row: { radii: [] }, layout: { thing_owners: { phone: "person.sam" } } });
-    el._options = { ...el._options, grid: "m", links: true, circles: true, trails: false };
+    el._options = { ...el._options, grid: "m", links: true, circles: true, trails: false, access_points: true };
     el._marks = [{ floor: "Ground", at: 1 }];
     el._models = { ent: "phone", said: { published: { floor: "Ground" }, raw: { floor: "Ground" } }, at: { raw: { floor: "Ground", cords: [1, 2] } } };
     el._optionsOpen = true;
@@ -706,12 +706,26 @@ test("the simple view leaves out what is for measuring, and Expert puts it back"
   assert.match(simple.said, /<dt>Watch<\/dt><dd>On wrist<\/dd>/);
   assert.match(simple.said, /That's wrong/);
   assert.deepEqual([simple.shown.grid, simple.shown.links, simple.shown.circles, simple.shown.trails], ["off", false, false, false]);
+  assert.deepEqual([simple.shown.access_points, expert.shown.access_points], [false, true], "the 2.5D view draws these by option");
   assert.equal(simple.el._shown(), simple.shown, "one object, so the 2.5D view does not redraw on every render");
   assert.equal(expert.shown, expert.el._options);
   assert.deepEqual([simple.pinned.length, expert.pinned.length], [0, 1]);
   assert.deepEqual([simple.layers, expert.layers], [["plain"], ["beams", "plain"]]);
   assert.deepEqual(simple.el._modelMarks(), []);
   assert.equal(expert.el._modelMarks().length, 1);
+});
+
+test("a replay that answers late does not undo a later choice", async () => {
+  const el = live({ selected: "phone", row: { radii: [] }, layout: {} });
+  const answers = [];
+  el.hass.callWS = () => new Promise((done) => answers.push(done));
+  const reply = { t: [1], x_m: [1], y_m: [1], from: 0, to: 2 };
+  const replay = el._loadHistory("phone");
+  const heat = el._loadHeat("phone", 24);
+  for (const done of answers) done(reply);
+  await Promise.all([replay, heat]);
+  assert.equal(el._history ?? null, null);
+  assert.equal(el._heat.hours, 24);
 });
 
 test("Expert off leaves no expert page to come back to", async () => {

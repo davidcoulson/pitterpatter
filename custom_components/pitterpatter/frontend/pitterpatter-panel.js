@@ -706,6 +706,7 @@ class PitterPatterLive extends LitElement {
     _marking: { state: true },
     _proxy: { state: true },       // the proxy card, opened by clicking one on the map
     _heat: { state: true },
+    _heatHours: { state: true },   // the range picked opens the selector before the answer is in
     _folded: { state: true },
     _truth: { state: true },
     _marks: { state: true },
@@ -955,6 +956,12 @@ class PitterPatterLive extends LitElement {
     this.updateComplete.then(() => requestAnimationFrame(() => requestAnimationFrame(() => this._pinZoom())));
   }
 
+  _pinToFloor(floor) {
+    this.dispatchEvent(new CustomEvent("floor-changed", { detail: floor, bubbles: true, composed: true }));
+    this._pinFocus = {};
+    this.updateComplete.then(() => requestAnimationFrame(() => requestAnimationFrame(() => this._pinZoom())));
+  }
+
   _endPin() { this._pin = null; this._pinFocus = null; this._pinAt = null; this._pinViewKey = null; }
 
   // --- The details card's height (phones) ------------------------------------
@@ -1110,6 +1117,7 @@ class PitterPatterLive extends LitElement {
     const f = this._floorObj(), focus = this._pinFocus || {};
     const me = this._myPlace(), p = this._allRows().find((r) => r.ent === ent);
     const own = this._ownPlace(ent)?.words;
+    const floors = this.data?.layout?.floor || [];   // the reported floor may be the wrong part
     // Your room, then the thing's, then the rest of the floor's rooms by name.
     const first = [me?.floor === this.floor ? me.room : null, p?.floor === this.floor ? p.zone : null].filter(Boolean);
     const rooms = [...new Set([...first, ...(f?.zones || []).filter((z) => !z.no_go && (z.cords || []).length >= 3).map((z) => z.entity_id).sort((a, b) => a.localeCompare(b))])]
@@ -1129,6 +1137,7 @@ class PitterPatterLive extends LitElement {
           <button class="iconbtn round" title="Cancel" aria-label="Cancel" @click=${() => this._endPin()}><ha-icon icon="mdi:arrow-left"></ha-icon></button>
           <div class="grow"><div class="muted small">That's wrong · ${this.floor}</div><h3>${own ? own.where : `Where is ${name} really?`}</h3></div>
         </div>
+        ${floors.length > 1 ? html`<div class="pinchips floors" aria-label="Floor">${sortFloors(floors, true).map((x) => chip(x.name, x.name === this.floor, () => this._pinToFloor(x.name)))}</div>` : nothing}
         <div class="pinchips">${rooms.map((r) => chip(r, !focus.spot && focus.room === r, go({ room: r })))}${chip("Whole floor", !focus.spot && !focus.room, go({}))}</div>
         ${spots.length ? html`<div class="pinchips spots">${spots.map((s) => chip(s, focus.spot === s, go({ spot: s, room: focus.room }), "spot"))}</div>` : nothing}
       </div>
@@ -1170,6 +1179,7 @@ class PitterPatterLive extends LitElement {
 
   /** Where the selected thing spent the last `hours`, binned per floor (see heatCells). */
   async _loadHeat(ent, hours) {
+    this._historySeq = (this._historySeq || 0) + 1;   // a replay still on its way is no longer wanted
     this._heatHours = hours;
     if (hours) this._lastHeatHours = hours;
     if (!ent || !hours || !this._isAdmin()) { this._heat = null; return; }
@@ -1318,6 +1328,10 @@ class PitterPatterLive extends LitElement {
   }
 
   updated(changed) {
+    if (changed.has("_optionsOpen")) {
+      if (this._optionsOpen) { this._sheetOpener = this.renderRoot?.activeElement; this.renderRoot?.querySelector(".opts-sheet")?.focus?.(); }
+      else if (changed.get("_optionsOpen")) this._sheetOpener?.focus?.();
+    }
     if (!this._map) return;
     if (changed.has("_mapOpen")) this._restoreDetailHeight();
     if (changed.has("data") || changed.has("floor")) this._pushFloor();
@@ -1402,7 +1416,10 @@ class PitterPatterLive extends LitElement {
   /** The map's switches as they apply now: the measuring ones only in Expert. */
   _shown() {
     if (this.expert) return this._options;
-    if (this._simple?.of !== this._options) this._simple = { of: this._options, shown: { ...this._options, ...EXPERT_OFF } };   // one object, so the 2.5D view does not redraw for nothing
+    // The 2.5D view draws access points itself: an add-on's expert switch is off for it too.
+    const off = slot("layers").filter((r) => r.expert && r.toggle).map((r) => r.toggle.option);
+    const key = off.join();
+    if (this._simple?.of !== this._options || this._simple.key !== key) this._simple = { of: this._options, key, shown: { ...this._options, ...EXPERT_OFF, ...Object.fromEntries(off.map((o) => [o, false])) } };   // one object, so the 2.5D view does not redraw for nothing
     return this._simple.shown;
   }
 
@@ -1856,10 +1873,11 @@ class PitterPatterLive extends LitElement {
   }
 
   async _loadHistory(ent) {
+    const seq = (this._historySeq = (this._historySeq || 0) + 1);
     if (!ent || !this._isAdmin()) { this._history = null; this._scrub = null; this._map?.clearTrails(); return; }
     try {
       const r = await this.hass.callWS({ type: "pitterpatter/history/get", entity: ent, max_points: 3000 });
-      if (!this._isAdmin()) return;   // access changed while this was in flight
+      if (!this._isAdmin() || seq !== this._historySeq || ent !== this._selected) return;   // access or the choice changed while this was in flight
       // f and z index into r.floors / r.zones (the record is a table of small ints).
       const points = (r.t || []).map((t, i) => ({
         t, x: r.x_m[i], y: r.y_m[i],
@@ -1885,9 +1903,9 @@ class PitterPatterLive extends LitElement {
     const pinning = this._pin?.step === "where";
     // The 2.5D picture (pitterpatter-stack) takes the place of the flat map; it
     // keeps the switches it can honour and adds its own. Placing a pin,
-    // marking where a thing really is, and scrubbing through a thing's
-    // history are done on the flat map (the picture shows live positions).
-    const deep = this._options.view === "3d" && !pinning && !this._marking && !this._history;
+    // marking where a thing really is, and a thing's history (scrubbed or as a
+    // heatmap) are done on the flat map (the picture shows live positions).
+    const deep = this._options.view === "3d" && !pinning && !this._marking && !this._history && !this._heat;
     const switches = [
       ["image", "Map image", "Show or hide the floor-plan drawing behind the rooms", "mdi:floor-plan"],
       ["labels", "Labels", "Room and thing names", "mdi:label-outline"],
@@ -1952,7 +1970,8 @@ class PitterPatterLive extends LitElement {
         </div>`}
         ${this._optionsOpen ? html`
           <div class="opts-backdrop" @click=${() => { this._optionsOpen = false; }}></div>
-          <div class="opts-sheet" role="dialog" aria-label="Map look">
+          <div class="opts-sheet" role="dialog" aria-label="Map look" tabindex="-1"
+            @keydown=${(e) => { if (e.key === "Escape") { e.stopPropagation(); this._optionsOpen = false; } }}>
             <h3>Map look</h3>
             <div class="chips optgrid">${switches.map(optBtn)}${spreadBtn}</div>
             ${deep || !this.expert ? nothing : gridPicker}

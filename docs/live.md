@@ -218,7 +218,8 @@ pinching never places one.
 On a phone the same button fills the screen with the plan, already zoomed to
 your room or the thing's, with a ring fixed at its centre - drag the
 plan until the ring is on the thing, or tap a room or spot chip to jump
-there, and press **Pin … here**. Your finger never covers the point. The
+there, and press **Pin … here**. With more than one floor, the floor chips
+above them change floor when the thing is shown on the wrong one. Your finger never covers the point. The
 caption under the ring names the room and spot it is over. **Undo pin** takes
 it back.
 
