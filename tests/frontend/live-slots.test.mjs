@@ -619,7 +619,7 @@ function expertPanel({ admin = true, saved = null } = {}) {
   const el = new (elements.get("pitterpatter-panel"))(), sent = [];
   el.performUpdate = () => {};
   el.hass = hass({ user: { is_admin: admin }, callWS: async (m) => { sent.push(m); return m.type === "frontend/get_user_data" ? { value: saved } : {}; } });
-  el._data = { layout: { floor: [{ name: "Ground", scale: 100, receivers: [{}] }] } };
+  el._data = { layout: { floor: [{ name: "Ground", scale: 100, receivers: [{ cords: { x: 1, y: 1 } }] }] } };
   return { el, sent };
 }
 const liveExpert = (el) => el._renderMode().values[0];

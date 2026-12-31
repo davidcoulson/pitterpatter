@@ -50,6 +50,12 @@ function uid(prefix) { return `${prefix}_${Date.now()}_${Math.random().toString(
 
 /** A layout as a string to compare, without the display-only fields the
  * editor hangs on proxies and pins (the ones _cleanDraft drops before a save). */
+/** The same plan (planKey), whatever order the server wrote its keys in. */
+function samePlan(a, b) {
+  const sorted = (l) => JSON.stringify(JSON.parse(planKey(l)), (_k, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v));
+  return sorted(a) === sorted(b);
+}
+
 function layoutKey(layout) {
   const copy = JSON.parse(JSON.stringify(layout || {}));
   for (const f of copy.floor || []) {
@@ -366,22 +372,38 @@ class PitterPatterEdit extends LitElement {
   }
 
   _syncDraft(replace) {
+    let keep = this._selection;
     if (replace || !this._draft) {
-      this._draft = JSON.parse(JSON.stringify(this.data?.layout || { floor: [] }));
+      // The reload after a save (auto-save included) brings back the plan already on screen: the draft
+      // stays, and with it the selection, what is half typed, a drag or drawing and the undo steps.
+      if (this._draft && samePlan(this.data?.layout, this._cleanDraft())) this._takeServerFields();
+      else {
+        this._draft = JSON.parse(JSON.stringify(this.data?.layout || { floor: [] }));
+        keep = null;
+        this._undo = [];
+        this._redo = [];
+      }
       // What the stored plan looked like when this draft was taken: a save
       // checks the store still looks like this (see _save).
       this._base = planKey(this.data?.layout);
       this._dirty = false;
-      this._selection = null;
-      this._undo = [];
-      this._redo = [];
     }
-    this._pushFloor();
+    this._pushFloor(keep);
+  }
+
+  /** What only the server writes (see planKey) may have moved on. Same plan, so same floors and proxies in the same order. */
+  _takeServerFields() {
+    for (const [i, stored] of (this.data?.layout?.floor || []).entries()) {
+      const mine = this._draft.floor[i];
+      mine.calibration = stored.calibration;
+      mine.bias_field = stored.bias_field;
+      (stored.receivers || []).forEach((r, j) => { if (r.correction !== mine.receivers[j].correction) mine.receivers[j].correction = r.correction; });
+    }
   }
 
   _floorObj() { return (this._draft?.floor || []).find((f) => f.name === this.floor) || null; }
 
-  _pushFloor() {
+  _pushFloor(keep = null) {
     const f = this._floorObj();
     if (f) {
       // Mark placements Bermuda does not know, for the orange marker.
@@ -394,8 +416,8 @@ class PitterPatterEdit extends LitElement {
     }
     this._map?.setFloor(f, mapUrlFor(this.floor, this.data?.maps, f?.map_sha));
     this._map?.setOffline(this.data?.offline_receivers || []);
-    this._map?.setSelection(null);
-    this._selection = null;
+    this._map?.setSelection(keep);
+    this._selection = keep;
     if (this._focus && !(f?.zones || []).some((z) => z.zone_id === this._focus)) this._setFocus(null);
     // The last report already covers every floor: show THIS floor's rings now
     // rather than leaving the previous floor's drawn until the next reply.
@@ -541,10 +563,9 @@ class PitterPatterEdit extends LitElement {
   /** The toolbar's tools: the editor's own and the registered ones. */
   /** A second floor wants anchoring to the others: two anchors by a name another floor has. */
   _needsAnchors() {
-    const f = this._floorObj(), floors = this._draft?.floor || [];
-    if (!f || floors.length < 2) return false;
-    const others = new Set(floors.filter((x) => x !== f).flatMap((x) => (x.pins || []).map((p) => p.name)));
-    return (f.pins || []).filter((p) => others.has(p.name)).length < 2;
+    const floors = this._draft?.floor || [], rows = this._alignment?.floors;
+    // The server's own answer: two anchors a floor, chained back to one reference floor.
+    return !!this._floorObj() && floors.length > 1 && !floors.every((f) => rows?.[f.name]?.ok && rows[f.name].pins >= 2);
   }
 
   _hidden(id) { return !this.expert && (id === "nogo" || (id === "pin" && this._tool !== "pin" && !this._needsAnchors())); }
@@ -552,7 +573,9 @@ class PitterPatterEdit extends LitElement {
   _basic() { return this._floorObj() && !(this._floorObj().scale > 0) ? [...BASIC_TOOLS, "measure"] : BASIC_TOOLS; }
 
   _toolRows() {
-    return toolRows(TOOLS.filter(([id]) => !this._hidden(id)).map(([id, label, icon, tip, order]) => ({ id, label, icon, tip, order })), slot("tools"), { admin: this._admin(), basic: this._basic() });
+    // Filtered after, so an add-on's tool can not take the id of one that is only hidden.
+    return toolRows(TOOLS.map(([id, label, icon, tip, order]) => ({ id, label, icon, tip, order })), slot("tools"), { admin: this._admin(), basic: this._basic() })
+      .filter((t) => !this._hidden(t.id));
   }
 
   /** The registered tools this user has; none may take one of the editor's own ids. */
@@ -665,6 +688,7 @@ class PitterPatterEdit extends LitElement {
     if ((tool === "circle") !== (this._tool === "circle")) this._map?.cancelDraft();   // a room's corners are not a round spot's centre
     if (tool !== this._tool && tool !== this._tap?.reg.id) this._tap = null;   // its own tool keeps it
     this._tool = tool;
+    this._map?.setLocks?.({ zone: tool === "select" ? "others" : true });   // only Select drags a room
     this._measure = null;
     if (tool !== "receiver") this._placing = null;
     if (tool !== "select" && mapTool(tool) === "select") this._map.setTool("select");
@@ -1221,7 +1245,11 @@ class PitterPatterEdit extends LitElement {
   }
 
   async _discard() {
-    if (this._dirty && !(await confirmAsync("Discard unsaved changes?", { ok: "Discard", danger: true }))) return;
+    if (this._dirty) {
+      this._leaving = true;   // auto-save waits for the answer
+      const ok = await confirmAsync("Discard unsaved changes?", { ok: "Discard", danger: true }).finally(() => { this._leaving = false; });
+      if (!ok) return;
+    }
     // Reloads too, so Discard after "changed somewhere else" shows the other copy.
     this._dirty = false;
     this._syncDraft(true);

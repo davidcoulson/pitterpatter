@@ -1309,6 +1309,16 @@ export class PitterPatterMap {
     }
     const next = layerHit(false);
     if (next) return next;
+    // The selected polygon's corners first, even under an anchor or a proxy (with nothing selected, those are reached).
+    const sel = edit ? this.selection : null;
+    const item = sel && (sel.kind === "zone" || sel.kind === "subzone") && !this._locked(sel.kind, sel.index) ? (sel.kind === "zone" ? f.zones : f.subzones)?.[sel.index] : null;
+    const pts = item?.cords || [];
+    if (item) {
+      // The nearest corner in reach: a small round spot's corners sit closer together than the reach.
+      let near = -1, best = slop + VERTEX_SIZE / this.view.k;
+      for (let v = 0; v < pts.length; v++) { const d = Math.hypot(pts[v].x - m.x, pts[v].y - m.y); if (d <= best) { best = d; near = v; } }
+      if (near >= 0) return { kind: sel.kind, index: sel.index, id: item.entity_id, vertex: near };
+    }
     if (edit && !this.locks.pin) {
       // Pins first: they sit on corners, where walls and proxies also are,
       // and a pin under a proxy would otherwise be unreachable. The reverse
@@ -1326,24 +1336,11 @@ export class PitterPatterMap {
         if (r.cords && Math.abs(r.cords.x - m.x) <= slop + rs && Math.abs(r.cords.y - m.y) <= slop + rs) return { kind: "receiver", index: i, id: r.entity_id };
       }
     }
-    if (this.mode === "edit") {
-      // Vertices and edge midpoints of the selected polygon first.
-      const sel = this.selection;
-      if (sel && (sel.kind === "zone" || sel.kind === "subzone") && !this._locked(sel.kind, sel.index)) {
-        const list = sel.kind === "zone" ? f.zones : f.subzones;
-        const item = list[sel.index];
-        if (item) {
-          const pts = item.cords || [];
-          // The nearest corner in reach: a small round spot's corners sit closer together than the reach.
-          let near = -1, best = slop + VERTEX_SIZE / this.view.k;
-          for (let v = 0; v < pts.length; v++) { const d = Math.hypot(pts[v].x - m.x, pts[v].y - m.y); if (d <= best) { best = d; near = v; } }
-          if (near >= 0) return { kind: sel.kind, index: sel.index, id: item.entity_id, vertex: near };
-          for (let v = 0; v < pts.length; v++) {
-            const a = pts[v], b = pts[(v + 1) % pts.length];
-            const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-            if (Math.hypot(mid.x - m.x, mid.y - m.y) <= slop + VERTEX_SIZE / this.view.k) return { kind: sel.kind, index: sel.index, id: item.entity_id, edge: v };
-          }
-        }
+    if (item) {
+      for (let v = 0; v < pts.length; v++) {
+        const a = pts[v], b = pts[(v + 1) % pts.length];
+        const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        if (Math.hypot(mid.x - m.x, mid.y - m.y) <= slop + VERTEX_SIZE / this.view.k) return { kind: sel.kind, index: sel.index, id: item.entity_id, edge: v };
       }
     }
     const subs = this.options.subzones && !(edit && this.locks.subzone) ? f.subzones || [] : [];

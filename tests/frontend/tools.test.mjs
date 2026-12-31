@@ -23,10 +23,10 @@ const source = readFileSync(new URL(root + "pitterpatter-edit.js", import.meta.u
 const { PitterPatterEdit, TOOLS, BASIC_TOOLS } = runInNewContext(source.replace(/^import .*;$/gm, "") + "\n({ PitterPatterEdit, TOOLS, BASIC_TOOLS });", {
   LitElement: class { connectedCallback() {} disconnectedCallback() {} }, window: { addEventListener: (name, fn) => { heard[name] = fn; }, removeEventListener() {} },
   roomRows, ROOM_STEPS: [], mapUrlFor: () => null, proxyName: String, uiSwitch: (o) => o, uiColour: (o) => o, uiField: (o) => o, thingHue: () => 0, sameName: () => false, slugTwin: () => null, clearTimeout, answered, css: () => "", sharedStyles: "", widgetStyles: "", mapOverlayStyles: "",
-  planKey: JSON.stringify, customElements: { get: () => true }, performance, setTimeout, setInterval, clearInterval, slot, guarded, drawn: addonsJs.drawn, said, toolRows, mapTool, nothing: "",
+  planKey: JSON.stringify, CustomEvent, customElements: { get: () => true }, performance, setTimeout, setInterval, clearInterval, slot, guarded, drawn: addonsJs.drawn, said, toolRows, mapTool, nothing: "",
   lit: { html: (s, ...v) => ({ s, v }), nothing: "" },
   ui: { uiButton: (o) => o, uiIconButton: (o) => o, uiSelect: (o) => o, uiSwitch: (o) => o, uiField: (o) => o, fmtLen: String, lenUnit: () => "m", toDisplayLen: (v) => v, fromDisplayLen: Number, isImperial: () => false }, html: (s, ...v) => ({ s, v }), uiButton: (o) => o, uiSelect: (o) => o, fmtLen: String,
-  toast: (_el, text) => said_.push(text), confirmAsync: async (text) => { asked.push(text); return true; },
+  toast: (_el, text) => said_.push(text), confirmAsync: async (text) => { asked.push(text); heard.asking?.(); return true; },
 });
 
 beforeEach(() => { globalThis.pitterpatterAddons = { interface: 1, pictures: [], layers: [...layers], tools: [...tools] }; said_.length = 0; asked.length = 0; });
@@ -413,14 +413,38 @@ test("the toolbar is short: No-go and Anchor are Expert's, Scale is up front unt
   assert.equal(el._toolRows().filter((t) => ["nogo", "pin"].includes(t.id)).length, 2);
 });
 
-test("a second floor is offered Anchor until two of its anchors match another floor's", () => {
-  const a = { name: "A", pins: [{ name: "Anchor 1" }, { name: "Anchor 2" }] }, b = { name: "B", pins: [] };
-  const el = editor(b);
-  el._draft.floor.push(a);
+test("a second floor is offered Anchor until the server registers every floor", () => {
+  const el = editor({ name: "B" });
+  el._draft.floor.push({ name: "A" });
   const offered = () => el._toolRows().some((t) => t.id === "pin");
   assert.ok(offered());
-  b.pins = [{ name: "Anchor 1" }, { name: "Anchor 2" }];
+  el._alignment = { floors: { A: { ok: true, pins: 3 }, B: { ok: false, pins: 3 } } };   // each shares names, not two with a registered floor
+  assert.ok(offered());
+  el._alignment.floors.B.ok = true;
   assert.ok(!offered());
+  el._alignment.floors.A.pins = 1;   // a reference nothing can register against
+  assert.ok(offered());
+});
+
+test("only Select drags a room, and Discard holds auto-save while it asks", async () => {
+  const el = editor({ name: "B" }), locks = [];
+  el._map.setLocks = (l) => locks.push(l.zone);
+  el._setTool("receiver");
+  el._setTool("select");
+  assert.deepEqual(locks, [true, "others"]);
+  let held;
+  el._dirty = true;
+  el._syncDraft = () => {};
+  el.dispatchEvent = () => {};
+  heard.asking = () => { held = el._leaving; };
+  await el._discard();
+  delete heard.asking;
+  assert.deepEqual([held, el._leaving], [true, false]);
+});
+
+test("an add-on's tool cannot take the id of a tool that is only hidden", () => {
+  register("tools", { id: "nogo", create: () => ({}) });
+  assert.ok(!editor({ name: "B" })._toolRows().some((t) => t.id === "nogo"));
 });
 
 test("auto-save is on unless it was turned off", () => {

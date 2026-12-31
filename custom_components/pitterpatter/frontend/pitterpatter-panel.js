@@ -616,8 +616,9 @@ class PitterPatterPanel extends LitElement {
 
   /** The first-run checklist, when it takes the map's place: nothing can show on the map yet. */
   _setup() {
-    if ((this._mode && this._mode !== "live") || !this._data || this._skipSetup || this._property) return null;
-    const setup = setupSteps(this._data, this.hass);
+    // Not over an add-on's Live tab; and skipping to the map only holds while there is a map.
+    if ((this._mode && this._mode !== "live") || !this._data || (this._skipSetup && this._data.layout?.floor?.length) || this._property || this._tabs().addon.has("live")) return null;
+    const setup = setupSteps(this._data, this.hass, this._positions?.positions);
     // A set-up installation goes to its map. One that was set up during this visit still has someone to add.
     if (setup.mapped && (setup.someone || !this._inSetup)) return null;
     this._inSetup = true;

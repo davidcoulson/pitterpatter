@@ -31,8 +31,8 @@ the one you pick.
 **Expert** (the switch in Settings) adds the **No-go** and **Anchor** tools,
 a floor's level, elevation, scale in px/m, election bias and mode label, a
 room's mode and timings, and **History**. **Anchor** also shows without it
-while a house with two or more floor plans has a floor with fewer than two
-anchors matching another floor's.
+while a house with two or more floor plans has a floor that does not line up
+with the others yet.
 
 What you select opens at the top of the side panel. The set-once parts -
 adding a floor, and with them alignment and the save history - are folded
