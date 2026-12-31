@@ -92,6 +92,9 @@ def url_of(name: str, published: set[str], fallback: str) -> str:
 
 
 def landing(html: str, published: set[str]) -> str:
+    # Where docs/ is still flat, the symptom table is a section of Getting started.
+    table = url_of("getting-started", published, f"{GITHUB}#readme") + "#when-something-is-off"
+    html = html.replace("{doc:something-is-wrong}", url_of("something-is-wrong", published, table))
     html = re.sub(r"\{doc:([\w-]+)\}", lambda m: url_of(m[1], published, f"{GITHUB}#readme"), html)
     return re.sub(
         r"\{extra:([\w-]+)\}",

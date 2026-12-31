@@ -5,3 +5,4 @@
 .md-typeset h1, .md-typeset h2, .md-typeset h3, .md-header__title { font-family: Fredoka, system-ui, sans-serif; font-weight: 600; }
 .md-typeset h1 { color: var(--md-default-fg-color); }
 .md-typeset img[src$=".svg"] { background: #fff; border-radius: 6px; }
+.md-content .md-typeset a:not(.headerlink, .md-button) { text-decoration: underline; }  /* not colour alone */
