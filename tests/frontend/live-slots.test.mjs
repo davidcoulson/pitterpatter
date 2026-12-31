@@ -610,3 +610,73 @@ test("a map built again when the page is attached a second time gets the marks b
   el._map = null;
   el.disconnectedCallback();
 });
+
+// ---- Expert: any user may switch it on, and it never hands a non-admin a control
+
+/** The panel with no saved Expert setting; `saved` is what Home Assistant holds for this user. */
+function expertPanel({ admin = true, saved = null } = {}) {
+  const el = new (elements.get("sextant-panel"))(), sent = [];
+  el.performUpdate = () => {};
+  el.hass = hass({ user: { is_admin: admin }, callWS: async (m) => { sent.push(m); return m.type === "frontend/get_user_data" ? { value: saved } : {}; } });
+  el._data = { layout: { floor: [{ name: "Ground" }] } };
+  return { el, sent };
+}
+const liveExpert = (el) => el._renderMode().values[0];
+const oldSetting = (value) => { globalThis.localStorage = { getItem: (k) => (k === "sextant.expert" ? value : null), setItem() {}, removeItem() {} }; };
+
+test("a non-admin's Live is simple until they switch Expert on", async () => {
+  const { el, sent } = expertPanel({ admin: false });
+  assert.equal(liveExpert(el), false);
+  assert.match(flat(el.render()), /aria-label="Expert mode"/);
+  el._setExpert(true);
+  assert.equal(liveExpert(el), true);
+  assert.match(flat(el.render()), /Expert ×/);
+  assert.deepEqual(sent.at(-1), { type: "frontend/set_user_data", key: "sextant.expert", value: true });
+});
+
+test("Expert is loaded per user; the old browser setting counts for administrators only", async (t) => {
+  t.after(() => { delete globalThis.localStorage; });
+  for (const [admin, saved, old, want] of [[false, true, "0", true], [false, null, "1", false], [true, null, "1", true], [true, false, "1", false]]) {
+    oldSetting(old);
+    const { el } = expertPanel({ admin, saved });
+    await el._loadExpert();
+    assert.equal(el._expert, want, JSON.stringify({ admin, saved, old }));
+  }
+});
+
+test("a click made before the saved Expert setting arrives wins", async () => {
+  const { el } = expertPanel({ saved: false });
+  const loading = el._loadExpert();
+  el._setExpert(true);
+  await loading;
+  assert.equal(el._expert, true);
+});
+
+/** A thing's Live card and its row in the list, as text. */
+function thingCard({ admin, expert, age = 0 }) {
+  const el = live({ admin, selected: "phone", row: { updated: Date.now() / 1000 - age, radii: [] }, layout: {} });
+  el.expert = expert;
+  el._links = [];
+  return flat(el.render()) + flat(el._renderQuick(el.positions.positions[0]));
+}
+
+test("a non-admin gets no control the server refuses, Expert on or off", () => {
+  for (const expert of [false, true]) {
+    for (const age of [0, 600, 100_000]) {
+      const said = thingCard({ admin: false, expert, age });
+      const why = `expert ${expert}, ${age} s`;
+      assert.doesNotMatch(said, /mdi:map-marker-check|mdi:delete-outline|mdi:fire|type="range"|Trails/, why);
+      // the sand timer is also the avatar's "not heard" badge: only the card's button counts
+      assert.doesNotMatch(said.match(/<span class="iconbar">.*?<\/h4>/)[0], /mdi:timer-sand/, why);
+    }
+  }
+});
+
+test("an administrator keeps them, with the estimator slider behind Expert", () => {
+  const simple = thingCard({ admin: true, expert: false }), expert = thingCard({ admin: true, expert: true });
+  assert.match(simple, /mdi:map-marker-check/);
+  assert.match(simple, /mdi:fire/);
+  assert.match(simple, /Trails/);
+  assert.doesNotMatch(simple, /type="range"/);
+  assert.match(expert, /type="range"/);
+});

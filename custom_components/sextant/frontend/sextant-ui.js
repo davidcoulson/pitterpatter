@@ -305,9 +305,16 @@ export function uiSwitch({ label, checked, onChange, disabled = false }) {
  * permanent button each. `items` are {label, onClick, icon?, title?, danger?,
  * disabled?} or {divider: true}. Built on <details> so it opens, closes and
  * takes focus without a click-outside listener. */
-/** Expert mode: the solver's own knobs and read-outs, which most installs never need. Kept per browser. */
-export function expertMode() { try { return localStorage.getItem("sextant.expert") === "1"; } catch { return false; } }
-export function setExpertMode(on) { try { localStorage.setItem("sextant.expert", on ? "1" : "0"); } catch { /* private mode */ } }
+/** Expert mode: more detail, which any user may switch on and which never adds a control they may not use.
+ * Kept per Home Assistant user. */
+export async function savedExpert(hass) {
+  try {
+    const { value } = await hass.callWS({ type: "frontend/get_user_data", key: "sextant.expert" });
+    if (typeof value === "boolean") return value;
+    // It used to be kept in the browser, and only administrators had the switch.
+    return hass.user?.is_admin !== false && localStorage.getItem("sextant.expert") === "1";
+  } catch { return false; }
+}
 
 export function uiMenu({ items, label = "More actions", icon = "mdi:dots-vertical" }) {
   // Opening one menu closes the others beside it, so two never overlap.

@@ -4,7 +4,7 @@
 
 ![The Tuning page: every setting grouped by what it affects](../img/screenshots/sextant-tuning.png)
 
-The Tuning page is part of **Expert mode**: tick **Expert mode** at the right of the Setup bar to show it. The setting is kept per browser. Expert mode also shows the diagnostics under Proxies, the signal-link, range-circle and fingerprint layers and the Confidence and In the solve read-outs on Live, a floor's election bias, a proxy's Correction ×, a spot's Entry share, and a thing's routine pull, ref trim and positioning. With it off those stay at whatever they were set to and keep working; only the controls are hidden.
+The Tuning page is part of **Expert mode**: switch on **Expert** in the header to show it. The setting is kept for your Home Assistant user. Anyone can switch it on, but the Tuning page and every control that changes something stay with administrators. Expert mode also shows the diagnostics under Proxies, the signal-link, range-circle and fingerprint layers and the Confidence and In the solve read-outs and the estimator slider on Live, a floor's election bias, a proxy's Correction ×, a spot's Entry share, and a thing's routine pull, ref trim and positioning. With it off those stay at whatever they were set to and keep working; only the controls are hidden.
 
 The knobs are folded by group, each heading saying how many you have changed; the filter opens whatever it matches. Clearing the position history is under **History** at the bottom. The stability figures and accuracy are on the Lab page of the add-on [Sextant: Lab](https://github.com/davidcoulson/sextant-lab).
 
