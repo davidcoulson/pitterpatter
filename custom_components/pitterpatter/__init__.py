@@ -10647,7 +10647,8 @@ async def async_setup(hass, config):
         _LOGGER.info("Initializing PitterPatter...")
 
         if "pitterpatter_views_registered" not in hass.data:
-            hass.http.register_view(PitterPatterFrontendView())
+            if "pitterpatter_frontend_view" not in hass.data:   # _load_page_modules may have been first
+                hass.http.register_view(PitterPatterFrontendView())
             hass.http.register_view(PitterPatterMapImageView())
             hass.http.register_view(PitterPatterSaveAPIText())
             hass.http.register_view(PitterPatterUploadThingIconAPI())
@@ -10726,7 +10727,7 @@ async def async_setup(hass, config):
                     # restarts, so after reload_code that URL would not change and a service worker keeps the old panel.
                     module_url=f"/pitterpatter/v/{_CODE_VERSION}/pitterpatter-panel.js",
                     sidebar_title="PitterPatter",
-                    sidebar_icon="mdi:compass-rose",
+                    sidebar_icon="pitterpatter:paw",
                     require_admin=False,
                     embed_iframe=False,
                 )
@@ -10962,12 +10963,17 @@ async def _check_addon(hass, addon: str, started: bool = False) -> None:
         _LOGGER.exception("Could not check whether %s is running", addon)
 
 
-def _load_feedback_card(hass, entry) -> None:
-    """Have the frontend load the feedback card with every page, as the add-ons do theirs: a dashboard then needs no
-    resource for it, in YAML either. An open page has it from its next load on."""
-    module = f"/pitterpatter/v/{_CODE_VERSION}/pitterpatter-feedback-card.js"
-    add_extra_js_url(hass, module)
-    entry.async_on_unload(lambda: remove_extra_js_url(hass, module))
+def _load_page_modules(hass, entry) -> None:
+    """Have the frontend load the sidebar's icon set and the feedback card with every page, as the add-ons do theirs:
+    a dashboard then needs no resource for the card, in YAML either. An open page has them from its next load on."""
+    # The route first: at a start the other views wait for Home Assistant, and a browser keeps a module's 404.
+    if not {"pitterpatter_views_registered", "pitterpatter_frontend_view"} & hass.data.keys():
+        hass.http.register_view(PitterPatterFrontendView())
+        hass.data["pitterpatter_frontend_view"] = True
+    for name in ("pitterpatter-icons.js", "pitterpatter-feedback-card.js"):
+        module = f"/pitterpatter/v/{_CODE_VERSION}/{name}"
+        add_extra_js_url(hass, module)
+        entry.async_on_unload(lambda module=module: remove_extra_js_url(hass, module))
 
 
 async def async_setup_entry(hass, entry):
@@ -11026,7 +11032,7 @@ async def _set_up_entry(hass, entry):
             else:
                 hass.config_entries.async_schedule_reload(entry.entry_id)
 
-    _load_feedback_card(hass, entry)
+    _load_page_modules(hass, entry)
     # Before the platforms: the sensor platform asks what the add-ons own, and must hear of one removed after that.
     entry.async_on_unload(async_dispatcher_connect(hass, config_entries.SIGNAL_CONFIG_ENTRY_CHANGED, _on_entry_change))
     # (the sensor platform removes legacy duplicated-name entities as it sets up)

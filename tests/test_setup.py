@@ -98,7 +98,11 @@ def test_setup_and_unload_round_trip(tmp_path, monkeypatch):
 
     monkeypatch.setattr(pitterpatter.panel_custom, "async_register_panel", register_panel)
     loaded = []   # what every page of the frontend loads
-    monkeypatch.setattr(pitterpatter, "add_extra_js_url", lambda _hass, url: loaded.append(url))
+    def add_url(_hass, url):
+        assert "PitterPatterFrontendView" in {v.__class__.__name__ for v in hass.http.views}, "a page would get a 404"
+        loaded.append(url)
+
+    monkeypatch.setattr(pitterpatter, "add_extra_js_url", add_url)
     monkeypatch.setattr(pitterpatter, "remove_extra_js_url", lambda _hass, url: loaded.remove(url))
     # A layout saved before start must be what the loop sees after it.
     hass.data["pitterpatter"] = {}
@@ -118,8 +122,8 @@ def test_setup_and_unload_round_trip(tmp_path, monkeypatch):
     # The version on disk, not the one Home Assistant cached at start (the stub says 9.9.9-test).
     assert captured["module_url"] == f"/pitterpatter/v/{pitterpatter._CODE_VERSION}/pitterpatter-panel.js"
     assert ws.RUNNING_VERSION == pitterpatter._CODE_VERSION
-    assert loaded == [f"/pitterpatter/v/{pitterpatter._CODE_VERSION}/pitterpatter-feedback-card.js"], "the feedback card needs no dashboard resource"
-    assert (pitterpatter.FRONTEND_PATH / loaded[0].rsplit("/", 1)[1]).is_file()
+    assert loaded == [f"/pitterpatter/v/{pitterpatter._CODE_VERSION}/pitterpatter-{name}.js" for name in ("icons", "feedback-card")], "no dashboard resource needed"
+    assert all((pitterpatter.FRONTEND_PATH / url.rsplit("/", 1)[1]).is_file() for url in loaded)
     assert st.get_layout(hass)["floor"][0]["name"] == "F"
     assert hass.data["pitterpatter_update_task"] is hass.tasks[-1] and not hass.tasks[-1].cancelled
     assert "homeassistant_stop" in hass.bus.listeners
@@ -132,9 +136,9 @@ def test_setup_and_unload_round_trip(tmp_path, monkeypatch):
 
     hass.data["pitterpatter_trackers"], hass.data["pitterpatter_tracker_add"] = {"jack": object()}, object()   # as the tracker platform leaves them
     assert run(pitterpatter.async_unload_entry(hass, entry)) is True
-    assert entry.unloaded == [["sensor", "binary_sensor", "switch", "device_tracker", "button"]] and len(entry.on_unload) == 6   # the feedback card's module, options, config entry changes, Bermuda reload, Home Assistant started and Marketplace repair listeners
+    assert entry.unloaded == [["sensor", "binary_sensor", "switch", "device_tracker", "button"]] and len(entry.on_unload) == 7   # the icon set's and the feedback card's modules, options, config entry changes, Bermuda reload, Home Assistant started and Marketplace repair listeners
     assert hass.tasks[-1].cancelled
-    for undo in entry.on_unload[:1]:
+    for undo in entry.on_unload[:2]:
         undo()
     assert loaded == []
     for key in ("pitterpatter_initialized", "pitterpatter_sensors", "pitterpatter_add_entities", "pitterpatter_update_task",
