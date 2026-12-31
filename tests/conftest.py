@@ -1,10 +1,10 @@
-"""Test bootstrap: stub the Home Assistant runtime so the real `sextant` package
+"""Test bootstrap: stub the Home Assistant runtime so the real `pitterpatter` package
 imports without a full HA install.
 
-The Sextant backend pulls in a handful of `homeassistant.*` modules (plus
+The PitterPatter backend pulls in a handful of `homeassistant.*` modules (plus
 aiohttp, voluptuous, watchdog) purely for type/registration plumbing that the
 unit tests never exercise. We install lightweight fakes for those in
-`sys.modules` BEFORE anything imports `sextant`, then let the genuinely numeric
+`sys.modules` BEFORE anything imports `pitterpatter`, then let the genuinely numeric
 dependencies (numpy, scipy, shapely) load for real — the positioning and
 geometry maths under test run against the actual libraries.
 """
@@ -22,7 +22,7 @@ import pytest
 
 def _translated_error():
     """HomeAssistantError that renders a bare translation_key from en.json, as Home Assistant does."""
-    messages = json.loads((Path(__file__).parent.parent / "custom_components/sextant/translations/en.json").read_text())["exceptions"]
+    messages = json.loads((Path(__file__).parent.parent / "custom_components/pitterpatter/translations/en.json").read_text())["exceptions"]
 
     class HomeAssistantError(Exception):
         def __init__(self, *args, translation_domain=None, translation_key=None, translation_placeholders=None):
@@ -107,7 +107,7 @@ def _json_response(data=None, status=200):
 
 
 class FakeEntityEntry:
-    def __init__(self, entity_id, platform="sextant", unique_id=None, device_id=None):
+    def __init__(self, entity_id, platform="pitterpatter", unique_id=None, device_id=None):
         self.entity_id = entity_id
         self.domain = entity_id.split(".")[0]
         self.platform = platform
@@ -122,7 +122,7 @@ class FakeEntityRegistry:
         self.entities = {}
         self.states = {}   # entity id -> its state's attributes, for a test that loads and unloads entities
 
-    def add(self, entity_id, platform="sextant", unique_id=None, device_id=None):
+    def add(self, entity_id, platform="pitterpatter", unique_id=None, device_id=None):
         self.entities[entity_id] = FakeEntityEntry(entity_id, platform, unique_id, device_id)
         return self.entities[entity_id]
 
@@ -132,7 +132,8 @@ class FakeEntityRegistry:
     def async_remove(self, entity_id):
         self.entities.pop(entity_id, None)
 
-    def async_update_entity(self, entity_id, new_unique_id=None, new_entity_id=None, **_kw):
+    def async_update_entity(self, entity_id, new_unique_id=None, new_entity_id=None, **changes):
+        vars(self.entities[entity_id]).update(changes)
         # Taken by an entry, or by a state without one: Home Assistant refuses either.
         if new_entity_id and new_entity_id != entity_id and (new_entity_id in self.entities or new_entity_id in self.states):
             raise ValueError("Entity with this ID is already registered")
@@ -151,12 +152,13 @@ class FakeEntityRegistry:
         return next((e.entity_id for e in self.entities.values() if e.entity_id.startswith(f"{domain}.")
                      and (e.platform, e.unique_id) == (platform, unique_id)), None)
 
-    def async_update_entity_platform(self, entity_id, new_platform, *, new_config_entry_id):
+    def async_update_entity_platform(self, entity_id, new_platform, *, new_config_entry_id, new_unique_id=None):
         # A removed entity's state stays as "restored" while its registry entry is there; any other is a loaded one's.
         if not self.states.get(entity_id, {"restored": True}).get("restored"):
             raise ValueError("Only entities that haven't been loaded can be migrated")
         entry = self.entities[entity_id]
         entry.platform, entry.config_entry_id = new_platform, new_config_entry_id
+        entry.unique_id = new_unique_id or entry.unique_id
         return entry
 
 
@@ -389,7 +391,8 @@ def _install_homeassistant_stubs():
         pass
 
     import enum
-    _module("homeassistant.config_entries", ConfigFlow=_FakeConfigFlow, OptionsFlow=_FakeOptionsFlow,
+    _module("homeassistant.config_entries", ConfigFlow=_FakeConfigFlow, OptionsFlow=_FakeOptionsFlow, SOURCE_IMPORT="import",
+            ConfigEntryDisabler=enum.Enum("ConfigEntryDisabler", "USER"),
             AbortFlow=_AbortFlow, HANDLERS={}, ConfigEntryState=enum.Enum(
                 "ConfigEntryState", "LOADED NOT_LOADED SETUP_ERROR SETUP_RETRY FAILED_UNLOAD MIGRATION_ERROR SETUP_IN_PROGRESS UNLOAD_IN_PROGRESS"),
             ConfigEntryChange=enum.Enum("ConfigEntryChange", "ADDED REMOVED UPDATED"), SIGNAL_CONFIG_ENTRY_CHANGED="config_entry_changed")
@@ -414,7 +417,7 @@ def _install_homeassistant_stubs():
 
 
 _install_homeassistant_stubs()
-# custom_components/ on the path so `import sextant` resolves to the integration.
+# custom_components/ on the path so `import pitterpatter` resolves to the integration.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "custom_components"))
 
 
@@ -461,7 +464,7 @@ def layout_lock(monkeypatch):
     """A layout lock of the test's own: asyncio ties one that was waited for to that test's event loop."""
     import asyncio  # noqa: PLC0415
 
-    from sextant import api, calibration, storage  # noqa: PLC0415
+    from pitterpatter import api, calibration, storage  # noqa: PLC0415
 
     lock = asyncio.Lock()
     for module in (storage, calibration, api):

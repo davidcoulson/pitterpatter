@@ -1,4 +1,4 @@
-"""Adjust rooms / adjust spots: pure geometry (sextant.zone_adjust).
+"""Adjust rooms / adjust spots: pure geometry (pitterpatter.zone_adjust).
 
 Squares rooms that are nearly rectangles, closes small gaps into shared walls,
 leaves real gaps and L-shapes alone, removes overlaps, clamps spots into their
@@ -6,8 +6,8 @@ room. Coordinates are the panel's 2000 px space; the default tolerance is 22 px.
 """
 from shapely.geometry import Polygon
 
-import sextant  # noqa: F401
-from sextant import zone_adjust as za
+import pitterpatter  # noqa: F401
+from pitterpatter import zone_adjust as za
 
 
 def _rect(x0, y0, x1, y1, name):

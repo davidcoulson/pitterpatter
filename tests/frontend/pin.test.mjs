@@ -1,7 +1,7 @@
-// Corner snapping for alignment pins (sextant-map.js snapToVertex). Run: node --test tests/frontend
+// Corner snapping for alignment pins (pitterpatter-map.js snapToVertex). Run: node --test tests/frontend
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { snapToVertex } from "../../custom_components/sextant/frontend/sextant-map.js";
+import { snapToVertex } from "../../custom_components/pitterpatter/frontend/pitterpatter-map.js";
 
 const rect = (x0, y0, x1, y1) => ({ cords: [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }] });
 const rooms = [rect(0, 0, 400, 300), rect(400, 0, 800, 300)];
@@ -27,7 +27,7 @@ test("a floor with no rooms, or rooms with no points, snaps to nothing", () => {
 });
 
 // --- ghosts (staleness) and the short age label -------------------------------------
-import { staleness, shortAge } from "../../custom_components/sextant/frontend/sextant-map.js";
+import { staleness, shortAge } from "../../custom_components/pitterpatter/frontend/pitterpatter-map.js";
 
 test("a thing is a ghost only once it has gone unheard longer than the threshold", () => {
   const now = 10_000;
@@ -42,7 +42,7 @@ test("ages read as the shortest honest phrase", () => {
   assert.deepEqual([45, 180, 7300, 200000].map(shortAge), ["45s", "3m", "2h", "2d"]);
 });
 
-import { dotLabel } from "../../custom_components/sextant/frontend/sextant-map.js";
+import { dotLabel } from "../../custom_components/pitterpatter/frontend/pitterpatter-map.js";
 
 test("a dot's label says how long it has been there, in its spot if it has one", () => {
   const now = 10_000;
@@ -56,7 +56,7 @@ test("a dot's label says how long it has been there, in its spot if it has one",
 });
 
 // --- right-angle snapping and squaring -----------------------------------------------
-import { snapCorner, squareUp, ORTHO_SNAP_DEG } from "../../custom_components/sextant/frontend/sextant-map.js";
+import { snapCorner, squareUp, ORTHO_SNAP_DEG } from "../../custom_components/pitterpatter/frontend/pitterpatter-map.js";
 
 test("a corner near a straight edge snaps onto it; a real diagonal does not", () => {
   const prev = { x: 0, y: 0 };

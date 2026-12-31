@@ -2,10 +2,10 @@
 
 from shapely.geometry import Polygon
 
-import sextant
-from sextant import history as H
-from sextant import registration
-from sextant import truth
+import pitterpatter
+from pitterpatter import history as H
+from pitterpatter import registration
+from pitterpatter import truth
 
 
 def test_a_silence_ending_on_another_floor_is_a_dropout():
@@ -49,7 +49,7 @@ def test_mac_suffix_match_is_not_overwritten_by_the_token_search():
     layout = {"floor": [{"name": "F", "receivers": [
         {"entity_id": "sewing_room_rrn00_01021c_aa_bb_cc_01_02_1e", "cords": {"x": 0, "y": 0}},
     ]}]}
-    sextant._resolve_receiver_addresses(layout, directory)
+    pitterpatter._resolve_receiver_addresses(layout, directory)
     assert layout["floor"][0]["receivers"][0].get("address") == "aa:bb:cc:01:02:1e"
 
 
@@ -60,8 +60,8 @@ def test_zone_membership_vectorised_matches_the_plain_walk():
         ("n", Polygon([(0, 10), (20, 10), (20, 20), (0, 20)]), 1, True),
     ]
     samples = [(5, 5, 1.0), (15, 5, 2.0), (10, 5, 1.0), (25, 5, 1.0), (5, 15, 3.0)]
-    fast = sextant._zone_membership(sextant._FloorZones(tuples), samples)
-    plain = sextant._zone_membership(list(tuples), samples)
+    fast = pitterpatter._zone_membership(pitterpatter._FloorZones(tuples), samples)
+    plain = pitterpatter._zone_membership(list(tuples), samples)
     assert fast == plain
 
 

@@ -1,13 +1,13 @@
-"""A tag's battery level from its adverts (sextant.tag_battery) and its sensor."""
+"""A tag's battery level from its adverts (pitterpatter.tag_battery) and its sensor."""
 import os
 import sys
 
 import pytest
 from types import SimpleNamespace as NS
 
-import sextant  # noqa: F401
-from sextant import sensor as sensor_mod
-from sextant import tag_battery as tb
+import pitterpatter  # noqa: F401
+from pitterpatter import sensor as sensor_mod
+from pitterpatter import tag_battery as tb
 
 HOLY = "0000180a-0000-1000-8000-00805f9b34fb"
 
@@ -216,7 +216,7 @@ def test_a_two_byte_minor_gives_the_battery_and_the_slot(monkeypatch):
     assert tb.levels_now(None, devices) == {"nrf": 79}
     shake = tb.beacons_now(None, devices, now_mono=100.0)["nrf"]
     assert shake == {"minors": {"76": 0x4F02}, "age": 1.0, "seen": [2], "slots": [[10770, 2]], "holy": True}
-    assert sextant._activity(sextant._engine, "nrf", shake) == "shake"
+    assert pitterpatter._activity(pitterpatter._engine, "nrf", shake) == "shake"
     # The same bytes from a tag with another UUID say nothing.
     infos[tag].manufacturer_data = {76: frame(0x4F02, uuid="decafbadfeedfacef00dda36ee887bda")}
     assert tb.levels_now(None, devices) == {}
@@ -275,15 +275,15 @@ def test_a_collar_no_longer_tracked_stops_being_heard(monkeypatch):
 
 def test_the_sensor_is_made_once_then_updated(monkeypatch):
     added, written = [], []
-    hass = NS(data={"sextant_sensors": {}, "sextant_add_entities": added.extend})
+    hass = NS(data={"pitterpatter_sensors": {}, "pitterpatter_add_entities": added.extend})
     monkeypatch.setattr(sensor_mod, "find_bermuda_via_device", lambda h, t: None)
-    import sextant as pkg
-    monkeypatch.setattr(pkg, "update_sextant_sensor_state", lambda h, eid, state: written.append((eid, state)))
+    import pitterpatter as pkg
+    monkeypatch.setattr(pkg, "update_pitterpatter_sensor_state", lambda h, eid, state: written.append((eid, state)))
     sensor_mod.publish_tag_batteries(hass, {"leela": 90})
     (s,) = added
-    assert s.entity_id == "sensor.leela_sextant_battery" and s.native_value == 90 and s._updated
+    assert s.entity_id == "sensor.leela_pitterpatter_battery" and s.native_value == 90 and s._updated
     assert sensor_mod.thing_of_unique_id(s.unique_id) == "leela"
     sensor_mod.publish_tag_batteries(hass, {"leela": 85})
-    assert len(added) == 1 and written == [("sensor.leela_sextant_battery", 85)]
+    assert len(added) == 1 and written == [("sensor.leela_pitterpatter_battery", 85)]
     s._state = "unknown"
     assert s.native_value is None

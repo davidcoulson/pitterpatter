@@ -10,7 +10,7 @@ import json
 import pytest
 from pathlib import Path
 
-import sextant.storage as st
+import pitterpatter.storage as st
 from conftest import make_hass
 
 
@@ -19,15 +19,15 @@ def run(coro):
 
 
 def _legacy_layout(hass):
-    d = Path(hass.config.path("www", "sextant_maps"))
+    d = Path(hass.config.path("www", "pitterpatter_maps"))
     d.mkdir(parents=True, exist_ok=True)
     return d / "bpsdata.txt"
 
 
 def _legacy_calib(hass):
-    d = Path(hass.config.path("www", "sextant_maps"))
+    d = Path(hass.config.path("www", "pitterpatter_maps"))
     d.mkdir(parents=True, exist_ok=True)
-    return d / "sextant_calibration_state.json"
+    return d / "pitterpatter_calibration_state.json"
 
 
 # --- fresh install ----------------------------------------------------------
@@ -96,7 +96,7 @@ def test_save_is_immediate_and_never_truncates(tmp_path):
     run(st.save_layout(hass, {"floor": []}))
     # async_save (atomic), never the debounced async_delay_save.
     assert hass._store_delay_saves == []
-    assert [k for k, _ in hass._store_saves] == ["sextant"]
+    assert [k for k, _ in hass._store_saves] == ["pitterpatter"]
     # The store is only ever handed a complete object — never "" — so the old
     # truncate-then-write 0-byte path (issue #104) cannot recur.
     assert all(isinstance(v, (dict, list)) for _, v in hass._store_saves)
@@ -117,7 +117,7 @@ def test_calib_state_migrates_and_removes_legacy(tmp_path):
     legacy = _legacy_calib(hass)
     legacy.write_text('{"results": {"F": 2}}')
     run(st.migrate_legacy(hass))
-    assert hass._store_backing["sextant_calibration_state"] == {"results": {"F": 2}}   # Sextant: Calibration's now
+    assert hass._store_backing["pitterpatter_calibration_state"] == {"results": {"F": 2}}   # PitterPatter: Calibration's now
     assert not legacy.exists()
 
 
@@ -126,7 +126,7 @@ def test_corrupt_store_starts_empty_not_crash(tmp_path):
     # A corrupt/unreadable .storage file must degrade (start empty), not abort
     # setup the way an unguarded Store.async_load() would.
     hass = make_hass(tmp_path)
-    hass._store_raise_on_load = {"sextant", "sextant_calibration_state"}
+    hass._store_raise_on_load = {"pitterpatter", "pitterpatter_calibration_state"}
     _legacy_layout(hass).write_text('{"floor":[{"name":"Home"}]}')
     run(st.migrate_legacy(hass))                 # must not raise
     run(st.load_layout(hass))                  # must not raise
@@ -169,29 +169,29 @@ def test_migrate_from_bps_copies_everything(tmp_path):
     run(st.load_layout(hass))
 
     assert st.get_layout(hass) == layout
-    assert hass._store_backing["sextant_calibration_state"] == {"auto_enabled": True}
-    assert (Path(hass.config.path("sextant_maps")) / "ground.png").read_bytes() == b"png"
-    assert (Path(hass.config.path(".storage", "sextant_history")) / "primrose.jsonl").exists()
+    assert hass._store_backing["pitterpatter_calibration_state"] == {"auto_enabled": True}
+    assert (Path(hass.config.path("pitterpatter_maps")) / "ground.png").read_bytes() == b"png"
+    assert (Path(hass.config.path(".storage", "pitterpatter_history")) / "primrose.jsonl").exists()
     # Copied, never moved: a rollback to bps must still find its data.
     assert hass._store_backing["bps"] == layout
     assert (maps / "ground.png").exists() and (hist / "primrose.jsonl").exists()
 
 
-def test_migrate_from_bps_never_overwrites_sextant_data(tmp_path):
+def test_migrate_from_bps_never_overwrites_pitterpatter_data(tmp_path):
     hass = make_hass(tmp_path)
-    hass._store_backing["sextant"] = {"floor": [{"name": "New"}]}
+    hass._store_backing["pitterpatter"] = {"floor": [{"name": "New"}]}
     hass._store_backing["bps"] = {"floor": [{"name": "Old"}]}
     _bps_dirs(hass)
-    new_maps = Path(hass.config.path("sextant_maps"))
+    new_maps = Path(hass.config.path("pitterpatter_maps"))
     new_maps.mkdir(parents=True)
     (new_maps / "keep.png").write_bytes(b"keep")
 
     run(st.migrate_from_bps(hass))
 
-    assert hass._store_backing["sextant"] == {"floor": [{"name": "New"}]}
+    assert hass._store_backing["pitterpatter"] == {"floor": [{"name": "New"}]}
     assert sorted(p.name for p in new_maps.iterdir()) == ["keep.png"]
-    # The history dir had no sextant copy yet, so that one is still filled in.
-    assert (Path(hass.config.path(".storage", "sextant_history")) / "primrose.jsonl").exists()
+    # The history dir had no pitterpatter copy yet, so that one is still filled in.
+    assert (Path(hass.config.path(".storage", "pitterpatter_history")) / "primrose.jsonl").exists()
 
 
 def test_migrate_from_bps_is_a_noop_on_a_fresh_install(tmp_path):
@@ -199,8 +199,8 @@ def test_migrate_from_bps_is_a_noop_on_a_fresh_install(tmp_path):
     run(st.migrate_from_bps(hass))
     run(st.load_layout(hass))
     assert st.get_layout(hass) == []
-    assert "sextant_calibration_state" not in hass._store_backing
-    assert not Path(hass.config.path("sextant_maps")).exists()
+    assert "pitterpatter_calibration_state" not in hass._store_backing
+    assert not Path(hass.config.path("pitterpatter_maps")).exists()
 
 
 def test_migrate_from_bps_survives_a_corrupt_old_store(tmp_path):
@@ -208,29 +208,29 @@ def test_migrate_from_bps_survives_a_corrupt_old_store(tmp_path):
     hass._store_raise_on_load.add("bps")
     hass._store_backing["bps_calibration_state"] = {"auto_enabled": False}
     run(st.migrate_from_bps(hass))          # must not raise
-    assert "sextant" not in hass._store_backing
-    assert hass._store_backing["sextant_calibration_state"] == {"auto_enabled": False}
+    assert "pitterpatter" not in hass._store_backing
+    assert hass._store_backing["pitterpatter_calibration_state"] == {"auto_enabled": False}
 
 
 def test_migrate_from_bps_fills_a_target_dir_setup_already_created(tmp_path):
     hass = make_hass(tmp_path)
     _bps_dirs(hass)
-    Path(hass.config.path("sextant_maps")).mkdir(parents=True)     # empty, as setup leaves it
-    Path(hass.config.path(".storage", "sextant_history")).mkdir(parents=True)
+    Path(hass.config.path("pitterpatter_maps")).mkdir(parents=True)     # empty, as setup leaves it
+    Path(hass.config.path(".storage", "pitterpatter_history")).mkdir(parents=True)
     run(st.migrate_from_bps(hass))
-    assert (Path(hass.config.path("sextant_maps")) / "ground.png").exists()
-    assert (Path(hass.config.path(".storage", "sextant_history")) / "primrose.jsonl").exists()
+    assert (Path(hass.config.path("pitterpatter_maps")) / "ground.png").exists()
+    assert (Path(hass.config.path(".storage", "pitterpatter_history")) / "primrose.jsonl").exists()
 
 
 def test_maps_move_out_of_www_and_stay_out(tmp_path):
-    """3.11.11: floor plans left www/ (public at /local/) for config/sextant_maps."""
+    """3.11.11: floor plans left www/ (public at /local/) for config/pitterpatter_maps."""
     hass = make_hass(tmp_path)
-    old = Path(hass.config.path("www", "sextant_maps"))
+    old = Path(hass.config.path("www", "pitterpatter_maps"))
     old.mkdir(parents=True)
     (old / "Ground.png").write_bytes(b"old")
     (old / "Loft.jpg").write_bytes(b"loft")
     (old / "notes.txt").write_text("keep me")  # not an image: untouched
-    new = Path(hass.config.path("sextant_maps"))
+    new = Path(hass.config.path("pitterpatter_maps"))
     new.mkdir()
     (new / "Ground.png").write_bytes(b"new")  # already migrated copy wins
 
@@ -249,24 +249,24 @@ def test_maps_move_out_of_www_and_stay_out(tmp_path):
 
 def test_logs_move_into_cache_which_backups_skip(tmp_path):
     hass = make_hass(tmp_path)
-    old = Path(hass.config.path("sextant_election_log"))
+    old = Path(hass.config.path("pitterpatter_election_log"))
     old.mkdir()
     (old / "2026-12-30T12Z.jsonl.gz").write_bytes(b"x")
-    Path(hass.config.path("sextant_person_log")).mkdir()
-    kept = Path(hass.config.path(".cache", "sextant", "sextant_person_log"))
+    Path(hass.config.path("pitterpatter_person_log")).mkdir()
+    kept = Path(hass.config.path(".cache", "pitterpatter", "pitterpatter_person_log"))
     kept.mkdir(parents=True)   # already moved: the new one wins, the old one stays
 
     run(st.migrate_logs_into_cache(hass))
-    assert (Path(hass.config.path(".cache", "sextant", "sextant_election_log")) / "2026-12-30T12Z.jsonl.gz").exists()
+    assert (Path(hass.config.path(".cache", "pitterpatter", "pitterpatter_election_log")) / "2026-12-30T12Z.jsonl.gz").exists()
     assert not old.exists()
-    assert Path(hass.config.path("sextant_person_log")).exists() and kept.exists()
+    assert Path(hass.config.path("pitterpatter_person_log")).exists() and kept.exists()
     run(st.migrate_logs_into_cache(hass))   # nothing left to do
 
 
 def test_tracker_keys_are_renamed_to_thing_on_load(tmp_path):
     """An install from before 3.12.0 keeps its names, colours and heights."""
     hass = make_hass(tmp_path)
-    hass._store_backing["sextant"] = {
+    hass._store_backing["pitterpatter"] = {
         "floor": [{"name": "F"}],
         "tracker_names": {"cat": "Meg"},
         "tracker_colors": {"cat": "#ff0000"},
@@ -287,15 +287,15 @@ def test_tracker_keys_are_renamed_to_thing_on_load(tmp_path):
     assert not [k for k in layout if k.startswith("tracker_")]
     assert layout["tuning"] == {"zone_switch_secs": 20} and layout["floor"][0]["name"] == "F"
     # Written back, so the next start has nothing to do.
-    assert "tracker_names" not in hass._store_backing["sextant"]
+    assert "tracker_names" not in hass._store_backing["pitterpatter"]
     assert run(st.load_layout(hass))["thing_names"] == {"cat": "Meg"}
 
 
 def test_thing_keys_are_renamed_at_every_depth_in_the_other_stores(tmp_path):
     """The gains and truth stores carry the old word nested, not on top."""
     hass = make_hass(tmp_path)
-    hass._store_backing["sextant_fingerprint_gains"] = {"learned_gain": 1.1, "tracker_gain": {"cat": 0.9}}
-    hass._store_backing["sextant_truth"] = {"next_id": 2, "marks": [{"id": 1, "samples": [{"tracker_vec": [1, 2]}]}]}
+    hass._store_backing["pitterpatter_fingerprint_gains"] = {"learned_gain": 1.1, "tracker_gain": {"cat": 0.9}}
+    hass._store_backing["pitterpatter_truth"] = {"next_id": 2, "marks": [{"id": 1, "samples": [{"tracker_vec": [1, 2]}]}]}
 
     gains = run(st.load_fp_gains(hass))
     assert gains["thing_gain"] == {"cat": 0.9} and "tracker_gain" not in gains and gains["learned_gain"] == 1.1
@@ -307,7 +307,7 @@ def test_thing_keys_are_renamed_at_every_depth_in_the_other_stores(tmp_path):
 
 def test_rename_leaves_a_new_style_layout_alone(tmp_path):
     hass = make_hass(tmp_path)
-    hass._store_backing["sextant"] = {"floor": [], "thing_names": {"cat": "Meg"}}
+    hass._store_backing["pitterpatter"] = {"floor": [], "thing_names": {"cat": "Meg"}}
     assert run(st.load_layout(hass))["thing_names"] == {"cat": "Meg"}
     assert st.rename_thing_keys({"thing_names": {"a": 1}})[1] == 0
     # An odd shape must not raise.
@@ -335,10 +335,10 @@ def test_a_write_that_did_not_land_raises_before_the_cache_moves(tmp_path):
 
 def test_any_layout_save_drops_a_setting_that_no_longer_exists(tmp_path):
     """Codex review: a map edit saved the layout with the old key in it, so it stayed until a tuning save."""
-    import sextant
+    import pitterpatter
     hass = make_hass(tmp_path)
     run(st.load_layout(hass))
-    assert "zone_cross_secs" in sextant.REMOVED_TUNING
+    assert "zone_cross_secs" in pitterpatter.REMOVED_TUNING
     run(st.save_layout(hass, {"floor": [], "tuning": {"zone_cross_secs": 4, "zone_circle_exit_secs": 45, "zone_switch_secs": 12}}))
     assert st.get_layout(hass)["tuning"] == {"zone_switch_secs": 12}
     run(st.save_layout(hass, {"floor": [], "tuning": {"zone_cross_floor": False}}))

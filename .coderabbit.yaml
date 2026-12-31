@@ -14,7 +14,7 @@ reviews:
     drafts: false
     base_branches: ["main", "feat/.*"]
     ignore_usernames: ["dependabot[bot]"]
-  path_filters: ["!img/**", "!custom_components/sextant/frontend/lit.js", "!**/*.png"]
+  path_filters: ["!img/**", "!custom_components/pitterpatter/frontend/lit.js", "!**/*.png"]
   path_instructions:
     - path: "custom_components/**/*.py"
       instructions: >-
@@ -24,7 +24,7 @@ reviews:
         state when nothing changed, and tasks not tied to the config entry's
         lifetime. Identity keys (IRKs, FindMy keys) and credentials must never
         be logged, put in entity attributes, or returned by diagnostics.
-    - path: "custom_components/sextant/frontend/**/*.js"
+    - path: "custom_components/pitterpatter/frontend/**/*.js"
       instructions: >-
         Lit web components for a Home Assistant panel. Flag work done on every
         hass update that could be cached, missing light/dark theme handling,

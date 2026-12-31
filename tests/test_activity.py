@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from sextant import activity, runtime
+from pitterpatter import activity, runtime
 
 
 def test_old_buckets_are_dropped_after_a_week():

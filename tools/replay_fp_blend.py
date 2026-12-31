@@ -1,13 +1,13 @@
 """Replay every truth mark's samples under different fingerprint blend rules.
 
-The live evaluator (sextant/truth/evaluate) can only sweep the blend weight. This
+The live evaluator (pitterpatter/truth/evaluate) can only sweep the blend weight. This
 re-solves each stored sample once geometrically and once by fingerprint, with the
 integration's own code, then scores any rule for mixing the two against the mark.
 
 Inputs (all captured from a running house):
-  layout.json   the layout as sextant/layout/get returns it
-  truth.json    /config/.storage/sextant_truth
-  gains.json    /config/.storage/sextant_fingerprint_gains
+  layout.json   the layout as pitterpatter/layout/get returns it
+  truth.json    /config/.storage/pitterpatter_truth
+  gains.json    /config/.storage/pitterpatter_fingerprint_gains
   rang*.json    one or more proxy-to-proxy captures: {tx: {rx: [distance_raw, distance, stamp, rssi]}}
                 (bermuda.dump_devices for the proxies' own addresses, adverts reduced to that)
 
@@ -29,8 +29,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "custom_components"), str(ROOT / "tests")]
 import conftest  # noqa: E402,F401  the tests' Home Assistant stand-ins, so the backend imports without HA
-import sextant as core  # noqa: E402
-from sextant import fingerprint, truth as truth_mod  # noqa: E402
+import pitterpatter as core  # noqa: E402
+from pitterpatter import fingerprint, truth as truth_mod  # noqa: E402
 from shapely.geometry import Point, Polygon  # noqa: E402
 
 REF_MAX_AGE = fingerprint.REF_MAX_AGE_SECS

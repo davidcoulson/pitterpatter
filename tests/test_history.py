@@ -12,8 +12,8 @@ import asyncio
 import json
 import os
 
-import sextant
-from sextant import history as H
+import pitterpatter
+from pitterpatter import history as H
 from conftest import make_hass
 
 
@@ -368,7 +368,7 @@ def test_pending_queue_is_bounded():
 
 # The websocket commands + integration wiring
 # --------------------------------------------------------------------------- #
-from sextant import ws as ws_mod
+from pitterpatter import ws as ws_mod
 
 
 class _Conn:
@@ -391,8 +391,8 @@ def _call(handler, hass, **msg):
 
 def seeded_hass(tmp_path, **layout):
     hass = make_hass(tmp_path)
-    hass.data["sextant"] = {"layout": dict(layout)}
-    h = sextant.get_position_history(hass)
+    hass.data["pitterpatter"] = {"layout": dict(layout)}
+    h = pitterpatter.get_position_history(hass)
     import time as _t
     t0 = _t.time() - 300
     for i in range(60):
@@ -431,19 +431,19 @@ def test_reversed_window_is_normalised(tmp_path):
 
 def test_layout_settings_reach_the_recorder(tmp_path):
     hass, h, _ = seeded_hass(tmp_path)
-    hass.data["sextant"]["layout"]["history_max_age"] = 900
+    hass.data["pitterpatter"]["layout"]["history_max_age"] = 900
     _call(ws_mod.ws_history_index, hass)
     assert h.cfg["max_age"] == 900.0
 
 
 def test_clear_forgets_memory_and_disk(tmp_path):
     hass, h, _ = seeded_hass(tmp_path)
-    run(sextant.flush_position_history(hass))
-    assert H.list_day_keys(sextant.history_dir(hass))
+    run(pitterpatter.flush_position_history(hass))
+    assert H.list_day_keys(pitterpatter.history_dir(hass))
     body = _call(ws_mod.ws_history_clear, hass)
     assert body["cleared"] == "*"
     assert h.entities() == []
-    assert H.list_day_keys(sextant.history_dir(hass)) == []
+    assert H.list_day_keys(pitterpatter.history_dir(hass)) == []
 
 
 # --------------------------------------------------------------------------- #
@@ -515,7 +515,7 @@ def test_timeline_window_and_empty_cases():
 
 
 def test_history_hours_from_the_tuning_page_sets_the_window():
-    from sextant import history as hm
+    from pitterpatter import history as hm
     assert hm.history_config({})["max_age"] == hm.DEFAULT_MAX_AGE
     assert hm.history_config({"tuning": {"history_hours": 24}})["max_age"] == 24 * 3600
     assert hm.history_config({"tuning": {"history_hours": 9999}})["max_age"] == hm.MAX_AGE_LIMIT

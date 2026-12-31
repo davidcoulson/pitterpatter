@@ -1,11 +1,11 @@
-"""sensor.<thing>_sextant_nearest_proxy: the closest placed proxy, held against near-ties."""
+"""sensor.<thing>_pitterpatter_nearest_proxy: the closest placed proxy, held against near-ties."""
 import asyncio
 import time
 
 import pytest
 
-import sextant as core
-from sextant import bermuda_source
+import pitterpatter as core
+from pitterpatter import bermuda_source
 from conftest import make_hass
 
 
@@ -14,7 +14,7 @@ def test_nearest_proxy_name_and_hold(monkeypatch):
     directory = {"aa": {"name": "Hall Proxy aa1111"}, "bb": {"name": "Porch Proxy bb2222"}}
     monkeypatch.setattr(bermuda_source, "async_get_scanner_directory", lambda hass: directory)
     monkeypatch.setattr(core, "get_layout", lambda hass: {"floor": []})
-    monkeypatch.setattr(core, "update_sextant_sensor_state", lambda hass, entity, state: said.append((entity, state)))
+    monkeypatch.setattr(core, "update_pitterpatter_sensor_state", lambda hass, entity, state: said.append((entity, state)))
     monkeypatch.setattr(core._engine, "nearest_proxy", {})
     monkeypatch.setattr(core, "_proxy_names", {})
 
@@ -27,7 +27,7 @@ def test_nearest_proxy_name_and_hold(monkeypatch):
         return said[-1][1]
 
     hall, porch = lambda d: ("hall", "aa", d), lambda d: ("porch", "bb", d)
-    assert cycle(hall(2.0)) == "hall" and said[-1][0] == "sensor.cat_sextant_nearest_proxy"   # no names yet
+    assert cycle(hall(2.0)) == "hall" and said[-1][0] == "sensor.cat_pitterpatter_nearest_proxy"   # no names yet
     names()
     assert cycle(hall(2.0), porch(3.0)) == "Hall Proxy aa1111"
     assert cycle(hall(2.0), porch(1.7)) == "Hall Proxy aa1111"     # closer, but not by 20%: held
@@ -45,7 +45,7 @@ def test_nearest_proxy_name_and_hold(monkeypatch):
 def _held(monkeypatch, secs=None):
     """cycle(t, proxy=metres, ...) -> what the sensor says at second t; until= repeats it every 4 s up to then."""
     said = []
-    monkeypatch.setattr(core, "update_sextant_sensor_state", lambda hass, entity, state: said.append(state))
+    monkeypatch.setattr(core, "update_pitterpatter_sensor_state", lambda hass, entity, state: said.append(state))
     for table in ("nearest_proxy", "nearest_proxy_challenge"):
         monkeypatch.setattr(core._engine, table, {})
     monkeypatch.setattr(core, "_proxy_names", {})
@@ -158,11 +158,11 @@ def test_no_hold_at_zero(monkeypatch):
 
 def test_a_thing_gone_quiet_reads_unknown(monkeypatch):
     said = {}
-    monkeypatch.setattr(core, "update_sextant_sensor_state", lambda h, e, s, a=None: said.__setitem__(e, s))
+    monkeypatch.setattr(core, "update_pitterpatter_sensor_state", lambda h, e, s, a=None: said.__setitem__(e, s))
     monkeypatch.setattr(core, "get_layout", lambda h: {"floor": []})
     monkeypatch.setattr(core, "apitricords", [{"ent": "cat", "updated": time.time() - 10_000}])
     monkeypatch.setattr(core._engine, "nearest_proxy", {"cat": ("aa", 0.0)})
     monkeypatch.setattr(core._engine, "nearest_proxy_challenge", {"cat": ("bb", 0.0, 0.0)})
     asyncio.run(core.prune_stale_positions(core._engine, make_hass()))
-    assert said["sensor.cat_sextant_nearest_proxy"] == "unknown" and "cat" not in core._engine.nearest_proxy
+    assert said["sensor.cat_pitterpatter_nearest_proxy"] == "unknown" and "cat" not in core._engine.nearest_proxy
     assert "cat" not in core._engine.nearest_proxy_challenge

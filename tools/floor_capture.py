@@ -1,13 +1,13 @@
 """Capture every thing's per-cycle floor election, for tools/replay_floors.py.
 
-Subscribes to sextant/subscribe the way the panel does and appends one JSON
+Subscribes to pitterpatter/subscribe the way the panel does and appends one JSON
 line per thing per cycle: the elected floor, the smoothed floor odds, each
 floor's candidate (fix, fit confidence, proximity, bias, score, and the
 proxies on that floor that heard the thing with their distances), speed, the
 room and its lock state, and the published position - the same records the
 integration keeps itself when election_log_hours is set on the Tuning page
 (election_log.py). This is the external alternative: nothing to turn on in
-Sextant, a night's worth at a time, from any machine that can reach it.
+PitterPatter, a night's worth at a time, from any machine that can reach it.
 
     python tools/floor_capture.py out.jsonl --hours 30 --host 10.2.3.6:8123 --token-file ~/.ha_token
 
@@ -36,7 +36,7 @@ async def main():
             async with websockets.connect(f"ws://{HOST}/api/websocket", max_size=64*1024*1024) as ws:
                 await ws.recv(); await ws.send(json.dumps({"type": "auth", "access_token": TOKEN}))
                 assert json.loads(await ws.recv())["type"] == "auth_ok"
-                await ws.send(json.dumps({"id": 1, "type": "sextant/subscribe"}))
+                await ws.send(json.dumps({"id": 1, "type": "pitterpatter/subscribe"}))
                 with open(OUT, "a") as fh:
                     while time.time() < deadline:
                         m = json.loads(await asyncio.wait_for(ws.recv(), 120))

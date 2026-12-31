@@ -1,8 +1,8 @@
-// What a save would destroy (sextant-shapes.js). Run: node --test tests/frontend
+// What a save would destroy (pitterpatter-shapes.js). Run: node --test tests/frontend
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { lostShapes, planKey } from "../../custom_components/sextant/frontend/sextant-shapes.js";
-import { polygonCentroid, roundShape } from "../../custom_components/sextant/frontend/sextant-map.js";
+import { lostShapes, planKey } from "../../custom_components/pitterpatter/frontend/pitterpatter-shapes.js";
+import { polygonCentroid, roundShape } from "../../custom_components/pitterpatter/frontend/pitterpatter-map.js";
 
 const pts = (n) => Array.from({ length: n }, (_, i) => ({ x: i, y: i * 2 }));
 const layout = (spots, rooms = []) => ({

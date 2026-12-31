@@ -11,8 +11,8 @@ from pathlib import Path
 
 import pytest
 
-import sextant.snapshots as sn
-import sextant.storage as st
+import pitterpatter.snapshots as sn
+import pitterpatter.storage as st
 from conftest import make_hass
 
 
@@ -45,7 +45,7 @@ def test_a_snapshot_name_round_trips():
 
 @pytest.mark.parametrize("name", [
     "layout.json", "1790000000.json", "v3.json", "", "1790000000-v3.txt",
-    "../sextant", "../../.storage/sextant", "sub/1790000000-v3.json",
+    "../pitterpatter", "../../.storage/pitterpatter", "sub/1790000000-v3.json",
 ])
 def test_anything_that_is_not_one_of_our_names_is_rejected(name):
     assert sn.parse_name(name) is None
@@ -214,7 +214,7 @@ def test_two_saves_in_the_same_second_do_not_collide(tmp_path):
 def test_reading_a_name_that_is_not_ours_is_refused(tmp_path):
     hass = _hass(tmp_path)
     Path(sn.snapshot_dir(hass)).mkdir(parents=True, exist_ok=True)
-    for bad in ("../../.storage/sextant", "sextant", "1790000000-v1.json.bak"):
+    for bad in ("../../.storage/pitterpatter", "pitterpatter", "1790000000-v1.json.bak"):
         with pytest.raises(ValueError):
             run(sn.read(hass, bad))
 

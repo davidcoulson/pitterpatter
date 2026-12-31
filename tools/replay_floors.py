@@ -2,7 +2,7 @@
 """
 Replay every thing's floor election over logged cycles, under other settings.
 
-Sextant's floor election is a pipeline: each contending floor's fit
+PitterPatter's floor election is a pipeline: each contending floor's fit
 confidence is scaled by proximity, biased, folded into smoothed odds, and the
 incumbent only loses to a challenger that leads by a margin for a dwell. The
 knobs are on the Tuning page, and the question is always the same - would a
@@ -10,8 +10,8 @@ different setting have held Robin's phone on her floor overnight without
 freezing the cats on the wrong one. This answers it from cycles that really
 happened rather than from a guess.
 
-Input is the election log Sextant keeps when ``election_log_hours`` is set
-(the ``config/sextant_election_log`` directory, or one of its files) or a
+Input is the election log PitterPatter keeps when ``election_log_hours`` is set
+(the ``config/pitterpatter_election_log`` directory, or one of its files) or a
 capture from tools/floor_capture.py: one JSON object per thing per cycle with
 the elected ``floor``, the smoothed ``floors`` and the ``floor_cands`` block.
 
@@ -23,7 +23,7 @@ flips (A -> B -> A), per thing.
 
 Usage::
 
-    python tools/replay_floors.py config/sextant_election_log --layout layout.json
+    python tools/replay_floors.py config/pitterpatter_election_log --layout layout.json
     python tools/replay_floors.py capture.jsonl --hours 12 --thing robin_phone
 
     # grade a thing against where it really was (a still phone overnight):
@@ -36,7 +36,7 @@ Usage::
     python tools/replay_floors.py log/ --weight 0.7 --formula geometric --margin 0.1
 
 ``--layout`` supplies the tuning the log was made under (the layout file, or a
-snapshot from config/sextant_snapshots); without it the defaults apply.
+snapshot from config/pitterpatter_snapshots); without it the defaults apply.
 """
 
 from __future__ import annotations
@@ -111,10 +111,10 @@ def rescore(cands, weight, formula="gated"):
 
 
 def load_habits(path):
-    """habits.py and the table from a copy of .storage/sextant_habits."""
+    """habits.py and the table from a copy of .storage/pitterpatter_habits."""
     import importlib.util  # noqa: PLC0415
     spec = importlib.util.spec_from_file_location(
-        "sextant_habits", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "custom_components", "sextant", "habits.py"))
+        "pitterpatter_habits", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "custom_components", "pitterpatter", "habits.py"))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     with open(path, encoding="utf-8") as fh:
@@ -231,7 +231,7 @@ def main(argv=None):
                     help="floor_proximity_blend to replay --weight under (see rescore)")
     ap.add_argument("--margin", type=float, help="floor_switch_margin to replay at")
     ap.add_argument("--switch", type=float, help="floor_switch_secs to replay at")
-    ap.add_argument("--habits", help="a copy of .storage/sextant_habits: replay the floor habit prior from it")
+    ap.add_argument("--habits", help="a copy of .storage/pitterpatter_habits: replay the floor habit prior from it")
     ap.add_argument("--habit-weight", type=float, action="append", default=[], help="habit_floor_weight to replay at (repeatable; needs --habits)")
     ap.add_argument("--tz", help="the house's time zone for the habit hours, e.g. America/New_York (default: this machine's)")
     ap.add_argument("--no-variants", action="store_true", help="only the settings given, not the built-in sweep")

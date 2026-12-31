@@ -1,7 +1,7 @@
-// Wall snapping for dragged proxies (sextant-map.js snapToWall). Run: node --test tests/frontend
+// Wall snapping for dragged proxies (pitterpatter-map.js snapToWall). Run: node --test tests/frontend
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { snapToWall, WALL_SNAP_M, WALL_RELEASE_M, WALL_INSET_M } from "../../custom_components/sextant/frontend/sextant-map.js";
+import { snapToWall, WALL_SNAP_M, WALL_RELEASE_M, WALL_INSET_M } from "../../custom_components/pitterpatter/frontend/pitterpatter-map.js";
 
 const scale = 100; // px per metre
 const rect = (name, x0, y0, x1, y1) => ({ entity_id: name, cords: [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }] });

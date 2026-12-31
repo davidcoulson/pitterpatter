@@ -1,4 +1,4 @@
-"""sextant.import_layout: floors, rooms, pins and proxies from another integration."""
+"""pitterpatter.import_layout: floors, rooms, pins and proxies from another integration."""
 import asyncio
 import copy
 import math
@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pytest
 
-import sextant
-from sextant import layout_import
-from sextant import storage as st
-from sextant.const import ADDON_WIFI
+import pitterpatter
+from pitterpatter import layout_import
+from pitterpatter import storage as st
+from pitterpatter.const import ADDON_WIFI
 
 from conftest import make_hass
 
@@ -29,15 +29,15 @@ class _Call:
 
 def _hass(tmp_path, monkeypatch, layout=None):
     hass = make_hass(tmp_path)
-    hass.data["sextant"] = {}
+    hass.data["pitterpatter"] = {}
     hass.states = types.SimpleNamespace(async_all=lambda domain=None: [], get=lambda e: None)
     run(st.save_layout(hass, layout or {"floor": [], "tuning": {}}))
     hass.events.clear()
-    monkeypatch.setattr(sextant.bermuda_source, "async_get_scanner_directory",
+    monkeypatch.setattr(pitterpatter.bermuda_source, "async_get_scanner_directory",
                         lambda _h: {MAC.lower(): {"slug": "kitchen_proxy"}})
     handlers = {}
     hass.services = types.SimpleNamespace(async_register=lambda domain, name, handler, schema=None, **_kw: handlers.__setitem__(name, handler))
-    sextant._register_calibration_services(hass)
+    pitterpatter._register_calibration_services(hass)
     return hass, handlers["import_layout"]
 
 
@@ -65,7 +65,7 @@ def test_creates_a_floor_marks_everything_and_fires_the_event(tmp_path, monkeypa
     assert room["source"]["id"] == "r1" and pin["source"]["id"] == "p1" and pin["pin_id"].startswith("pin_")
     assert rx == {"entity_id": "kitchen_proxy", "cords": {"x": 200.0, "y": 200.0}, "type": "receiver",
                   "address": MAC.lower(), "height": 1.5, "source": {"integration": "df", "id": MAC.lower()}}
-    assert hass.events == [("sextant_layout_changed", {"floors": ["Ground"], "version": out["version"], "source": "df"})]
+    assert hass.events == [("pitterpatter_layout_changed", {"floors": ["Ground"], "version": out["version"], "source": "df"})]
 
 
 def test_reimport_updates_removes_its_own_and_reports_orphans(tmp_path, monkeypatch):
@@ -91,7 +91,7 @@ def test_reimport_updates_removes_its_own_and_reports_orphans(tmp_path, monkeypa
     assert _ground(hass)["level"] == 2 and len(_ground(hass)["zones"]) == 1
 
 
-def test_sextant_items_need_adopt(tmp_path, monkeypatch):
+def test_pitterpatter_items_need_adopt(tmp_path, monkeypatch):
     mine = {"name": "Ground Floor", "floor_id": "ground_floor", "scale": 50.0, "subzones": [], "pins": [],
             "zones": [{"zone_id": "z0", "entity_id": "Kitchen", "area_id": "kitchen", "poly": True, "cords": SQUARE}],
             "receivers": [{"entity_id": "kitchen_proxy", "address": MAC.lower(), "cords": {"x": 5, "y": 5}, "correction": 1.2}]}
@@ -106,7 +106,7 @@ def test_sextant_items_need_adopt(tmp_path, monkeypatch):
     assert f["receivers"][0]["cords"] == {"x": 200.0, "y": 200.0} and f["receivers"][0]["source"]["integration"] == "df"
 
 
-def test_a_sextant_room_on_an_imported_floor_is_left_alone(tmp_path, monkeypatch):
+def test_a_pitterpatter_room_on_an_imported_floor_is_left_alone(tmp_path, monkeypatch):
     hass, imp = _hass(tmp_path, monkeypatch)
     run(imp(_Call(source="df", floors=[_floor(rooms=[])])))
     layout = st.get_layout_for_edit(hass)
@@ -210,7 +210,7 @@ def test_a_failed_save_leaves_the_maps_alone(tmp_path, monkeypatch):
 
     async def boom(*_a, **_k):
         raise OSError("disk full")
-    monkeypatch.setattr(sextant, "save_layout", boom)
+    monkeypatch.setattr(pitterpatter, "save_layout", boom)
     with pytest.raises(OSError):
         run(imp(_Call(source="df", floors=[_floor(image="/local/g.png")])))
     assert sorted(p.name for p in maps.iterdir()) == ["Ground.jpg"]
@@ -255,7 +255,7 @@ def test_a_failed_install_puts_every_map_back(tmp_path, monkeypatch):
     maps.mkdir(parents=True, exist_ok=True)
     (maps / "Ground.jpg").write_bytes(b"old ground")
     (maps / "Up.png").write_bytes(b"old up")
-    real = sextant.os.replace
+    real = pitterpatter.os.replace
 
     failed = []
 
@@ -264,11 +264,11 @@ def test_a_failed_install_puts_every_map_back(tmp_path, monkeypatch):
             failed.append(b)
             raise OSError("disk full")
         real(a, b)
-    monkeypatch.setattr(sextant.os, "replace", flaky)
+    monkeypatch.setattr(pitterpatter.os, "replace", flaky)
     up = {"id": "df2", "name": "Up", "scale": 100.0, "image": "/local/g.png"}
     with pytest.raises(OSError):
         run(imp(_Call(source="df", floors=[_floor(image="/local/g.png"), up])))
-    monkeypatch.setattr(sextant.os, "replace", real)
+    monkeypatch.setattr(pitterpatter.os, "replace", real)
     assert {p.name: p.read_bytes() for p in maps.iterdir()} == {"Ground.jpg": b"old ground", "Up.png": b"old up"}
     assert st.get_layout(hass)["floor"] == []
 
@@ -278,7 +278,7 @@ def test_ha_floor_links_and_dotted_names(tmp_path, monkeypatch):
     with pytest.raises(Exception, match="HA floor 'x' is on two floors"):
         run(imp(_Call(source="df", floors=[_floor(id="a", name="A", floor_id="x", proxies=[]), _floor(id="b", name="B", floor_id="x", proxies=[])])))
     run(imp(_Call(source="df", floors=[_floor(id="c", name="C", floor_id="c_floor")])))
-    with pytest.raises(Exception, match="already linked to another Sextant floor"):
+    with pytest.raises(Exception, match="already linked to another PitterPatter floor"):
         run(imp(_Call(source="df", floors=[_floor(id="c", name="C", floor_id="ground_floor")])))
     (tmp_path / "www").mkdir()
     (tmp_path / "www" / "w.png").write_bytes(b"w")
@@ -308,14 +308,14 @@ def test_a_spot_taken_in_by_a_new_room_is_not_orphaned(tmp_path, monkeypatch):
     assert out["confined"] == ["Stool"] and out["orphaned_spots"] == []
 
 
-def test_pin_names_never_clash_with_sextant_pins(tmp_path, monkeypatch):
+def test_pin_names_never_clash_with_pitterpatter_pins(tmp_path, monkeypatch):
     hass, imp = _hass(tmp_path, monkeypatch)
     run(imp(_Call(source="df", floors=[_floor()])))
     layout = st.get_layout_for_edit(hass)
     layout["floor"][0]["pins"].append({"pin_id": "mine", "name": "Stair", "cords": {"x": 9, "y": 9}})
     run(st.save_layout(hass, layout))
     out = run(imp(_Call(source="df", floors=[_floor(pins=[{"id": "p1", "name": " Stair ", "x": 0, "y": 0}])])))
-    assert out["floors"][0]["pins"]["skipped"][0]["reason"] == "a Sextant pin has this name"
+    assert out["floors"][0]["pins"]["skipped"][0]["reason"] == "a PitterPatter pin has this name"
     assert sorted(p["name"] for p in _ground(hass)["pins"]) == ["NW corner", "Stair"]
 
 
@@ -342,8 +342,8 @@ def test_room_and_pin_names_stay_unique(tmp_path, monkeypatch):
     rooms = [{"id": "r1", "name": "Pantry", "area_id": "kitchen", "cords": SQUARE}]
     pins = [{"id": "p1", "name": "Stair", "x": 0, "y": 0}]
     out = run(imp(_Call(source="df", floors=[_floor(adopt=True, rooms=rooms, pins=pins)])))
-    assert out["floors"][0]["rooms"]["skipped"][0]["reason"] == "a Sextant room has this name"
-    assert out["floors"][0]["pins"]["skipped"][0]["reason"] == "a Sextant pin has this name"
+    assert out["floors"][0]["rooms"]["skipped"][0]["reason"] == "a PitterPatter room has this name"
+    assert out["floors"][0]["pins"]["skipped"][0]["reason"] == "a PitterPatter pin has this name"
     assert sorted(z["entity_id"] for z in _ground(hass)["zones"]) == ["Kitchen", "Pantry"]
     with pytest.raises(Exception, match="room name 'A' is used twice"):
         run(imp(_Call(source="df", floors=[_floor(rooms=[{"id": "a", "name": "A", "cords": SQUARE}, {"id": "b", "name": "A", "cords": SQUARE}])])))
@@ -358,7 +358,7 @@ def test_round_six_edges(tmp_path, monkeypatch):
     layout = st.get_layout_for_edit(hass)
     layout["floor"][0]["zones"].append({"zone_id": "z9", "entity_id": "C", "poly": True, "cords": SQUARE})
     run(st.save_layout(hass, layout))
-    # a renamed onto b's name while b's rename to the Sextant room "C" is skipped: refused, not doubled
+    # a renamed onto b's name while b's rename to the PitterPatter room "C" is skipped: refused, not doubled
     with pytest.raises(Exception, match="would have two named 'B'"):
         run(imp(_Call(source="df", floors=[_floor(rooms=[{"id": "a", "name": "B", "cords": SQUARE}, {"id": "b", "name": "C", "cords": SQUARE}])])))
     (tmp_path / "www").mkdir()
@@ -387,8 +387,8 @@ def test_a_room_sent_without_an_area_loses_its_link(tmp_path, monkeypatch):
     assert out["floors"][0]["rooms"]["updated"] == ["Kitchen"] and "area_id" not in _ground(hass)["zones"][0]
 
 
-def test_an_own_room_cannot_take_a_sextant_rooms_area_and_editor_saves_keep_map_sha(tmp_path, monkeypatch):
-    from sextant.ws import merge_editor_layout
+def test_an_own_room_cannot_take_a_pitterpatter_rooms_area_and_editor_saves_keep_map_sha(tmp_path, monkeypatch):
+    from pitterpatter.ws import merge_editor_layout
     hass, imp = _hass(tmp_path, monkeypatch)
     run(imp(_Call(source="df", floors=[_floor()])))
     layout = st.get_layout_for_edit(hass)
@@ -396,7 +396,7 @@ def test_an_own_room_cannot_take_a_sextant_rooms_area_and_editor_saves_keep_map_
     layout["floor"][0]["map_sha"] = "new"
     run(st.save_layout(hass, layout))
     out = run(imp(_Call(source="df", floors=[_floor(rooms=[{"id": "r1", "name": "Kitchen", "area_id": "pantry", "cords": SQUARE}])])))
-    assert out["floors"][0]["rooms"]["skipped"][0]["reason"] == "a Sextant room has this area"
+    assert out["floors"][0]["rooms"]["skipped"][0]["reason"] == "a PitterPatter room has this area"
     stale = copy.deepcopy(layout)
     stale["floor"][0]["map_sha"] = "old"
     assert merge_editor_layout(st.get_layout(hass), stale)["floor"][0]["map_sha"] == "new"
@@ -432,7 +432,7 @@ def test_move_floor_turns_scales_and_shifts_everything_on_it():
     assert moved == {"zones": 1, "subzones": 1, "pins": 1, "receivers": 1, "remarks": 1, "access_points": 1,
                      "radars": 1, "bias_field_dropped": True, "robots": 1}
     new = layout["robots"]["vacuum.r"]["fit"]["transform"]
-    def on_the_plan(t, p):   # as Sextant: Vacuums applies it (its robots.apply)
+    def on_the_plan(t, p):   # as PitterPatter: Vacuums applies it (its robots.apply)
         x, y = p[0], -p[1] if t["reflect"] else p[1]
         c, s = t["scale"] * math.cos(t["theta"]), t["scale"] * math.sin(t["theta"])
         return c * x - s * y + t["tx"], s * x + c * y + t["ty"]
@@ -456,13 +456,13 @@ def test_a_transform_must_be_a_turn_scale_and_shift_on_an_adopted_floor():
 
 
 def _signal_map(monkeypatch, cells):
-    """The hooks Sextant: Wi-Fi has for a floor that moves, over ``cells``: how many there are of each floor."""
-    monkeypatch.setitem(sextant._engine.hooks["floor_cells"], ADDON_WIFI, lambda floor: cells.get(floor, 0))
-    monkeypatch.setitem(sextant._engine.hooks["floor_moved"], ADDON_WIFI, lambda floor: cells.pop(floor, None))
+    """The hooks PitterPatter: Wi-Fi has for a floor that moves, over ``cells``: how many there are of each floor."""
+    monkeypatch.setitem(pitterpatter._engine.hooks["floor_cells"], ADDON_WIFI, lambda floor: cells.get(floor, 0))
+    monkeypatch.setitem(pitterpatter._engine.hooks["floor_moved"], ADDON_WIFI, lambda floor: cells.pop(floor, None))
     return cells
 
 
-def test_adopting_with_a_transform_moves_sextants_items_marks_and_wifi_map(tmp_path, monkeypatch):
+def test_adopting_with_a_transform_moves_pitterpatters_items_marks_and_wifi_map(tmp_path, monkeypatch):
     mine = {"name": "Ground Floor", "floor_id": "ground_floor", "scale": 50.0, "pins": [],
             "zones": [{"zone_id": "z0", "entity_id": "Kitchen", "area_id": "kitchen", "poly": True, "cords": SQUARE}],
             "subzones": [{"sub_zone_id": "s0", "entity_id": "Stool", "parent": "z0", "poly": True,
@@ -476,7 +476,7 @@ def test_adopting_with_a_transform_moves_sextants_items_marks_and_wifi_map(tmp_p
     sent = _floor(adopt=True, transform=shift, rooms=None, pins=None)   # only the kitchen proxy is DF's
     before = copy.deepcopy(st.get_layout(hass))
     unknown = run(imp(_Call(source="df", floors=[sent], dry_run=True)))["floors"][0]["moved"]
-    assert unknown["wifi_map_cells_dropped"] == 0 and "Sextant: Wi-Fi" in unknown["wifi_map_cells_note"], "nobody to count them"
+    assert unknown["wifi_map_cells_dropped"] == 0 and "PitterPatter: Wi-Fi" in unknown["wifi_map_cells_note"], "nobody to count them"
     cells = _signal_map(monkeypatch, {"Ground Floor": 1, "Upstairs": 1})
     out = run(imp(_Call(source="df", floors=[sent], dry_run=True)))
     assert out["floors"][0]["moved"] == {"zones": 1, "subzones": 1, "receivers": 2, "truth_marks": 1, "wifi_map_cells_dropped": 1}
@@ -491,7 +491,7 @@ def test_adopting_with_a_transform_moves_sextants_items_marks_and_wifi_map(tmp_p
 
 
 def test_transform_review_edges():
-    from sextant import truth
+    from pitterpatter import truth
     # Points take the matrix as sent; a rounded fit is not squared off.
     assert layout_import.move_point({"a": 1, "b": 0, "c": 0, "d": 1.009, "tx": 0, "ty": 0}, 0, 4000) == (0, 4036.0)
     # A marked dock moves too, with or without a fit.
@@ -527,22 +527,22 @@ def test_wifi_cells_and_mark_samples_on_the_service_path(tmp_path, monkeypatch):
     sample = {"floors": {"Ground": {"weighted": [[10.0, 0.0, 5.0, 1.0, 2.0]], "bounds": [0, 0, 10, 10], "scale": 50.0}}}
     run(st.save_truth(hass, {"marks": [{"id": 1, "floor": "Ground", "x": 10.0, "y": 0.0, "samples": [sample]}], "next_id": 2}))
     cells = _signal_map(monkeypatch, {"Ground": 1, "Ground|Annex": 1})
-    from sextant import truth
+    from pitterpatter import truth
     buf = truth.Buffer()
     buf._by_entity["cat"] = [{"floors": {"Ground": {}, "Up": {}}}]
-    monkeypatch.setattr(sextant, "_truth_buffer", buf)
-    sextant._engine.still_spot.update(cat={"at": (5.0, 6.0), "floor": "Ground"}, dog={"at": (5.0, 6.0), "floor": "Up"})
-    monkeypatch.setattr(sextant._shadow_floor.feedback, "now", {"cat": {"at": {"shadow": {"floor": "Ground", "cords": [5.0, 6.0]}}}})
+    monkeypatch.setattr(pitterpatter, "_truth_buffer", buf)
+    pitterpatter._engine.still_spot.update(cat={"at": (5.0, 6.0), "floor": "Ground"}, dog={"at": (5.0, 6.0), "floor": "Up"})
+    monkeypatch.setattr(pitterpatter._shadow_floor.feedback, "now", {"cat": {"at": {"shadow": {"floor": "Ground", "cords": [5.0, 6.0]}}}})
     run(imp(_Call(source="df", floors=[{"id": "f", "name": "Ground", "adopt": True, "transform": TURN}])))
     assert list(buf._by_entity["cat"][0]["floors"]) == ["Up"]
-    assert set(sextant._engine.still_spot) == {"dog"}   # a still collar's spot was in the old frame
-    assert sextant._shadow_floor.feedback.now == {"cat": {"at": {}}}   # and the shadow's mark
-    sextant._engine.still_spot.clear()
-    assert sextant._frame_epoch["Ground"] >= 1
+    assert set(pitterpatter._engine.still_spot) == {"dog"}   # a still collar's spot was in the old frame
+    assert pitterpatter._shadow_floor.feedback.now == {"cat": {"at": {}}}   # and the shadow's mark
+    pitterpatter._engine.still_spot.clear()
+    assert pitterpatter._frame_epoch["Ground"] >= 1
     # The position filter on that floor starts again from the next fix.
-    sextant._engine.kf_position_state["cat"] = {"x": None, "P": None, "ts": __import__("time").time(), "floor": "Ground", "scale": 100.0, "frame": 0}
-    assert sextant._kalman_position_update(sextant._engine, "cat", "Ground", (5.0, 6.0), 100.0, None) == (5.0, 6.0)
-    sextant._engine.kf_position_state.pop("cat", None)
+    pitterpatter._engine.kf_position_state["cat"] = {"x": None, "P": None, "ts": __import__("time").time(), "floor": "Ground", "scale": 100.0, "frame": 0}
+    assert pitterpatter._kalman_position_update(pitterpatter._engine, "cat", "Ground", (5.0, 6.0), 100.0, None) == (5.0, 6.0)
+    pitterpatter._engine.kf_position_state.pop("cat", None)
     mark = run(st.load_truth(hass))["marks"][0]
     assert (mark["x"], mark["y"]) == (1000.0, 30.0) and mark["samples"][0]["floors"]["Ground"]["weighted"][0][:3] == [1000.0, 30.0, 10.0]
     assert cells == {"Ground|Annex": 1} and _ground(hass)["scale"] == 100.0
@@ -552,7 +552,7 @@ def test_the_groups_hear_of_a_moved_floor_with_no_cycle_running(tmp_path, monkey
     mine = {"name": "Ground", "scale": 50.0, "zones": [], "subzones": [], "pins": [], "receivers": []}
     hass, imp = _hass(tmp_path, monkeypatch, {"floor": [mine], "tuning": {}})
     told = []
-    monkeypatch.setitem(sextant._engine.hooks["floor_moved"], "test", lambda floor: told.append((floor, sextant.FRAME_LOCK.locked())))
+    monkeypatch.setitem(pitterpatter._engine.hooks["floor_moved"], "test", lambda floor: told.append((floor, pitterpatter.FRAME_LOCK.locked())))
     run(imp(_Call(source="df", floors=[{"id": "f", "name": "Ground", "adopt": True, "transform": TURN}])))
     assert told == [("Ground", True)]
 
@@ -563,9 +563,9 @@ def test_the_owners_hear_of_a_moved_floor_before_its_rows_move(tmp_path, monkeyp
             raise RuntimeError("row not moved")
     mine = {"name": "Ground", "scale": 50.0, "zones": [], "subzones": [], "pins": [], "receivers": []}
     hass, imp = _hass(tmp_path, monkeypatch, {"floor": [mine], "tuning": {}})
-    monkeypatch.setattr(sextant, "apitricords", [Stuck(ent="cat", floor="Ground", cords=[1.0, 2.0])])
+    monkeypatch.setattr(pitterpatter, "apitricords", [Stuck(ent="cat", floor="Ground", cords=[1.0, 2.0])])
     told = []
-    monkeypatch.setitem(sextant._engine.hooks["floor_moved"], "test", told.append)
+    monkeypatch.setitem(pitterpatter._engine.hooks["floor_moved"], "test", told.append)
     with pytest.raises(RuntimeError, match="row not moved"):
         run(imp(_Call(source="df", floors=[{"id": "f", "name": "Ground", "adopt": True, "transform": TURN}])))
     assert told == ["Ground"]
@@ -580,24 +580,24 @@ def test_an_unreadable_truth_store_refuses_and_a_failed_mark_write_puts_the_layo
 
     async def unreadable(_h, strict=False):
         raise OSError("disk")
-    monkeypatch.setattr(sextant, "load_truth", unreadable)
-    with pytest.raises(sextant.HomeAssistantError, match="truth marks could not be read"):
+    monkeypatch.setattr(pitterpatter, "load_truth", unreadable)
+    with pytest.raises(pitterpatter.HomeAssistantError, match="truth marks could not be read"):
         run(imp(_Call(source="df", floors=sent)))
     assert st.get_layout(hass)["floor"][0]["pins"] == before["floor"][0]["pins"]
-    monkeypatch.setattr(sextant, "load_truth", st.load_truth)
+    monkeypatch.setattr(pitterpatter, "load_truth", st.load_truth)
 
     async def no_write(_h, _d):
         raise OSError("full")
-    monkeypatch.setattr(sextant, "save_truth", no_write)
+    monkeypatch.setattr(pitterpatter, "save_truth", no_write)
     with pytest.raises(OSError):
         run(imp(_Call(source="df", floors=sent)))
     assert st.get_layout(hass)["floor"][0]["pins"] == before["floor"][0]["pins"]   # nothing moved: a retry moves it once
     assert run(st.load_truth(hass))["marks"][0]["x"] == 10.0
-    monkeypatch.setattr(sextant, "save_truth", st.save_truth)
+    monkeypatch.setattr(pitterpatter, "save_truth", st.save_truth)
 
     async def no_layout(*_a, **_k):
         raise OSError("full")
-    monkeypatch.setattr(sextant, "save_layout", no_layout)
+    monkeypatch.setattr(pitterpatter, "save_layout", no_layout)
     with pytest.raises(OSError):
         run(imp(_Call(source="df", floors=sent)))
     assert run(st.load_truth(hass))["marks"][0]["x"] == 10.0   # the marks written first are put back
@@ -612,17 +612,17 @@ def test_a_replaced_plan_is_kept_by_its_sha_and_comes_back_with_its_snapshot(tmp
     new = tmp_path / "new.png"
     new.write_bytes(b"new plan")
     new_sha = hashlib.sha256(b"new plan").hexdigest()[:16]
-    sextant._drop_backups(sextant._install_floor_images(str(maps), [("Home", new, new_sha)]))
+    pitterpatter._drop_backups(pitterpatter._install_floor_images(str(maps), [("Home", new, new_sha)]))
     assert (maps / "Home.png").read_bytes() == b"new plan"
     assert (maps / ".replaced" / f"{old_sha}.png").read_bytes() == b"old plan"
     assert [p.name for p in maps.iterdir() if p.is_file()] == ["Home.png"], "no backup left lying about"
     # The snapshot names the old revision: its plan is found, and only while the live one differs.
     snap = {"floor": [{"name": "Home", "map_sha": old_sha}]}
     live = {"floor": [{"name": "Home", "map_sha": new_sha}]}
-    plans = sextant._plans_to_restore(str(maps), snap, live)
+    plans = pitterpatter._plans_to_restore(str(maps), snap, live)
     assert [(n, sha) for n, _f, sha in plans] == [("Home", old_sha)]
-    assert sextant._plans_to_restore(str(maps), snap, snap) == []
-    assert sextant._plans_to_restore(str(maps), {"floor": [{"name": "Home", "map_sha": "gone"}]}, live) == []
-    sextant._drop_backups(sextant._install_floor_images(str(maps), plans))
+    assert pitterpatter._plans_to_restore(str(maps), snap, snap) == []
+    assert pitterpatter._plans_to_restore(str(maps), {"floor": [{"name": "Home", "map_sha": "gone"}]}, live) == []
+    pitterpatter._drop_backups(pitterpatter._install_floor_images(str(maps), plans))
     assert (maps / "Home.png").read_bytes() == b"old plan"
     assert (maps / ".replaced" / f"{new_sha}.png").is_file(), "the restore can be undone too"

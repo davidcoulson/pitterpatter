@@ -7,10 +7,10 @@ import math
 
 import pytest
 
-import sextant
-from sextant import bermuda_source
-from sextant import calibration as cal_mod
-from sextant import storage as st
+import pitterpatter
+from pitterpatter import bermuda_source
+from pitterpatter import calibration as cal_mod
+from pitterpatter import storage as st
 from conftest import make_hass
 
 
@@ -117,7 +117,7 @@ def test_target_bermuda_accumulates_and_ignores_tiny_residuals(monkeypatch, tmp_
     result = _result({"kitchen_rrn00_aaaa01": 0.8, "office_rrn00_aaaa02": 1.01})
     _apply(hass, result)
     assert fake.writes == [{"aa:aa:aa:aa:aa:01": round(9.0 - 30 * math.log10(0.8), 1)}]
-    # The base only records a scanner the first time Sextant touches it.
+    # The base only records a scanner the first time PitterPatter touches it.
     assert st.get_layout(hass)["bermuda_offset_base"] == {"aa:aa:aa:aa:aa:01": 9.0}
 
 
@@ -134,16 +134,16 @@ def test_target_bermuda_refuses_without_the_api(monkeypatch, tmp_path):
     assert "calibration" not in st.get_layout(hass)["floor"][0]
 
 
-def test_target_sextant_is_unchanged_and_the_default(monkeypatch, tmp_path):
+def test_target_pitterpatter_is_unchanged_and_the_default(monkeypatch, tmp_path):
     hass = make_hass(tmp_path)
-    layout = _layout(target="sextant"); layout.pop("tuning")
+    layout = _layout(target="pitterpatter"); layout.pop("tuning")
     run(st.save_layout(hass, layout))
     fake = _FakeBermuda().install(monkeypatch)
     result = _result({"kitchen_rrn00_aaaa01": 0.5, "office_rrn00_aaaa02": 2.0})
     assert _apply(hass, result) == 2
     floor = st.get_layout(hass)["floor"][0]
     assert floor["receivers"][0]["correction"] == 0.5 and floor["receivers"][1]["correction"] == 2.0
-    assert floor["calibration"]["target"] == "sextant"
+    assert floor["calibration"]["target"] == "pitterpatter"
     assert fake.writes == []
 
 
@@ -164,25 +164,25 @@ def test_reset_restores_bermudas_prior_offsets(monkeypatch, tmp_path):
 
 
 def test_calibration_target_tuning_is_validated():
-    assert sextant._tuning({"tuning": {"calibration_target": "bermuda"}}, "calibration_target") == "bermuda"
-    assert sextant._tuning({"tuning": {"calibration_target": "mars"}}, "calibration_target") == "sextant"
+    assert pitterpatter._tuning({"tuning": {"calibration_target": "bermuda"}}, "calibration_target") == "bermuda"
+    assert pitterpatter._tuning({"tuning": {"calibration_target": "mars"}}, "calibration_target") == "pitterpatter"
     assert cal_mod._calibration_target({"tuning": {"calibration_target": "bermuda"}}) == "bermuda"
-    assert cal_mod._calibration_target({}) == "sextant"
-    assert cal_mod._calibration_target("junk") == "sextant"
+    assert cal_mod._calibration_target({}) == "pitterpatter"
+    assert cal_mod._calibration_target("junk") == "pitterpatter"
 
 
 def test_calibration_target_reads_pre_rename_bps_value():
-    from sextant.calibration import _calibration_target
-    assert _calibration_target({"tuning": {"calibration_target": "bps"}}) == "sextant"
+    from pitterpatter.calibration import _calibration_target
+    assert _calibration_target({"tuning": {"calibration_target": "bps"}}) == "pitterpatter"
     assert _calibration_target({"tuning": {"calibration_target": "bermuda"}}) == "bermuda"
-    assert _calibration_target({}) == "sextant"
+    assert _calibration_target({}) == "pitterpatter"
 
 
 def test_a_reset_bermuda_cannot_do_keeps_the_offsets_to_go_back_to(monkeypatch, tmp_path, caplog):
-    """Bermuda still names its scanners but no longer takes offsets (another build): the offsets Sextant wrote stay
+    """Bermuda still names its scanners but no longer takes offsets (another build): the offsets PitterPatter wrote stay
     in it, so what was there before must stay in the layout, or no later reset could put it back."""
     hass = make_hass(tmp_path)
-    run(st.save_layout(hass, _layout(target="sextant", corrections={"unlinked_rrn00_ffff00": 1.2})))
+    run(st.save_layout(hass, _layout(target="pitterpatter", corrections={"unlinked_rrn00_ffff00": 1.2})))
     lay = st.get_layout_for_edit(hass)
     lay["tuning"]["calibration_target"] = "bermuda"
     run(st.save_layout(hass, lay))

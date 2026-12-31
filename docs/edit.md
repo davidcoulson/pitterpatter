@@ -1,8 +1,8 @@
-[Sextant](../README.md) › Edit
+[PitterPatter](../README.md) › Edit
 
 # Edit
 
-![The Edit page: rooms, spots, proxies, alignment anchors and an mmWave sensor's field of view on the plan, with padlocks per layer and undo](../img/screenshots/sextant-edit.png)
+![The Edit page: rooms, spots, proxies, alignment anchors and an mmWave sensor's field of view on the plan, with padlocks per layer and undo](../img/screenshots/pitterpatter-edit.png)
 
 A room can be linked to a **Home Assistant area** (and a floor to a Home
 Assistant floor): pick it on the selected room, or press **Link rooms to
@@ -16,11 +16,11 @@ the area, when the two differ), and the sensors of a thing in that room carry
 ```yaml
 action: light.turn_on
 target:
-  area_id: "{{ state_attr('sensor.alex_sextant_person_location', 'area_id') }}"
+  area_id: "{{ state_attr('sensor.alex_pitterpatter_person_location', 'area_id') }}"
 ```
 
 **The toolbar** shows the four tools used every day: Select, Room, Proxy
-and Spot. Round spot, No-go, Scale, Anchor, mmWave (with the add-on **Sextant: Radar**), Wi-Fi (with the add-on **Sextant: Wi-Fi**) and Note are under **More
+and Spot. Round spot, No-go, Scale, Anchor, mmWave (with the add-on **PitterPatter: Radar**), Wi-Fi (with the add-on **PitterPatter: Wi-Fi**) and Note are under **More
 tools** (the **⋯** button); the one in use shows in the toolbar until you
 go back to Select. A selected item's card shows its main fields, and the
 rest are under **More options**. A new room offers this floor's Home
@@ -90,7 +90,7 @@ A spot's **On** switch turns it off without deleting it - a Christmas
 tree in January: an off spot is drawn faded and dashed here and nowhere
 else, positioning ignores it and its spot sensors go away. Switched back on
 next December, it is matched again and its sensors come back with the same
-entity ids. An automation can do the same with `sextant.update_layout`
+entity ids. An automation can do the same with `pitterpatter.update_layout`
 (kind `subzones`, changes `off: true`, or `off: null` to switch it back on).
 **Proxies on this spot** names the proxies sitting on or against the
 furniture (a nightstand, an outlet at each end of a couch): when one hears a
@@ -135,7 +135,7 @@ change that would break a shape (a spot squashed to a line, say) is never
 written quietly: auto-save says so and waits for Save, which asks.
 A save sends every floor whole, so before each one the editor checks the
 stored plan is still the one it loaded. If another tab, another person or
-**Move it there** (a button of the add-on Sextant: Lab) changed it meanwhile, auto-save holds
+**Move it there** (a button of the add-on PitterPatter: Lab) changed it meanwhile, auto-save holds
 off and Save asks first; **Discard** loads the other copy.
 
 ## Colours and scale
@@ -150,7 +150,7 @@ The scale bar sits over the zoom buttons. On a floor with no scale it reads
 ## A busier plan than the map needs
 
 A plan drawn for a builder carries a tile hatch over every floor, room
-names, room dimensions and a title block. Sextant draws its own rooms,
+names, room dimensions and a title block. PitterPatter draws its own rooms,
 proxies and things on top of it, and all that ink competes with them —
 badly, on a phone. `tools/clean_floorplan.py` strips a plan down to its
 walls and door swings, which is all the map needs behind the rooms you
@@ -172,19 +172,19 @@ differently, and this is a one-way trip.
 
 ## mmWave sensors
 
-With the add-on [Sextant: Radar](https://github.com/davidcoulson/sextant-radar), the **mmWave**
+With the add-on [PitterPatter: Radar](https://github.com/davidcoulson/pitterpatter-radar), the **mmWave**
 tool places presence sensors that report target coordinates on the plan, and a
 room takes a **Presence sensor** and its own **Stays occupied for**.
 
 ## Wi-Fi access points
 
-With the add-on [Sextant: Wi-Fi](https://github.com/davidcoulson/sextant/blob/main/addons/sextant_wifi/README.md#access-points),
+With the add-on [PitterPatter: Wi-Fi](https://github.com/davidcoulson/pitterpatter/blob/main/addons/pitterpatter_wifi/README.md#access-points),
 the **Wi-Fi** tool places the house's access points on the plan.
 
 ## Lining the floors up
 
 Each floor is its own drawing, at its own resolution, cropped its own way,
-so out of the box Sextant has no idea how they stack: it cannot tell
+so out of the box PitterPatter has no idea how they stack: it cannot tell
 whether a spot on the Second Floor plan is above the foyer or above the
 garage. **Anchors** fix that.
 
@@ -241,7 +241,7 @@ The anchors' scale is only offered when at least four anchors agree with each
 other, and only when it differs from the floor's by 1 % or more; below that
 the difference is smaller than the anchors' own placement error. A scale read
 out of anchors that disagree is noise with two decimals. After adopting it,
-re-run [calibration](https://github.com/davidcoulson/sextant-calibration) on that floor.
+re-run [calibration](https://github.com/davidcoulson/pitterpatter-calibration) on that floor.
 
 Anchors cannot give the vertical leg. **Elevation** is how far this floor's
 finished floor sits above the ground floor's: the ceiling height below it

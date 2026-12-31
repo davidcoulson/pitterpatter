@@ -1,8 +1,8 @@
-[Sextant](../README.md) › Things
+[PitterPatter](../README.md) › Things
 
 # Things
 
-![The Things page: every tracked thing with its class icon and where it is](../img/screenshots/sextant-things.png)
+![The Things page: every tracked thing with its class icon and where it is](../img/screenshots/pitterpatter-things.png)
 
 Bermuda's device management without its options flow. **Add a thing…** asks
 what you are adding, because how a thing is followed depends on whether its
@@ -10,7 +10,7 @@ Bluetooth address stays put:
 
 | What | What it needs |
 |---|---|
-| A phone or watch | Its Identity Resolving Key. A phone changes its address every few minutes and only that key follows it. Paste the key here and Sextant fills in Home Assistant's own Private BLE Device form, which will only take a key it can watch resolve an address right now — so keep the phone awake and near a proxy. |
+| A phone or watch | Its Identity Resolving Key. A phone changes its address every few minutes and only that key follows it. Paste the key here and PitterPatter fills in Home Assistant's own Private BLE Device form, which will only take a key it can watch resolve an address right now — so keep the phone awake and near a proxy. |
 | An AirTag or FindMy tag | Its pairing keys, exported from the Mac it was paired from or from iCloud, depending on the macOS version. Opens the walkthrough on the [Bermuda page](bermuda.md). |
 | A Tile | A binding, on the [Bermuda page](bermuda.md), so one Tile is followed across its rotations. |
 | Anything else | Nothing. An iBeacon, a fitness band or a tag with a fixed address simply appears below once a couple of proxies hear it. |
@@ -24,10 +24,10 @@ person, child or pet they), who it belongs to (a Home Assistant person),
 a colour used everywhere it is drawn, a
 photo framed in a circle that replaces the icon, the height it is carried
 at, a reference-power trim (with Expert on), and its own position estimator. **Untrack** removes it from Bermuda and
-removes its six Sextant sensors and its device with it; a device untracked
+removes its six PitterPatter sensors and its device with it; a device untracked
 while Home Assistant was down is cleaned up on the next cycle.
 
-Sextant also learns that trim on its own. Every fix compares the ranges the
+PitterPatter also learns that trim on its own. Every fix compares the ranges the
 fit settled on with the ranges measured, and a radio that reads long or short
 shows up as a ratio that stays off 1; the running value is published with each
 fix as `range_scale` (0.5 to 1.5, below 1 for a thing that reads far). It is
@@ -39,7 +39,7 @@ A thing Bermuda no longer tracks under a slug it once did - a rename, an IRK
 swap, a Tile whose ID rotated - would otherwise live on in the list on the
 [Live](live.md) page as a ghost that is *away* for ever, still pinned to its
 owner. **If the device is still tracked under its new name, its settings
-follow it there first**: Sextant remembers which slug is which device by
+follow it there first**: PitterPatter remembers which slug is which device by
 Bermuda's stable unique id, and a rename moves the name, class, colour,
 owner, remembered sighting and pins to the new slug in one cycle. Its
 sensors do get new entity ids under the new slug, so an automation that
@@ -80,16 +80,16 @@ rises to the top. Set Find near back to Off when you're done.
 Give things an owner - **Belongs to**, a Home Assistant person - and two
 things follow. On Live, each owner gets a heading of their own (their
 picture, and where they are), which folds their things away with a click. And each owner gets these sensors of their own:
-`sensor.<person>_sextant_person_location` (the spot, or the room),
-`_sextant_person_room` and `_sextant_person_floor` (and a
-`device_tracker.<person>_sextant`), with `via` naming the
+`sensor.<person>_pitterpatter_person_location` (the spot, or the room),
+`_pitterpatter_person_room` and `_pitterpatter_person_floor` (and a
+`device_tracker.<person>_pitterpatter`), with `via` naming the
 thing they came from and `via_class` its class (`phone`, `watch`, `cat`...). Automations can then ask where Alex is rather than
 where his phone is.
-A pet's are named `sensor.<pet>_sextant_pet_location`, `_sextant_pet_room` and
-`_sextant_pet_floor` instead (a pet is one whose things are all cat, dog or
+A pet's are named `sensor.<pet>_pitterpatter_pet_location`, `_pitterpatter_pet_room` and
+`_pitterpatter_pet_floor` instead (a pet is one whose things are all cat, dog or
 paw tags); an existing pet's sensors are renamed on the next start.
-A `_sextant_person_sleep` sensor ("Slept In"), the room they spent most of the
-night in, comes with the add-on [Sextant: People](https://github.com/davidcoulson/sextant/blob/main/addons/sextant_people/README.md#slept-in).
+A `_pitterpatter_person_sleep` sensor ("Slept In"), the room they spent most of the
+night in, comes with the add-on [PitterPatter: People](https://github.com/davidcoulson/pitterpatter/blob/main/addons/pitterpatter_people/README.md#slept-in).
 
 Which thing speaks for a person: only things that **give their owner's
 location** count - by default a watch, a phone, or a person's or pet's own
@@ -107,13 +107,13 @@ when the watch had already been still for four hours (`watch_still_secs`):
 that watch was left behind. If the phone is on another floor the watch only needs to have been still
 for ten minutes.
 
-With the add-on [Sextant: Apple Devices](https://github.com/davidcoulson/sextant/blob/main/addons/sextant_people_apple/README.md),
+With the add-on [PitterPatter: Apple Devices](https://github.com/davidcoulson/pitterpatter/blob/main/addons/pitterpatter_people_apple/README.md),
 a watch that says it is worn speaks for its owner ahead of any phone, a locked
 watch takes no part, and an iPhone in use comes next; without it the rules above
 and the charger sensor below decide. A locked watch that is all that could place
 its owner still keeps them home. The add-on also gives each such device a
-binary sensor for automations: `binary_sensor.<thing>_sextant_in_use` for an
-iPhone, iPad or Mac, `binary_sensor.<thing>_sextant_unlocked` for a watch.
+binary sensor for automations: `binary_sensor.<thing>_pitterpatter_in_use` for an
+iPhone, iPad or Mac, `binary_sensor.<thing>_pitterpatter_unlocked` for a watch.
 
 A thing can also name an **On-charger sensor** - its battery state from
 iCloud3, the companion app, or any `binary_sensor` that is on while it
@@ -134,18 +134,18 @@ to say never takes a thing out of the running. The location sensor's
 Below the things, a **People** card lists each owner: where they read as
 being and how (by their things, or the last place held while unheard).
 With the add-on
-[Sextant: People](https://github.com/davidcoulson/sextant/blob/main/addons/sextant_people/README.md#gps)
+[PitterPatter: People](https://github.com/davidcoulson/pitterpatter/blob/main/addons/pitterpatter_people/README.md#gps)
 a GPS tracker can place them too, and the card lists their GPS sources.
 
 ### Wi-Fi
 
-With the add-on [Sextant: Wi-Fi](https://github.com/davidcoulson/sextant/blob/main/addons/sextant_wifi/README.md),
+With the add-on [PitterPatter: Wi-Fi](https://github.com/davidcoulson/pitterpatter/blob/main/addons/pitterpatter_wifi/README.md),
 a phone or watch still on the house's Wi-Fi keeps its owner home, and the access
 point a phone is on sways the floor of that person's phone and watch.
 
 ## Robot vacuums
 
-With the add-on [Sextant: Vacuums](https://github.com/davidcoulson/sextant-vacuums),
+With the add-on [PitterPatter: Vacuums](https://github.com/davidcoulson/pitterpatter-vacuums),
 Roborock and Ecovacs vacuums are placed from their own maps, with the usual
-room, floor, spot and location sensors (`sensor.vacuum_<name>_sextant_room`,
+room, floor, spot and location sensors (`sensor.vacuum_<name>_pitterpatter_room`,
 and `vacuum_state` on `_location`).

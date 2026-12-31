@@ -18,7 +18,7 @@ all but is counted the same. Worst bias first.
 
 Usage::
 
-    python tools/receiver_report.py config/sextant_election_log --layout config/.storage/sextant
+    python tools/receiver_report.py config/pitterpatter_election_log --layout config/.storage/pitterpatter
     python tools/receiver_report.py log/ --layout layout.json --hours 24 --min 50
 """
 
@@ -33,9 +33,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from replay_cross_floor import load_layout, load_rows  # noqa: E402
 
-# The report itself is Sextant: Lab's (its page shows it too); loaded
+# The report itself is PitterPatter: Lab's (its page shows it too); loaded
 # by path so this tool needs no Home Assistant.
-_spec = importlib.util.spec_from_file_location("sextant_receiver_report", os.path.join(HERE, "..", "addons", "sextant_lab", "custom_components", "sextant_lab", "receiver_report.py"))
+_spec = importlib.util.spec_from_file_location("pitterpatter_receiver_report", os.path.join(HERE, "..", "addons", "pitterpatter_lab", "custom_components", "pitterpatter_lab", "receiver_report.py"))
 _mod = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_mod)
 report, silent, thing_height = _mod.report, _mod.silent, _mod.thing_height
@@ -44,7 +44,7 @@ report, silent, thing_height = _mod.report, _mod.silent, _mod.thing_height
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("log", help="the election log directory, or one of its files")
-    ap.add_argument("--layout", required=True, help="the layout (config/.storage/sextant or a snapshot)")
+    ap.add_argument("--layout", required=True, help="the layout (config/.storage/pitterpatter or a snapshot)")
     ap.add_argument("--hours", type=float, help="only the last N hours of the log")
     ap.add_argument("--min", type=int, default=20, help="leave out receivers heard in fewer cycles (20)")
     args = ap.parse_args(argv)

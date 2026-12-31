@@ -1,22 +1,22 @@
-[Sextant](../README.md) › Tuning
+[PitterPatter](../README.md) › Tuning
 
 # Tuning
 
-![The Tuning page: every setting grouped by what it affects](../img/screenshots/sextant-tuning.png)
+![The Tuning page: every setting grouped by what it affects](../img/screenshots/pitterpatter-tuning.png)
 
 The Tuning page is part of **Expert mode**: switch on **Expert** in the header to show it. The setting is kept for your Home Assistant user. Anyone can switch it on, but the Tuning page and every control that changes something stay with administrators. Expert mode also shows the diagnostics under Proxies, the signal-link, range-circle and fingerprint layers and the Confidence and In the solve read-outs and the estimator slider on Live, a floor's election bias, a proxy's Correction ×, a spot's Entry share, and a thing's routine pull, ref trim and positioning. With it off those stay at whatever they were set to and keep working; only the controls are hidden.
 
-The knobs are folded by group, each heading saying how many you have changed; the filter opens whatever it matches. Clearing the position history is under **History** at the bottom. The stability figures and accuracy are on the Lab page of the add-on [Sextant: Lab](https://github.com/davidcoulson/sextant-lab).
+The knobs are folded by group, each heading saying how many you have changed; the filter opens whatever it matches. Clearing the position history is under **History** at the bottom. The stability figures and accuracy are on the Lab page of the add-on [PitterPatter: Lab](https://github.com/davidcoulson/pitterpatter-lab).
 
 The room election holds a move to a room on the same floor that is not next door (a *far move*) to `far_move_margin` and `far_move_secs` (0.3 and 45 s against 0.15 and 20 s for a move next door), so a jump has to persist before it is published.
 
 Every [tuning key](#tuning-reference) is on the Tuning page with a plain label, its meaning and default written under the field and the key underneath, grouped by estimator, solver, rooms, spots, near-field anchor and floors, and applies on the next cycle without a restart. A key set away from its default is marked *changed* with a *reset* link that puts it back (press **Apply** to store that); a filter box at the top narrows the list by key, label or meaning. Metre keys show the default in feet as well when Home Assistant is set to US units, but the value itself is always metres. Apply stores only the values that differ from their defaults. Position history retention (one hour to seven days) and **Clear history** live here too.
 
-To see what another room setting would have done before you apply it, use **Try a room setting** from the add-on [Sextant: Lab](https://github.com/davidcoulson/sextant-lab).
+To see what another room setting would have done before you apply it, use **Try a room setting** from the add-on [PitterPatter: Lab](https://github.com/davidcoulson/pitterpatter-lab).
 
 ## Tuning reference
 
-Set from the Tuning page or `sextant.set_tuning`. Stored with the layout;
+Set from the Tuning page or `pitterpatter.set_tuning`. Stored with the layout;
 distances in metres.
 
 | Key | Default | Effect |
@@ -33,7 +33,7 @@ distances in metres.
 | `fingerprint_marks` | true | location pins double as fingerprint references |
 | `distance_estimator` | `bermuda` | `bermuda` or `median` |
 | `median_window_secs` | 15 | samples newer than this feed the median |
-| `median_window_class_secs` | none | a window for one class, as a map: `{"phone": 10, "watch": 10, "paw": 30}`. `paw` covers dogs and cats, `person` covers man, woman and child. Classes not named use `median_window_secs`. Set it with the `sextant.set_tuning` action; the panel does not edit it |
+| `median_window_class_secs` | none | a window for one class, as a map: `{"phone": 10, "watch": 10, "paw": 30}`. `paw` covers dogs and cats, `person` covers man, woman and child. Classes not named use `median_window_secs`. Set it with the `pitterpatter.set_tuning` action; the panel does not edit it |
 | `median_min_samples` | 3 | fewer falls back to Bermuda's distance |
 | `stale_interval_factor` | 5 | a reading is stale after this many times the gap its proxy usually hears the thing at (10 s floor, `reading_max_age` cap; 0 = the cap alone). It gives way for a cycle when it would leave a thing fewer than 3 proxies on every floor |
 | `solver_max_receivers` | 8 | nearest proxies per solve (0 = all) |
@@ -55,7 +55,7 @@ distances in metres.
 | `far_move_secs` | 45 | held that long before a far move; 0 = no longer than any move |
 | `stationary_speed` | 0.3 | m/s; slower is "still" |
 | `stationary_secs` | 20 | still this long locks the room |
-| `outside_margin_m` | 1.0 | metres beyond every room before a fix reads **Outside** (never for a cat with the add-on Sextant: Pets, and only on the ground floor); 0 turns it off |
+| `outside_margin_m` | 1.0 | metres beyond every room before a fix reads **Outside** (never for a cat with the add-on PitterPatter: Pets, and only on the ground floor); 0 turns it off |
 | `outside_secs` | 45 | seconds it must hold, either way |
 | `zone_unlock_margin` | 1.0 | metres outside the locked room |
 | `zone_unlock_secs` | 30 | for this long to unlock |
@@ -74,15 +74,15 @@ distances in metres.
 | `floor_switch_secs` | 60 | a challenger floor must lead this long |
 | `floor_switch_margin` | 0.05 | the lead a challenger floor needs before that dwell starts (a smaller lead that never lapses for 4 × `floor_switch_secs`, at least 2 minutes, still wins); raise to 0.10 when a still thing drifts between two near-tied floors |
 | `floor_tenure_bonus` | 0.05 | extra margin at full tenure |
-| `floor_switch_class_secs`, `floor_switch_class_margin` | none | `floor_switch_secs` and `floor_switch_margin` for one class, as maps like `median_window_class_secs`, for example `{"phone": 10, "watch": 10}` for the dwell and `{"phone": 0.05, "watch": 0.05}` for the margin (at most 0.5). A family name (`paw`, `person`) covers its members; a class with no entry of its own or its family's uses the settings above. The lasting-lead rule (4 × the dwell, at least 120 s) uses the class's dwell. Set them with the `sextant.set_tuning` action; the panel does not edit them |
+| `floor_switch_class_secs`, `floor_switch_class_margin` | none | `floor_switch_secs` and `floor_switch_margin` for one class, as maps like `median_window_class_secs`, for example `{"phone": 10, "watch": 10}` for the dwell and `{"phone": 0.05, "watch": 0.05}` for the margin (at most 0.5). A family name (`paw`, `person`) covers its members; a class with no entry of its own or its family's uses the settings above. The lasting-lead rule (4 × the dwell, at least 120 s) uses the class's dwell. Set them with the `pitterpatter.set_tuning` action; the panel does not edit them |
 | `floor_smoothing_class` | none | how much of the old floor odds a class keeps per 15 s (0.7 for everything else; lower follows a move sooner), e.g. `{"phone": 0.5}` |
 | `floor_collar_still_secs` | 120 | a thing whose motion collar has said still, without a break, this long keeps its floor against a lead under the margin, as a shut door does; a lead over the margin still wins after the dwell. A cat seldom changes floor without its collar moving: Pepper on an upstairs cat bed was put on the floor below twice in an hour by a lead of 0.03, the collar still throughout. One shake starts the wait again; a collar not heard for a minute does not hold. The cost: a pet put on the wrong floor while it moved is held there against a small lead too, until its collar moves again or the right floor leads by the margin. 0 = off |
 | `floor_tenure_full_secs` | 600 | tenure counted up to this |
 | `floor_proximity_weight` | 0.5 | how much proximity scales a floor's score (0 = fit only) |
-| `habit_floor_weight` | 0 | how much the floor a thing is usually on at this hour counts in its floor election: each floor's score times its share of the hour (at least 0.05) to this power. Per class on the Things page; skipped while charging and for a watch off a wrist; `sextant.pause_habits` pauses it. 0 = off |
+| `habit_floor_weight` | 0 | how much the floor a thing is usually on at this hour counts in its floor election: each floor's score times its share of the hour (at least 0.05) to this power. Per class on the Things page; skipped while charging and for a watch off a wrist; `pitterpatter.pause_habits` pauses it. 0 = off |
 | `habit_floor_min_share` | 0.7 | `habit_floor_weight` applies only at an hour when one floor has at least this share of the thing's time; 0 = always |
 | `floor_proximity_blend` | `gated` | how that weight combines a floor's fit with its proximity: `gated` (fit × ((1 − w) + w × proximity): a poor fit caps the floor) or `geometric` (fit^(1 − w) × proximity^w: the nearest proxies can carry a floor whose fit is poor). Try `geometric` at weight 0.7 with `floor_switch_margin` 0.10 when a still thing next to an open foyer or landing keeps reading the floor below |
-| `shadow_model` | `off` | a second floor election beside the published one, to find out which of the two is right more often; nothing published changes, except for a thing whose *Fit model* you [set to 3D](positioning.md#publishing-the-3d-model-for-a-thing); the things of `shadow_classes` get two more floor sensors. `3d` leans a near-tie towards the floor whose best spot explains every proxy's reading best. Where the two differ for five minutes Sextant asks: see [the shadow floor](positioning.md#the-shadow-floor). `off` = nothing runs |
+| `shadow_model` | `off` | a second floor election beside the published one, to find out which of the two is right more often; nothing published changes, except for a thing whose *Fit model* you [set to 3D](positioning.md#publishing-the-3d-model-for-a-thing); the things of `shadow_classes` get two more floor sensors. `3d` leans a near-tie towards the floor whose best spot explains every proxy's reading best. Where the two differ for five minutes PitterPatter asks: see [the shadow floor](positioning.md#the-shadow-floor). `off` = nothing runs |
 | `floor_proximity_k` | 3 | nearest proxies averaged for proximity |
 | `floor_proximity_near_m` | 1.0 | a floor whose nearest proxy reads under this and at most half the nearest reading on any other floor, is scored on that proxy alone, not the average: a thing 0.4 m from one proxy is on that proxy's floor, however far the room's others are; 0 turns it off |
 | `anchor_max_m` | 0.8 | anchor when one proxy reads closer than this (0 = off) |
@@ -90,30 +90,30 @@ distances in metres.
 | `anchor_secs` | 20 | for this long |
 | `anchor_release_m` | 1.5 | release once the reading opens past this |
 | `zone_anchor_inset_m` | 0.5 | an anchored thing's room is its proxy's room at once (no smoothing, dwell or lock to wait out) when that proxy sits at least this far inside the room; a proxy on a shared wall anchors things on both sides of it. 0 turns it off |
-| `calibration_target` | `sextant` | where Apply writes: `sextant` or `bermuda` |
+| `calibration_target` | `pitterpatter` | where Apply writes: `pitterpatter` or `bermuda` |
 | `correction_close_fade` | on | fade a proxy's calibration stretch out at close range (see [close range](positioning.md#close-range)) |
 | `correction_fade_near_m` | 1.0 | a reading this close gets none of the stretch |
 | `correction_fade_far_m` | 2.5 | from this far the stretch applies in full |
 | `subzone_lock_release_m` | 2.5 | how far a still thing's fix must leave its spot before the room lock stops holding it there |
-| `restore_state_secs` | 300 | how long a restart may take and still resume the elections rather than start cold. Five minutes covers a Home Assistant restart; a whole-host reboot (an operating system update) often takes longer, so raise it before one if you would rather keep the durations. Past the window Sextant logs a warning saying by how much, and still keeps each thing's last sighting, so "away since" stays right |
+| `restore_state_secs` | 300 | how long a restart may take and still resume the elections rather than start cold. Five minutes covers a Home Assistant restart; a whole-host reboot (an operating system update) often takes longer, so raise it before one if you would rather keep the durations. Past the window PitterPatter logs a warning saying by how much, and still keeps each thing's last sighting, so "away since" stays right |
 | `away_after_secs` | 900 | when the Live list stops waiting for a thing and calls it away |
 | `exit_quiet_secs` | 120 | a person or dog last heard in a room marked **Has an outside door** (Edit page) reads **Outside** once quiet this long, instead of being held in that room (a cat stays held); 0 turns it off |
 | `exit_door_secs` | 300 | where the room's outside door has a contact sensor (Edit page, **Outside door contact**), they read **Outside** only if some outside door was open within this long of when they were last heard; 0 = doors are not asked |
 | `watch_still_secs` | 14400 | for a watch whose lock state is unknown ([things](things.md)): a watch that had been still this long (4 hours) when its owner's phone went to another room was left behind, so the phone places the person; a watch still for less keeps speaking for them once both are at rest (when the phone is on another floor, 10 minutes is enough); 0 turns it off |
-| `together_m` | 5 | with the add-on Sextant: Apple Devices, which says that a watch is worn ([things](things.md)): a phone within this many metres of its owner's worn watch, on the same floor, places the person instead of the watch: more proxies hear a phone, so its room holds steadier; 0 turns it off and a worn watch always places them. A phone shut in a room that moves, outside it, this close to the worn watch outside it for 30 s is let out of that room ([occupancy](occupancy.md), `door_leave_secs`) |
+| `together_m` | 5 | with the add-on PitterPatter: Apple Devices, which says that a watch is worn ([things](things.md)): a phone within this many metres of its owner's worn watch, on the same floor, places the person instead of the watch: more proxies hear a phone, so its room holds steadier; 0 turns it off and a worn watch always places them. A phone shut in a room that moves, outside it, this close to the worn watch outside it for 30 s is let out of that room ([occupancy](occupancy.md), `door_leave_secs`) |
 | `together_wait_secs` | 15 | with the same add-on: a phone further than `together_m` from the worn watch for this long was left behind, and the watch places the person |
 | `together_hold` | on | with the same add-on: while the phone and the worn watch name neighbouring rooms (outlines within 2.5 m) and the watch's room is the one the person was in, the watch places them; they move once the two agree. Stops a phone fix just over the wall flipping someone sitting near it between rooms. Off: the phone always places them while the two are together |
-| `wifi_confirm_secs` | 300 | with the add-on **Sextant: Wi-Fi**: a Wi-Fi tracker reading home must stand this long before it starts a visit for someone BLE has lost (a router holds a client for minutes after it left); a visit already under way is carried on at once, and so is any word of home right after a restart, or for someone Wi-Fi had been keeping home before it could not be read; 0 turns it off |
-| `person_log_hours` | 48 | keep a per-person line every cycle (result and inputs, among them the GPS fix's distance from home `gps_m`, its accuracy and age, and the phones' Wi-Fi networks) in `config/sextant_person_log` for this many hours, to find out why a location or arrival was wrong, and for the room use on the Advice page of [Sextant: Lab](https://github.com/davidcoulson/sextant-lab); 0 = off |
+| `wifi_confirm_secs` | 300 | with the add-on **PitterPatter: Wi-Fi**: a Wi-Fi tracker reading home must stand this long before it starts a visit for someone BLE has lost (a router holds a client for minutes after it left); a visit already under way is carried on at once, and so is any word of home right after a restart, or for someone Wi-Fi had been keeping home before it could not be read; 0 turns it off |
+| `person_log_hours` | 48 | keep a per-person line every cycle (result and inputs, among them the GPS fix's distance from home `gps_m`, its accuracy and age, and the phones' Wi-Fi networks) in `config/pitterpatter_person_log` for this many hours, to find out why a location or arrival was wrong, and for the room use on the Advice page of [PitterPatter: Lab](https://github.com/davidcoulson/pitterpatter-lab); 0 = off |
 | `fingerprint_marks_scope` | `class` | whose location pins place a thing: `own`, `class` (also things of its class) or `all` |
 | `shadow_classes` | `cat`, `dog`, `phone`, `watch`, `robot` | the classes of the things `shadow_model` runs for. Any other thing has no shadow, cannot be fitted by the 3D model, has no sensors for one and is not asked about |
 | `pressure_reference` | empty | an indoor air pressure sensor that never moves. A thing with a pressure sensor of its own (Things → the thing → *Pressure sensor*) is held against it and gets a sensor with the floor that says: see [the barometer floor](positioning.md#the-barometer-floor). Works with `shadow_model` off |
 | `history_hours` | 6 | hours of position history kept (scrubber, timeline, Activity), 1 to 168 |
 | `stale_after_secs` | 120 | unheard this long, a thing is drawn as a ghost on Live (display only) |
 | `nearest_proxy_secs` | 120 | another proxy takes over a thing's nearest-proxy sensor only after it has been the closest (by 20% whenever the one shown is heard too) for this long without a break, or once the one shown has not been heard for this long; changes that sensor only, not rooms or positions. 0 turns the hold off; the 20% stays |
-| `election_log_hours` | 0 | keep every floor election (each cycle's per-floor candidates, odds and winner, per thing, and with `shadow_model` on the shadow's `floor`, `room`, `spot` in the house's metres and `costs` per floor under `shadow`, `model` `3d` and each candidate's `lean` when the 3D model is the published one, and for a thing with a pressure sensor the `floor` its barometer is settled on, the corrected difference `pa` and the learned `offset` under `baro`) for this many hours in `config/sextant_election_log`, for `tools/replay_floors.py`; a thing whose latest advert holds an iBeacon frame also gets `beacon` (its minor per company id, the age in seconds of its newest frame from any proxy, and `seen`: each 0xFFFF minor any proxy heard since the last cycle, plus its latest), so a collar's Shake or Fall slot shows when it fired, and for a Holy-IoT collar `share` (`n` framed cycles in the last 2 minutes and the share of them that heard `shake` and `fall`) (a cycle can miss a short burst: `config/sextant_collar_log` has a line, kept 48 h, each time a collar's minor changes) ; an answer from the [feedback card](recipes.md#which-model-is-right) has a line of its own, with the true place under `truth` and what each model had said, and `source` `asked` when an automation had put the question (the field's help line shows how much disk it holds now); about 150 MB a day for twenty things before each finished hour is gzipped to about a sixth, so 0 (off) unless you are chasing a wrong floor. Setting it back to 0 stops the writing and deletes the files already written (once, on the next cycle); `sextant/election_log/clear` deletes them without switching it off |
+| `election_log_hours` | 0 | keep every floor election (each cycle's per-floor candidates, odds and winner, per thing, and with `shadow_model` on the shadow's `floor`, `room`, `spot` in the house's metres and `costs` per floor under `shadow`, `model` `3d` and each candidate's `lean` when the 3D model is the published one, and for a thing with a pressure sensor the `floor` its barometer is settled on, the corrected difference `pa` and the learned `offset` under `baro`) for this many hours in `config/pitterpatter_election_log`, for `tools/replay_floors.py`; a thing whose latest advert holds an iBeacon frame also gets `beacon` (its minor per company id, the age in seconds of its newest frame from any proxy, and `seen`: each 0xFFFF minor any proxy heard since the last cycle, plus its latest), so a collar's Shake or Fall slot shows when it fired, and for a Holy-IoT collar `share` (`n` framed cycles in the last 2 minutes and the share of them that heard `shake` and `fall`) (a cycle can miss a short burst: `config/pitterpatter_collar_log` has a line, kept 48 h, each time a collar's minor changes) ; an answer from the [feedback card](recipes.md#which-model-is-right) has a line of its own, with the true place under `truth` and what each model had said, and `source` `asked` when an automation had put the question (the field's help line shows how much disk it holds now); about 150 MB a day for twenty things before each finished hour is gzipped to about a sixth, so 0 (off) unless you are chasing a wrong floor. Setting it back to 0 stops the writing and deletes the files already written (once, on the next cycle); `pitterpatter/election_log/clear` deletes them without switching it off |
 
-Settings an add-on brings are listed in its README: [Sextant: Pets](https://github.com/davidcoulson/sextant-pets#settings), [Sextant: People](https://github.com/davidcoulson/sextant-people#settings), [Sextant: Wi-Fi](https://github.com/davidcoulson/sextant-wifi#settings), [Sextant: Radar](https://github.com/davidcoulson/sextant-radar#settings) and [Sextant: Vacuums](https://github.com/davidcoulson/sextant-vacuums#settings).
+Settings an add-on brings are listed in its README: [PitterPatter: Pets](https://github.com/davidcoulson/pitterpatter-pets#settings), [PitterPatter: People](https://github.com/davidcoulson/pitterpatter-people#settings), [PitterPatter: Wi-Fi](https://github.com/davidcoulson/pitterpatter-wifi#settings), [PitterPatter: Radar](https://github.com/davidcoulson/pitterpatter-radar#settings) and [PitterPatter: Vacuums](https://github.com/davidcoulson/pitterpatter-vacuums#settings).
 
 Two more live at the top level of the layout: `position_timeout` (seconds
 before an unheard thing leaves the map, 300) and `thing_height` (the
@@ -122,16 +122,16 @@ Things page).
 
 ## Recording cycles
 
-`sextant.record_cycles` writes down everything the positioning reads, for a set
-time, so that a change to Sextant can be tried on real days later. It is for
+`pitterpatter.record_cycles` writes down everything the positioning reads, for a set
+time, so that a change to PitterPatter can be tried on real days later. It is for
 development, and only an administrator can call it.
 
-- It reloads Sextant's code from disk to start, so an installed update is loaded
+- It reloads PitterPatter's code from disk to start, so an installed update is loaded
   too. It stops by itself after `hours` (1 to 72, 24
   unless you say otherwise) or once the recording holds `max_mb` megabytes (16
   to 8192, 4096 unless you say otherwise). A notification says when it has ended.
-- Each recording is a folder in `config/sextant_cycle_log`. A restart before the
-  time is over starts a new one. Sextant never deletes them, and does not start
+- Each recording is a folder in `config/pitterpatter_cycle_log`. A restart before the
+  time is over starts a new one. PitterPatter never deletes them, and does not start
   another while the folder holds more than 8192 MB.
 - To stop early, call it with `stop: true`. It also stops, with a notification, if
   the disk cannot keep up, Bermuda does not answer or something fails. The log

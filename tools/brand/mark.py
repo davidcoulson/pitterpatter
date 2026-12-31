@@ -1,4 +1,4 @@
-"""Sextant mark, simplified: frame arms, limb arc, index arm, telescope, pivot. Filled shapes only."""
+"""PitterPatter mark, simplified: frame arms, limb arc, index arm, telescope, pivot. Filled shapes only."""
 import math, sys
 TEAL = "#0F4C5C"; ACCENT = "#E05A47"
 AX, AY = 200, 90          # pivot

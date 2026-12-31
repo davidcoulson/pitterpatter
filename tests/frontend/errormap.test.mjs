@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 
 globalThis.ResizeObserver = class { observe() {} disconnect() {} };
 globalThis.window = globalThis.window || { devicePixelRatio: 1 };
-const { errorRgb, errorAt } = await import("../../custom_components/sextant/frontend/sextant-map.js");
+const { errorRgb, errorAt } = await import("../../custom_components/pitterpatter/frontend/pitterpatter-map.js");
 
 test("error colours run from green under a metre to red at four and over", () => {
   const [r0, g0] = errorRgb(0.5);

@@ -1,20 +1,20 @@
-// The "where is everyone" card's model, on the shapes Sextant's sensors really have.
+// The "where is everyone" card's model, on the shapes PitterPatter's sensors really have.
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { confLevel, fmtStay, whereRows, groupRooms, roomMode, stripChips, withPerson, preciseWhere, petCompany, roomCompany, ownRoom, spotIn, joinNames, companyBadges, dropState, fmtDistance, balancedCols, floorColor } from "../../custom_components/sextant/frontend/sextant-where.js";
-import { addons, pictureEntities } from "../../custom_components/sextant/frontend/sextant-addons.js";
-import { entityOptions } from "../../custom_components/sextant/frontend/sextant-ha-editors.js";
+import { confLevel, fmtStay, whereRows, groupRooms, roomMode, stripChips, withPerson, preciseWhere, petCompany, roomCompany, ownRoom, spotIn, joinNames, companyBadges, dropState, fmtDistance, balancedCols, floorColor } from "../../custom_components/pitterpatter/frontend/pitterpatter-where.js";
+import { addons, pictureEntities } from "../../custom_components/pitterpatter/frontend/pitterpatter-addons.js";
+import { entityOptions } from "../../custom_components/pitterpatter/frontend/pitterpatter-ha-editors.js";
 
 const NOW = 1795775000;
 const loc = (state, attrs) => ({ state, attributes: attrs });
 const states = {
-  "sensor.david_coulson_sextant_person_location": loc("Peninsula", { kind: "spot", room: "Kitchen", spot: "Peninsula", floor: "Ground Floor", conf: 0.575, since: NOW - 2520, via_class: "phone", source: "ble", presence: "here", friendly_name: "David Coulson Location" }),
+  "sensor.david_coulson_pitterpatter_person_location": loc("Peninsula", { kind: "spot", room: "Kitchen", spot: "Peninsula", floor: "Ground Floor", conf: 0.575, since: NOW - 2520, via_class: "phone", source: "ble", presence: "here", friendly_name: "David Coulson Location" }),
   "person.david_coulson": loc("home", { friendly_name: "David Coulson", entity_picture: "/api/image/serve/x/512x512" }),
-  "sensor.sherry_wayne_sextant_person_location": loc("away", { kind: "zone", room: "unknown", spot: null, floor: "unknown", zone: "not_home", presence: "away", via_class: null }),
-  "sensor.meg_sextant_pet_location": loc("Meg's Cafe", { kind: "spot", room: "Catwalk", spot: "Meg's Cafe", floor: "Second Floor", conf: 0.9, since: NOW - 600, via_class: "cat", friendly_name: "Meg Location" }),
-  "sensor.fry_sextant_pet_location": loc("Great Room", { kind: "room", room: "Great Room", floor: "Ground Floor", conf: 0.3, since: NOW - 7200, via_class: "cat" }),
-  "sensor.leela_sextant_pet_location": loc("Couch", { kind: "spot", room: "Great Room", spot: "Couch", floor: "Ground Floor", conf: 0.8, since: NOW - 60, via_class: "cat" }),
-  "binary_sensor.great_room_sextant_occupancy": loc("on", { room: "Great Room", mode: "TV" }),
+  "sensor.sherry_wayne_pitterpatter_person_location": loc("away", { kind: "zone", room: "unknown", spot: null, floor: "unknown", zone: "not_home", presence: "away", via_class: null }),
+  "sensor.meg_pitterpatter_pet_location": loc("Meg's Cafe", { kind: "spot", room: "Catwalk", spot: "Meg's Cafe", floor: "Second Floor", conf: 0.9, since: NOW - 600, via_class: "cat", friendly_name: "Meg Location" }),
+  "sensor.fry_pitterpatter_pet_location": loc("Great Room", { kind: "room", room: "Great Room", floor: "Ground Floor", conf: 0.3, since: NOW - 7200, via_class: "cat" }),
+  "sensor.leela_pitterpatter_pet_location": loc("Couch", { kind: "spot", room: "Great Room", spot: "Couch", floor: "Ground Floor", conf: 0.8, since: NOW - 60, via_class: "cat" }),
+  "binary_sensor.great_room_pitterpatter_occupancy": loc("on", { room: "Great Room", mode: "TV" }),
 };
 
 test("confidence bands match the Occupancy page", () => {
@@ -37,9 +37,9 @@ test("stays read short", () => {
 
 test("rows: room first, spot apart, name and picture from the person", () => {
   const [d, s, m] = whereRows(states, [
-    { entity: "sensor.david_coulson_sextant_person_location", person: "person.david_coulson" },
-    "sensor.sherry_wayne_sextant_person_location",
-    { entity: "sensor.meg_sextant_pet_location", name: "Meg" },
+    { entity: "sensor.david_coulson_pitterpatter_person_location", person: "person.david_coulson" },
+    "sensor.sherry_wayne_pitterpatter_person_location",
+    { entity: "sensor.meg_pitterpatter_pet_location", name: "Meg" },
   ], NOW);
   assert.deepEqual([d.name, d.room, d.spot, d.floor, d.stay, d.level.key, d.via, d.pet], ["David", "Kitchen", "Peninsula", "Ground Floor", 2520, "likely", "phone", false]);
   assert.equal(d.picture, "/api/image/serve/x/512x512");
@@ -48,59 +48,59 @@ test("rows: room first, spot apart, name and picture from the person", () => {
 });
 
 test("a phone beside the worn watch reads as paired", () => {
-  const st = { ...states, "sensor.x_sextant_person_location": { ...states["sensor.david_coulson_sextant_person_location"], attributes: { ...states["sensor.david_coulson_sextant_person_location"].attributes, with: "private_ble_device_david_s_watch" } } };
-  const [d, p] = whereRows(st, ["sensor.david_coulson_sextant_person_location", "sensor.x_sextant_person_location"], NOW);
+  const st = { ...states, "sensor.x_pitterpatter_person_location": { ...states["sensor.david_coulson_pitterpatter_person_location"], attributes: { ...states["sensor.david_coulson_pitterpatter_person_location"].attributes, with: "private_ble_device_david_s_watch" } } };
+  const [d, p] = whereRows(st, ["sensor.david_coulson_pitterpatter_person_location", "sensor.x_pitterpatter_person_location"], NOW);
   assert.deepEqual([d.paired, p.paired], [false, true]);
 });
 
 test("a motion collar's activity: resting or moving at home, none away or from a held fix", () => {
   const st = (attrs, state = "Foyer") => ({ state, attributes: { kind: "room", room: "Foyer", ...attrs } });
   const rows = whereRows({
-    "sensor.a_sextant_pet_location": st({ activity: "still", source: "ble" }),
-    "sensor.b_sextant_pet_location": st({ activity: "moving", kind: "outside" }),
-    "sensor.c_sextant_pet_location": st({ activity: "moving", kind: "zone", presence: "away" }, "not_home"),
-    "sensor.d_sextant_pet_location": st({ activity: "still", source: "held" }),
-    "sensor.e_sextant_pet_location": st({}),
-  }, ["a", "b", "c", "d", "e"].map((x) => `sensor.${x}_sextant_pet_location`), NOW);
+    "sensor.a_pitterpatter_pet_location": st({ activity: "still", source: "ble" }),
+    "sensor.b_pitterpatter_pet_location": st({ activity: "moving", kind: "outside" }),
+    "sensor.c_pitterpatter_pet_location": st({ activity: "moving", kind: "zone", presence: "away" }, "not_home"),
+    "sensor.d_pitterpatter_pet_location": st({ activity: "still", source: "held" }),
+    "sensor.e_pitterpatter_pet_location": st({}),
+  }, ["a", "b", "c", "d", "e"].map((x) => `sensor.${x}_pitterpatter_pet_location`), NOW);
   assert.deepEqual(rows.map((r) => r.activity?.key ?? null), ["still", "moving", null, null, null]);
   assert.equal(rows[0].activity.label, "Resting");
 });
 
 test("an entry's moving_picture replaces the photo only while the collar says fast", () => {
   const st = (activity) => ({ state: "Foyer", attributes: { kind: "room", room: "Foyer", activity, source: "ble" } });
-  const pics = (activity) => whereRows({ "sensor.l_sextant_pet_location": st(activity), "person.l": { state: "home", attributes: { entity_picture: "/api/image/l" } } },
-    [{ entity: "sensor.l_sextant_pet_location", person: "person.l", moving_picture: "/local/fast.jpg" }, { entity: "sensor.l_sextant_pet_location", person: "person.l" }], NOW).map((r) => r.picture);
+  const pics = (activity) => whereRows({ "sensor.l_pitterpatter_pet_location": st(activity), "person.l": { state: "home", attributes: { entity_picture: "/api/image/l" } } },
+    [{ entity: "sensor.l_pitterpatter_pet_location", person: "person.l", moving_picture: "/local/fast.jpg" }, { entity: "sensor.l_pitterpatter_pet_location", person: "person.l" }], NOW).map((r) => r.picture);
   assert.deepEqual(pics("shake"), ["/api/image/l", "/api/image/l"]);   // walking about: her own face
   assert.deepEqual(pics("fall"), ["/local/fast.jpg", "/api/image/l"]);
   assert.deepEqual(pics("moving"), ["/local/fast.jpg", "/api/image/l"]);
   assert.deepEqual(pics("still"), ["/api/image/l", "/api/image/l"]);
   assert.deepEqual(pics(undefined), ["/api/image/l", "/api/image/l"]);
-  const rest = (activity) => whereRows({ "sensor.l_sextant_pet_location": st(activity), "person.l": { state: "home", attributes: { entity_picture: "/api/image/l" } } },
-    [{ entity: "sensor.l_sextant_pet_location", person: "person.l", moving_picture: "/local/fast.jpg", resting_picture: "/local/sleepy.jpg" }], NOW)[0].picture;
+  const rest = (activity) => whereRows({ "sensor.l_pitterpatter_pet_location": st(activity), "person.l": { state: "home", attributes: { entity_picture: "/api/image/l" } } },
+    [{ entity: "sensor.l_pitterpatter_pet_location", person: "person.l", moving_picture: "/local/fast.jpg", resting_picture: "/local/sleepy.jpg" }], NOW)[0].picture;
   assert.deepEqual(["still", "shake", undefined].map(rest), ["/local/sleepy.jpg", "/api/image/l", "/api/image/l"]);
-  const [held] = whereRows({ "sensor.l_sextant_pet_location": { state: "Foyer", attributes: { kind: "room", room: "Foyer", activity: "still", source: "held" } } },
-    [{ entity: "sensor.l_sextant_pet_location", resting_picture: "/local/sleepy.jpg" }], NOW);
+  const [held] = whereRows({ "sensor.l_pitterpatter_pet_location": { state: "Foyer", attributes: { kind: "room", room: "Foyer", activity: "still", source: "held" } } },
+    [{ entity: "sensor.l_pitterpatter_pet_location", resting_picture: "/local/sleepy.jpg" }], NOW);
   assert.equal(held.picture, null);   // a held fix's activity is stale: no resting photo
 });
 
 test("a missing entity shows as unavailable rather than vanishing", () => {
-  const [r] = whereRows({}, ["sensor.gone_sextant_person_location"], NOW);
+  const [r] = whereRows({}, ["sensor.gone_pitterpatter_person_location"], NOW);
   assert.equal(r.where, "Unavailable");
 });
 
 test("rooms group the household and carry the room's mode", () => {
-  const rows = whereRows(states, ["sensor.fry_sextant_pet_location", "sensor.meg_sextant_pet_location", "sensor.leela_sextant_pet_location"], NOW);
-  const g = groupRooms(rows, [states["binary_sensor.great_room_sextant_occupancy"]]);
+  const rows = whereRows(states, ["sensor.fry_pitterpatter_pet_location", "sensor.meg_pitterpatter_pet_location", "sensor.leela_pitterpatter_pet_location"], NOW);
+  const g = groupRooms(rows, [states["binary_sensor.great_room_pitterpatter_occupancy"]]);
   assert.deepEqual(g.map((x) => [x.room, x.rows.length, x.mode]), [["Great Room", 2, "TV"], ["Catwalk", 1, null]]);
 });
 
 test("rooms leave out away people: away is not a room", () => {
-  const rows = whereRows(states, ["sensor.sherry_wayne_sextant_person_location", "sensor.meg_sextant_pet_location"], NOW);
+  const rows = whereRows(states, ["sensor.sherry_wayne_pitterpatter_person_location", "sensor.meg_pitterpatter_pet_location"], NOW);
   assert.deepEqual(groupRooms(rows).map((x) => x.room), ["Catwalk"]);
 });
 
 test("the strip folds same-class pets on a floor, people stay single", () => {
-  const rows = whereRows(states, ["sensor.david_coulson_sextant_person_location", "sensor.fry_sextant_pet_location", "sensor.meg_sextant_pet_location", "sensor.leela_sextant_pet_location"], NOW);
+  const rows = whereRows(states, ["sensor.david_coulson_pitterpatter_person_location", "sensor.fry_pitterpatter_pet_location", "sensor.meg_pitterpatter_pet_location", "sensor.leela_pitterpatter_pet_location"], NOW);
   const chips = stripChips(rows);
   assert.deepEqual(chips.map((c) => c.kind === "one" ? c.row.name : `${c.rows.length} ${c.cls} ${c.floor}`), ["David", "2 cat Ground Floor", "Meg"]);
 });
@@ -110,32 +110,32 @@ test("Strimmer: the model reads only the entities the config names", () => {
   // worked out for itself would read as missing. So no lookups beyond the config.
   const read = new Set();
   const spy = new Proxy(states, { get: (t, k) => { read.add(k); return t[k]; }, ownKeys: () => { throw new Error("scanned hass.states"); } });
-  const entities = [{ entity: "sensor.david_coulson_sextant_person_location", person: "person.david_coulson" }, "sensor.fry_sextant_pet_location"];
+  const entities = [{ entity: "sensor.david_coulson_pitterpatter_person_location", person: "person.david_coulson" }, "sensor.fry_pitterpatter_pet_location"];
   groupRooms(whereRows(spy, entities, NOW), []);
-  assert.deepEqual([...read].sort(), ["person.david_coulson", "sensor.david_coulson_sextant_person_location", "sensor.fry_sextant_pet_location"]);
+  assert.deepEqual([...read].sort(), ["person.david_coulson", "sensor.david_coulson_pitterpatter_person_location", "sensor.fry_pitterpatter_pet_location"]);
 });
 
 test("editor: a sensor picked in the editor brings its person, when there is one", () => {
-  assert.deepEqual(withPerson(states, "sensor.david_coulson_sextant_person_location"), { entity: "sensor.david_coulson_sextant_person_location", person: "person.david_coulson" });
-  assert.equal(withPerson(states, "sensor.meg_sextant_pet_location"), "sensor.meg_sextant_pet_location");
+  assert.deepEqual(withPerson(states, "sensor.david_coulson_pitterpatter_person_location"), { entity: "sensor.david_coulson_pitterpatter_person_location", person: "person.david_coulson" });
+  assert.equal(withPerson(states, "sensor.meg_pitterpatter_pet_location"), "sensor.meg_pitterpatter_pet_location");
   assert.equal(withPerson(states, "sensor.other"), "sensor.other");
 });
 
 test("editor: options by label, and configured ids kept even when missing", () => {
-  const opts = entityOptions(states, (id) => /_sextant_pet_location$/.test(id), (id, s) => s.attributes.friendly_name || id, ["sensor.gone_sextant_pet_location"]);
-  assert.deepEqual(opts.map((o) => o.label), ["Meg Location", "sensor.fry_sextant_pet_location", "sensor.gone_sextant_pet_location", "sensor.leela_sextant_pet_location"]);
+  const opts = entityOptions(states, (id) => /_pitterpatter_pet_location$/.test(id), (id, s) => s.attributes.friendly_name || id, ["sensor.gone_pitterpatter_pet_location"]);
+  assert.deepEqual(opts.map((o) => o.label), ["Meg Location", "sensor.fry_pitterpatter_pet_location", "sensor.gone_pitterpatter_pet_location", "sensor.leela_pitterpatter_pet_location"]);
 });
 
 test("away: the phone's town, and what they're doing when on the move", () => {
   const away = loc("away", { kind: "zone", zone: "not_home", presence: "away", tracker: "device_tracker.mi_phone", source: "gps" });
   const st = {
-    "sensor.mi_sextant_person_location": away,
+    "sensor.mi_pitterpatter_person_location": away,
     "sensor.mi_phone_activity": loc("Automotive", {}),
     "sensor.mi_phone_geocoded_location": loc("6800 Pearl Rd", { Locality: "Middleburg Heights", "Administrative Area": "OH" }),
-    "sensor.work_sextant_person_location": loc("away", { kind: "zone", zone: "work", presence: "away" }),
+    "sensor.work_pitterpatter_person_location": loc("away", { kind: "zone", zone: "work", presence: "away" }),
   };
-  const e = { entity: "sensor.mi_sextant_person_location", activity: "sensor.mi_phone_activity", place: "sensor.mi_phone_geocoded_location" };
-  const [d, z] = whereRows(st, [e, { ...e, entity: "sensor.work_sextant_person_location" }], NOW);
+  const e = { entity: "sensor.mi_pitterpatter_person_location", activity: "sensor.mi_phone_activity", place: "sensor.mi_phone_geocoded_location" };
+  const [d, z] = whereRows(st, [e, { ...e, entity: "sensor.work_pitterpatter_person_location" }], NOW);
   assert.deepEqual([d.where, d.moving.icon, d.zone], ["Driving near Middleburg Heights, OH", "mdi:car-hatchback", false]);
   assert.deepEqual([z.where, z.zone], ["Work", true]);  // a named zone wins over the town
   st["sensor.mi_phone_activity"] = loc("Stationary", {});
@@ -143,24 +143,24 @@ test("away: the phone's town, and what they're doing when on the move", () => {
   st["sensor.mi_phone_geocoded_location"] = loc("unavailable", { Locality: "Cleveland", "Administrative Area": "OH" });
   st["sensor.mi_phone_activity"] = loc("Walking", {});
   assert.equal(whereRows(st, [e], NOW)[0].where, "Walking");
-  assert.equal(whereRows(st, ["sensor.mi_sextant_person_location"], NOW)[0].where, "Away");
+  assert.equal(whereRows(st, ["sensor.mi_pitterpatter_person_location"], NOW)[0].where, "Away");
 });
 
 test("editor: a picked person brings their phone's activity and town sensors", () => {
-  const st = { ...states, "sensor.david_coulson_sextant_person_location": loc("x", { tracker: "device_tracker.d_phone" }) };
+  const st = { ...states, "sensor.david_coulson_pitterpatter_person_location": loc("x", { tracker: "device_tracker.d_phone" }) };
   const reg = { "device_tracker.d_phone": { device_id: "D" }, "sensor.d_phone_sleep_activity": { device_id: "D" }, "sensor.d_phone_activity": { device_id: "D" }, "sensor.d_phone_geocoded_location": { device_id: "D" }, "sensor.other_activity": { device_id: "E" } };
-  assert.deepEqual(withPerson(st, "sensor.david_coulson_sextant_person_location", reg), {
-    entity: "sensor.david_coulson_sextant_person_location", person: "person.david_coulson",
+  assert.deepEqual(withPerson(st, "sensor.david_coulson_pitterpatter_person_location", reg), {
+    entity: "sensor.david_coulson_pitterpatter_person_location", person: "person.david_coulson",
     activity: "sensor.d_phone_activity", place: "sensor.d_phone_geocoded_location",
   });
 });
 
 test("Life360: a tracker gives driving and its place or address", () => {
   const st = {
-    "sensor.j_sextant_person_location": loc("away", { kind: "zone", zone: "not_home", presence: "away", tracker: "device_tracker.j" }),
+    "sensor.j_pitterpatter_person_location": loc("away", { kind: "zone", zone: "not_home", presence: "away", tracker: "device_tracker.j" }),
     "device_tracker.j": loc("not_home", { driving: true, address: "Pearl Road, Ohio", place: null }),
   };
-  const e = { entity: "sensor.j_sextant_person_location", activity: "device_tracker.j", place: "device_tracker.j" };
+  const e = { entity: "sensor.j_pitterpatter_person_location", activity: "device_tracker.j", place: "device_tracker.j" };
   assert.equal(whereRows(st, [e], NOW)[0].where, "Driving near Pearl Road, Ohio");
   st["device_tracker.j"] = loc("not_home", { driving: false, address: "Main St, Ohio", place: "School" });
   assert.deepEqual(whereRows(st, [e], NOW).map((r) => [r.where, r.moving]), [["School", null]]);
@@ -173,9 +173,9 @@ test("Life360: a tracker gives driving and its place or address", () => {
   st["device_tracker.j"] = loc("not_home", { driving: false, address: "Main St, Ohio", place: 123 });
   assert.equal(whereRows(st, [e], NOW)[0].where, "Main St, Ohio");
   // The editor: no Companion app sensors on the Life360 device, so the tracker fills both keys.
-  assert.deepEqual(withPerson(st, "sensor.j_sextant_person_location", { "device_tracker.j": { device_id: "L" } }),
-    { entity: "sensor.j_sextant_person_location", activity: "device_tracker.j", place: "device_tracker.j" });
-  // Life360 still at home while Sextant says away: the street, not the home place; a dead tracker's flag is stale.
+  assert.deepEqual(withPerson(st, "sensor.j_pitterpatter_person_location", { "device_tracker.j": { device_id: "L" } }),
+    { entity: "sensor.j_pitterpatter_person_location", activity: "device_tracker.j", place: "device_tracker.j" });
+  // Life360 still at home while PitterPatter says away: the street, not the home place; a dead tracker's flag is stale.
   st["device_tracker.j"] = loc("home", { driving: false, address: "Silver Tree Trail, Ohio", place: "Home (Bauer Coulson)" });
   assert.equal(whereRows(st, [e], NOW)[0].where, "Silver Tree Trail, Ohio");
   st["device_tracker.j"] = loc("unavailable", { driving: true, address: "Pearl Road, Ohio" });
@@ -199,8 +199,8 @@ test("precise: a spot named for the row's own one drops the name, for anyone els
 });
 
 test("the phone speaking for someone: in use or locked from its owner's phones; null for anything else", () => {
-  const at = (attrs) => whereRows({ "sensor.d_sextant_person_location": { state: "Kitchen", attributes: { kind: "room", room: "Kitchen", via: "davids_iphone", ...attrs } } },
-    ["sensor.d_sextant_person_location"], NOW)[0].in_use;
+  const at = (attrs) => whereRows({ "sensor.d_pitterpatter_person_location": { state: "Kitchen", attributes: { kind: "room", room: "Kitchen", via: "davids_iphone", ...attrs } } },
+    ["sensor.d_pitterpatter_person_location"], NOW)[0].in_use;
   assert.equal(at({ via_class: "phone", phones: { davids_iphone: true } }), true);
   assert.equal(at({ via_class: "phone", phones: { davids_iphone: false } }), false);
   assert.equal(at({ via_class: "phone", phones: {} }), null);
@@ -212,13 +212,13 @@ test("the phone speaking for someone: in use or locked from its owner's phones; 
 
 test("away: the town on its own for the tile headline, and time away from the sensor's last change", () => {
   const st = {
-    "sensor.mi_sextant_person_location": { ...loc("away", { kind: "zone", zone: "not_home", presence: "away" }), last_changed: new Date((NOW - 3600) * 1000).toISOString() },
+    "sensor.mi_pitterpatter_person_location": { ...loc("away", { kind: "zone", zone: "not_home", presence: "away" }), last_changed: new Date((NOW - 3600) * 1000).toISOString() },
     "sensor.mi_phone_activity": loc("Walking", {}),
     "sensor.mi_phone_geocoded_location": loc("6800 Pearl Rd", { Locality: "Middleburg Heights", "Administrative Area": "OH" }),
-    "sensor.work_sextant_person_location": loc("away", { kind: "zone", zone: "work", presence: "away" }),
+    "sensor.work_pitterpatter_person_location": loc("away", { kind: "zone", zone: "work", presence: "away" }),
   };
-  const e = { entity: "sensor.mi_sextant_person_location", activity: "sensor.mi_phone_activity", place: "sensor.mi_phone_geocoded_location" };
-  const [d, z] = whereRows(st, [e, { entity: "sensor.work_sextant_person_location" }], NOW);
+  const e = { entity: "sensor.mi_pitterpatter_person_location", activity: "sensor.mi_phone_activity", place: "sensor.mi_phone_geocoded_location" };
+  const [d, z] = whereRows(st, [e, { entity: "sensor.work_pitterpatter_person_location" }], NOW);
   assert.deepEqual([d.place, d.where, d.stay], ["Middleburg Heights, OH", "Walking near Middleburg Heights, OH", 3600]);
   assert.deepEqual([z.place, z.stay], [null, null]);  // a zone is the place itself; no last_changed, no time
   st["sensor.mi_phone_geocoded_location"] = loc("unavailable", {});
@@ -227,51 +227,51 @@ test("away: the town on its own for the tile headline, and time away from the se
 
 test("pets: a dog outside is home but in no room; away she has her collar's address and a distance", () => {
   const st = {
-    "sensor.primrose_sextant_pet_location": { ...loc("Outside", { kind: "outside", room: "Outside", presence: "here", source: "gps", via_class: "dog", tracker: "device_tracker.primrose_tracker" }), last_changed: new Date((NOW - 900) * 1000).toISOString() },
+    "sensor.primrose_pitterpatter_pet_location": { ...loc("Outside", { kind: "outside", room: "Outside", presence: "here", source: "gps", via_class: "dog", tracker: "device_tracker.primrose_tracker" }), last_changed: new Date((NOW - 900) * 1000).toISOString() },
     "sensor.primrose_current_place_address": loc("12 Elm St, Strongsville", {}),
   };
-  const e = { entity: "sensor.primrose_sextant_pet_location", place: "sensor.primrose_current_place_address" };
+  const e = { entity: "sensor.primrose_pitterpatter_pet_location", place: "sensor.primrose_current_place_address" };
   const [o] = whereRows(st, [e], NOW);
   assert.deepEqual([o.outside, o.away, o.room, o.where, o.stay, o.distance, o.via], [true, false, "Outside", "Outside", 900, null, "dog"]);
   // GPS only: no tag heard, so no via_class; the collar still makes her a dog card.
-  st["sensor.primrose_sextant_pet_location"] = loc("away", { kind: "zone", zone: "not_home", presence: "away", source: "gps", via_class: null, tracker: "device_tracker.primrose_tracker", distance_m: 3200 });
+  st["sensor.primrose_pitterpatter_pet_location"] = loc("away", { kind: "zone", zone: "not_home", presence: "away", source: "gps", via_class: null, tracker: "device_tracker.primrose_tracker", distance_m: 3200 });
   const [a] = whereRows(st, [e], NOW);
   assert.deepEqual([a.outside, a.away, a.room, a.place, a.distance, a.roams], [false, true, null, "12 Elm St, Strongsville", 3200, true]);
   st["sensor.primrose_current_place_address"] = loc("N/A", {});
   assert.equal(whereRows(st, [e], NOW)[0].where, "Away");
   // Unavailable keeps no room or spot from its last attributes.
-  st["sensor.primrose_sextant_pet_location"] = loc("unavailable", { kind: "spot", room: "Foyer", spot: "Mat", via_class: "dog" });
+  st["sensor.primrose_pitterpatter_pet_location"] = loc("unavailable", { kind: "spot", room: "Foyer", spot: "Mat", via_class: "dog" });
   assert.deepEqual(whereRows(st, [e], NOW).map((r) => [r.where, r.room, r.spot]), [["Unavailable", null, null]]);
   // The editor finds the collar's address sensor on the tracker's device.
   const reg = { "device_tracker.primrose_tracker": { device_id: "P" }, "sensor.primrose_current_place_address": { device_id: "P" } };
-  st["sensor.primrose_sextant_pet_location"] = loc("x", { tracker: "device_tracker.primrose_tracker" });
-  assert.equal(withPerson(st, "sensor.primrose_sextant_pet_location", reg).place, "sensor.primrose_current_place_address");
+  st["sensor.primrose_pitterpatter_pet_location"] = loc("x", { tracker: "device_tracker.primrose_tracker" });
+  assert.equal(withPerson(st, "sensor.primrose_pitterpatter_pet_location", reg).place, "sensor.primrose_current_place_address");
 });
 
 test("pets: company is the people in the pet's room, never other pets or anyone away", () => {
   const rows = whereRows(states, [
-    { entity: "sensor.david_coulson_sextant_person_location", person: "person.david_coulson" },
-    "sensor.sherry_wayne_sextant_person_location", "sensor.meg_sextant_pet_location", "sensor.fry_sextant_pet_location", "sensor.leela_sextant_pet_location",
+    { entity: "sensor.david_coulson_pitterpatter_person_location", person: "person.david_coulson" },
+    "sensor.sherry_wayne_pitterpatter_person_location", "sensor.meg_pitterpatter_pet_location", "sensor.fry_pitterpatter_pet_location", "sensor.leela_pitterpatter_pet_location",
   ], NOW);
   rows.find((r) => r.name === "David").room = "Great Room";
   // Only a pet placed at least Likely has company: Leela at 80% is with David; Fry at 30% in the same room is not surely.
   const c = petCompany(rows);
-  assert.deepEqual([...c.keys()], ["sensor.meg_sextant_pet_location", "sensor.fry_sextant_pet_location", "sensor.leela_sextant_pet_location"]);
-  assert.deepEqual(c.get("sensor.leela_sextant_pet_location").map((r) => r.name), ["David"]);
-  assert.deepEqual([c.get("sensor.fry_sextant_pet_location"), c.get("sensor.meg_sextant_pet_location")], [[], []]);
+  assert.deepEqual([...c.keys()], ["sensor.meg_pitterpatter_pet_location", "sensor.fry_pitterpatter_pet_location", "sensor.leela_pitterpatter_pet_location"]);
+  assert.deepEqual(c.get("sensor.leela_pitterpatter_pet_location").map((r) => r.name), ["David"]);
+  assert.deepEqual([c.get("sensor.fry_pitterpatter_pet_location"), c.get("sensor.meg_pitterpatter_pet_location")], [[], []]);
   // A long stay lifts the ring: the backend's settled_conf wins over the live conf, for the level and the company.
-  const states2 = { ...states, "sensor.fry_sextant_pet_location": loc("Great Room", { ...states["sensor.fry_sextant_pet_location"].attributes, conf: 0.56, settled_conf: 0.78 }) };
-  const rows2 = whereRows(states2, ["sensor.david_coulson_sextant_person_location", "sensor.fry_sextant_pet_location"], NOW);
+  const states2 = { ...states, "sensor.fry_pitterpatter_pet_location": loc("Great Room", { ...states["sensor.fry_pitterpatter_pet_location"].attributes, conf: 0.56, settled_conf: 0.78 }) };
+  const rows2 = whereRows(states2, ["sensor.david_coulson_pitterpatter_person_location", "sensor.fry_pitterpatter_pet_location"], NOW);
   rows2[0].room = "Great Room";
-  const fry2 = rows2.find((r) => r.id === "sensor.fry_sextant_pet_location");
+  const fry2 = rows2.find((r) => r.id === "sensor.fry_pitterpatter_pet_location");
   assert.deepEqual([fry2.conf, fry2.level.key], [0.78, "confident"]);
   assert.deepEqual(petCompany(rows2).get(fry2.id).map((r) => r.name), ["David"]);
   // ...but not for a held fix: its position is frozen, so the stay proves nothing.
-  states2["sensor.fry_sextant_pet_location"].attributes.source = "held";
-  const fry3 = whereRows(states2, ["sensor.fry_sextant_pet_location"], NOW)[0];
+  states2["sensor.fry_pitterpatter_pet_location"].attributes.source = "held";
+  const fry3 = whereRows(states2, ["sensor.fry_pitterpatter_pet_location"], NOW)[0];
   assert.deepEqual([fry3.conf, fry3.level.key], [0.56, "likely"]);
   // A held fix keeps its old confidence: no company. Nor a room of the same name on another floor.
-  const leela = rows.find((r) => r.id === "sensor.leela_sextant_pet_location");
+  const leela = rows.find((r) => r.id === "sensor.leela_pitterpatter_pet_location");
   assert.deepEqual(petCompany(rows.map((r) => r === leela ? { ...r, source: "held" } : r)).get(leela.id), []);
   assert.deepEqual(petCompany(rows.map((r) => r === leela ? { ...r, floor: "Second Floor" } : r)).get(leela.id), []);
   // The same bar for the person: Leela is not with a red David, and an amber Leela is with an amber one.
@@ -281,10 +281,10 @@ test("pets: company is the people in the pet's room, never other pets or anyone 
   assert.deepEqual(petCompany(rows.map((r) => r === leela ? { ...r, conf: 0.5, level: confLevel(0.5) } : r)).get(leela.id).map((r) => r.name), ["David"]);
   assert.deepEqual(petCompany(rows.map((r) => r === david ? { ...david, source: "held" } : r)).get(leela.id), []);
   // "Outside" is not a room to share: the garden is big.
-  const fry = rows.find((r) => r.name === "Fry" || r.id === "sensor.fry_sextant_pet_location");
+  const fry = rows.find((r) => r.name === "Fry" || r.id === "sensor.fry_pitterpatter_pet_location");
   Object.assign(fry, { outside: true, room: "Outside" });
   rows.find((r) => r.name === "David").room = "Outside";
-  assert.deepEqual(petCompany(rows).get("sensor.fry_sextant_pet_location"), []);
+  assert.deepEqual(petCompany(rows).get("sensor.fry_pitterpatter_pet_location"), []);
   // Glance's company: people and dogs only, never themselves, and the same bar (a red, held or outside row has none).
   const grp = [{ id: "d", name: "David", room: "Kitchen", floor: "G", level: { key: "confident" } },
     { id: "m", name: "Michelle", room: "Kitchen", floor: "G", level: { key: "likely" } },
@@ -295,7 +295,7 @@ test("pets: company is the people in the pet's room, never other pets or anyone 
   assert.deepEqual([...rc.keys()], ["d", "m", "p", "j"]);
   assert.deepEqual(rc.get("d").map((r) => r.name), ["Michelle", "Primrose"]);
   assert.deepEqual(rc.get("j"), []);
-  assert.equal(rows.find((r) => r.id === "sensor.meg_sextant_pet_location").roams, false);
+  assert.equal(rows.find((r) => r.id === "sensor.meg_pitterpatter_pet_location").roams, false);
   assert.deepEqual([joinNames(["David"]), joinNames(["David", "Michelle"]), joinNames(["David", "Michelle", "Eilee", "Jack"])], ["David", "David and Michelle", "David, Michelle, Eilee and Jack"]);
   // Only a trailing US state goes: a town after a street, or a named place's own comma, stays.
   assert.deepEqual(["Valley Parkway Connector, Ohio", "North Royalton, OH", "12 Elm St, Strongsville", "Library, West Wing", "Away", "Tysons, West Virginia"].map(dropState),
@@ -304,19 +304,19 @@ test("pets: company is the people in the pet's room, never other pets or anyone 
 });
 
 test("a ring shows the mode of the room its person is in, on that floor", () => {
-  const rows = whereRows(states, ["sensor.fry_sextant_pet_location", "sensor.david_coulson_sextant_person_location", "sensor.sherry_wayne_sextant_person_location"], NOW);
+  const rows = whereRows(states, ["sensor.fry_pitterpatter_pet_location", "sensor.david_coulson_pitterpatter_person_location", "sensor.sherry_wayne_pitterpatter_person_location"], NOW);
   const kitchen = (floor) => loc("on", { room: "Kitchen", floor, mode: "Cooking" });
-  const rooms = [states["binary_sensor.great_room_sextant_occupancy"], kitchen("Ground Floor"), undefined];
+  const rooms = [states["binary_sensor.great_room_pitterpatter_occupancy"], kitchen("Ground Floor"), undefined];
   assert.deepEqual(rows.map((r) => roomMode(r, rooms)), ["TV", "Cooking", null]);
   assert.equal(roomMode(rows[1], [kitchen("Basement")]), null);   // the same name on another floor
   assert.equal(roomMode(rows[1]), null);
 });
 
 test("glance and faces: a tag's battery when it reads, and the editor picks the sensor up", () => {
-  const st = { ...states, "sensor.fry_sextant_battery": loc("12", {}), "sensor.meg_sextant_battery": loc("unavailable", {}), "sensor.leela_sextant_battery": loc("12 hours", {}) };
-  assert.deepEqual(withPerson(st, "sensor.fry_sextant_pet_location"), { entity: "sensor.fry_sextant_pet_location", battery: "sensor.fry_sextant_battery" });
-  const [f, m, l] = whereRows(st, [{ entity: "sensor.fry_sextant_pet_location", battery: "sensor.fry_sextant_battery" },
-    { entity: "sensor.meg_sextant_pet_location", battery: "sensor.meg_sextant_battery" }, { entity: "sensor.leela_sextant_pet_location", battery: "sensor.leela_sextant_battery" }], NOW);
+  const st = { ...states, "sensor.fry_pitterpatter_battery": loc("12", {}), "sensor.meg_pitterpatter_battery": loc("unavailable", {}), "sensor.leela_pitterpatter_battery": loc("12 hours", {}) };
+  assert.deepEqual(withPerson(st, "sensor.fry_pitterpatter_pet_location"), { entity: "sensor.fry_pitterpatter_pet_location", battery: "sensor.fry_pitterpatter_battery" });
+  const [f, m, l] = whereRows(st, [{ entity: "sensor.fry_pitterpatter_pet_location", battery: "sensor.fry_pitterpatter_battery" },
+    { entity: "sensor.meg_pitterpatter_pet_location", battery: "sensor.meg_pitterpatter_battery" }, { entity: "sensor.leela_pitterpatter_pet_location", battery: "sensor.leela_pitterpatter_battery" }], NOW);
   assert.deepEqual([f.battery, m.battery, l.battery], [12, null, null]);
 });
 
@@ -359,23 +359,23 @@ test("pets: company badges are a letter each for two, then a count of the rest",
 });
 
 test("holiday and away pictures are an add-on's: with none, an entry's are ignored and the rest of the chain stays", async () => {
-  const where = await import("../../custom_components/sextant/frontend/sextant-where.js");
+  const where = await import("../../custom_components/pitterpatter/frontend/pitterpatter-where.js");
   assert.deepEqual(["HOLIDAY", "holidayPicture", "catBoard"].filter((name) => name in where), []);
-  delete globalThis.sextantAddons;
-  const at = "sensor.p_sextant_pet_location";
+  delete globalThis.pitterpatterAddons;
+  const at = "sensor.p_pitterpatter_pet_location";
   const entry = [{ entity: at, person: "person.p", christmas_picture: "/p-xmas.jpg", new_year_picture: "/p-ny.jpg", away_picture: "/p-away.jpg", resting_picture: "/p-sleepy.jpg" }];
   const read = new Set();
-  const pet = (state, attrs, holiday) => new Proxy({ "sensor.sextant_holiday": { state: holiday }, "person.p": { attributes: { entity_picture: "/p.jpg" } }, [at]: { state, attributes: attrs } },
+  const pet = (state, attrs, holiday) => new Proxy({ "sensor.pitterpatter_holiday": { state: holiday }, "person.p": { attributes: { entity_picture: "/p.jpg" } }, [at]: { state, attributes: attrs } },
     { get: (t, k) => { read.add(k); return t[k]; } });
   const T = 1_000_000;
   assert.equal(whereRows(pet("Couch", { kind: "spot", spot: "Couch", activity: "still" }, "christmas"), entry, T)[0].picture, "/p-sleepy.jpg");
   assert.equal(whereRows(pet("Tree", { kind: "spot", spot: "Morning Room Christmas Tree" }, "new_year"), entry, T)[0].picture, "/p.jpg");
   assert.equal(whereRows(pet("away", { kind: "zone", presence: "away", source: "none" }, "new_year"), entry, T)[0].picture, "/p.jpg");
-  assert.ok(!read.has("sensor.sextant_holiday"), "nor is the add-on's sensor read");
+  assert.ok(!read.has("sensor.pitterpatter_holiday"), "nor is the add-on's sensor read");
 });
 
 test("daySpans: a dog's day by place, a dash indoors between trips out is one trip", async () => {
-  const { daySpans, dayTrips, tripLine } = await import("../../custom_components/sextant/frontend/sextant-where.js");
+  const { daySpans, dayTrips, tripLine } = await import("../../custom_components/pitterpatter/frontend/pitterpatter-where.js");
   const T = 1_000_000, m = (x) => T + x * 60;
   const loc = [{ s: "Great Room", lu: m(0) }, { s: "Outside", lu: m(60) }, { s: "Kitchen", lu: m(70) }, { s: "Outside", lu: m(71) },
     { s: "unavailable", lu: m(80) }, { s: "Outside", lu: m(80.2) }, { s: "Foyer", lu: m(90) }, { s: "away", lu: m(120) }, { s: "Garage", lu: m(180) }];
@@ -397,12 +397,12 @@ test("daySpans: a dog's day by place, a dash indoors between trips out is one tr
 
 test("whereRows: a steps sensor's count, none when it is not a number", () => {
   const st = { ...states, "sensor.primrose_daily_steps": loc("11612", {}), "sensor.bad_steps": loc("unavailable", {}) };
-  const [a, b] = whereRows(st, [{ entity: "sensor.meg_sextant_pet_location", steps: "sensor.primrose_daily_steps" }, { entity: "sensor.fry_sextant_pet_location", steps: "sensor.bad_steps" }], NOW);
+  const [a, b] = whereRows(st, [{ entity: "sensor.meg_pitterpatter_pet_location", steps: "sensor.primrose_daily_steps" }, { entity: "sensor.fry_pitterpatter_pet_location", steps: "sensor.bad_steps" }], NOW);
   assert.equal(a.steps, 11612); assert.equal(b.steps, null);
 });
 
 test("daySpans: a dash indoors across two floors between trips out is still one trip", async () => {
-  const { daySpans, dayTrips } = await import("../../custom_components/sextant/frontend/sextant-where.js");
+  const { daySpans, dayTrips } = await import("../../custom_components/pitterpatter/frontend/pitterpatter-where.js");
   const T = 2_000_000, m = (x) => T + x * 60;
   const loc = [{ s: "Kitchen", lu: m(0) }, { s: "Outside", lu: m(10) }, { s: "Kitchen", lu: m(20) }, { s: "Landing", lu: m(21) }, { s: "Outside", lu: m(22) }, { s: "Kitchen", lu: m(30) }];
   const floor = [{ s: "Ground Floor", lu: m(0) }, { s: "Second Floor", lu: m(21) }, { s: "Ground Floor", lu: m(22) }];
@@ -412,11 +412,11 @@ test("daySpans: a dash indoors across two floors between trips out is still one 
 });
 
 // Picture resolvers: what an add-on registers to answer a row's picture.
-afterEach(() => { delete globalThis.sextantAddons; });
-const addonCfg = [{ entity: "sensor.socks_sextant_pet_location", person: "person.socks" }];
-const addonStates = (state, attributes) => ({ "person.socks": loc("home", { entity_picture: "/person.jpg" }), "sensor.socks_sextant_pet_location": loc(state, attributes) });
+afterEach(() => { delete globalThis.pitterpatterAddons; });
+const addonCfg = [{ entity: "sensor.socks_pitterpatter_pet_location", person: "person.socks" }];
+const addonStates = (state, attributes) => ({ "person.socks": loc("home", { entity_picture: "/person.jpg" }), "sensor.socks_pitterpatter_pet_location": loc(state, attributes) });
 const atHome = addonStates("Couch", { kind: "spot", room: "Great Room", spot: "Couch" });
-const resolve = (...pictures) => { globalThis.sextantAddons = { interface: 1, pictures }; };
+const resolve = (...pictures) => { globalThis.pitterpatterAddons = { interface: 1, pictures }; };
 const pictureOf = (states) => whereRows(states, addonCfg, NOW)[0].picture;
 
 test("a picture resolver is asked before the built-in pictures", () => {
@@ -424,7 +424,7 @@ test("a picture resolver is asked before the built-in pictures", () => {
   resolve({ id: "t", picture: (e, c) => { seen.push([e.entity, c.away, c.spot, c.st.state]); return c.away ? "/away.jpg" : null; } });
   assert.equal(pictureOf(addonStates("away", { presence: "away" })), "/away.jpg");
   assert.equal(pictureOf(atHome), "/person.jpg", "a resolver that answers null leaves today's choice");
-  assert.deepEqual(seen, [["sensor.socks_sextant_pet_location", true, null, "away"], ["sensor.socks_sextant_pet_location", false, "Couch", "Couch"]]);
+  assert.deepEqual(seen, [["sensor.socks_pitterpatter_pet_location", true, null, "away"], ["sensor.socks_pitterpatter_pet_location", false, "Couch", "Couch"]]);
 });
 
 test("a resolver that throws does not cost the row its picture", () => {
@@ -436,8 +436,8 @@ test("a resolver that throws does not cost the row its picture", () => {
 
 test("resolvers name the extra entities Strimmer must send", () => {
   resolve({ id: "bad", entities: () => { throw new Error("x"); } }, { id: "none" }, { id: "text", entities: () => "sensor.x" },
-    { id: "t", entities: () => ["sensor.sextant_holiday"] });
-  assert.deepEqual(pictureEntities({ entity: "sensor.x" }), ["sensor.sextant_holiday"]);
+    { id: "t", entities: () => ["sensor.pitterpatter_holiday"] });
+  assert.deepEqual(pictureEntities({ entity: "sensor.x" }), ["sensor.pitterpatter_holiday"]);
 });
 
 test("a resolver registered after the first call is used on the next one", () => {
@@ -448,14 +448,14 @@ test("a resolver registered after the first call is used on the next one", () =>
 
 test("an add-on's global made first is not replaced", () => {
   const made = { interface: 1, pictures: [{ id: "first", picture: () => "/first.jpg" }] };
-  globalThis.sextantAddons = made;
+  globalThis.pitterpatterAddons = made;
   assert.equal(pictureOf(atHome), "/first.jpg");
   assert.equal(addons(), made);
 });
 
 test("a malformed add-ons global costs no card its rows", () => {
   for (const made of [{ interface: 1 }, { interface: 1, pictures: {} }]) {
-    globalThis.sextantAddons = made;
+    globalThis.pitterpatterAddons = made;
     assert.equal(pictureOf(atHome), "/person.jpg");
     assert.deepEqual(pictureEntities({ entity: "sensor.x" }), []);
     assert.equal(addons(), made);
@@ -475,15 +475,15 @@ test("nothing the add-ons global does reaches the card", () => {
     assert.equal(pictureOf(atHome), "/person.jpg");
     assert.deepEqual(pictureEntities({ entity: "sensor.x" }), []);
   };
-  globalThis.sextantAddons = { get pictures() { throw new Error("x"); } };
+  globalThis.pitterpatterAddons = { get pictures() { throw new Error("x"); } };
   none();
   const broken = [];
   broken[Symbol.iterator] = () => { throw new Error("x"); };
   for (const made of [{ pictures: broken }, { pictures: [null, 5, "x"] }, 5]) {
-    globalThis.sextantAddons = made;
+    globalThis.pitterpatterAddons = made;
     assert.deepEqual(warnings(none), []);
   }
-  Object.defineProperty(globalThis, "sextantAddons", { get() { throw new Error("x"); }, configurable: true });
+  Object.defineProperty(globalThis, "pitterpatterAddons", { get() { throw new Error("x"); }, configurable: true });
   none();
 });
 
@@ -512,5 +512,5 @@ test("a failing resolver is reported once, not on every render", () => {
   const fail = () => { throw new Error("x"); };
   resolve({ id: "bad", picture: fail, entities: fail }, { id: "worse", picture: fail });
   const said = warnings(() => { for (let n = 0; n < 3; n++) { pictureOf(atHome); pictureEntities({ entity: "sensor.x" }); } });
-  assert.deepEqual(said.map(([text]) => text), ["sextant add-on bad: picture", "sextant add-on worse: picture"]);
+  assert.deepEqual(said.map(([text]) => text), ["pitterpatter add-on bad: picture", "pitterpatter add-on worse: picture"]);
 });

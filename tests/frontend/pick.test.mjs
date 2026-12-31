@@ -6,7 +6,7 @@ globalThis.ResizeObserver = class { observe() {} disconnect() {} };
 globalThis.requestAnimationFrame = () => 0;
 globalThis.cancelAnimationFrame = () => {};
 globalThis.window = globalThis.window || { devicePixelRatio: 1 };
-const { SextantMap } = await import("../../custom_components/sextant/frontend/sextant-map.js");
+const { PitterPatterMap } = await import("../../custom_components/pitterpatter/frontend/pitterpatter-map.js");
 
 const CAT = { kind: "thing", index: 0, ent: "cat" };
 const PROXY = { kind: "receiver", index: 3 };
@@ -15,7 +15,7 @@ function live(hit) {
   const ctx = new Proxy({}, { get: () => () => ({ addColorStop() {} }), set: () => true });
   const canvas = { style: {}, width: 400, height: 400, getContext: () => ctx, addEventListener() {}, setPointerCapture() {},
                    getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, height: 400 }) };
-  const picks = [], map = new SextantMap(canvas, { onSelect: (h) => picks.push(h) });
+  const picks = [], map = new PitterPatterMap(canvas, { onSelect: (h) => picks.push(h) });
   map.floor = { name: "F", scale: 100, receivers: [], zones: [], subzones: [] };
   map.view = { k: 1, tx: 0, ty: 0 };
   map.invalidate = () => {};

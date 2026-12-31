@@ -1,4 +1,4 @@
-[Sextant](../README.md) › Recipes: automations and dashboards
+[PitterPatter](../README.md) › Recipes: automations and dashboards
 
 # Recipes: automations and dashboards
 
@@ -10,12 +10,12 @@ examples; swap in your own.
 
 | You want to know | Read | Why this one |
 |---|---|---|
-| where a **person** is, in words | `sensor.<person>_sextant_person_location` | the finest answer there is: a spot, a room, a GPS zone (with [Sextant: People](https://github.com/davidcoulson/sextant-people)), `home` (only [Sextant: Wi-Fi](https://github.com/davidcoulson/sextant-wifi) has them), or `away` |
-| the **room** a person is in, to act on it | `sensor.<person>_sextant_person_room` | stable (hysteresis and the stationary lock), and carries `area_id` |
-| whether a person is **home** | `device_tracker.<person>_sextant` | `home` on Sextant's word, with Sextant: People the GPS zone once Sextant has lost them; `arrived_at` / `departed_at` say since when |
-| where a **thing** is | `sensor.<thing>_sextant_location` (or `_room`, `_floor`, `_spot`) | same shape as the person sensors, one per thing |
+| where a **person** is, in words | `sensor.<person>_pitterpatter_person_location` | the finest answer there is: a spot, a room, a GPS zone (with [PitterPatter: People](https://github.com/davidcoulson/pitterpatter-people)), `home` (only [PitterPatter: Wi-Fi](https://github.com/davidcoulson/pitterpatter-wifi) has them), or `away` |
+| the **room** a person is in, to act on it | `sensor.<person>_pitterpatter_person_room` | stable (hysteresis and the stationary lock), and carries `area_id` |
+| whether a person is **home** | `device_tracker.<person>_pitterpatter` | `home` on PitterPatter's word, with PitterPatter: People the GPS zone once PitterPatter has lost them; `arrived_at` / `departed_at` say since when |
+| where a **thing** is | `sensor.<thing>_pitterpatter_location` (or `_room`, `_floor`, `_spot`) | same shape as the person sensors, one per thing |
 | whether a thing is still **heard** | attribute `presence` on any of its sensors | `here` / `quiet` (2–15 min) / `away` |
-| where a **robot vacuum** is | `sensor.vacuum_<name>_sextant_room` | placed by the add-on Sextant: Vacuums from the robot's own map, not Bluetooth; `vacuum_state` rides along on `_location` |
+| where a **robot vacuum** is | `sensor.vacuum_<name>_pitterpatter_room` | placed by the add-on PitterPatter: Vacuums from the robot's own map, not Bluetooth; `vacuum_state` rides along on `_location` |
 | how long since it was heard | attribute `last_heard` on `_location` | an ISO timestamp; see [seconds since](#seconds-since-a-thing-was-heard) |
 
 Trigger on `_room` rather than `_location` when you act on a room: the
@@ -36,7 +36,7 @@ heard, not when the 15 minute grace ran out.
 alias: Alex left
 triggers:
   - trigger: state
-    entity_id: device_tracker.alex_smith_sextant
+    entity_id: device_tracker.alex_smith_pitterpatter
     attribute: departed_at
 conditions:
   - condition: template
@@ -50,7 +50,7 @@ actions:
 ```
 
 Swap `departed_at` for `arrived_at` for a welcome-home, and for a dashboard:
-`home for {{ state_attr('device_tracker.alex_smith_sextant', 'arrived_at') | as_datetime | relative_time }}`.
+`home for {{ state_attr('device_tracker.alex_smith_pitterpatter', 'arrived_at') | as_datetime | relative_time }}`.
 
 ### Lights follow a person from room to room
 
@@ -62,7 +62,7 @@ person walked into and darkens the one they left.
 alias: Lights follow Alex
 triggers:
   - trigger: state
-    entity_id: sensor.alex_smith_sextant_person_room
+    entity_id: sensor.alex_smith_pitterpatter_person_room
 conditions:
   - condition: template
     value_template: >
@@ -97,7 +97,7 @@ the person walked into to the one playing in the room they left.
 alias: Music follows Alex
 triggers:
   - trigger: state
-    entity_id: sensor.alex_smith_sextant_person_room
+    entity_id: sensor.alex_smith_pitterpatter_person_room
 conditions:
   - condition: template
     value_template: "{{ trigger.from_state is not none and trigger.to_state is not none }}"
@@ -137,7 +137,7 @@ template:
       - name: Kitchen occupied
         state: >
           {{ states.sensor
-             | selectattr('entity_id', 'search', '_sextant_person_room$')
+             | selectattr('entity_id', 'search', '_pitterpatter_person_room$')
              | selectattr('state', 'eq', 'Kitchen')
              | list | count > 0 }}
         delay_off:
@@ -155,7 +155,7 @@ cat that walks past from counting.
 alias: Pepper used the litter box
 triggers:
   - trigger: state
-    entity_id: sensor.pepper_sextant_spot
+    entity_id: sensor.pepper_pitterpatter_spot
     to: Litter Boxes
     for: "00:00:20"
 actions:
@@ -171,7 +171,7 @@ day.
 ### Arriving and leaving
 
 The person's device_tracker is `home` while any of their things is heard in
-the house (with Sextant: People, the GPS zone once Sextant has lost them), so it changes once
+the house (with PitterPatter: People, the GPS zone once PitterPatter has lost them), so it changes once
 per real arrival or departure rather than every time a phone's GPS wanders
 across the property line.
 
@@ -179,7 +179,7 @@ across the property line.
 alias: Sam is home
 triggers:
   - trigger: state
-    entity_id: device_tracker.sam_smith_sextant
+    entity_id: device_tracker.sam_smith_pitterpatter
     to: home
 actions:
   - action: notify.mobile_app_alex_phone
@@ -192,16 +192,16 @@ alias: Everyone has left
 triggers:
   - trigger: state
     entity_id:
-      - device_tracker.alex_smith_sextant
-      - device_tracker.sam_smith_sextant
-      - device_tracker.robin_smith_sextant
+      - device_tracker.alex_smith_pitterpatter
+      - device_tracker.sam_smith_pitterpatter
+      - device_tracker.robin_smith_pitterpatter
     from: home
 conditions:
   - condition: template
     value_template: >
-      {{ ['device_tracker.alex_smith_sextant',
-          'device_tracker.sam_smith_sextant',
-          'device_tracker.robin_smith_sextant']
+      {{ ['device_tracker.alex_smith_pitterpatter',
+          'device_tracker.sam_smith_pitterpatter',
+          'device_tracker.robin_smith_pitterpatter']
          | map('states') | select('eq', 'home') | list | count == 0 }}
 actions:
   - action: script.house_away
@@ -214,32 +214,32 @@ that gives your location is heard at home, you are home, whatever GPS says. So
 on **Things**, open the phone and set **Gives the owner's location** to **No**;
 on a tag, set it to **Yes** (a watch does it already). Your own room sensors
 then follow the watch or tag alone. With
-[Sextant: Wi-Fi](https://github.com/davidcoulson/sextant-wifi), also remove the phone, and anything else of yours that
+[PitterPatter: Wi-Fi](https://github.com/davidcoulson/pitterpatter-wifi), also remove the phone, and anything else of yours that
 stays at home, under *Wi-Fi keeps them home* on the People card. With
-[Sextant: People](https://github.com/davidcoulson/sextant-people), do not pick the phone's app as a GPS source.
+[PitterPatter: People](https://github.com/davidcoulson/pitterpatter-people), do not pick the phone's app as a GPS source.
 
 By Bluetooth alone the message comes about 20 minutes after the watch or tag was
 last heard: 15 until you are away, and the 5 in the automation. Another GPS
 source that goes with you can make it sooner, and Wi-Fi that still hears your
 watch can make it later. A watch or tag that stayed at home too prevents the
-message, unless GPS (with Sextant: People) shows it was left behind.
+message, unless GPS (with PitterPatter: People) shows it was left behind.
 
 ```yaml
 alias: Alex left his phone
 triggers:
   - trigger: state
-    entity_id: device_tracker.alex_smith_sextant
+    entity_id: device_tracker.alex_smith_pitterpatter
     from: home
     for: "00:05:00"
 conditions:
   - condition: state
-    entity_id: sensor.private_ble_device_alex_phone_sextant_location
+    entity_id: sensor.private_ble_device_alex_phone_pitterpatter_location
     attribute: presence
     state: here
 actions:
   - action: notify.mobile_app_sams_iphone
     data:
-      message: "Alex's phone is still at home, in the {{ states('sensor.private_ble_device_alex_phone_sextant_room') }}"
+      message: "Alex's phone is still at home, in the {{ states('sensor.private_ble_device_alex_phone_pitterpatter_room') }}"
 ```
 
 ### A thing that has gone missing
@@ -252,7 +252,7 @@ at 5:10 PM:
 alias: Wallet not seen
 triggers:
   - trigger: state
-    entity_id: sensor.alex_s_wallet_sextant_location
+    entity_id: sensor.alex_s_wallet_pitterpatter_location
     attribute: presence
     to: away
 actions:
@@ -260,8 +260,8 @@ actions:
     data:
       message: >
         Wallet not heard since
-        {{ as_datetime(state_attr('sensor.alex_s_wallet_sextant_location', 'last_heard')) | as_local | as_timestamp | timestamp_custom('%-I:%M %p') }},
-        last in the {{ state_attr('sensor.alex_s_wallet_sextant_location', 'room') }}
+        {{ as_datetime(state_attr('sensor.alex_s_wallet_pitterpatter_location', 'last_heard')) | as_local | as_timestamp | timestamp_custom('%-I:%M %p') }},
+        last in the {{ state_attr('sensor.alex_s_wallet_pitterpatter_location', 'room') }}
 ```
 
 Watch a tag's battery the same way: a tag that goes `quiet` more and more
@@ -269,7 +269,7 @@ often before it goes `away` is a battery on its way out.
 
 ### A robot vacuum that has stopped moving
 
-Needs the add-on [Sextant: Vacuums](https://github.com/davidcoulson/sextant-vacuums)
+Needs the add-on [PitterPatter: Vacuums](https://github.com/davidcoulson/pitterpatter-vacuums)
 (the second example below does not). A robot placed on the plan
 ([Robot vacuums](things.md#robot-vacuums)) has
 the same room sensor as anything else, and its location sensor carries the
@@ -279,7 +279,7 @@ vacuum's own state. Stuck under the dining table for twenty minutes:
 alias: The vacuum is stuck
 triggers:
   - trigger: state
-    entity_id: sensor.vacuum_downstairs_sextant_room
+    entity_id: sensor.vacuum_downstairs_pitterpatter_room
     for: "00:20:00"
 conditions:
   - condition: state
@@ -288,7 +288,7 @@ conditions:
 actions:
   - action: notify.mobile_app_alex_phone
     data:
-      message: "The vacuum has been in the {{ states('sensor.vacuum_downstairs_sextant_room') }} for 20 minutes"
+      message: "The vacuum has been in the {{ states('sensor.vacuum_downstairs_pitterpatter_room') }} for 20 minutes"
 ```
 
 And one that waits for a room to be empty before cleaning it:
@@ -301,7 +301,7 @@ triggers:
 conditions:
   - condition: template
     value_template: >
-      {{ states.sensor | selectattr('entity_id', 'search', '_sextant_person_room$')
+      {{ states.sensor | selectattr('entity_id', 'search', '_pitterpatter_person_room$')
          | selectattr('state', 'eq', 'Master Bedroom') | list | count == 0 }}
 actions:
   - action: vacuum.start
@@ -321,7 +321,7 @@ template:
       - name: Olive last heard
         unit_of_measurement: s
         state: >
-          {% set t = state_attr('sensor.olive_sextant_location', 'last_heard') %}
+          {% set t = state_attr('sensor.olive_pitterpatter_location', 'last_heard') %}
           {{ ((now() - as_datetime(t)).total_seconds()) | round(0) if t else none }}
 ```
 
@@ -334,7 +334,7 @@ subscription. One card per floor, or `follow: true` to switch floors with
 the first entity listed.
 
 ```yaml
-type: custom:sextant-map-card
+type: custom:pitterpatter-map-card
 floor: Ground Floor
 title: Downstairs
 height: 360
@@ -344,7 +344,7 @@ subzones: true
 ```
 
 ```yaml
-type: custom:sextant-map-card
+type: custom:pitterpatter-map-card
 follow: true
 entities:
   - olive
@@ -355,24 +355,24 @@ height: 300
 
 The where card shows each person and pet with the room, the spot,
 how long they have been there, and a ring that fills and colours with how sure
-Sextant is (green confident, amber likely, red unsure). The ring reads the
+PitterPatter is (green confident, amber likely, red unsure). The ring reads the
 sensor's `settled_conf` when it has one, so a long stay while heard lifts it a
 little (it closes at most half the gap to 100%). The badge on the photo
 is the device that placed them (phone, watch, collar tag). Tap anyone for the
 location sensor's details. Add the resource
-`/sextant/v/<version>/sextant-where-card.js` (JavaScript module) first, with
-the installed Sextant version in place of `<version>`. After each update, edit
+`/pitterpatter/v/<version>/pitterpatter-where-card.js` (JavaScript module) first, with
+the installed PitterPatter version in place of `<version>`. After each update, edit
 the resource (do not add a second one) to the new version, the same version for
-every Sextant card, and reload the dashboard. The version in the path only
-names the files; Sextant always serves the installed ones. Home Assistant's
+every PitterPatter card, and reload the dashboard. The version in the path only
+names the files; PitterPatter always serves the installed ones. Home Assistant's
 service worker can hand out a cached copy of a file before it checks for a new
-one, so with the plain `/sextant/sextant-where-card.js` the first load after an
+one, so with the plain `/pitterpatter/pitterpatter-where-card.js` the first load after an
 update can mix old and new files and show an error card until the next reload;
 a new path means nothing old matches. The card has a visual editor; a person or pet picked there
 brings their photo and name.
 
 ```yaml
-type: custom:sextant-where-card
+type: custom:pitterpatter-where-card
 layout: tiles          # tiles | rooms | strip | rings | pets | glance | faces
 columns: 2             # tiles and pets (default 2), rings (default 4), glance (default 2), faces (at most, default 3)
 height: 100%           # optional, glance and faces: fill this height (e.g. calc(100vh - 24px))
@@ -381,17 +381,17 @@ floor_colors:          # optional, faces: a floor's ring colour (else picked fro
   Second Floor: "#9575cd"
 show_floor: true       # optional: the floor under the room when there is no spot
 entities:
-  - entity: sensor.alex_smith_sextant_person_location
+  - entity: sensor.alex_smith_pitterpatter_person_location
     person: person.alex_smith      # photo and name
-  - entity: sensor.olive_sextant_pet_location
+  - entity: sensor.olive_pitterpatter_pet_location
     person: person.olive
-    battery: sensor.olive_sextant_battery   # optional, glance and faces: a red badge at 20% or less
+    battery: sensor.olive_pitterpatter_battery   # optional, glance and faces: a red badge at 20% or less
     steps: sensor.olive_daily_steps         # optional, pets (a dog's card): today's steps, top right; a collar's daily steps or a phone's sensor.<phone>_steps
     pronouns: she                           # optional, glance and faces: he, she or they; a room named after them ("Robin's Room") reads "Her Room" on their own tile (not with precise: true)
     moving_picture: /local/olive-fast.jpg   # optional: her photo while her motion collar says she is fast (fall, or moving from a collar that cannot tell fast); walking about keeps her own photo
     resting_picture: /local/olive-sleepy.jpg   # optional: her photo while her motion collar says she is resting (the moon)
 rooms:                 # optional, rooms, rings and glance layouts: shows each room's mode
-  - binary_sensor.living_room_sextant_occupancy
+  - binary_sensor.living_room_pitterpatter_occupancy
 mode_in_pill: true     # optional, rings: the mode icon in the time pill, not a badge
 hide_time: true        # optional, rings: no time under each face (with mode_in_pill, the pill keeps the icon)
 ring_style: arc        # optional: arc (default), comet, scaled or plain
@@ -404,7 +404,7 @@ The confidence ring glows in its colour (not on faces, whose ring is the
 floor's). Glance has no ring: a bar down the photo's left edge, always full
 height, takes the confidence colour (`bar_color`: `full`, `pastel` or `muted`) and glows over the photo. `pulse_minutes` pulses the bar's glow too. `ring_style` (not glance or faces) picks how: `arc`, the default, glows along
 the filled part only; `comet` brightens along the arc to a lit dot at the
-confidence; `scaled` glows all round, brighter the surer Sextant is (an
+confidence; `scaled` glows all round, brighter the surer PitterPatter is (an
 unsure ring barely glows); `plain` has no glow. Someone who changed room in
 the last `pulse_minutes` has a glow that slowly pulses; a device set to
 reduce motion keeps it still. Away has no glow.
@@ -414,7 +414,7 @@ reduce motion keeps it still. Away has no glow.
   Table"). `rings` does the same; a card entry's `pronouns:` makes "Sam's
   Room" "His Room" in both. `precise` puts only the most precise place on one line.
   Someone away gets both lines for their town ("Springfield, OH"), the badge shows
-  driving or walking, the ring is a whole purple one (glance's bar is purple, in its `bar_color`) (Sextant has no confidence
+  driving or walking, the ring is a whole purple one (glance's bar is purple, in its `bar_color`) (PitterPatter has no confidence
   to show for someone away: GPS placed them, or nothing did), and the time is how
   long since they left.
 - `rooms`: one line per occupied room, avatars stacked (three at most: with more, two and a "+N" that names the rest when hovered), with its mode.
@@ -463,7 +463,7 @@ reduce motion keeps it still. Away has no glow.
   them (five is 3 + 2, not 3 + 1 + 1), the short row centred. With `height`, the photos grow to fill it.
 - In `glance` and `faces` a still pet gets a moon (on glance in the tile's corner, on faces on its photo), and a tag at
   20% or less a red badge with the percentage. Picking a person or pet in the
-  editor brings its `sensor.<name>_sextant_battery` when there is one.
+  editor brings its `sensor.<name>_pitterpatter_battery` when there is one.
 - A pet whose collar has motion slots (its sensor's `activity`) gets an icon
   after its name: a moon while resting, a runner while moving (in `glance`
   and `faces`, only the moon, on its photo); hover for the word. None while away, or while the collar is not
@@ -474,9 +474,9 @@ dashboards served through Strimmer without an override rule.
 
 A photo for Christmas, for New Year or for while someone is away
 (`christmas_picture`, `new_year_picture`, `away_picture` on an entry) needs
-the add-on [Sextant: Pets Toybox](https://github.com/davidcoulson/sextant-pets-toybox); without it those three keys are
+the add-on [PitterPatter: Pets Toybox](https://github.com/davidcoulson/pitterpatter-pets-toybox); without it those three keys are
 ignored. The distance for someone away and the GPS badge need GPS, from the
-add-on [Sextant: People](https://github.com/davidcoulson/sextant-people); their town can also come from the
+add-on [PitterPatter: People](https://github.com/davidcoulson/pitterpatter-people); their town can also come from the
 entry's `place` sensor without it.
 
 ### Which model is right
@@ -486,7 +486,7 @@ shows what each floor model says of a person, a pet or a thing at this moment,
 and takes your word for which is right:
 
 ```yaml
-type: custom:sextant-feedback-card
+type: custom:pitterpatter-feedback-card
 things:
   - person.alex
   - fry_tag
@@ -494,10 +494,10 @@ classes:
   - dog
 ```
 
-It is in the card picker as *Sextant Feedback*, with an editor, and needs no
-resource: Sextant has the page load it. After the update that brings it, reload
-the dashboard once. `things` takes persons and things as Sextant names them,
-`classes` every thing of a class that has been heard since Sextant started.
+It is in the card picker as *PitterPatter Feedback*, with an editor, and needs no
+resource: PitterPatter has the page load it. After the update that brings it, reload
+the dashboard once. `things` takes persons and things as PitterPatter names them,
+`classes` every thing of a class that has been heard since PitterPatter started.
 
 A person has a line for each of their things that can stand for them, their
 phone and their watch, with the one that speaks for them now marked. Answer each
@@ -509,7 +509,7 @@ or *not heard*. One that is heard by too few proxies to be placed keeps its line
 which says *not placed*. A thing under its person is not shown again by its class.
 
 Each row has the distinct answers as buttons, with the models that give them:
-*standard* (Sextant's usual fit), *tie-breaker* (the floor and the room
+*standard* (PitterPatter's usual fit), *tie-breaker* (the floor and the room
 with the 3D model breaking ties), *raw 3D* (the 3D model alone) and *barometer* (a floor only).
 The one that every sensor and card shows has *(published)* after it: the
 standard one, or the tie-breaker for a thing [set to the 3D model](positioning.md#publishing-the-3d-model-for-a-thing).
@@ -542,7 +542,7 @@ To be asked on your phone instead, see
 
 Three ways to show who is in a room and what it is doing, for a room's own
 dashboard view. Each takes the room's occupancy sensor; copy the block and
-change every `binary_sensor.kitchen_sextant_occupancy` in it (the chips name
+change every `binary_sensor.kitchen_pitterpatter_occupancy` in it (the chips name
 it three times) to the room's own.
 
 The chip: faces of who is in the room, how long they have been there, and
@@ -553,13 +553,13 @@ stayed on after them, and who was in it last (from the recorder). Set
 `time: anyone` for the room's own times, pets included: how long it has had
 anyone in it, or been empty of everyone. A pet whose collar has motion slots
 gets a small moon or runner on its face, read from its
-`*_sextant_pet_location` sensor. Add the resource
-`/sextant/v/<version>/sextant-room-chip.js` (JavaScript module), and change the
+`*_pitterpatter_pet_location` sensor. Add the resource
+`/pitterpatter/v/<version>/pitterpatter-room-chip.js` (JavaScript module), and change the
 version after each update as for the where card. The chip has a visual editor.
 
 ```yaml
-type: custom:sextant-room-chip
-entity: binary_sensor.kitchen_sextant_occupancy
+type: custom:pitterpatter-room-chip
+entity: binary_sensor.kitchen_pitterpatter_occupancy
 max: 3          # faces before "+N"
 time: people    # or anyone: the room's time, pets included
 ```
@@ -573,11 +573,11 @@ type: custom:mushroom-chips-card
 chips:
   - type: conditional
     conditions:
-      - entity: binary_sensor.kitchen_sextant_occupancy
+      - entity: binary_sensor.kitchen_pitterpatter_occupancy
         state: "on"
     chip:
       type: template
-      entity: binary_sensor.kitchen_sextant_occupancy
+      entity: binary_sensor.kitchen_pitterpatter_occupancy
       icon: mdi:account-multiple
       icon_color: green
       tap_action:
@@ -587,13 +587,13 @@ chips:
         {%- set p = a.get('people', []) | count -%}
         {%- set ns = namespace(k={}, out=([p ~ (' person' if p == 1 else ' people')] if p else [])) -%}
         {%- for n in a.get('pets', []) -%}
-          {%- set c = state_attr('sensor.' ~ (n | slugify) ~ '_sextant_pet_location', 'via_class') or 'pet' -%}
+          {%- set c = state_attr('sensor.' ~ (n | slugify) ~ '_pitterpatter_pet_location', 'via_class') or 'pet' -%}
           {%- set ns.k = dict(ns.k, **{c: ns.k.get(c, 0) + 1}) -%}
         {%- endfor -%}
         {%- for c, n in ns.k.items() -%}{%- set ns.out = ns.out + [n ~ ' ' ~ c ~ ('' if n == 1 else 's')] -%}{%- endfor -%}
         {{ ns.out | join(' · ') or 'On' }}
   - type: template
-    entity: binary_sensor.kitchen_sextant_occupancy
+    entity: binary_sensor.kitchen_pitterpatter_occupancy
     tap_action:
       action: more-info
     icon: >
@@ -619,7 +619,7 @@ mode as the icon (amber), and why the room is on as the badge.
 
 ```yaml
 type: custom:mushroom-template-card
-entity: binary_sensor.kitchen_sextant_occupancy
+entity: binary_sensor.kitchen_pitterpatter_occupancy
 tap_action:
   action: more-info
 primary: >
@@ -654,9 +654,9 @@ The mode icons match the Occupancy page's.
 
 Behind Strimmer: the room sensor named in `entity` is forwarded because
 the card names it. The chip also reads each occupant's `person.<name>` for
-the picture; it asks Strimmer for `*_sextant_*` and `person.*` itself, and
+the picture; it asks Strimmer for `*_pitterpatter_*` and `person.*` itself, and
 shows "Waiting for …" until the reconnect brings them. The Mushroom
-templates read the pets' `sensor.<pet>_sextant_pet_location`, but Home
+templates read the pets' `sensor.<pet>_pitterpatter_pet_location`, but Home
 Assistant renders templates itself, so they need nothing forwarded. To
 avoid the ask and reconnect, list the `person.*` entities in Strimmer's
 `always_forward`.
@@ -669,13 +669,13 @@ An entities card, one line per person, with how long they have been there:
 type: entities
 title: Who is where
 entities:
-  - entity: sensor.alex_smith_sextant_person_location
+  - entity: sensor.alex_smith_pitterpatter_person_location
     name: Alex
     secondary_info: last-changed
-  - entity: sensor.sam_smith_sextant_person_location
+  - entity: sensor.sam_smith_pitterpatter_person_location
     name: Sam
     secondary_info: last-changed
-  - entity: sensor.robin_smith_sextant_person_location
+  - entity: sensor.robin_smith_pitterpatter_person_location
     name: Robin
     secondary_info: last-changed
 ```
@@ -687,7 +687,7 @@ and says how each one was placed:
 type: markdown
 title: Who is where
 content: >
-  {% for p in states.sensor | selectattr('entity_id', 'search', '_sextant_person_location$') | sort(attribute='name') %}
+  {% for p in states.sensor | selectattr('entity_id', 'search', '_pitterpatter_person_location$') | sort(attribute='name') %}
   {% set a = p.attributes %}
   **{{ p.name | replace(' Location', '') }}** — {{ p.state }}
   {%- if a.source == 'held' %} *(not heard for a bit)*{% endif %}
@@ -703,7 +703,7 @@ The tile card can show attributes next to the state:
 
 ```yaml
 type: tile
-entity: sensor.robin_smith_sextant_person_location
+entity: sensor.robin_smith_pitterpatter_person_location
 name: Robin
 state_content:
   - state
@@ -719,7 +719,7 @@ line in one: "Office since 3:15 PM", "Away since 8:12 AM". A template sensor
 (Settings → Devices & services → Helpers → Template → Sensor) with this state:
 
 ```jinja
-{% set e = 'sensor.robin_smith_sextant_person_location' %}
+{% set e = 'sensor.robin_smith_pitterpatter_person_location' %}
 {% set s = state_attr(e, 'spot_since') if state_attr(e, 'spot') else state_attr(e, 'since') %}
 {% set s = s if s is number else as_timestamp(states[e].last_changed, 0) %}
 {% set where = states(e) | replace('_', ' ') %}
@@ -738,17 +738,17 @@ type: glance
 title: Pets
 columns: 3
 entities:
-  - entity: sensor.pepper_sextant_room
+  - entity: sensor.pepper_pitterpatter_room
     name: Pepper
-  - entity: sensor.olive_sextant_room
+  - entity: sensor.olive_pitterpatter_room
     name: Olive
-  - entity: sensor.biscuit_sextant_room
+  - entity: sensor.biscuit_pitterpatter_room
     name: Biscuit
 ```
 
 ### Which cat moved most
 
-Needs the add-on [Sextant: Pets Toybox](https://github.com/davidcoulson/sextant-pets-toybox): its README
+Needs the add-on [PitterPatter: Pets Toybox](https://github.com/davidcoulson/pitterpatter-pets-toybox): its README
 has the cat board card and a markdown table of the same points.
 
 ### Where they have been today
@@ -758,9 +758,9 @@ type: history-graph
 title: Rooms today
 hours_to_show: 24
 entities:
-  - sensor.olive_sextant_room
-  - sensor.pepper_sextant_room
-  - sensor.alex_smith_sextant_person_room
+  - sensor.olive_pitterpatter_room
+  - sensor.pepper_pitterpatter_room
+  - sensor.alex_smith_pitterpatter_person_room
 ```
 
 ### Only when it matters
@@ -772,7 +772,7 @@ otherwise:
 type: conditional
 conditions:
   - condition: state
-    entity: sensor.pepper_sextant_spot
+    entity: sensor.pepper_pitterpatter_spot
     state: Litter Boxes
 card:
   type: markdown
@@ -781,16 +781,16 @@ card:
 
 ### Cards for the room you are in
 
-The Sextant conditional card shows another card only while the person
+The PitterPatter conditional card shows another card only while the person
 viewing the dashboard is in one of some rooms or on one of some floors, so
 one dashboard can show the kitchen's cards in the kitchen and the theater's
 in the theater. Add the resource
-`/sextant/v/<version>/sextant-conditional-card.js` (JavaScript module), and
+`/pitterpatter/v/<version>/pitterpatter-conditional-card.js` (JavaScript module), and
 change the version after each update as for the where card; it has a visual
 editor like Home Assistant's own conditional card.
 
 ```yaml
-type: custom:sextant-conditional-card
+type: custom:pitterpatter-conditional-card
 rooms: [Kitchen, Butler Pantry]   # in any of these rooms...
 floors: [Basement]                # ...or anywhere on these floors
 users: [<user id>]                # only for these dashboard users (optional)
@@ -803,22 +803,22 @@ card:
 - The viewer is the person linked to the Home Assistant user (Settings →
   People → the person's user). A user with no linked person, or someone away,
   matches no room or floor.
-- Rooms and floors are names as Sextant shows them, either case. A room in
+- Rooms and floors are names as PitterPatter shows them, either case. A room in
   `rooms` or a floor in `floors` is enough; `users`, when set, must match too.
 - With no rooms or floors it is a per-user card.
 - While editing the dashboard the inner card always shows.
 
 ### Away people on the map
 
-Needs the add-on [Sextant: People](https://github.com/davidcoulson/sextant-people) (GPS).
-Home Assistant's own map card takes the Sextant device_trackers, so someone
+Needs the add-on [PitterPatter: People](https://github.com/davidcoulson/pitterpatter-people) (GPS).
+Home Assistant's own map card takes the PitterPatter device_trackers, so someone
 away shows at their GPS position and someone home shows at home:
 
 ```yaml
 type: map
 entities:
-  - device_tracker.alex_smith_sextant
-  - device_tracker.robin_smith_sextant
+  - device_tracker.alex_smith_pitterpatter
+  - device_tracker.robin_smith_pitterpatter
 hours_to_show: 12
 ```
 
@@ -827,9 +827,9 @@ hours_to_show: 12
 - **`presence` and the room can disagree on purpose.** A person whose things
   have gone `quiet` keeps their last room (`source: held`); the room sensor is
   the best answer for a person who has not left the house. Once they are
-  `away` by Bluetooth, [Sextant: Wi-Fi](https://github.com/davidcoulson/sextant-wifi) can still say `home`, with a
+  `away` by Bluetooth, [PitterPatter: Wi-Fi](https://github.com/davidcoulson/pitterpatter-wifi) can still say `home`, with a
   floor. Otherwise the room sensors read `unknown` and the location sensor
-  reads `away`, or the GPS zone with [Sextant: People](https://github.com/davidcoulson/sextant-people#gps).
+  reads `away`, or the GPS zone with [PitterPatter: People](https://github.com/davidcoulson/pitterpatter-people#gps).
 - **`last_heard` is not recorded** (it moves every few minutes while a thing
   is heard); `presence` is, so history and the logbook show a thing
   going quiet and coming back.

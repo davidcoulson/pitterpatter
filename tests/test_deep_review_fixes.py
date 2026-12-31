@@ -1,21 +1,21 @@
 """Regression tests for the deep-review fixes: input guards, layout checks, limits."""
 import math
 
-import sextant
-from sextant import layout_check
+import pitterpatter
+from pitterpatter import layout_check
 
 
 def test_placed_needs_finite_x_and_y():
-    assert sextant._placed({"cords": {"x": 1.0, "y": 2}})
+    assert pitterpatter._placed({"cords": {"x": 1.0, "y": 2}})
     for cords in (None, {}, {"x": 1.0}, {"x": float("nan"), "y": 1.0}, {"x": True, "y": 1.0}, [1, 2]):
-        assert not sextant._placed({"cords": cords}), cords
+        assert not pitterpatter._placed({"cords": cords}), cords
 
 
 def test_finite_xy():
-    assert sextant._finite_xy((1.0, 2.0, 3.0))
-    assert not sextant._finite_xy((math.nan, 2.0))
-    assert not sextant._finite_xy((None, 2.0))
-    assert not sextant._finite_xy(())
+    assert pitterpatter._finite_xy((1.0, 2.0, 3.0))
+    assert not pitterpatter._finite_xy((math.nan, 2.0))
+    assert not pitterpatter._finite_xy((None, 2.0))
+    assert not pitterpatter._finite_xy(())
 
 
 def test_layout_check_accepts_a_normal_layout():
@@ -57,7 +57,7 @@ def test_layout_check_accepts_the_single_thing_height_setting():
     """thing_height is one number for every thing, not a map (_thing_height)."""
     layout = {"floor": [{"name": "Ground", "scale": 100.0}], "thing_height": 0.7, "thing_names": {}}
     assert layout_check.layout_problem(layout) is None
-    assert sextant._thing_height(layout) == 0.7
+    assert pitterpatter._thing_height(layout) == 0.7
     # The maps the cycle reads with .get() must still be maps.
     assert layout_check.layout_problem({"floor": [], "thing_owners": "alex"}) is not None
 

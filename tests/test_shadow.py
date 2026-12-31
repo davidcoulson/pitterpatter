@@ -6,11 +6,11 @@ import types
 
 import pytest
 
-import sextant
-import sextant.shadow as shadow
+import pitterpatter
+import pitterpatter.shadow as shadow
 from conftest import make_hass
-from sextant import engine_state, storage
-from sextant.storage import load_shadow, save_shadow
+from pitterpatter import engine_state, storage
+from pitterpatter.storage import load_shadow, save_shadow
 
 LAYOUT = {"floor": [{"name": name, "scale": 100.0, "receivers": [], "zones": []} for name in ("F", "Up")],
           "thing_classes": {"x": "cat", "z": "phone", "purse": "purse"}}
@@ -21,7 +21,7 @@ UP = {"F": (0.3, 1.0, 1.0, "Kitchen"), "Up": (0.1, 2.0, 1.0, "Office")}        #
 @pytest.fixture
 def clock(monkeypatch):
     clock = {"t": 1000.0}
-    monkeypatch.setattr(sextant.time, "time", lambda: clock["t"])
+    monkeypatch.setattr(pitterpatter.time, "time", lambda: clock["t"])
     return clock
 
 
@@ -31,8 +31,8 @@ def _cycle(runner, state, answer, clock, step=10.0, layout=LAYOUT, **scores):
     incumbent = state.last_floor.get("x")
     runner.enter(state, "x", incumbent)
     solved = {f: {"fix": (100.0, 100.0), "conf": conf} for f, conf in scores.items()}
-    case = sextant._FloorCase(state, make_hass(), "x", layout, [{"name": f, "nearest_m": 3.0} for f in scores], solved, None, incumbent)
-    (floor,) = sextant._run_steps(sextant.FLOOR_STEPS, case)
+    case = pitterpatter._FloorCase(state, make_hass(), "x", layout, [{"name": f, "nearest_m": 3.0} for f in scores], solved, None, incumbent)
+    (floor,) = pitterpatter._run_steps(pitterpatter.FLOOR_STEPS, case)
     if floor is not None:
         runner.elect(case, answer)
     return floor
@@ -114,10 +114,10 @@ def test_a_floor_gone_from_the_plan_starts_it_afresh(clock):
 
 def test_a_hold_of_the_live_floor_holds_the_shadow_only_while_it_is_there(clock, monkeypatch):
     seen = []
-    elect = sextant._elect_floor
-    monkeypatch.setattr(sextant, "_elect_floor", lambda *a, **kw: seen.append((a[1], kw["held"], kw["shut_in"], kw["parked"])) or elect(*a, **kw))
-    monkeypatch.setattr(sextant, "_floor_held", lambda *_a: True)
-    monkeypatch.setattr(sextant, "_companion_holds_floor", lambda *_a: True)
+    elect = pitterpatter._elect_floor
+    monkeypatch.setattr(pitterpatter, "_elect_floor", lambda *a, **kw: seen.append((a[1], kw["held"], kw["shut_in"], kw["parked"])) or elect(*a, **kw))
+    monkeypatch.setattr(pitterpatter, "_floor_held", lambda *_a: True)
+    monkeypatch.setattr(pitterpatter, "_companion_holds_floor", lambda *_a: True)
     state, runner = engine_state.EngineState(), shadow.Shadow()
     _cycle(runner, state, EVEN, clock, F=0.9, Up=0.1)
     _cycle(runner, state, EVEN, clock, F=0.9, Up=0.1)
@@ -125,7 +125,7 @@ def test_a_hold_of_the_live_floor_holds_the_shadow_only_while_it_is_there(clock,
     state.shadow["x"].floor = "Up"
     _cycle(runner, state, EVEN, clock, F=0.9, Up=0.1)
     assert seen[-2:] == [("F", True, True, False), ("Up", False, False, False)]
-    monkeypatch.setattr(sextant, "_collar_holds_floor", lambda *_a: True)
+    monkeypatch.setattr(pitterpatter, "_collar_holds_floor", lambda *_a: True)
     state.shadow["x"].floor = "Up"
     _cycle(runner, state, EVEN, clock, F=0.9, Up=0.1)
     assert seen[-1] == ("Up", False, True, False)
@@ -150,9 +150,9 @@ def _placed(runner, state, clock, fix, entity="x", shadowed=True, step=5.0, epoc
         runner.enter(state, entity, incumbent)
     hass, data = make_hass(), [{"entity": entity, "data": HOUSE}]
     solved = {f: {"fix": fix, "conf": conf, "scale": 100.0, "bounds": None, "weighted": [], "fp": None, "fp_spec": None,
-                  "zone_polys": sextant._floor_zone_polygons(hass, data, entity, f)} for f, conf in scores.items()}
-    case = sextant._FloorCase(state, hass, entity, HOUSE, [{"name": f, "nearest_m": 3.0} for f in scores], solved, None, incumbent)
-    if sextant._run_steps(sextant.FLOOR_STEPS, case)[0] is not None:
+                  "zone_polys": pitterpatter._floor_zone_polygons(hass, data, entity, f)} for f, conf in scores.items()}
+    case = pitterpatter._FloorCase(state, hass, entity, HOUSE, [{"name": f, "nearest_m": 3.0} for f in scores], solved, None, incumbent)
+    if pitterpatter._run_steps(pitterpatter.FLOOR_STEPS, case)[0] is not None:
         runner.elect(case, {})
         runner.place(case, data, epochs or {})
     assert entity not in runner.quiet
@@ -221,9 +221,9 @@ def test_a_thing_placed_before_the_first_shadow_is_where_the_live_one_has_it_fro
 
 def test_nothing_is_kept_beside_of_a_thing_forgotten_or_with_the_shadow_off(clock, monkeypatch):
     state, runner = engine_state.EngineState(), shadow.Shadow()
-    monkeypatch.setattr(sextant, "_engine", state)
-    monkeypatch.setattr(sextant, "_shadow_floor", runner)
-    for forget in (lambda: sextant._forget_thing_state("x", keep_sighting=True), lambda: runner.refresh(make_hass(), state, LAYOUT, 1)):
+    monkeypatch.setattr(pitterpatter, "_engine", state)
+    monkeypatch.setattr(pitterpatter, "_shadow_floor", runner)
+    for forget in (lambda: pitterpatter._forget_thing_state("x", keep_sighting=True), lambda: runner.refresh(make_hass(), state, LAYOUT, 1)):
         _placed(runner, state, clock, (100.0, 100.0), F=0.9)
         assert runner.beside.zone_state and runner.beside.floor_probability
         forget()
@@ -244,11 +244,11 @@ def test_a_dark_cycle_breaks_the_run_that_lets_a_thing_out_of_a_shut_room(clock)
 
 def test_a_look_of_the_shadow_at_a_watch_is_not_kept_for_the_live_elections(clock, monkeypatch):
     runner, source = shadow.Shadow(), types.SimpleNamespace(worn=lambda *_a: True)
-    monkeypatch.setattr(sextant, "_shadow_floor", runner)
-    monkeypatch.setattr(sextant, "_adverts", lambda _engine: source)
-    monkeypatch.setattr(sextant, "_adverts_held", {})
-    assert sextant._advert(runner.beside, "worn", None, "watch", 60) is True and sextant._adverts_held == {}
-    assert sextant._advert(engine_state.EngineState(), "worn", None, "watch", 60) is True and sextant._adverts_held
+    monkeypatch.setattr(pitterpatter, "_shadow_floor", runner)
+    monkeypatch.setattr(pitterpatter, "_adverts", lambda _engine: source)
+    monkeypatch.setattr(pitterpatter, "_adverts_held", {})
+    assert pitterpatter._advert(runner.beside, "worn", None, "watch", 60) is True and pitterpatter._adverts_held == {}
+    assert pitterpatter._advert(engine_state.EngineState(), "worn", None, "watch", 60) is True and pitterpatter._adverts_held
 
 
 FRAME = {"ok": True, "origin": [0.0, 0.0]}
@@ -291,7 +291,7 @@ def test_a_plan_moved_to_another_frame_takes_the_places_on_the_old_one_with_it(c
 def test_the_blend_takes_the_match_the_live_solve_made_unrounded(clock):
     spec = {"mode": "fingerprint", "thing": {}, "refs": {}, "weight": 1.0, "floor_weight": 1.0,
             "match": {"x": 123.456, "y": 7.891, "conf": 0.5, "score": 0.1, "refs": [], "ratio": 1.23456}}
-    live = sextant._fuse_fingerprint(spec, (1.0, 1.0), 0.5)[0]
+    live = pitterpatter._fuse_fingerprint(spec, (1.0, 1.0), 0.5)[0]
     assert live == (123.456, 7.891) and spec["matched"] is spec["match"]
 
 
@@ -331,7 +331,7 @@ def test_one_event_a_spell_after_five_minutes_apart(differing, clock):
     _apart(runner, state, hass, clock, 300)
     assert hass.events == []
     _apart(runner, state, hass, clock, 10)
-    assert hass.events == [("sextant_shadow_disagrees", {"thing": "x", "published_floor": "F", "published_room": "Kitchen",
+    assert hass.events == [("pitterpatter_shadow_disagrees", {"thing": "x", "published_floor": "F", "published_room": "Kitchen",
                                                          "shadow_floor": "Up", "shadow_room": "Office", "question": int(clock["t"]), "last_asked": None})]
     asked = int(clock["t"])
     _apart(runner, state, hass, clock, 3600)
@@ -409,7 +409,7 @@ def test_the_barometer_is_read_whatever_the_shadow_does_and_never_costs_a_cycle(
 
 def test_a_long_update_interval_is_no_gap(differing, clock, monkeypatch):
     hass, state, runner = differing
-    monkeypatch.setattr(sextant, "cycle_interval", lambda _now=None: 120)
+    monkeypatch.setattr(pitterpatter, "cycle_interval", lambda _now=None: 120)
     _apart(runner, state, hass, clock, 500, step=121.0)
     assert len(hass.events) == 1
     assert runner.said_now("x") is not None
@@ -702,8 +702,8 @@ def test_a_thing_forgotten_leaves_nothing_for_the_next_of_its_name(differing, cl
     hass, state, runner = differing
     _apart(runner, state, hass, clock, 320)
     runner.quiet.add("x")
-    monkeypatch.setattr(sextant, "_shadow_floor", runner)
-    sextant._forget_thing_state("x")
+    monkeypatch.setattr(pitterpatter, "_shadow_floor", runner)
+    pitterpatter._forget_thing_state("x")
     assert runner.said == {} and runner.quiet == set() and runner.answers.questions == []
 
 
@@ -759,7 +759,7 @@ def models(monkeypatch):
         return type("Model", (), {"n": n, "solve": lambda self, *a, **kw: UP})()
 
     monkeypatch.setitem(shadow.MODELS, "3d", model)
-    monkeypatch.setattr(sextant._fingerprint_db, "vectors", lambda: {"a": {"b": 1.0}})
+    monkeypatch.setattr(pitterpatter._fingerprint_db, "vectors", lambda: {"a": {"b": 1.0}})
     return built
 
 
@@ -790,7 +790,7 @@ def test_the_model_is_made_again_for_another_plan_and_every_hour(models, clock):
 
 
 def test_nothing_to_learn_from_yet_is_looked_at_again_soon(models, clock, monkeypatch):
-    monkeypatch.setattr(sextant._fingerprint_db, "vectors", dict)
+    monkeypatch.setattr(pitterpatter._fingerprint_db, "vectors", dict)
     house, state, runner = _House(), engine_state.EngineState(), shadow.Shadow()
     for _ in range(2):
         runner.refresh(house.hass, state, _on(), 1)
@@ -833,7 +833,7 @@ def test_what_keeps_a_model_from_being_ordered_costs_the_cycle_nothing_and_is_tr
 
     with monkeypatch.context() as patch:
         if what == "vectors":
-            patch.setattr(sextant._fingerprint_db, "vectors", broken)
+            patch.setattr(pitterpatter._fingerprint_db, "vectors", broken)
         else:
             patch.setattr(house.hass, "async_create_background_task", broken)
         for _ in range(3):
@@ -843,7 +843,7 @@ def test_what_keeps_a_model_from_being_ordered_costs_the_cycle_nothing_and_is_tr
     house.run()
     assert runner.model is not None
     with monkeypatch.context() as patch:
-        patch.setattr(sextant._fingerprint_db, "vectors", broken)
+        patch.setattr(pitterpatter._fingerprint_db, "vectors", broken)
         runner.refresh(house.hass, state, _on(), 2)
     runner.enter(state, "x", "F")
     runner.refresh(house.hass, state, LAYOUT, 2)

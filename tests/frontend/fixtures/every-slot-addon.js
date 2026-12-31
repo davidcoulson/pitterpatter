@@ -1,4 +1,4 @@
-// A test add-on with something in every place on Sextant's pages: one good registration in each, and for each of its
+// A test add-on with something in every place on PitterPatter's pages: one good registration in each, and for each of its
 // functions a second one that is good in all but that function. It registers as a real add-on does, without imports.
 //   register()                every function of a bad one throws
 //   register("rejects")       ... answers with a promise that rejects
@@ -12,7 +12,7 @@ export const DRAWS = ["tools.renderPicker", "tools.renderSelection", "thingsSect
 export const BAD = [];   // "slot.function" of every bad registration of the last register()
 
 export function register(how = "throws") {
-  const all = (globalThis.sextantAddons ||= { interface: 1, pictures: [], tabs: [] });
+  const all = (globalThis.pitterpatterAddons ||= { interface: 1, pictures: [], tabs: [] });
   const add = (kind, item) => {
     const list = (all[kind] ||= []), at = list.findIndex((r) => r?.id === item.id);
     at < 0 ? list.push(item) : (list[at] = item);
@@ -91,7 +91,7 @@ export function register(how = "throws") {
 
   each("thingOptions", ["applies", "read", "write", "render"], (id, bad) => ({
     id: `every-${id}`, applies: () => true, read: () => id,
-    render: ({ lit: { html } }) => html`<div>option of ${id}</div>`, write: (v) => ({ [id === "good" ? "color" : "icon"]: v }), ...bad,   // only names Sextant takes are sent
+    render: ({ lit: { html } }) => html`<div>option of ${id}</div>`, write: (v) => ({ [id === "good" ? "color" : "icon"]: v }), ...bad,   // only names PitterPatter takes are sent
   }));
 
   each("roomOptions", ["applies", "render"], (id, bad) => ({
@@ -123,5 +123,5 @@ export function register(how = "throws") {
     load: async () => "every-tab", ...bad,
   }));
 
-  window.dispatchEvent(new Event("sextant-addons"));
+  window.dispatchEvent(new Event("pitterpatter-addons"));
 }

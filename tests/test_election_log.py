@@ -1,4 +1,4 @@
-"""The opt-in election log (custom_components/sextant/election_log.py).
+"""The opt-in election log (custom_components/pitterpatter/election_log.py).
 
 The naming, thinning and slimming decisions are pure and tested directly; the
 write path runs against a real temporary directory.
@@ -7,7 +7,7 @@ import asyncio
 import json
 import time
 
-import sextant.election_log as el
+import pitterpatter.election_log as el
 from conftest import make_hass
 
 
@@ -104,7 +104,7 @@ def test_one_log_per_hass_under_the_config_directory(tmp_path):
     hass = make_hass(tmp_path)
     log = el.get(hass)
     assert log is el.get(hass)
-    assert log.dirpath == str(tmp_path / ".cache" / "sextant" / el.LOG_DIRNAME)
+    assert log.dirpath == str(tmp_path / ".cache" / "pitterpatter" / el.LOG_DIRNAME)
 
 
 def test_clear_removes_our_files_and_nothing_else(tmp_path):

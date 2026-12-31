@@ -11,20 +11,20 @@ nobody has to give.
 ## What it is
 
 A room's setting `witness` (Edit, the room's occupancy settings, next to its mode): one entity or more whose state is the name of
-the thing that is there. When it becomes the name of one of Sextant's things, one answer is kept: truth = that room and its floor,
+the thing that is there. When it becomes the name of one of PitterPatter's things, one answer is kept: truth = that room and its floor,
 with what every model said in the cycle that saw the name. It asks nobody and tells nobody.
 
 It is on the room because rooms have such settings and spots have none. A list, because a room can have two boxes.
 
 ## Whose name
 
-Case ignored, and spaces around it. The thing's name as Sextant shows it, or its id; else a pet's (its person in Home Assistant),
+Case ignored, and spaces around it. The thing's name as PitterPatter shows it, or its id; else a pet's (its person in Home Assistant),
 which is the thing that speaks for the pet now. A name two things share, and anything else ("None", "Unknown"), is nobody's.
 A person's name is not taken: their phone can be elsewhere.
 
 ## One visit, one answer
 
-- Only a change counts: a state that stays is one name, however long. What stood there when Sextant started, or comes back after the
+- Only a change counts: a state that stays is one name, however long. What stood there when PitterPatter started, or comes back after the
   entity was unavailable, may be old, and is only noted.
 - The name has to survive 30 seconds: another name in its place is a correction and takes it back. Going empty does not.
 - The same thing named again in the same room within ten minutes of when it was last named there is the same visit, whichever of
@@ -38,10 +38,10 @@ It is read once a cycle, not on every state change: what the models say is of th
 
 With the card's answers (`feedback.py`), in their form, with `source: "witness"` and the `entity`; the same line in the election log.
 A tap and a witness about one display are two answers. Each source keeps its own newest 2,000, or a box's daily visits would push
-out the rare taps. Counts: the attribute `witness` of `sensor.sextant_shadow_answers`, of the shape of `card`. The card's own line
+out the rare taps. Counts: the attribute `witness` of `sensor.pitterpatter_shadow_answers`, of the shape of `card`. The card's own line
 counts taps only.
 
-In the store they have a list of their own, `witness`, beside `card`: a Sextant from before this does not see them, and loses them
+In the store they have a list of their own, `witness`, beside `card`: a PitterPatter from before this does not see them, and loses them
 when it saves, but never takes them for taps.
 
 A visit can be missed, never invented: a room renamed or a wrong first name in a second box of the same room within the half

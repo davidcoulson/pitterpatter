@@ -1,14 +1,14 @@
-"""The pet rules behind the "pets" object: those of Sextant: Pets, nobody's, late, or an add-on's that fails."""
+"""The pet rules behind the "pets" object: those of PitterPatter: Pets, nobody's, late, or an add-on's that fails."""
 import asyncio
 import types
 
 import pytest
 
-import sextant
+import pitterpatter
 import cycle_house
 import pets_addon
-from sextant import api, storage as st
-from sextant.const import ADDON_PETS, ADDON_WIFI, SHARED_SECTIONS
+from pitterpatter import api, storage as st
+from pitterpatter.const import ADDON_PETS, ADDON_WIFI, SHARED_SECTIONS
 from conftest import make_hass
 from test_api_groups import LAYOUT, SECRET, _core_as_it_was, _own, hass  # noqa: F401 - the fixtures
 from test_api_people import _serve, _source
@@ -25,7 +25,7 @@ def _pets_source(**answers):
 def points(monkeypatch):
     """The core's own table, POINTS in it."""
     table = {thing: dict(hours) for thing, hours in POINTS.items()}
-    monkeypatch.setattr(sextant, "_cat_activity", table)
+    monkeypatch.setattr(pitterpatter, "_cat_activity", table)
     return table
 
 
@@ -38,8 +38,8 @@ IN, OUT = (0.5, 0.5), (5.0, 5.0)   # by a proxy, and seven metres from every one
 def garden(tmp_path, monkeypatch):
     """(cycle, places): cycle(thing, place) runs one engine pass and answers the room published; ``beyond`` holds the
     things whose smoothed fix is three metres past the wall."""
-    loop, beyond, kalman = asyncio.new_event_loop(), set(), sextant._kalman_position_update
-    monkeypatch.setattr(sextant, "_kalman_position_update",
+    loop, beyond, kalman = asyncio.new_event_loop(), set(), pitterpatter._kalman_position_update
+    monkeypatch.setattr(pitterpatter, "_kalman_position_update",
                         lambda state, thing, *rest: (-300.0, 500.0) if thing in beyond else kalman(state, thing, *rest))
     house_hass, bermuda, _asked = loop.run_until_complete(cycle_house.open_house(tmp_path, monkeypatch))
     layout = cycle_house._layout()
@@ -51,25 +51,25 @@ def garden(tmp_path, monkeypatch):
 
     def cycle(thing, place=IN):
         bermuda(True, more={(thing, "02:00:00:00:03:02"): place})
-        loop.run_until_complete(sextant._cycle_once(house_hass))
-        row = next(row for row in sextant.apitricords if row["ent"] == thing)
+        loop.run_until_complete(pitterpatter._cycle_once(house_hass))
+        row = next(row for row in pitterpatter.apitricords if row["ent"] == thing)
         return "Outside" if row["outside"] else row["zone"]
 
     yield cycle, beyond
-    loop.run_until_complete(sextant.cycle_recorder.async_close(house_hass))
+    loop.run_until_complete(pitterpatter.cycle_recorder.async_close(house_hass))
     loop.close()
 
 
 def _says(monkeypatch, how):
-    """What serves "pets": Sextant: Pets, nobody, an add-on that has the place and is not there yet, or one that fails."""
-    sources = {"nobody": None, "late": sextant._PETS_LATE, "raises": _pets_source(outside=RuntimeError("broken")),
+    """What serves "pets": PitterPatter: Pets, nobody, an add-on that has the place and is not there yet, or one that fails."""
+    sources = {"nobody": None, "late": pitterpatter._PETS_LATE, "raises": _pets_source(outside=RuntimeError("broken")),
                "wrong": _pets_source(outside="Garden")}
     if how != "pets":
         _serve(monkeypatch, pets=sources[how])
 
 
 def _outside_state(thing):
-    return dict(sextant._engine.outside_state.get(thing) or {})
+    return dict(pitterpatter._engine.outside_state.get(thing) or {})
 
 
 @pytest.mark.parametrize("how, outside", [("pets", False), ("late", False), ("raises", False), ("wrong", False), ("nobody", True)])
@@ -80,7 +80,7 @@ def test_a_cat_whose_fix_is_past_the_wall(garden, monkeypatch, how, outside):
     assert (cycle("meg") == "Outside") is outside
     if how in ("late", "raises", "wrong"):
         assert not _outside_state("meg")["outside"]
-    row = next(row for row in sextant.apitricords if row["ent"] == "meg")
+    row = next(row for row in pitterpatter.apitricords if row["ent"] == "meg")
     assert (row.get("outside_m") is not None) is outside
 
 
@@ -104,13 +104,13 @@ def test_a_dog_indoors_stays_in_until_somebody_can_say(garden, monkeypatch, how,
 
 
 def _ago(thing, key, seconds):
-    sextant._engine.outside_state[thing][key] -= seconds
+    pitterpatter._engine.outside_state[thing][key] -= seconds
 
 
 def _takes(monkeypatch, seconds):
     """Outside needs a spell this long."""
-    real = sextant._tuning
-    monkeypatch.setattr(sextant, "_tuning", lambda layout, name: seconds if name == "outside_secs" else real(layout, name))
+    real = pitterpatter._tuning
+    monkeypatch.setattr(pitterpatter, "_tuning", lambda layout, name: seconds if name == "outside_secs" else real(layout, name))
 
 
 @pytest.mark.parametrize("how", ["late", "raises", "wrong"])
@@ -119,7 +119,7 @@ def test_a_dog_nobody_answers_for_is_held_five_minutes_then_goes_by_the_distance
     assert cycle("rex", OUT) == "Outside"
     _says(monkeypatch, how)
     assert cycle("rex", IN) == "Outside"
-    _ago("rex", "unread_since", sextant.EVENTS_SETTLE_S - 30)
+    _ago("rex", "unread_since", pitterpatter.EVENTS_SETTLE_S - 30)
     assert cycle("rex", IN) == "Outside"
     _ago("rex", "unread_since", 30)
     assert cycle("rex", IN) != "Outside" and cycle("rex", OUT) != "Outside", "nobody says faint"
@@ -132,7 +132,7 @@ def test_the_five_minutes_are_each_thing_s_own_and_any_answer_ends_them(garden, 
     beyond.update(("meg", "rex"))
     _says(monkeypatch, "late")
     assert cycle("rex") != "Outside"
-    _ago("rex", "unread_since", sextant.EVENTS_SETTLE_S)
+    _ago("rex", "unread_since", pitterpatter.EVENTS_SETTLE_S)
     assert cycle("meg") != "Outside" and cycle("rex") == "Outside"
     beyond.discard("rex")
     _serve(monkeypatch, pets=_pets_source(outside=None))
@@ -148,7 +148,7 @@ def test_going_upstairs_ends_the_five_minutes(garden, monkeypatch):
     cycle("rex")
     _ago("rex", "unread_since", 3600)
     with monkeypatch.context() as upstairs:
-        upstairs.setattr(sextant, "_ground_floor", lambda *args: False)
+        upstairs.setattr(pitterpatter, "_ground_floor", lambda *args: False)
         cycle("rex")
     beyond.add("rex")
     assert cycle("rex") != "Outside", "down again: held anew, not yet by the distance rule"
@@ -159,9 +159,9 @@ def test_a_cat_nobody_answers_for_reads_inside_after_the_five_minutes_too(garden
     beyond.add("meg")
     _says(monkeypatch, "late")
     cycle("meg")
-    _ago("meg", "unread_since", sextant.EVENTS_SETTLE_S)
+    _ago("meg", "unread_since", pitterpatter.EVENTS_SETTLE_S)
     assert cycle("meg") != "Outside"
-    assert next(row for row in sextant.apitricords if row["ent"] == "meg").get("outside_m") is None
+    assert next(row for row in pitterpatter.apitricords if row["ent"] == "meg").get("outside_m") is None
 
 
 @pytest.mark.parametrize("was, place, key", [(IN, OUT, "out_since"), (OUT, IN, "in_since")])
@@ -171,7 +171,7 @@ def test_a_gap_without_answers_does_not_count_toward_a_spell(garden, monkeypatch
     _takes(monkeypatch, 45.0)
     cycle("rex", place)
     _ago("rex", key, 30)
-    rules = sextant._pets(sextant._engine)
+    rules = pitterpatter._pets(pitterpatter._engine)
     _says(monkeypatch, "late")
     cycle("rex", place)
     assert _outside_state("rex")["out_since"] is None and _outside_state("rex")["in_since"] is None
@@ -189,7 +189,7 @@ def test_after_the_five_minutes_a_dog_s_spell_runs_as_ever(garden, monkeypatch):
     beyond.add("rex")
     _says(monkeypatch, "late")
     cycle("rex")
-    _ago("rex", "unread_since", sextant.EVENTS_SETTLE_S)
+    _ago("rex", "unread_since", pitterpatter.EVENTS_SETTLE_S)
     assert cycle("rex") != "Outside"
     _ago("rex", "out_since", 45)
     assert cycle("rex") == "Outside"
@@ -201,7 +201,7 @@ def test_a_pet_upstairs_is_not_asked_about(garden, monkeypatch):
     source.outside = lambda *args: asked.append(args) or "out"
     _serve(monkeypatch, pets=api._shown_pets(ADDON_WIFI, source))
     assert cycle("rex", OUT) == "Outside" and len(asked) == 1
-    monkeypatch.setattr(sextant, "_ground_floor", lambda *args: False)
+    monkeypatch.setattr(pitterpatter, "_ground_floor", lambda *args: False)
     assert cycle("rex", OUT) != "Outside" and len(asked) == 1
 
 
@@ -209,8 +209,8 @@ def test_a_thing_outside_when_its_class_becomes_cat_reads_inside(garden, monkeyp
     cycle, _beyond = garden
     assert cycle("rex", OUT) == "Outside"
     _takes(monkeypatch, 45.0)
-    real = sextant.thing_class
-    monkeypatch.setattr(sextant, "thing_class", lambda layout, thing: "cat" if thing == "rex" else real(layout, thing))
+    real = pitterpatter.thing_class
+    monkeypatch.setattr(pitterpatter, "thing_class", lambda layout, thing: "cat" if thing == "rex" else real(layout, thing))
     assert cycle("rex", OUT) != "Outside"
 
 
@@ -223,7 +223,7 @@ def test_only_a_pet_s_way_out_is_asked_for_and_once_a_cycle(garden, monkeypatch)
     cycle("meg")
     ((_hass, layout, *rest),) = asked
     assert rest == ["meg", "cat", 3, 0.71] and set(layout) <= set(SHARED_SECTIONS)
-    _serve(monkeypatch, pets=sextant._PETS_LATE)
+    _serve(monkeypatch, pets=pitterpatter._PETS_LATE)
     cycle("meg")
     assert _outside_state("phone")["outside"] and _outside_state("tag")["outside"], "theirs is the core's own rule, whoever has the pets"
 
@@ -231,23 +231,23 @@ def test_only_a_pet_s_way_out_is_asked_for_and_once_a_cycle(garden, monkeypatch)
 # --- an add-on that has the place, before it serves ------------------------------- #
 
 def test_the_core_waits_for_an_add_on_with_an_entry_and_has_no_opinion_without(hass, points):
-    assert sextant._pets(sextant._engine) is sextant._NO_PETS
+    assert pitterpatter._pets(pitterpatter._engine) is pitterpatter._NO_PETS
     _own(hass, ADDON_PETS)
-    late = sextant._pets(sextant._engine)
+    late = pitterpatter._pets(pitterpatter._engine)
     assert late.outside(hass, {}, "meg", "cat", 4, 1.0) == api.UNREAD and late.moved("meg", 0.0, 10.0, True, False) is None
     remove = api.get(hass).register_hook(ADDON_PETS, "pets", _source(api.PET_CALLS, moved=0.5))
-    assert sextant._pets(sextant._engine).moved("meg", 0.0, 10.0, True, False) == 0.5
+    assert pitterpatter._pets(pitterpatter._engine).moved("meg", 0.0, 10.0, True, False) == 0.5
     remove()
-    assert sextant._pets(sextant._engine) is sextant._PETS_LATE
+    assert pitterpatter._pets(pitterpatter._engine) is pitterpatter._PETS_LATE
     hass.config_entries.by_domain.clear()
-    sextant._sync_addons(hass)
-    assert sextant._pets(sextant._engine) is sextant._NO_PETS
+    pitterpatter._sync_addons(hass)
+    assert pitterpatter._pets(pitterpatter._engine) is pitterpatter._NO_PETS
     assert points == POINTS, "whoever comes and goes"
 
 
 def test_with_no_add_on_and_nobody_serving_there_is_no_opinion(hass, monkeypatch):
     _serve(monkeypatch, pets=None)
-    pets = sextant._pets(sextant._engine)
+    pets = pitterpatter._pets(pitterpatter._engine)
     assert pets.outside(hass, {}, "meg", "cat", 4, 1.0) is None and pets.moved("meg", 0.0, 10.0, True, False) is None
 
 
@@ -266,14 +266,14 @@ def test_the_core_adds_what_a_moving_collar_earned_to_the_points_it_keeps(garden
     theirs.moved = moved
     if how != "pets":
         _serve(monkeypatch, pets={
-            "add-on": api._shown_pets(ADDON_WIFI, theirs), "nobody": None, "late": sextant._PETS_LATE,
+            "add-on": api._shown_pets(ADDON_WIFI, theirs), "nobody": None, "late": pitterpatter._PETS_LATE,
             "raises": _pets_source(moved=RuntimeError("broken")), "wrong": _pets_source(moved=[1]),
             "too much": _pets_source(moved=2.1)}[how])
 
     def runs(state, thing, _beacon, now):
         state.slot_runs[thing] = [(now - 30.0, True, False), (now, True, False)]
         return {"n": 5, "shake": 1.0, "fall": 0.0} if thing == "meg" else None
-    monkeypatch.setattr(sextant, "_slot_share", runs)
+    monkeypatch.setattr(pitterpatter, "_slot_share", runs)
     cycle("meg")
     earned = {hour_: value for hour_, value in points["meg"].items() if hour_ != HOUR}
     assert list(earned.values()) == {"pets": [0.5], "add-on": [0.5]}.get(how, []) and points["rex"] == POINTS["rex"]
@@ -313,9 +313,9 @@ def test_a_source_that_lacks_a_call_is_refused(hass):
 def test_the_let_out_is_off_while_nobody_declares_its_setting(monkeypatch):
     from test_positioning import _cat_shut_in_walking
     for name in ("zone_state", "shut_in", "away_since", "let_out", "door_out"):
-        monkeypatch.setattr(sextant._engine, name, {})
-    assert "door_pet_out_secs" not in sextant.TUNING_SPEC
+        monkeypatch.setattr(pitterpatter._engine, name, {})
+    assert "door_pet_out_secs" not in pitterpatter.TUNING_SPEC
     assert {room for _t, room in _cat_shut_in_walking(monkeypatch, "shake", {"door_pet_out_secs": 600.0})} == {"Hall"}
-    assert "socks" in sextant._engine.shut_in, "the door still holds it"
+    assert "socks" in pitterpatter._engine.shut_in, "the door still holds it"
     pets_addon.declare(monkeypatch)
     assert _cat_shut_in_walking(monkeypatch, "shake")[-1][1] == "Office"

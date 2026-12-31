@@ -5,9 +5,9 @@ import types
 
 import pytest
 
-import sextant
+import pitterpatter
 from conftest import make_hass
-from sextant import election_log, rooms, shadow, storage, witness
+from pitterpatter import election_log, rooms, shadow, storage, witness
 
 NOW = 1_000_000.0
 BOX, OTHER = "sensor.box_cat_inside", "sensor.box_2_cat_inside"
@@ -29,18 +29,18 @@ def run(coro):
 def house(tmp_path, monkeypatch):
     """A house whose cats are placed every cycle. -> its ``cycle(secs later, box state, other box's)``, the shadow and hass."""
     clock, layout = {"t": NOW}, json.loads(json.dumps(LAYOUT))
-    monkeypatch.setattr(sextant.time, "time", lambda: clock["t"])
+    monkeypatch.setattr(pitterpatter.time, "time", lambda: clock["t"])
     hass = make_hass(tmp_path)
-    states = {BOX: "None", OTHER: "None", "sensor.sable_sextant_pet_location": "x"}
+    states = {BOX: "None", OTHER: "None", "sensor.sable_pitterpatter_pet_location": "x"}
     attributes = {"person.sable": {"friendly_name": "Sable"}, "person.sam": {"friendly_name": "Sam"},
-                  "sensor.sable_sextant_pet_location": {"via": "tag_c", "source": "ble"}, "sensor.sam_sextant_person_location": {"via": "phone", "source": "ble"}}
+                  "sensor.sable_pitterpatter_pet_location": {"via": "tag_c", "source": "ble"}, "sensor.sam_pitterpatter_person_location": {"via": "phone", "source": "ble"}}
     hass.states = types.SimpleNamespace(async_all=lambda domain=None: [], get=lambda e: types.SimpleNamespace(
         attributes=attributes.get(e, {}), state=states.get(e, "home")) if e in states or e in attributes else None)
-    hass.data["sextant"] = {}
+    hass.data["pitterpatter"] = {}
     hass.async_create_task = run
     run(storage.save_layout(hass, layout))
     runner = shadow.Shadow()
-    monkeypatch.setattr(sextant, "_shadow_floor", runner)
+    monkeypatch.setattr(pitterpatter, "_shadow_floor", runner)
     run(runner.load(hass))
 
     def cycle(secs, box="None", other="None", heard=("tag_a", "tag_b", "tag_c", "phone"), said=SAID, **by):
@@ -136,7 +136,7 @@ def test_a_name_is_shared_with_a_thing_nobody_has_heard_yet_too(house):
 
 @pytest.mark.parametrize("empty", ["", "  "])
 def test_a_box_that_says_nothing_names_nobody(house, monkeypatch, empty):
-    monkeypatch.setattr("sextant.ws._thing_names", lambda hass, things, layout=None: {t: "Moth" if t == "tag_b" else "" for t in things if t != "phone"})
+    monkeypatch.setattr("pitterpatter.ws._thing_names", lambda hass, things, layout=None: {t: "Moth" if t == "tag_b" else "" for t in things if t != "phone"})
     house.layout["thing_classes"] = {"tag_a": "cat"}
     house(0, heard=("tag_a",)), house(10, empty, heard=("tag_a",))
     assert house(60, heard=("tag_a",)) == []
@@ -154,7 +154,7 @@ def test_two_rooms_on_one_display_are_two_visits(house):
     assert [a["truth"]["room"] for a in house(40)] == ["Store", "Hall"]
 
 
-def test_an_older_sextant_finds_only_the_taps_among_the_cards_answers(house):
+def test_an_older_pitterpatter_finds_only_the_taps_among_the_cards_answers(house):
     house(0), house(10, "Pip"), house(40)
     run(house.runner.tapped(house.hass, "tag_a", NOW + 10, SAID, {**HALL, "none": False}))
     stored = run(storage.load_shadow(house.hass))
@@ -185,7 +185,7 @@ def test_it_is_counted_apart_and_a_tap_on_the_same_display_stands_beside_it(hous
     assert kept.tally["answers"] == kept.witnessed["answers"] == 1
     assert kept.tally["raw"]["room_right"] == kept.witnessed["shadow"]["room_right"] == kept.witnessed["published"]["floor_wrong"] == 1
     shown = []
-    monkeypatch.setattr(sextant, "update_sextant_sensor_state", lambda _h, _e, _state, attrs: shown.append(attrs))
+    monkeypatch.setattr(pitterpatter, "update_pitterpatter_sensor_state", lambda _h, _e, _state, attrs: shown.append(attrs))
     house.runner.show(house.hass)
     assert shown[0]["card"] == kept.tally and shown[0]["witness"] == kept.witnessed
 
@@ -200,7 +200,7 @@ def test_a_visit_of_a_thing_on_the_3d_model_counts_for_the_model_that_was_publis
 
 
 def test_many_visits_push_out_no_tap(monkeypatch):
-    from sextant import feedback
+    from pitterpatter import feedback
     monkeypatch.setattr(feedback, "KEEP", 3)
     kept = feedback.Feedback()
     kept.add("tag_a", NOW, SAID, STORE, NOW)
@@ -221,6 +221,6 @@ def test_what_goes_wrong_is_said_once_and_costs_the_cycle_nothing(house, monkeyp
 def test_the_cycle_reads_the_rooms_witnesses(house, monkeypatch):
     seen = []
     monkeypatch.setattr(shadow.Shadow, "witnessed", lambda _self, _hass, _layout, keys: seen.append([k["witness"] for k in keys]))
-    monkeypatch.setattr(sextant, "_publish_rooms", lambda _hass: None)
-    sextant._maintain_rooms(house.hass)
+    monkeypatch.setattr(pitterpatter, "_publish_rooms", lambda _hass: None)
+    pitterpatter._maintain_rooms(house.hass)
     assert seen == [[[BOX, OTHER], [], []]]

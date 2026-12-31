@@ -11,7 +11,7 @@ Neither is a position, and nothing in it is filtered as the published position i
 the median while driving against 2.11 m today, in the right room 68 % of the time against 61 %. This makes the shadow
 do the same live, so it can be looked at and scored.
 
-"Tie-breaker" then means what Sextant would publish with the shadow in charge: its floor, its position, its room.
+"Tie-breaker" then means what PitterPatter would publish with the shadow in charge: its floor, its position, its room.
 "Raw 3D" stays the model alone, this instant.
 
 ## The position

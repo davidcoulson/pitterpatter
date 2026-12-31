@@ -1,4 +1,4 @@
-"""sextant.record_cycles: the wiring of the recorder (sextant/cycle_recorder.py) to the engine and to Home Assistant."""
+"""pitterpatter.record_cycles: the wiring of the recorder (pitterpatter/cycle_recorder.py) to the engine and to Home Assistant."""
 import asyncio
 import json
 import re
@@ -12,9 +12,9 @@ from pathlib import Path
 
 import pytest
 
-import sextant
+import pitterpatter
 from conftest import make_hass
-from sextant import bermuda_source, cycle_log, cycle_recorder, diagnostics, sensor, storage, world, ws
+from pitterpatter import bermuda_source, cycle_log, cycle_recorder, diagnostics, sensor, storage, world, ws
 from test_bermuda_source import _install_bermuda_api
 from test_cycle_log import unpacked
 from test_setup import _Entry, _full_hass
@@ -23,7 +23,7 @@ from test_setup import _Entry, _full_hass
 _ID = "".join(f"{n:02x}" for n in range(0xA0, 0xB0))
 _OTHER = "".join(f"{n:02x}" for n in range(0xC0, 0xD0))
 _IRK = "".join(f"{n:02x}" for n in range(0x50, 0x60))
-_WINDOW = "sextant_cycle_log"
+_WINDOW = "pitterpatter_cycle_log"
 
 
 class _Bus:
@@ -130,7 +130,7 @@ def _state(entity_id, state="on", **attributes):
 
 
 def _folders(tmp_path):
-    root = tmp_path / ".cache" / "sextant" / "sextant_cycle_log"
+    root = tmp_path / ".cache" / "pitterpatter" / "pitterpatter_cycle_log"
     return sorted(root.iterdir()) if root.exists() else []
 
 
@@ -219,11 +219,11 @@ def test_a_private_ble_device_registered_while_recording_is_scrubbed(tmp_path, b
 
 def _ask_the_registry(hass, slug, name):
     """The three readers of the registries, for a thing that has all they look for."""
-    ent_reg, dev_reg = sextant.er.async_get(hass), sextant.dr.async_get(hass)
+    ent_reg, dev_reg = pitterpatter.er.async_get(hass), pitterpatter.dr.async_get(hass)
     device = dev_reg.add({("bermuda", slug)}, device_id=f"device-{slug}")
     device.name_by_user = name
     ent_reg.add(f"sensor.{slug}_area", platform="bermuda", device_id=device.id)
-    ent_reg.add(f"sensor.{slug}_sextant_battery", unique_id=f"sextant_battery_{slug}")
+    ent_reg.add(f"sensor.{slug}_pitterpatter_battery", unique_id=f"pitterpatter_battery_{slug}")
     _cycle(lambda hass: [ws._typed_device_name(hass, slug), world.in_registry(ent_reg, f"sensor.{slug}_area"),
                          sensor._registered_battery(hass, slug)])(hass)
 
@@ -386,13 +386,13 @@ async def _service(tmp_path, monkeypatch):
     hass = _wire(make_hass(tmp_path))
     handlers, reloads = {}, []
     hass.services = types.SimpleNamespace(async_register=lambda domain, name, handler, **_kw: handlers.__setitem__(name, handler))
-    sextant._register_calibration_services(hass)
+    pitterpatter._register_calibration_services(hass)
 
     async def reload(_hass, context=None):
         reloads.append(context)
         await cycle_recorder.async_open(_hass, "1.2.3")
 
-    monkeypatch.setattr(sextant, "reload_code", reload)
+    monkeypatch.setattr(pitterpatter, "reload_code", reload)
 
     async def call(**data):
         await handlers["record_cycles"](types.SimpleNamespace(data=data, context="ctx"))
@@ -416,7 +416,7 @@ def test_starting_saves_the_window_and_reloads(tmp_path, monkeypatch):
         window = hass._store_backing[_WINDOW]
         assert window["max_mb"] == 64 and abs(window["until"] - time.time() - 7200) < 5
         assert reloads == ["ctx"] and world.mode == "record"
-        with pytest.raises(sextant.HomeAssistantError, match=r"already.*until \d{4}-"):
+        with pytest.raises(pitterpatter.HomeAssistantError, match=r"already.*until \d{4}-"):
             await call()
         await call(stop=True)
         await call()   # the defaults
@@ -431,13 +431,13 @@ def test_a_reload_that_fails_leaves_no_window_behind(tmp_path, monkeypatch):
         hass, call, _reloads = await _service(tmp_path, monkeypatch)
 
         async def broken(_hass, context=None):
-            raise sextant.HomeAssistantError("no")
+            raise pitterpatter.HomeAssistantError("no")
 
-        monkeypatch.setattr(sextant, "reload_code", broken)
+        monkeypatch.setattr(pitterpatter, "reload_code", broken)
         await call()
         assert not hass._store_backing[_WINDOW]
-        hass.data["sextant_reloading"] = True
-        with pytest.raises(sextant.HomeAssistantError, match="reload"):
+        hass.data["pitterpatter_reloading"] = True
+        with pytest.raises(pitterpatter.HomeAssistantError, match="reload"):
             await call()
 
     asyncio.run(scenario())
@@ -447,7 +447,7 @@ def test_it_refuses_to_start_when_the_folder_is_over_8192_mb(tmp_path, monkeypat
     async def scenario():
         hass, call, reloads = await _service(tmp_path, monkeypatch)
         monkeypatch.setattr(cycle_log, "folder_mb", lambda root: 8193.0)
-        with pytest.raises(sextant.HomeAssistantError, match=r"sextant_cycle_log.*8193 MB"):
+        with pytest.raises(pitterpatter.HomeAssistantError, match=r"pitterpatter_cycle_log.*8193 MB"):
             await call()
         assert reloads == [] and _WINDOW not in hass._store_backing
         # Nor does a restart inside a window add to a full folder.
@@ -547,16 +547,16 @@ def test_a_restart_inside_the_window_starts_a_new_recording(tmp_path, monkeypatc
     async def scenario():
         hass, entry = _house(tmp_path, running=False)
         # As Home Assistant starts: the component, the entry, and once everything is up the rest.
-        await sextant.async_setup(hass, {})
-        await sextant.async_setup_entry(hass, entry)
+        await pitterpatter.async_setup(hass, {})
+        await pitterpatter.async_setup_entry(hass, entry)
         await hass.bus.fire_and_wait("homeassistant_started")
         assert world.mode == "record"
         await hass.bus.fire_and_wait("homeassistant_stop")
         assert world.mode == "off" and hass._store_backing[_WINDOW]["max_mb"] == 100   # the window stays
-        assert _ticks(tmp_path / ".cache" / "sextant" / "sextant_cycle_log" / "rec1")[:2] == ["start", "start.layout"]
+        assert _ticks(tmp_path / ".cache" / "pitterpatter" / "pitterpatter_cycle_log" / "rec1")[:2] == ["start", "start.layout"]
 
         hass, entry = _house(tmp_path, running=False)   # and up again
-        await sextant.async_setup(hass, {})
+        await pitterpatter.async_setup(hass, {})
         assert world.mode == "record" and len(_folders(tmp_path)) == 2
 
     asyncio.run(scenario())
@@ -565,9 +565,9 @@ def test_a_restart_inside_the_window_starts_a_new_recording(tmp_path, monkeypatc
 def test_a_code_reload_opens_before_the_engine_starts_and_an_unload_closes(tmp_path, bermuda):
     async def scenario():
         hass, entry = _house(tmp_path, running=True)
-        await sextant.async_setup_entry(hass, entry)   # all that reload_code calls: async_setup runs inside it
+        await pitterpatter.async_setup_entry(hass, entry)   # all that reload_code calls: async_setup runs inside it
         listeners = len(hass.bus.listeners)
-        assert await sextant.async_unload_entry(hass, entry) is True
+        assert await pitterpatter.async_unload_entry(hass, entry) is True
         assert world.mode == "off" and hass._store_backing[_WINDOW] and len(hass.bus.listeners) < listeners
         (folder,) = _folders(tmp_path)
         assert _ticks(folder)[:2] == ["start", "start.layout"]
@@ -578,8 +578,8 @@ def test_a_code_reload_opens_before_the_engine_starts_and_an_unload_closes(tmp_p
 def test_a_component_set_up_while_running_records_the_layout_step_too(tmp_path, bermuda):
     async def scenario():
         hass, entry = _house(tmp_path, running=True)
-        await sextant.async_setup(hass, {})
-        await sextant.async_setup_entry(hass, entry)
+        await pitterpatter.async_setup(hass, {})
+        await pitterpatter.async_setup_entry(hass, entry)
         await hass.data[cycle_recorder.DATA].async_close()
         (folder,) = _folders(tmp_path)
         assert _ticks(folder)[:2] == ["start.layout", "start"]
@@ -590,7 +590,7 @@ def test_a_component_set_up_while_running_records_the_layout_step_too(tmp_path, 
 def test_a_setup_that_failed_does_not_leave_its_recording_open(tmp_path, monkeypatch, bermuda):
     async def scenario():
         hass = await _open(tmp_path)
-        await sextant._reset_runtime_state(hass)   # as the rollback of a reload does
+        await pitterpatter._reset_runtime_state(hass)   # as the rollback of a reload does
         assert world.mode == "off" and hass.bus.listeners == [] and cycle_recorder.DATA not in hass.data
 
     asyncio.run(scenario())
@@ -614,8 +614,8 @@ def test_nothing_opens_without_a_window_or_in_a_replay(tmp_path):
 
 def test_a_recording_that_cannot_open_says_so_and_setup_goes_on(tmp_path, notes, caplog):
     async def scenario():
-        (tmp_path / ".cache" / "sextant").mkdir(parents=True)
-        (tmp_path / ".cache" / "sextant" / "sextant_cycle_log").write_text("in the way")
+        (tmp_path / ".cache" / "pitterpatter").mkdir(parents=True)
+        (tmp_path / ".cache" / "pitterpatter" / "pitterpatter_cycle_log").write_text("in the way")
         hass = await _open(tmp_path)   # must not raise
         assert world.mode == "off" and hass.bus.listeners == [] and not hass._store_backing[_WINDOW]
         assert len(notes) == 1 and len([r for r in caplog.records if r.levelname == "ERROR"]) == 1
@@ -630,10 +630,10 @@ def test_the_header(tmp_path):
     async def scenario():
         await _open(tmp_path)
         header = json.loads((_folders(tmp_path)[0] / "header.json").read_text())
-        assert set(header) == {"format", "contract", "sextant", "python", "numpy", "shapely", "homeassistant",
+        assert set(header) == {"format", "contract", "pitterpatter", "python", "numpy", "shapely", "homeassistant",
                                "tz", "lat", "lon", "started", "until", "max_mb", "readers"}
         assert header["readers"] == sorted(world.READERS)
-        assert header["format"] == (2 if cycle_log.zstd else 1) and header["contract"] == world.CONTRACT and header["sextant"] == "1.2.3"
+        assert header["format"] == (2 if cycle_log.zstd else 1) and header["contract"] == world.CONTRACT and header["pitterpatter"] == "1.2.3"
         assert (header["tz"], header["lat"], header["lon"], header["max_mb"]) == ("UTC", 1.0, 2.0, 100)
 
     asyncio.run(scenario())
@@ -641,9 +641,9 @@ def test_the_header(tmp_path):
 
 def test_the_header_names_the_readers_of_modules_the_start_has_not_imported_yet():
     # In a process of its own: here every module is imported by now.
-    asked = "import conftest; from sextant import cycle_recorder; print(*cycle_recorder._readers())"
+    asked = "import conftest; from pitterpatter import cycle_recorder; print(*cycle_recorder._readers())"
     done = subprocess.run([sys.executable, "-c", asked], cwd=Path(__file__).parent, capture_output=True, text=True, timeout=60)
-    engine = Path(__file__).parents[1] / "custom_components" / "sextant"
+    engine = Path(__file__).parents[1] / "custom_components" / "pitterpatter"
     held = {name for path in engine.glob("*.py") for name in re.findall(r'^@(?:world\.)?reads\("([^"]+)"', path.read_text(), re.MULTILINE)}
     assert len(held) >= 33 and done.stdout.split() == sorted(held), done.stderr
 
@@ -665,7 +665,7 @@ def test_a_layout_line_for_each_version(tmp_path, bermuda):
     asyncio.run(scenario())
 
 
-def test_what_sextant_publishes_is_written(tmp_path, bermuda):
+def test_what_pitterpatter_publishes_is_written(tmp_path, bermuda):
     async def scenario():
         hass = _wire(make_hass(tmp_path))
         hass._store_backing[_WINDOW] = {"until": time.time() + 3600, "max_mb": 100}
@@ -688,21 +688,21 @@ def test_what_sextant_publishes_is_written(tmp_path, bermuda):
                             {"action": "update", "entity_id": "sensor.renamed", "old_entity_id": "sensor.new_room"})
         change("sensor.new_room", _state("sensor.new_room", "no longer ours"))
         change("sensor.renamed", None)
-        hass.bus.async_fire("sextant_person_left", {"person": "ann"})
+        hass.bus.async_fire("pitterpatter_person_left", {"person": "ann"})
         await hass.data[cycle_recorder.DATA].async_close()
         change("sensor.socks_room", _state("sensor.socks_room", "late"))
         assert [(line.get("e") or line["ev"], line.get("s")) for line in _lines(tmp_path)] == [
-            ("sensor.socks_room", "Kitchen"), ("sensor.new_room", "Office"), ("sensor.renamed", None), ("sextant_person_left", None)]
+            ("sensor.socks_room", "Kitchen"), ("sensor.new_room", "Office"), ("sensor.renamed", None), ("pitterpatter_person_left", None)]
         assert _lines(tmp_path)[-1]["d"] == {"person": "ann"}
 
     asyncio.run(scenario())
 
 
 def test_every_event_the_engine_fires_has_a_listener():
-    # A person's are Sextant: People's to fire, and written all the same.
-    people = Path(__file__).parents[1] / "addons/sextant_people/custom_components/sextant_people"
-    source = "".join(p.read_text() for p in (*Path(sextant.__file__).parent.glob("*.py"), *people.glob("*.py")) if p.name != "cycle_recorder.py")
-    named = set(re.findall(r'"(sextant_\w+_(?:arrived|left|changed|disagrees))"', source))
+    # A person's are PitterPatter: People's to fire, and written all the same.
+    people = Path(__file__).parents[1] / "addons/pitterpatter_people/custom_components/pitterpatter_people"
+    source = "".join(p.read_text() for p in (*Path(pitterpatter.__file__).parent.glob("*.py"), *people.glob("*.py")) if p.name != "cycle_recorder.py")
+    named = set(re.findall(r'"(pitterpatter_\w+_(?:arrived|left|changed|disagrees))"', source))
     assert named == set(cycle_recorder.EVENTS)
     # A new place that fires one must be looked at here: the names above are found by how they end.
     assert len(re.findall(r"bus\.async_fire\(", source)) == 7
@@ -799,7 +799,7 @@ def test_an_error_in_the_recorder_never_reaches_the_engine(tmp_path, notes, berm
             monkeypatch.setattr(cycle_log.Recording, "_pack", boom)
         else:
             monkeypatch.setattr(hass.data[cycle_recorder.DATA].recording, "published", boom)
-            hass.bus.async_fire("sextant_person_left", {})
+            hass.bus.async_fire("pitterpatter_person_left", {})
         cycle = _cycle(lambda hass: (bermuda_source.async_get_tracked_devices(hass), "ran")[1])
         assert [cycle(hass), cycle(hass)] == ["ran", "ran"]
         await _settle()
@@ -1101,7 +1101,7 @@ def test_a_queue_written_empty_asks_again_at_the_next_quarter_whatever_fills_it(
             _read_another(hass, 2, 1100)   # one read, and past it again
             assert len(hass.held) == 1
             _run_held(hass)
-            recorder._ours.add("sensor.ours")   # and what Sextant publishes fills it like any read
+            recorder._ours.add("sensor.ours")   # and what PitterPatter publishes fills it like any read
             hass.bus.async_fire("state_changed", {"entity_id": "sensor.ours", "new_state": _state("sensor.ours", note="p" * 1100)})
             assert len(hass.held) == 1
 
@@ -1181,7 +1181,7 @@ async def _end_it(hass, by):
     elif by == "stop":
         await cycle_recorder.async_close(hass)
     elif by == "unload":
-        await sextant.async_unload_entry(hass, _Entry())
+        await pitterpatter.async_unload_entry(hass, _Entry())
     elif by == "shutdown":
         await hass.bus.fire_and_wait("homeassistant_stop")
     else:
@@ -1301,7 +1301,7 @@ def test_a_line_queued_while_bermuda_answers_waits_for_the_next_job(tmp_path, mo
         hass = await _open(tmp_path)
 
         def answer(hass):
-            hass.bus.async_fire("sextant_person_left", {"note": _ID})
+            hass.bus.async_fire("pitterpatter_person_left", {"note": _ID})
             return {}
 
         api.async_get_tracked_devices = answer
@@ -1310,7 +1310,7 @@ def test_a_line_queued_while_bermuda_answers_waits_for_the_next_job(tmp_path, mo
         else:
             _push(lambda hass: _read_sensors(hass, "before"))(hass)
             await _end_it(hass, by)
-        assert "before" in _text(tmp_path) and "sextant_person_left" not in _text(tmp_path)
+        assert "before" in _text(tmp_path) and "pitterpatter_person_left" not in _text(tmp_path)
 
     asyncio.run(scenario())
 
@@ -1350,10 +1350,10 @@ def test_a_layout_saved_after_the_cycles_read_is_known_to_its_job(tmp_path, berm
             _ask(hass)
             storage._bucket(hass)["layout"] = {"thing_ids": {"phone": _ID}}
             storage._bump_layout_version(hass)
-            hass.bus.async_fire("sextant_layout_changed", {"thing": _ID, "note": f"added {_ID.upper()}_area"})
+            hass.bus.async_fire("pitterpatter_layout_changed", {"thing": _ID, "note": f"added {_ID.upper()}_area"})
 
         _cycle(work)(hass)
-        assert "sextant_layout_changed" in _text(tmp_path) and "added h_" in _text(tmp_path) and _absent(tmp_path, _ID)
+        assert "pitterpatter_layout_changed" in _text(tmp_path) and "added h_" in _text(tmp_path) and _absent(tmp_path, _ID)
 
     asyncio.run(scenario())
 
@@ -1458,13 +1458,13 @@ def test_a_layout_saved_before_the_cycles_read_is_known_to_its_flush(tmp_path, b
         def work(hass):
             storage._bucket(hass)["layout"] = {"thing_ids": {"phone": _ID}}
             storage._bump_layout_version(hass)
-            hass.bus.async_fire("sextant_layout_changed", {"thing": _ID, "note": f"added {_ID.upper()}_area"})
+            hass.bus.async_fire("pitterpatter_layout_changed", {"thing": _ID, "note": f"added {_ID.upper()}_area"})
             bermuda_source.async_get_tracked_devices(hass)
 
         (_cycle(work) if inside else work)(hass)
         if not inside:
             _cycle(lambda hass: None)(hass)   # nothing is sent before a cycle's end
-        assert "sextant_layout_changed" in _text(tmp_path) and "added h_" in _text(tmp_path) and _absent(tmp_path, _ID)
+        assert "pitterpatter_layout_changed" in _text(tmp_path) and "added h_" in _text(tmp_path) and _absent(tmp_path, _ID)
 
     asyncio.run(scenario())
 
@@ -1538,7 +1538,7 @@ def test_the_lock_and_the_stop_count_outlive_a_reload(tmp_path):
         hass = _wire(make_hass(tmp_path))
         lock = cycle_recorder._lock(hass)
         hass.data[cycle_recorder.STOPS] = 3
-        await sextant._reset_runtime_state(hass)
+        await pitterpatter._reset_runtime_state(hass)
         assert cycle_recorder._lock(hass) is lock and hass.data[cycle_recorder.STOPS] == 3
 
     asyncio.run(scenario())
@@ -1586,7 +1586,7 @@ def test_recordings_of_one_second_get_folders_of_their_own(tmp_path, monkeypatch
 
 
 def test_starting_says_it_loads_an_installed_update():
-    package = Path(sextant.__file__).parent
+    package = Path(pitterpatter.__file__).parent
     said = json.loads((package / "translations" / "en.json").read_text())["services"]["record_cycles"]["description"]
     assert "installed update" in said and "from disk" in said
     assert " ".join((package / "services.yaml").read_text().split()).count(said) == 1
@@ -1718,7 +1718,7 @@ def test_what_the_add_ons_entities_publish_is_written(tmp_path, bermuda):
     async def scenario():
         hass = _wire(make_hass(tmp_path))
         hass._store_backing[_WINDOW] = {"until": time.time() + 3600, "max_mb": 100}
-        cycle_recorder.er.async_get(hass).add("sensor.calibrating", platform="sextant_calibration")
+        cycle_recorder.er.async_get(hass).add("sensor.calibrating", platform="pitterpatter_calibration")
         await cycle_recorder.async_open(hass, "1.2.3")
         hass.bus.async_fire("state_changed", {"entity_id": "sensor.calibrating", "new_state": _state("sensor.calibrating")})
         await hass.data[cycle_recorder.DATA].async_close()

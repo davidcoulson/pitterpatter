@@ -1,4 +1,4 @@
-// An add-on in every place on Sextant's pages (fixtures/every-slot-addon.js): the real pages draw the good one and
+// An add-on in every place on PitterPatter's pages (fixtures/every-slot-addon.js): the real pages draw the good one and
 // every built-in, whatever the bad ones do.
 // Run: node --test tests/frontend/*.test.mjs
 import { elements } from "./fixtures/fake-dom.js";
@@ -21,14 +21,14 @@ console.warn = (...a) => warnings.push(a.join(" "));
 
 const timer = globalThis.setTimeout;   // a toast's few seconds do not hold up the end of the run
 globalThis.setTimeout = (fn, ms, ...rest) => { const t = timer(fn, ms, ...rest); return ms >= 1000 ? t.unref() : t; };
-const FRONTEND = "../../custom_components/sextant/frontend/";
+const FRONTEND = "../../custom_components/pitterpatter/frontend/";
 const lit = await import(`${FRONTEND}lit.js`);
-const ui = await import(`${FRONTEND}sextant-ui.js`);
-const addons = await import(`${FRONTEND}sextant-addons.js`);
-const { thingDraft, saveSettings } = await import(`${FRONTEND}sextant-settings.js`);
-const { SextantMap } = await import(`${FRONTEND}sextant-map.js`);
-await import(`${FRONTEND}sextant-panel.js`);
-await import(`${FRONTEND}sextant-where-card.js`);
+const ui = await import(`${FRONTEND}pitterpatter-ui.js`);
+const addons = await import(`${FRONTEND}pitterpatter-addons.js`);
+const { thingDraft, saveSettings } = await import(`${FRONTEND}pitterpatter-settings.js`);
+const { PitterPatterMap } = await import(`${FRONTEND}pitterpatter-map.js`);
+await import(`${FRONTEND}pitterpatter-panel.js`);
+await import(`${FRONTEND}pitterpatter-where-card.js`);
 
 const settle = () => new Promise((r) => setTimeout(r));
 
@@ -40,7 +40,7 @@ function text(t) {
   if (t.strings) return t.strings.reduce((out, s, i) => out + s + (i < t.values.length ? text(t.values[i]) : ""), "");
   if (t.registration) {
     if (t.value.strings) return text(t.value);
-    const box = new (elements.get("sextant-addon-box"))();
+    const box = new (elements.get("pitterpatter-addon-box"))();
     box.draw = t;
     return box.textContent;
   }
@@ -49,7 +49,7 @@ function text(t) {
 const said = (t) => text(t).replace(/\s+/g, " ");
 
 const hass = () => ({
-  states: { "sensor.phone_sextant_battery": { entity_id: "sensor.phone_sextant_battery", attributes: {}, state: "8" } }, areas: {}, user: { is_admin: true },
+  states: { "sensor.phone_pitterpatter_battery": { entity_id: "sensor.phone_pitterpatter_battery", attributes: {}, state: "8" } }, areas: {}, user: { is_admin: true },
   config: { unit_system: { length: "m" } },
   callWS: async () => ({}),
 });
@@ -62,16 +62,16 @@ const element = (name, over) => {
 
 /** The pages, built once: each test draws them again after its add-on has registered. */
 function pages() {
-  const live = element("sextant-live", { data: { layout: {}, floor: [] }, floor: "F" });
+  const live = element("pitterpatter-live", { data: { layout: {}, floor: [] }, floor: "F" });
   live.positions = { positions: [{ ent: "phone", zone: "Office", floor: "F", updated: Date.now() / 1000 },
     { ent: "tablet", zone: "Office", floor: "F", updated: Date.now() / 1000 }] };
   Object.defineProperty(live, "renderRoot", { value: { querySelector: () => ({ appendChild() {}, children: [] }) } });   // the toasts
-  const card = element("sextant-where-card", { _config: { entities: [] } });
-  const things = element("sextant-devices");
-  const edit = element("sextant-edit", { floor: "F" });
+  const card = element("pitterpatter-where-card", { _config: { entities: [] } });
+  const things = element("pitterpatter-devices");
+  const edit = element("pitterpatter-edit", { floor: "F" });
   edit._map = { setSelection() {}, invalidate() {}, setTool() {}, cancelDraft() {}, setLayerData() {}, destroy() {}, toMap: (p) => p,
     canvas: { getBoundingClientRect: () => ({ left: 0, top: 0 }) } };
-  const proxies = element("sextant-health");
+  const proxies = element("pitterpatter-health");
   return { live, card, things, edit, proxies };
 }
 
@@ -159,7 +159,7 @@ async function visit({ live, card, things, edit, proxies }) {
 
   const calls = [];
   const ctx = new Proxy({}, { get: (t, k) => t[k] ?? (k === "globalAlpha" ? 1 : (...a) => { calls.push(a[0]); return { width: 10, addColorStop() {} }; }), set: (t, k, v) => { t[k] = v; return true; } });
-  const map = new SextantMap({ style: {}, width: 800, height: 800, getContext: () => ctx, addEventListener() {}, removeEventListener() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 800 }) }, {});
+  const map = new PitterPatterMap({ style: {}, width: 800, height: 800, getContext: () => ctx, addEventListener() {}, removeEventListener() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 800 }) }, {});
   const plan = floorFor(addons.slot("layers"));
   map.floor = plan;
   map.view = { k: 1, tx: 0, ty: 0 };
@@ -186,12 +186,12 @@ async function visit({ live, card, things, edit, proxies }) {
   return out;
 }
 
-beforeEach(() => { delete globalThis.sextantAddons; warnings.length = 0; });
+beforeEach(() => { delete globalThis.pitterpatterAddons; warnings.length = 0; });
 
 function checkBuiltins(out) {
   assert.ok(out.atRest, "a bad placing() does not hold the page as in use");
   assert.match(out.badges, /batterybadge/);
-  assert.match(out.people, /comes with the add-on Sextant: Wi-Fi/);
+  assert.match(out.people, /comes with the add-on PitterPatter: Wi-Fi/);
   assert.match(out.options, /Battery sensor/);
   assert.ok("battery_entity" in out.saved);
   assert.deepEqual(out.toolbar.slice(0, 9), ["select", "receiver", "zone", "subzone", "circle", "nogo", "measure", "pin", "remark"]);
@@ -248,7 +248,7 @@ for (const [how, title] of [["throws", "throws"], ["rejects", "answers with a re
 test("loaded before the page or after it, the result is the same", async () => {
   register();
   const early = await visit(pages());
-  delete globalThis.sextantAddons;
+  delete globalThis.pitterpatterAddons;
   const late = pages();
   await visit(late);
   register();
@@ -259,7 +259,7 @@ test("a second registration under the same id replaces the first", async () => {
   register();
   const shown = pages();
   await visit(shown);
-  const all = globalThis.sextantAddons;
+  const all = globalThis.pitterpatterAddons;
   const again = (kind, over) => all[kind].push({ ...all[kind].find((r) => r.id === "every-good"), ...over });
   again("liveBadges", { render: () => "badge again" });
   again("roomOptions", { render: () => "room again" });
@@ -275,7 +275,7 @@ test("a second registration under the same id replaces the first", async () => {
 });
 
 test("an add-on that knows only pictures and tabs still works", async () => {
-  globalThis.sextantAddons = {
+  globalThis.pitterpatterAddons = {
     interface: 1,
     pictures: [{ id: "old", picture: () => "/local/old.png" }],
     tabs: [{ id: "old", label: "Old", icon: "mdi:puzzle", admin: false, setup: false, floors: false, load: async () => "every-tab" }],
@@ -286,33 +286,33 @@ test("an add-on that knows only pictures and tabs still works", async () => {
   assert.deepEqual(out.tabs, ["live", "edit", "old"]);
   assert.deepEqual(out.tabLoads, ["every-tab"]);
   assert.deepEqual(warnings, []);
-  assert.equal(globalThis.sextantAddons.interface, 1);
+  assert.equal(globalThis.pitterpatterAddons.interface, 1);
 });
 
-test("Edit says that access points come with Sextant: Wi-Fi, until it has an entry", () => {
+test("Edit says that access points come with PitterPatter: Wi-Fi, until it has an entry", () => {
   const floor = { name: "F", scale: 100, zones: [], subzones: [], receivers: [], access_points: [{ mac: "aa", cords: { x: 1, y: 1 } }] };
-  const el = element("sextant-edit", { floor: "F" });
+  const el = element("pitterpatter-edit", { floor: "F" });
   Object.assign(el, { _draft: { floor: [floor] }, _setup() {}, toggleAttribute() {} });
   const says = (addons) => { el.data = { ...el.data, addons }; return said(el.render()); };
-  const line = 'Placing Wi-Fi access points, and seeing them on the plan, comes with the add-on <a href="https://github.com/davidcoulson/sextant-wifi" target="_blank" rel="noopener">Sextant: Wi-Fi</a>.';
-  assert.ok(says(["sextant_radar"]).includes(line));
-  assert.doesNotMatch(says(["sextant_wifi"]), /Sextant: Wi-Fi/);
-  assert.doesNotMatch(says(undefined), /Sextant: Wi-Fi/, "an older server does not say who is there");
+  const line = 'Placing Wi-Fi access points, and seeing them on the plan, comes with the add-on <a href="https://github.com/davidcoulson/pitterpatter-wifi" target="_blank" rel="noopener">PitterPatter: Wi-Fi</a>.';
+  assert.ok(says(["pitterpatter_radar"]).includes(line));
+  assert.doesNotMatch(says(["pitterpatter_wifi"]), /PitterPatter: Wi-Fi/);
+  assert.doesNotMatch(says(undefined), /PitterPatter: Wi-Fi/, "an older server does not say who is there");
 });
 
-test("Edit says that mmWave comes with Sextant: Radar, until its tool is there", () => {
-  delete globalThis.sextantAddons;
+test("Edit says that mmWave comes with PitterPatter: Radar, until its tool is there", () => {
+  delete globalThis.pitterpatterAddons;
   const floor = { name: "F", scale: 100, zones: [], subzones: [], receivers: [] };
-  const el = element("sextant-edit", { floor: "F" });
+  const el = element("pitterpatter-edit", { floor: "F" });
   Object.assign(el, { _draft: { floor: [floor] }, _setup() {}, toggleAttribute() {} });
   el.connectedCallback();
-  const line = 'The mmWave tool and a room\'s mmWave settings come with the add-on <a href="https://github.com/davidcoulson/sextant-radar" target="_blank" rel="noopener">Sextant: Radar</a>.';
+  const line = 'The mmWave tool and a room\'s mmWave settings come with the add-on <a href="https://github.com/davidcoulson/pitterpatter-radar" target="_blank" rel="noopener">PitterPatter: Radar</a>.';
   assert.ok(said(el.render()).includes(line));
   let drawn = 0;
   el.requestUpdate = () => drawn++;
-  globalThis.sextantAddons = { interface: 1, pictures: [], tools: [{ id: "radar", order: 85, label: "mmWave", icon: "mdi:radar", tip: "", create: () => ({}) }] };
-  window.dispatchEvent(new Event("sextant-addons"));
+  globalThis.pitterpatterAddons = { interface: 1, pictures: [], tools: [{ id: "radar", order: 85, label: "mmWave", icon: "mdi:radar", tip: "", create: () => ({}) }] };
+  window.dispatchEvent(new Event("pitterpatter-addons"));
   assert.ok(drawn > 0, "drawn again when it arrives");
-  assert.doesNotMatch(said(el.render()), /Sextant: Radar/);
+  assert.doesNotMatch(said(el.render()), /PitterPatter: Radar/);
   el.disconnectedCallback();
 });

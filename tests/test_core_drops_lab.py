@@ -1,4 +1,4 @@
-"""The Lab group is Sextant: Lab's: the core only checks who asks and with what, and keeps the saved baselines where they are."""
+"""The Lab group is PitterPatter: Lab's: the core only checks who asks and with what, and keeps the saved baselines where they are."""
 import asyncio
 import json
 import sys
@@ -7,24 +7,24 @@ from pathlib import Path
 import pytest
 
 import cycle_house
-import sextant
-from sextant import api, storage as st, ws
-from sextant.const import ADDON_COMMANDS, ADDON_LAB
+import pitterpatter
+from pitterpatter import api, storage as st, ws
+from pitterpatter.const import ADDON_COMMANDS, ADDON_LAB
 
 from test_addon_notice import _to, _with_addon
 from test_requires import house, issues  # noqa: F401 - house is a fixture
 from test_setup import run
 from test_ws import _Conn
 
-_ADDON = Path(__file__).resolve().parents[1] / "addons/sextant_lab/custom_components"
+_ADDON = Path(__file__).resolve().parents[1] / "addons/pitterpatter_lab/custom_components"
 sys.path.append(str(_ADDON))
-import sextant_lab as lab  # noqa: E402
+import pitterpatter_lab as lab  # noqa: E402
 
-MOVED = ("sextant", f"moved_{ADDON_LAB}")
-DOWN = "Sextant: Lab is not installed, or not running"
-HANDLERS = {name: getattr(ws, "ws_" + name.removeprefix("sextant/").replace("/", "_")) for name, addon in ADDON_COMMANDS.items() if addon == ADDON_LAB}
-SAVED = {"before": {"saved_at": "2026-12-01T00:00:00+00:00", "hours": 12.0, "entities": {"sensor.a_sextant_room": {"states": 1}},
-                    "summary": {"sextant_room": {"changes_per_tracker_hour": 1.0}}}}
+MOVED = ("pitterpatter", f"moved_{ADDON_LAB}")
+DOWN = "PitterPatter: Lab is not installed, or not running"
+HANDLERS = {name: getattr(ws, "ws_" + name.removeprefix("pitterpatter/").replace("/", "_")) for name, addon in ADDON_COMMANDS.items() if addon == ADDON_LAB}
+SAVED = {"before": {"saved_at": "2026-12-01T00:00:00+00:00", "hours": 12.0, "entities": {"sensor.a_pitterpatter_room": {"states": 1}},
+                    "summary": {"pitterpatter_room": {"changes_per_tracker_hour": 1.0}}}}
 CORNERS = [{"x": 0, "y": 0}, {"x": 400, "y": 0}, {"x": 400, "y": 400}, {"x": 0, "y": 400}]
 FLOOR = {"name": "F", "scale": 100.0, "subzones": [], "receivers": [{"entity_id": "r0", "cords": {"x": 20, "y": 20}}],
          "zones": [{"zone_id": "z", "entity_id": "Hall", "poly": True, "cords": CORNERS}]}
@@ -35,12 +35,12 @@ def core(house, monkeypatch):  # noqa: F811
     """A house that saved a baseline, running this core as a release the add-on takes, with no add-on yet."""
     house = _with_addon(house, monkeypatch, ADDON_LAB)
     house.lab = house.addons.pop()
-    monkeypatch.setattr(sextant, "_CODE_VERSION", "2999.1.1.1")
+    monkeypatch.setattr(pitterpatter, "_CODE_VERSION", "2999.1.1.1")
     run(st.save_layout(house.hass, {"floor": [FLOOR]}))
     house.hass._store_backing[st.STORAGE_KEY_KPI] = json.loads(json.dumps(SAVED))
     entries, house.entry.state = house.hass.config_entries.async_entries, lab.ConfigEntryState.LOADED
     house.hass.config_entries.async_entries = lambda domain, **_kw: entries(domain)
-    monkeypatch.setattr(sextant.bermuda_source, "async_get_scanner_directory", lambda _hass: {})
+    monkeypatch.setattr(pitterpatter.bermuda_source, "async_get_scanner_directory", lambda _hass: {})
     house.static = []
 
     async def serve(configs):
@@ -48,7 +48,7 @@ def core(house, monkeypatch):  # noqa: F811
     house.hass.http.async_register_static_paths = serve
     house.lab.on_unload = []
     house.lab.async_on_unload = house.lab.on_unload.append
-    run(sextant.async_setup_entry(house.hass, house.entry))
+    run(pitterpatter.async_setup_entry(house.hass, house.entry))
     return house
 
 
@@ -59,7 +59,7 @@ def _ask(hass, name, **msg):
 
 
 def _nobody_answers(hass):
-    return {name for name in HANDLERS if (conn := _ask(hass, name)).results or conn.errors != [(1, "sextant_error", DOWN)]} == set()
+    return {name for name in HANDLERS if (conn := _ask(hass, name)).results or conn.errors != [(1, "pitterpatter_error", DOWN)]} == set()
 
 
 def _install(house):  # noqa: F811
@@ -76,18 +76,18 @@ def _stop(house):  # noqa: F811
 def test_the_code_is_gone_and_the_add_on_has_it():
     assert len(HANDLERS) == 6
     for name in ("advice", "error_map", "kpi", "receiver_report"):
-        assert not (Path(sextant.__file__).parent / f"{name}.py").exists() and (_ADDON / f"sextant_lab/{name}.py").exists()
+        assert not (Path(pitterpatter.__file__).parent / f"{name}.py").exists() and (_ADDON / f"pitterpatter_lab/{name}.py").exists()
 
 
 def test_a_house_without_the_add_on_is_told_and_keeps_its_baselines(core):
-    assert issues(core.hass)[MOVED]["learn_more_url"] == "https://github.com/davidcoulson/sextant-lab"
+    assert issues(core.hass)[MOVED]["learn_more_url"] == "https://github.com/davidcoulson/pitterpatter-lab"
     assert _nobody_answers(core.hass)
     conn = _Conn()
-    run(ws.ws_layout_save(core.hass, conn, {"id": 2, "type": "sextant/layout/save", "layout": {"floor": [{**FLOOR, "scale": 90.0}]}}))
+    run(ws.ws_layout_save(core.hass, conn, {"id": 2, "type": "pitterpatter/layout/save", "layout": {"floor": [{**FLOOR, "scale": 90.0}]}}))
     assert conn.results and not conn.errors
-    run(sextant.async_unload_entry(core.hass, core.entry))
-    core.hass.data.pop("sextant")
-    run(sextant.async_setup_entry(core.hass, core.entry))   # a restart
+    run(pitterpatter.async_unload_entry(core.hass, core.entry))
+    core.hass.data.pop("pitterpatter")
+    run(pitterpatter.async_setup_entry(core.hass, core.entry))   # a restart
     assert core.hass._store_backing[st.STORAGE_KEY_KPI] == SAVED and st.STORAGE_KEY_KPI not in {key for key, _ in core.hass._store_saves}
     assert MOVED in issues(core.hass)
 
@@ -96,13 +96,13 @@ def test_the_add_on_a_week_later_answers_with_the_old_baselines(core):
     _install(core)
     assert MOVED not in issues(core.hass) and core.reloads == [] and core.static, "its pages are served"
     assert set(api._registered(core.hass, "commands")) == set(HANDLERS)
-    (_, payload), = _ask(core.hass, "sextant/kpi/baselines").results
-    assert [(b["name"], b["summary"]) for b in payload["baselines"]] == [("before", {"sextant_room": {"changes_per_thing_hour": 1.0}})]
-    (_, advice), = _ask(core.hass, "sextant/advice").results
+    (_, payload), = _ask(core.hass, "pitterpatter/kpi/baselines").results
+    assert [(b["name"], b["summary"]) for b in payload["baselines"]] == [("before", {"pitterpatter_room": {"changes_per_thing_hour": 1.0}})]
+    (_, advice), = _ask(core.hass, "pitterpatter/advice").results
     assert [r["room"] for r in advice["rooms"]] == ["Hall"] and "F" in advice["maps"]
-    assert _ask(core.hass, "sextant/receiver_report").results == [(1, {"hours": 6.0, "rows": [], "silent": []})]
-    assert _ask(core.hass, "sextant/kpi").results[0][1]["entities"] == {}
-    assert _ask(core.hass, "sextant/kpi/baseline/delete").results == [(1, {"deleted": "before"})]
+    assert _ask(core.hass, "pitterpatter/receiver_report").results == [(1, {"hours": 6.0, "rows": [], "silent": []})]
+    assert _ask(core.hass, "pitterpatter/kpi").results[0][1]["entities"] == {}
+    assert _ask(core.hass, "pitterpatter/kpi/baseline/delete").results == [(1, {"deleted": "before"})]
     assert core.hass._store_backing[st.STORAGE_KEY_KPI] == {}
 
 
@@ -121,11 +121,11 @@ def test_an_add_on_that_is_not_running_and_one_that_is_removed(core):
 def test_a_reload_of_the_code_keeps_the_add_on_s_lock_and_commands(core):
     _install(core)
     lock = lab.stability._lock(core.hass)
-    core.hass.data["sextant"]["_kpi_store"] = object()   # what a version with the baselines kept
-    run(sextant._reset_runtime_state(core.hass))
-    assert "sextant" not in core.hass.data and lab.stability._lock(core.hass) is lock
-    run(sextant.async_setup_entry(core.hass, core.entry))
-    assert _ask(core.hass, "sextant/kpi/baselines").results
+    core.hass.data["pitterpatter"]["_kpi_store"] = object()   # what a version with the baselines kept
+    run(pitterpatter._reset_runtime_state(core.hass))
+    assert "pitterpatter" not in core.hass.data and lab.stability._lock(core.hass) is lock
+    run(pitterpatter.async_setup_entry(core.hass, core.entry))
+    assert _ask(core.hass, "pitterpatter/kpi/baselines").results
 
 
 def test_a_cycle_places_the_house_s_things_without_the_add_on(tmp_path, monkeypatch):
@@ -133,6 +133,6 @@ def test_a_cycle_places_the_house_s_things_without_the_add_on(tmp_path, monkeypa
         hass, _bermuda, _asked = await cycle_house.open_house(tmp_path, monkeypatch)
         hass._store_backing[st.STORAGE_KEY_KPI] = SAVED
         await cycle_house.start(hass)
-        assert not await sextant._cycle_once(hass)
-        return {row["ent"] for row in sextant.apitricords}
+        assert not await pitterpatter._cycle_once(hass)
+        return {row["ent"] for row in pitterpatter.apitricords}
     assert "phone" in asyncio.run(live())

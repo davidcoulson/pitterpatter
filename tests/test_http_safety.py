@@ -1,18 +1,18 @@
 """Path-safety of the (unauthenticated) save_text file handling — audit #2.
 
 _safe_maps_child is the single choke point that keeps client-supplied
-filenames from escaping www/sextant_maps; these lock its behaviour down, plus the
+filenames from escaping www/pitterpatter_maps; these lock its behaviour down, plus the
 _write_save write-after-validate ordering.
 """
 import asyncio
 import io
 
-import sextant
-from sextant import storage as st_mod
+import pitterpatter
+from pitterpatter import storage as st_mod
 from conftest import make_hass
 
 
-MAPS = "/config/www/sextant_maps"
+MAPS = "/config/www/pitterpatter_maps"
 
 
 def run(coro):
@@ -29,35 +29,35 @@ class _Upload:
         self.file = io.BytesIO(data)
 
 
-def child(name, exts=sextant._ALLOWED_MAP_EXTS):
-    return sextant._safe_maps_child(MAPS, name, exts)
+def child(name, exts=pitterpatter._ALLOWED_MAP_EXTS):
+    return pitterpatter._safe_maps_child(MAPS, name, exts)
 
 
 def test_plain_filename_is_contained():
     got = child("first_floor.png")
     assert got is not None
     assert got.name == "first_floor.png"
-    assert str(got).replace("\\", "/").endswith("www/sextant_maps/first_floor.png")
+    assert str(got).replace("\\", "/").endswith("www/pitterpatter_maps/first_floor.png")
 
 
 def test_parent_traversal_is_stripped_to_basename():
     # '../' components are removed by Path(...).name, never escaping the dir.
     got = child("../../secret.png")
     assert got is not None and got.name == "secret.png"
-    base = sextant.Path(MAPS).resolve()
+    base = pitterpatter.Path(MAPS).resolve()
     assert got.parent == base
 
 
 def test_absolute_path_is_neutralised():
     got = child("/etc/passwd.png")
     assert got is not None and got.name == "passwd.png"
-    assert got.parent == sextant.Path(MAPS).resolve()
+    assert got.parent == pitterpatter.Path(MAPS).resolve()
 
 
 def test_windows_absolute_path_is_neutralised():
     # Backslash form must not survive as a directory component either.
     got = child(r"C:\windows\system32\evil.png")
-    assert got is None or got.parent == sextant.Path(MAPS).resolve()
+    assert got is None or got.parent == pitterpatter.Path(MAPS).resolve()
 
 
 def test_disallowed_extension_rejected():
@@ -84,22 +84,22 @@ def test_empty_and_dot_names_rejected():
 
 def test_no_extension_filter_still_contains():
     # Without an extension allowlist the containment guarantee must still hold.
-    got = sextant._safe_maps_child(MAPS, "../../../x", None)
-    assert got is not None and got.parent == sextant.Path(MAPS).resolve()
+    got = pitterpatter._safe_maps_child(MAPS, "../../../x", None)
+    assert got is not None and got.parent == pitterpatter.Path(MAPS).resolve()
 
 
 # --- _write_save: map-image handling + layout goes to the store, not a file --- #
 def _write(hass, maps, data, coords):
-    return sextant.SextantSaveAPIText()._write_save(hass, str(maps), data, coords)
+    return pitterpatter.PitterPatterSaveAPIText()._write_save(hass, str(maps), data, coords)
 
 
 def _layout(hass):
-    return hass._store_backing.get("sextant")
+    return hass._store_backing.get("pitterpatter")
 
 
 def test_bad_upload_leaves_layout_untouched(tmp_path):
     hass = make_hass(tmp_path)
-    run(sextant.save_layout(hass, {"floor": [{"name": "F"}]}))  # existing saved layout
+    run(pitterpatter.save_layout(hass, {"floor": [{"name": "F"}]}))  # existing saved layout
     data = _Dict(new_floor="true", file=_Upload("evil.exe"))
     err = run(_write(hass, tmp_path, data, {"floor": []}))
     assert err is not None and err.status == 400
@@ -118,11 +118,11 @@ def test_valid_new_floor_writes_map_and_stores_layout(tmp_path):
 
 def test_protected_files_not_deletable(tmp_path):
     hass = make_hass(tmp_path)
-    (tmp_path / "sextant_calibration_state.json").write_text("{}")
-    for name in ("bpsdata.txt", "../../bpsdata.txt", "sextant_calibration_state.json"):
+    (tmp_path / "pitterpatter_calibration_state.json").write_text("{}")
+    for name in ("bpsdata.txt", "../../bpsdata.txt", "pitterpatter_calibration_state.json"):
         err = run(_write(hass, tmp_path, _Dict(remove=name), {}))
         assert err is not None and err.status == 400, name
-    assert (tmp_path / "sextant_calibration_state.json").exists()
+    assert (tmp_path / "pitterpatter_calibration_state.json").exists()
 
 
 def test_existing_map_deletable_regardless_of_extension(tmp_path):
@@ -146,15 +146,15 @@ def test_jfif_upload_accepted(tmp_path):
 
 
 def test_all_api_views_require_auth_static_stays_public():
-    # Every /api/sextant/* data/mutation view must require auth; the static
-    # /sextant/{file} view stays public so the custom panel can load (audit #1).
+    # Every /api/pitterpatter/* data/mutation view must require auth; the static
+    # /pitterpatter/{file} view stays public so the custom panel can load (audit #1).
     import inspect
     api_views, static_views = [], []
-    for obj in vars(sextant).values():
+    for obj in vars(pitterpatter).values():
         if inspect.isclass(obj) and isinstance(getattr(obj, "url", None), str):
-            if obj.url.startswith("/api/sextant/"):
+            if obj.url.startswith("/api/pitterpatter/"):
                 api_views.append(obj)
-            elif obj.url.startswith("/sextant/"):
+            elif obj.url.startswith("/pitterpatter/"):
                 static_views.append(obj)
     # save_text, upload_thing_icon, cords, selftest, map (read_text was retired: nothing used it).
     assert len(api_views) == 5, [v.__name__ for v in api_views]
@@ -168,7 +168,7 @@ def test_all_api_views_require_auth_static_stays_public():
 def test_delete_traversal_still_blocked(tmp_path):
     # Containment must still reject an attempt to escape the maps dir.
     hass = make_hass(tmp_path)
-    maps = tmp_path / "sextant_maps"
+    maps = tmp_path / "pitterpatter_maps"
     maps.mkdir()
     outside = tmp_path / "secret.png"
     outside.write_bytes(b"x")
@@ -177,7 +177,7 @@ def test_delete_traversal_still_blocked(tmp_path):
 
 
 # --- thing ref-power trim (issue #92), now a websocket command ------------- #
-from sextant import ws as ws_mod
+from pitterpatter import ws as ws_mod
 
 
 class _Conn:
@@ -193,12 +193,12 @@ class _Conn:
 
 def _tune(hass, **fields):
     conn = _Conn()
-    run(ws_mod.ws_thing_tune(hass, conn, {"id": 1, "type": "sextant/thing/tune", **fields}))
+    run(ws_mod.ws_thing_tune(hass, conn, {"id": 1, "type": "pitterpatter/thing/tune", **fields}))
     return conn
 
 
 def _layout(hass):
-    return hass._store_backing.get("sextant")
+    return hass._store_backing.get("pitterpatter")
 
 
 def _seed(hass):
@@ -246,5 +246,5 @@ def test_the_map_picker_lists_every_format_the_upload_accepts(tmp_path):
     for name in ("a.png", "b.GIF", "c.svg", "d.avif", "e.bmp", "notes.txt", "f.html"):
         (tmp_path / name).write_bytes(b"x")
     (tmp_path / "sub.png").mkdir()
-    listed = set(sextant.list_map_files(str(tmp_path)))
+    listed = set(pitterpatter.list_map_files(str(tmp_path)))
     assert listed == {"a.png", "b.GIF", "c.svg", "d.avif", "e.bmp"}

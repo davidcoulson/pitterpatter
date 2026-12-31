@@ -13,9 +13,9 @@ import numpy as np
 import pytest
 from shapely.geometry import Point, box
 
-import sextant
-from sextant import bermuda_source, engine_state, hooks, replay, ws
-from sextant import storage as st
+import pitterpatter
+from pitterpatter import bermuda_source, engine_state, hooks, replay, ws
+from pitterpatter import storage as st
 import pets_addon
 import test_replay_resolve
 from test_setup import _Entry, _full_hass
@@ -101,9 +101,9 @@ SETS = {"released", "charging_asked"}
 
 def _table(name):
     if name in engine_state.EngineState.__slots__:
-        return getattr(sextant._engine, name)
-    nested = {"thing_gain": lambda: sextant._fingerprint_db.thing_gain, "truth_buffer": lambda: sextant._truth_buffer._by_entity}
-    return nested[name]() if name in nested else getattr(sextant, f"_{name}")
+        return getattr(pitterpatter._engine, name)
+    nested = {"thing_gain": lambda: pitterpatter._fingerprint_db.thing_gain, "truth_buffer": lambda: pitterpatter._truth_buffer._by_entity}
+    return nested[name]() if name in nested else getattr(pitterpatter, f"_{name}")
 
 
 def _key(name, thing):
@@ -158,19 +158,19 @@ def clock(monkeypatch):
     """The time, to move; every table empty; and after, all the module and its groups hold as it was: what each of its names is bound to,
     what is in its collections, and the attributes of its functions."""
     tables = {name: copy.copy(_table(name)) for name in TABLES}
-    parts = [vars(sextant), vars(sextant._fingerprint_db), vars(sextant._truth_buffer)]
-    parts += [vars(function) for function in vars(sextant).values() if isinstance(function, types.FunctionType)]
+    parts = [vars(pitterpatter), vars(pitterpatter._fingerprint_db), vars(pitterpatter._truth_buffer)]
+    parts += [vars(function) for function in vars(pitterpatter).values() if isinstance(function, types.FunctionType)]
     before = [(part, dict(part), {name: copy.copy(value) for name, value in part.items()
                                    if type(value) in (dict, list, set, deque) and not name.startswith("__")})
               for part in parts]
     now = [NOW]
-    monkeypatch.setattr(sextant.time, "time", lambda: now[0])
-    monkeypatch.setattr(sextant, "_runtime_saved_at", 0.0)
-    monkeypatch.setattr(sextant, "apitricords", [])
+    monkeypatch.setattr(pitterpatter.time, "time", lambda: now[0])
+    monkeypatch.setattr(pitterpatter, "_runtime_saved_at", 0.0)
+    monkeypatch.setattr(pitterpatter, "apitricords", [])
     _empty()
     yield now
     for part, bound, contents in before:
-        if part is not vars(sextant):   # a module imported on the way stays a name of the package
+        if part is not vars(pitterpatter):   # a module imported on the way stays a name of the package
             part.clear()
         part.update(bound)
         for name, content in contents.items():
@@ -184,9 +184,9 @@ def hass(tmp_path, clock, monkeypatch):
     async def register_panel(_hass, **_kw):
         pass
 
-    monkeypatch.setattr(sextant.panel_custom, "async_register_panel", register_panel)
+    monkeypatch.setattr(pitterpatter.panel_custom, "async_register_panel", register_panel)
     hass = _full_hass(tmp_path, _Entry())
-    hass.data["sextant"] = {}
+    hass.data["pitterpatter"] = {}
     asyncio.run(st.save_layout(hass, {"floor": [{"name": "F", "scale": 100.0, "receivers": [], "zones": [], "subzones": []}], "tuning": {},
                                       "thing_names": {"x": "Tom"}, "thing_ids": {"x": "device 1"}}))
     yield hass
@@ -219,16 +219,16 @@ def test_a_plain_reload_merges_the_store_over_what_is_in_memory(hass, clock):
     """An options change keeps the module, and with it the tables. "x" has other values in memory than in the store by the time
     of the set-up, "back" is only in the store, and "late" only in memory."""
     entry = _Entry()
-    assert asyncio.run(sextant.async_setup_entry(hass, entry)) is True
+    assert asyncio.run(pitterpatter.async_setup_entry(hass, entry)) is True
     _put(0), _put(2)
-    assert asyncio.run(sextant.async_unload_entry(hass, entry)) is True
+    assert asyncio.run(pitterpatter.async_unload_entry(hass, entry)) is True
     for n in (0, 2):
         assert _holding(THINGS[n]) == set(TABLES) and _entries(THINGS[n], TABLES) == _expected(n, TABLES), "the unload empties no table"
     hass._store_backing[st.STORAGE_KEY_FP_GAINS] = _gain_store(0, 2)   # an unload does not save the gains
     _empty()
     _put(4), _put(3)
     clock[0] += GAP
-    assert asyncio.run(sextant.async_setup_entry(hass, entry)) is True
+    assert asyncio.run(pitterpatter.async_setup_entry(hass, entry)) is True
 
     assert _holding("x") == set(TABLES) - {"auto_pin_declined"}, "the declined pins start anew with the marks"
     assert _entries("x", SAVED) == _expected(0, SAVED, **_restored(0, GAP)), "the store wins"
@@ -261,7 +261,7 @@ def test_a_store_on_disk_is_read_into_these_tables_and_written_back_the_same(has
     hass._store_backing[st.STORAGE_KEY_RUNTIME] = copy.deepcopy(STORE)
     for name in ("sensor_bad_since", "sensor_on_since"):
         _table(name).clear()
-    asyncio.run(sextant._restore_runtime(hass))
+    asyncio.run(pitterpatter._restore_runtime(hass))
     for name, held in (
             ("floor_challenge", {"tag": {"floor": "Up", "led": NOW - 40, "since": NOW - 30}}),
             ("minor_counts", {"tag": Counter({1: 40, 2: 3})}),
@@ -273,7 +273,7 @@ def test_a_store_on_disk_is_read_into_these_tables_and_written_back_the_same(has
             ("shut_in", {"phone": ("F", "Dining", NOW - 1000)}),
             ("let_out", {"tag": ("F", "Kitchen", NOW - 1001)})):
         assert _typed(_table(name)) == _typed(held)
-    asyncio.run(sextant._save_runtime(hass))
+    asyncio.run(pitterpatter._save_runtime(hass))
     written = hass._store_backing[st.STORAGE_KEY_RUNTIME]
     same = set(STORE) - {"saved_at", "things", "doors"}
     assert _typed({key: written[key] for key in same}) == _typed({key: STORE[key] for key in same})
@@ -290,7 +290,7 @@ def test_a_store_on_disk_is_read_into_these_tables_and_written_back_the_same(has
 def test_what_the_store_lacks_of_a_thing_it_holds_stays_as_it_is_in_memory(hass, clock, section, tables):
     """A pending anchor is never saved, for one."""
     _put(0)
-    asyncio.run(sextant._save_runtime(hass, final=True))
+    asyncio.run(pitterpatter._save_runtime(hass, final=True))
     stored = hass._store_backing[st.STORAGE_KEY_RUNTIME]
     if section in stored["things"]["x"]:
         del stored["things"]["x"][section]
@@ -299,7 +299,7 @@ def test_what_the_store_lacks_of_a_thing_it_holds_stays_as_it_is_in_memory(hass,
     _empty()
     _put(4)
     clock[0] += GAP
-    asyncio.run(sextant._restore_runtime(hass))
+    asyncio.run(pitterpatter._restore_runtime(hass))
     read = SAVED - {"habits"} - tables
     assert _holding("x") == set(TABLES)
     assert _entries("x", read) == _expected(0, read, **_restored(0, GAP))
@@ -326,15 +326,15 @@ def _on_disk(hass, thing):
 
 
 async def _release(hass, _monkeypatch):
-    hass.data["sextant_sensors"] = {"sensor.x_sextant_room": object()}
-    assert sextant.release_thing(hass, "x") is True
+    hass.data["pitterpatter_sensors"] = {"sensor.x_pitterpatter_room": object()}
+    assert pitterpatter.release_thing(hass, "x") is True
 
 
 async def _stale(hass, monkeypatch):
-    monkeypatch.setattr(sextant, "apitricords", [{"ent": "x", "updated": NOW - 3600}])   # "other" has no row, and was seen lately
+    monkeypatch.setattr(pitterpatter, "apitricords", [{"ent": "x", "updated": NOW - 3600}])   # "other" has no row, and was seen lately
     _table("last_seen")["x"]["updated"] = NOW - 3600
-    await sextant.prune_stale_positions(sextant._engine, hass)
-    assert sextant.apitricords == []
+    await pitterpatter.prune_stale_positions(pitterpatter._engine, hass)
+    assert pitterpatter.apitricords == []
 
 
 async def _stale_outside_its_shut_room(hass, monkeypatch):
@@ -351,7 +351,7 @@ async def _button(hass, monkeypatch, *tracked):
     answers = []
     _tracked(monkeypatch, *tracked)
     connection = type("Connection", (), {"send_result": lambda self, msg_id, result: answers.append(result)})()
-    await ws.ws_thing_forget(hass, connection, {"id": 1, "type": "sextant/thing/forget", "entity": "x"})
+    await ws.ws_thing_forget(hass, connection, {"id": 1, "type": "pitterpatter/thing/forget", "entity": "x"})
     assert answers[0]["tracked"] is ("x" in tracked)
 
 
@@ -365,12 +365,12 @@ async def _forget_button_untracked(hass, monkeypatch):
 
 async def _identity_gone(hass, monkeypatch):
     _tracked(monkeypatch, "other")
-    hass.data["sextant"]["orphan_since"] = {"x": NOW - 3600}
-    assert await sextant.sweep_untracked_things(hass, {"other"}) == ["x"]
+    hass.data["pitterpatter"]["orphan_since"] = {"x": NOW - 3600}
+    assert await pitterpatter.sweep_untracked_things(hass, {"other"}) == ["x"]
 
 
 async def _rename(hass, _monkeypatch):
-    await sextant.carry_renamed_thing_settings(hass, {"new", "other"}, {"new": "device 1", "other": "device 2"})
+    await pitterpatter.carry_renamed_thing_settings(hass, {"new", "other"}, {"new": "device 1", "other": "device 2"})
 
 
 GONE_QUIET = {"presence_published": "away", "last_seen": {"zone": "Kitchen", "spot": "Couch", "floor": "F", "updated": NOW - 3600, "cords": [100.0, 200.0]}}
@@ -388,7 +388,7 @@ GONE_QUIET = {"presence_published": "away", "last_seen": {"zone": "Kitchen", "sp
 ])
 def test_each_way_of_forgetting_clears_exactly_these_tables(hass, clock, monkeypatch, path, still_there, on_disk, back):
     _put(0), _put(1)
-    asyncio.run(sextant._save_runtime(hass, final=True))
+    asyncio.run(pitterpatter._save_runtime(hass, final=True))
     hass._store_backing[st.STORAGE_KEY_FP_GAINS] = _gain_store(0, 1)
     assert _on_disk(hass, "x") == _on_disk(hass, "other") == DISK
 
@@ -402,7 +402,7 @@ def test_each_way_of_forgetting_clears_exactly_these_tables(hass, clock, monkeyp
 
     _empty()
     clock[0] += GAP
-    asyncio.run(sextant._start_engine(hass))
+    asyncio.run(pitterpatter._start_engine(hass))
     assert _holding("x") == back and _entries("x", back) == _expected(0, back, **_restored(0, GAP))
     assert _holding("other") == SAVED | GAINS and _entries("other", SAVED | GAINS) == _expected(1, SAVED | GAINS, **_restored(1, GAP))
     assert not _holding("new")
@@ -427,10 +427,10 @@ def test_each_sign_of_a_thing_gone_quiet_is_enough_alone(hass, sign):
     else:
         left = ("x",) if sign == "known to have left" else ()
         rows = [{"ent": "x", "updated": NOW if left else NOW - 3600}, {"ent": "other", "updated": NOW}]
-    sextant.apitricords = rows
-    asyncio.run(sextant.prune_stale_positions(sextant._engine, hass, left))
+    pitterpatter.apitricords = rows
+    asyncio.run(pitterpatter.prune_stale_positions(pitterpatter._engine, hass, left))
     assert set(_table("presence_published")) == {"x"}
-    assert [row["ent"] for row in sextant.apitricords] == (["other"] if rows else [])
+    assert [row["ent"] for row in pitterpatter.apitricords] == (["other"] if rows else [])
     if sign in TABLES:
         assert _holding("x") == {"last_seen", "presence_published"} and _holding("other") == {sign, "last_seen"}
 
@@ -440,7 +440,7 @@ def test_a_released_thing_is_forgotten_again_when_its_next_cycle_starts(hass, mo
     asyncio.run(_release(hass, monkeypatch))
     assert _holding("x") == {"released"}
     _put(0, *set(TABLES) - {"released"})   # the cycle that was already solving it writes the old state back
-    asyncio.run(sextant.update_trilateration_and_zone(sextant._engine, hass, [{"entity": "x", "data": {"floor": []}}], "x"))   # nothing hears it: no solve
+    asyncio.run(pitterpatter.update_trilateration_and_zone(pitterpatter._engine, hass, [{"entity": "x", "data": {"floor": []}}], "x"))   # nothing hears it: no solve
     kept = (NEVER | COLLAR | SIGHTING | GAINS) - {"released"}
     assert _holding("x") == kept | {"zone_state"} and _entries("x", kept) == _expected(0, kept)
     assert _typed(_table("zone_state")["x"]) == _typed({
@@ -451,12 +451,12 @@ def test_a_released_thing_is_forgotten_again_when_its_next_cycle_starts(hass, mo
 
 def test_a_thing_whose_floor_is_gone_is_elected_afresh(hass, monkeypatch):
     """The election clears most of these itself by the end of the cycle, so they are looked at as it starts."""
-    before, held, elect = set(TABLES) - {"released"}, [], sextant._update_floor_probabilities
+    before, held, elect = set(TABLES) - {"released"}, [], pitterpatter._update_floor_probabilities
     _put(1, *before)   # on "Up", which the layout does not have
-    monkeypatch.setattr(sextant, "_update_floor_probabilities", lambda *args, **kw: held.append(_holding("other")) or elect(*args, **kw))
+    monkeypatch.setattr(pitterpatter, "_update_floor_probabilities", lambda *args, **kw: held.append(_holding("other")) or elect(*args, **kw))
     proxies = [{"entity_id": f"r{i}", "distance": 5.0, "cords": {"x": x, "y": y, "r": 500.0}} for i, (x, y) in enumerate(((0, 0), (600, 0), (0, 800), (600, 800)))]
     data = {"floor": [{"name": "F", "scale": 100.0, "receivers": proxies, "zones": [], "subzones": []}]}
-    asyncio.run(sextant.update_trilateration_and_zone(sextant._engine, hass, [{"entity": "other", "data": data}], "other"))
+    asyncio.run(pitterpatter.update_trilateration_and_zone(pitterpatter._engine, hass, [{"entity": "other", "data": data}], "other"))
     before -= {"shadow"}   # its class has none, so the cycle has dropped it by then
     gone = {"last_floor", "floor_since", "floor_probability", "floor_probability_at", "floor_challenge", "floor_dark_cycles", "floor_arrived"}
     assert held == [before - gone]
@@ -465,7 +465,7 @@ def test_a_thing_whose_floor_is_gone_is_elected_afresh(hass, monkeypatch):
 
 
 def test_each_collar_heard_has_counts_of_its_own(clock):
-    sextant._activity(sextant._engine, "x", {"seen": [1]}), sextant._activity(sextant._engine, "other", {"seen": [2]})
+    pitterpatter._activity(pitterpatter._engine, "x", {"seen": [1]}), pitterpatter._activity(pitterpatter._engine, "other", {"seen": [2]})
     assert _typed(_table("minor_counts")) == _typed({"x": Counter({1: 1}), "other": Counter({2: 1})})
 
 
@@ -513,8 +513,8 @@ def test_the_state_file_imports_only_the_standard_library_and_the_hooks():
 
 
 def test_no_moved_table_is_left_as_a_module_name():
-    assert [name for name in (*(f"_{field}" for field in FIELDS), "_thing_floors") if hasattr(sextant, name)] == []
-    assert not {"last_floor", "last_r_values"} & vars(sextant.update_trilateration_and_zone).keys()
+    assert [name for name in (*(f"_{field}" for field in FIELDS), "_thing_floors") if hasattr(pitterpatter, name)] == []
+    assert not {"last_floor", "last_r_values"} & vars(pitterpatter.update_trilateration_and_zone).keys()
 
 
 def test_only_entry_points_name_the_live_engine():
@@ -530,7 +530,7 @@ def test_only_entry_points_name_the_live_engine():
         for child in ast.iter_child_nodes(node):
             walk(child, function)
 
-    for statement in _source(sextant).body:
+    for statement in _source(pitterpatter).body:
         walk(statement, None)
         if None in named:
             named.remove(None)
@@ -540,7 +540,7 @@ def test_only_entry_points_name_the_live_engine():
 
 def test_two_engines_share_no_table():
     a, b = engine_state.EngineState(), engine_state.EngineState()
-    sextant._update_floor_probabilities(a, "e", {"F": 1.0}, now=0.0)
+    pitterpatter._update_floor_probabilities(a, "e", {"F": 1.0}, now=0.0)
     assert a.floor_probability == {"e": {"F": 1.0}}
     assert [name for name in FIELDS if getattr(b, name)] == []
     assert [name for name in FIELDS if getattr(a, name) is getattr(b, name)] == []
@@ -569,12 +569,12 @@ class _Poisoned:
 def test_resolving_a_logged_cycle_never_touches_the_live_engine(tmp_path, monkeypatch):
     layout, rows = test_replay_resolve._logged(tmp_path, monkeypatch)
     rows = [row for row in rows if row.get("rp")]
-    resolved = [replay.resolve(sextant, layout, row) for row in rows]
+    resolved = [replay.resolve(pitterpatter, layout, row) for row in rows]
     assert any(got["probs"] for got in resolved)
-    replayed, habits = replay.run(sextant, layout, rows), sextant._engine.habits
-    monkeypatch.setattr(sextant, "_engine", _Poisoned())
-    assert [replay.resolve(sextant, layout, row) for row in rows] == resolved
-    assert replay.run(sextant, layout, rows, habits=habits) == replayed
+    replayed, habits = replay.run(pitterpatter, layout, rows), pitterpatter._engine.habits
+    monkeypatch.setattr(pitterpatter, "_engine", _Poisoned())
+    assert [replay.resolve(pitterpatter, layout, row) for row in rows] == resolved
+    assert replay.run(pitterpatter, layout, rows, habits=habits) == replayed
 
 
 @pytest.mark.parametrize("why", ["nan", "frame", "ok"])
@@ -585,18 +585,18 @@ def test_a_floor_change_keeps_no_filter_from_the_old_floor(hass, monkeypatch, wh
     proxies = [{"entity_id": f"r{i}", "distance": 5.0, "cords": {"x": x, "y": y, "r": 500.0}} for i, (x, y) in enumerate(corners)]
     data = {"floor": [{"name": "F", "scale": 100.0, "receivers": [], "zones": [], "subzones": []},
                       {"name": "Up", "scale": 100.0, "receivers": proxies, "zones": [], "subzones": []}]}
-    solve = sextant._solve_floor_jobs
+    solve = pitterpatter._solve_floor_jobs
 
     def solved(jobs):
         out = solve(jobs)
         if why == "frame":   # an import moved the plan during the solve
-            monkeypatch.setitem(sextant._frame_epoch, "Up", sextant._frame_epoch.get("Up", 0) + 1)
+            monkeypatch.setitem(pitterpatter._frame_epoch, "Up", pitterpatter._frame_epoch.get("Up", 0) + 1)
         if why == "nan":
             return [((float("nan"), float("nan")), *o[1:]) for o in out]
         return out
 
-    monkeypatch.setattr(sextant, "_solve_floor_jobs", solved)
-    asyncio.run(sextant.update_trilateration_and_zone(sextant._engine, hass, [{"entity": "x", "data": data}], "x"))
+    monkeypatch.setattr(pitterpatter, "_solve_floor_jobs", solved)
+    asyncio.run(pitterpatter.update_trilateration_and_zone(pitterpatter._engine, hass, [{"entity": "x", "data": data}], "x"))
     assert _table("last_floor") == {"x": "Up"}
     assert _table("floor_arrived") == {"x": NOW} and _table("floor_dark_cycles") == {}
     assert {thing: kf["floor"] for thing, kf in _table("kf_position_state").items()} == ({"x": "Up"} if why == "ok" else {})
@@ -612,7 +612,7 @@ def test_clearing_an_engine_leaves_its_learning_as_it_was():
 
 
 def test_the_live_engine_is_bound_once():
-    tree = _source(sextant)
+    tree = _source(pitterpatter)
     stores = [n for n in ast.walk(tree) if isinstance(n, ast.Name) and n.id == "_engine" and not isinstance(n.ctx, ast.Load)]
     assert len(stores) == 1
     assert any(stores[0] in node.targets for node in tree.body if isinstance(node, ast.Assign))
@@ -631,10 +631,10 @@ def test_a_replayed_pet_is_let_out_on_the_floor_odds_of_its_own_rows(monkeypatch
         rows = [{"t": 10.0 * i, "ent": "socks", "floor": "F", "cords": [250.0 if i <= 70 else 450.0, 50.0],
                  "zone_raw": "Hall" if i <= 70 else "Office", "activity": "shake", "closed": ["Hall"] if i else [], "floors": floors}
                 for i in range(81)]
-        return [zone for _t, _floor, zone in replay.run(sextant, layout, rows, habits={})["socks"]]
+        return [zone for _t, _floor, zone in replay.run(pitterpatter, layout, rows, habits={})["socks"]]
 
     pets_addon.declare(monkeypatch)
-    monkeypatch.setattr(sextant, "_engine", _Poisoned())
+    monkeypatch.setattr(pitterpatter, "_engine", _Poisoned())
     assert rooms({"F": 0.9, "G": 0.1}) == ["Hall"] * 81   # ten cycles in the Office are under door_leave_secs
     got = rooms({"F": 0.3, "G": 0.6})
     assert got[:71] == ["Hall"] * 71 and got[-1] == "Office"   # let out before them: no door holds it
@@ -646,8 +646,8 @@ def test_a_live_anchor_being_let_go_says_nothing_to_a_replay(clock):
     layout = {"tuning": {"zone_hysteresis": True, "zone_lock_warmup_secs": 0.0, "zone_prob_smoothing": 0.0, "stationary_secs": 99999.0}}
 
     def rooms():   # in the Hall as its door shuts, then on a proxy in the Office
-        state = replay._state(sextant, {})
-        return [sextant._elect_zone(state, "x", "F", None, Point(250, 50), None, sextant._FloorZones(zones), 100.0, layout, now=t, closed=set(), doors_shut={"Hall": 5.0},
+        state = replay._state(pitterpatter, {})
+        return [pitterpatter._elect_zone(state, "x", "F", None, Point(250, 50), None, pitterpatter._FloorZones(zones), 100.0, layout, now=t, closed=set(), doors_shut={"Hall": 5.0},
                       anchor_point=anchor)[0] for t, anchor in ((0.0, None), (10.0, None), (60.0, Point(450, 50)))]
 
     assert rooms() == ["Hall", "Hall", "Office"]
@@ -663,9 +663,9 @@ def test_a_first_floor_starts_the_spot_and_the_anchor_afresh(hass):
     data = {"floor": [{"name": "F", "scale": 100.0, "receivers": proxies, "subzones": [],
                        "zones": [{"entity_id": "Kitchen", "cords": [{"x": x, "y": y} for x, y in ((0, 0), (600, 0), (600, 800), (0, 800))]}]}]}
     asyncio.run(st.save_layout(hass, data))
-    asyncio.run(sextant.update_trilateration_and_zone(sextant._engine, hass, [{"entity": "x", "data": data}], "x"))
+    asyncio.run(pitterpatter.update_trilateration_and_zone(pitterpatter._engine, hass, [{"entity": "x", "data": data}], "x"))
     assert _table("zone_state")["x"]["zone"] == "Kitchen"
-    assert _table("subzone_state")["x"] == sextant._new_subzone_state("F", "Kitchen", NOW)
+    assert _table("subzone_state")["x"] == pitterpatter._new_subzone_state("F", "Kitchen", NOW)
     assert _table("anchor_state") == {}
 
 
@@ -673,33 +673,33 @@ def test_a_cycle_keeps_no_collar_frame_from_the_one_before(hass, monkeypatch):
     """Bermuda says nothing this cycle, so nothing fills them again."""
     _put(0, "tag_beacons", "tag_activity")
     monkeypatch.setattr(bermuda_source, "async_get_tracked_device_prefixes", lambda hass: None)
-    asyncio.run(sextant._cycle_once(hass))
+    asyncio.run(pitterpatter._cycle_once(hass))
     assert _table("tag_beacons") == {} and _table("tag_activity") == {}
 
 
 def test_a_cycle_with_no_fix_breaks_off_a_walk_off_spell(hass, monkeypatch):
     _put(0, "last_floor", "still_spot")
     _table("still_spot")["x"]["far"] = NOW - 5
-    solve = sextant._solve_floor_jobs
-    monkeypatch.setattr(sextant, "_solve_floor_jobs", lambda jobs: [((float("nan"), float("nan")), *out[1:]) for out in solve(jobs)])
+    solve = pitterpatter._solve_floor_jobs
+    monkeypatch.setattr(pitterpatter, "_solve_floor_jobs", lambda jobs: [((float("nan"), float("nan")), *out[1:]) for out in solve(jobs)])
     proxies = [{"entity_id": f"r{i}", "distance": 5.0, "cords": {"x": x, "y": y, "r": 500.0}} for i, (x, y) in enumerate(((0, 0), (600, 0), (0, 800), (600, 800)))]
     data = {"floor": [{"name": "F", "scale": 100.0, "receivers": proxies, "zones": [], "subzones": []}]}
-    asyncio.run(sextant.update_trilateration_and_zone(sextant._engine, hass, [{"entity": "x", "data": data}], "x"))
+    asyncio.run(pitterpatter.update_trilateration_and_zone(pitterpatter._engine, hass, [{"entity": "x", "data": data}], "x"))
     assert _table("still_spot")["x"] == {**_seeds(0)["still_spot"], "far": None}
 
 
 def test_a_person_stage_reads_the_activity_off_the_engine_it_is_given(hass, clock, monkeypatch):
     layout = {"floor": [], "tuning": {"person_log_hours": 0.0}, "thing_owners": {"x": "person.robin"}, "thing_classes": {"x": "phone"}}
     asyncio.run(st.save_layout(hass, layout))
-    hass.data["sextant"]["apitricords"] = [{"ent": "x", "updated": NOW, "zone": "Kitchen", "sub_zone": "unknown", "floor": "F"}]
-    monkeypatch.setattr(sextant, "_last_seen", {"x": {"updated": NOW}})
-    monkeypatch.setattr(sextant, "_gps_held", {})   # another test's would have the things judged twice
-    seen, kept = [], sextant.persons_mod.without_left_behind
-    monkeypatch.setattr(sextant.persons_mod, "without_left_behind", lambda candidates, *a: seen.extend(candidates) or kept(candidates, *a))
+    hass.data["pitterpatter"]["apitricords"] = [{"ent": "x", "updated": NOW, "zone": "Kitchen", "sub_zone": "unknown", "floor": "F"}]
+    monkeypatch.setattr(pitterpatter, "_last_seen", {"x": {"updated": NOW}})
+    monkeypatch.setattr(pitterpatter, "_gps_held", {})   # another test's would have the things judged twice
+    seen, kept = [], pitterpatter.persons_mod.without_left_behind
+    monkeypatch.setattr(pitterpatter.persons_mod, "without_left_behind", lambda candidates, *a: seen.extend(candidates) or kept(candidates, *a))
     engine = engine_state.EngineState()
     engine.shown_activity["x"], engine.activity_at["x"] = "walking", NOW - 1
     _table("shown_activity")["x"], _table("activity_at")["x"] = "shake", NOW - 1
-    sextant._update_person_sensors(engine, hass)
+    pitterpatter._update_person_sensors(engine, hass)
     assert [(c["ent"], c["activity"]) for c in seen] == [("x", "walking")]
 
 
@@ -711,17 +711,17 @@ def test_a_cycle_learns_into_the_habits_the_engine_holds_after_the_solve(hass, c
     data = {"floor": [{"name": "F", "scale": 100.0, "receivers": proxies, "zones": [{"entity_id": "Kitchen", "cords": square}],
                        "subzones": [{"entity_id": "Couch", "parent": "Kitchen", "cords": square}]}], "tuning": {}}
     asyncio.run(st.save_layout(hass, data))
-    after, solve = {}, sextant._solve_floor_jobs
+    after, solve = {}, pitterpatter._solve_floor_jobs
 
     def cycle():
         clock[0] += 10
-        asyncio.run(sextant.update_trilateration_and_zone(sextant._engine, hass, [{"entity": "x", "data": copy.deepcopy(data)}], "x"))
+        asyncio.run(pitterpatter.update_trilateration_and_zone(pitterpatter._engine, hass, [{"entity": "x", "data": copy.deepcopy(data)}], "x"))
 
     for _ in range(6):   # until room and spot are both published
         cycle()
     before = _table("habits")
     was = copy.deepcopy(before)
-    monkeypatch.setattr(sextant, "_solve_floor_jobs", lambda jobs: setattr(sextant._engine, "habits", after) or solve(jobs))
+    monkeypatch.setattr(pitterpatter, "_solve_floor_jobs", lambda jobs: setattr(pitterpatter._engine, "habits", after) or solve(jobs))
     cycle()
     (row,) = after["x"].values()
     assert set(row["z"]) == {"F|Kitchen"} and len(row["s"]) == 1 and before == was

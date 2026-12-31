@@ -1,9 +1,9 @@
-[Sextant](../README.md) › Live
+[PitterPatter](../README.md) › Live
 
 # Live
 
 Until the plan has a floor, Live shows a short welcome card instead of a
-map: what Sextant needs (a floor image, the proxies placed on it, and
+map: what PitterPatter needs (a floor image, the proxies placed on it, and
 Bermuda tracking some devices), an **Open Edit** button for an
 administrator, and links to [Edit](edit.md) and
 [positioning](positioning.md).
@@ -31,14 +31,14 @@ are drawn on the map when the fingerprint switch is on), and **It's
 actually here…** records a [location pin](live.md#location-pins) (administrators). A thing with no fix shows *seen 40s
 ago* rather than a blank. A row of buttons over the map draws or hides the
 plan image, the labels, the trails (administrators), the spots, the proxies, the Wi-Fi
-access points placed on the plan (with the add-on **Sextant: Wi-Fi**) and, with **Expert** on, the solver's distance circles and the
+access points placed on the plan (with the add-on **PitterPatter: Wi-Fi**) and, with **Expert** on, the solver's distance circles and the
 fingerprint fix; each lights up while it is on.
 Labels names the rooms and the things (and whichever proxy you point at); a room's name sits at its most open point, so an L-shaped room's label is never in a corner or outside it,
 while Proxies and Wi-Fi (both off by default) draw the proxies and the access
 points themselves, which a busy plan is often better without. In the corner, a countdown says how many seconds until the
 next positioning cycle, and falls back to how long ago the last one was
 when a cycle is late. For an admin it is also a menu: pick 5 or 10 seconds
-to watch something move (or 30 or 60 to go easy on the box) and Sextant
+to watch something move (or 30 or 60 to go easy on the box) and PitterPatter
 refreshes that often for the next 15 minutes, then goes back to the
 configured interval by itself; the countdown shows "every 5s" meanwhile, and
 picking "normal" ends it early. The menu also says how long the last cycle
@@ -62,7 +62,7 @@ own timer on the [Tuning](tuning.md) page:
 | Away | nothing heard for `away_after_secs` (15 min) | gone after `position_timeout` (5 min) | faded, a ghost badge, *since* when and where it was last seen |
 
 A sighting is remembered across restarts, and a thing that went quiet
-before Sextant last started is dated from the position history, so *since*
+before PitterPatter last started is dated from the position history, so *since*
 survives an update rather than resetting to it. That holds however many
 restarts it has been quiet through: a thing's last sighting stays in the
 saved state until it is heard again.
@@ -81,7 +81,7 @@ the two change places: *Tie-breaker (published)* under *Floor*, and a *Standard*
 and mark. When the 3D model could not fit it, *Standard (published)* is followed by
 the reason.
 
-The tie-breaker has a position too: where Sextant would put the thing if the
+The tie-breaker has a position too: where PitterPatter would put the thing if the
 tie-breaker were in charge, with the same fingerprint blend, filter and room
 rules as the published one. While the thing's panel is open, the map marks it
 with a dashed ring round a small cross, in the thing's colour and labelled
@@ -108,9 +108,9 @@ be true at once, and usually are: a tag that has gone quiet because its
 battery is dying looks exactly like a thing that has left, until the battery
 says why.
 
-A tag that puts its level in its own adverts needs no sensor set: Sextant
+A tag that puts its level in its own adverts needs no sensor set: PitterPatter
 reads it from the last advert Home Assistant heard and publishes it as
-`sensor.<thing>_sextant_battery`, on the thing's device, for automations too.
+`sensor.<thing>_pitterpatter_battery`, on the thing's device, for automations too.
 That covers Holy-IoT tags (byte 8 of their 0x180A service data, sent only in
 a scan response, so at least one proxy must scan actively), any tag with
 the standard Battery Service (0x180F), and a tag whose iBeacon frame has a
@@ -121,14 +121,14 @@ the election log keeps: 32 mg a step when the UUID's last byte, the tag's
 layout version, is 2 or more, and 8 mg a step before that). The sensor appears the first time a
 level is read and keeps its last value while the tag is out of range. A
 Battery sensor set on the thing wins while it has a number to give; when it
-goes unavailable, Sextant's own is used.
+goes unavailable, PitterPatter's own is used.
 
 What you see while a thing is late or away is where it *was*; its room and
 spot sensors still say the same, because nothing has contradicted them yet.
-Every thing Sextant knows stays in the list, so a phone that left the house
+Every thing PitterPatter knows stays in the list, so a phone that left the house
 sits in its owner's group instead of vanishing, and a person whose things
 are all away fades with them. `stale_after_secs` also decides which
-readings the solver will use at all, so raising it makes Sextant patient in
+readings the solver will use at all, so raising it makes PitterPatter patient in
 both senses. The dashboard card draws ghosts the same way.
 
 **How long it has been there, and where it has been.** The focused thing's
@@ -161,7 +161,7 @@ both a phone and the worn watch beside it, while the two place their owner
 together), an hourglass while
 it is late, a ghost once it is away, and a lock on a watch that says it is
 locked (off a wrist, so it does not place its owner; the add-on
-[Sextant: Apple Devices](https://github.com/davidcoulson/sextant-people-apple)
+[PitterPatter: Apple Devices](https://github.com/davidcoulson/pitterpatter-people-apple)
 reads that).
 
 In a thing's details, a lock beside the room means it is held there because it
@@ -169,7 +169,7 @@ has been still, and a locked door means the door shut with it inside. A door
 opened and shut again between two updates is never seen open, so a pet that
 slipped out can stay "in" that room. An administrator's **Release** button beside
 the room lets go of both, and the next update places the thing afresh. The same
-is the `sextant.release` action and each thing's Release button in Home
+is the `pitterpatter.release` action and each thing's Release button in Home
 Assistant ([automation](automation.md#services)).
 
 ## Grouped by person
@@ -200,7 +200,7 @@ The pin goes down when your finger lifts without moving, so panning or
 pinching never places one.
 
 On a phone the **Pin** button at the bottom of the Live page opens a
-two-step wizard instead. First, who: the things Sextant places in the
+two-step wizard instead. First, who: the things PitterPatter places in the
 same room as you come first (you are usually standing next to the one
 you mean), then everyone else. Then, where: the plan fills the screen,
 already zoomed to your room, with a ring fixed at its centre - drag the
@@ -210,7 +210,7 @@ caption under the ring names the room and spot it is over. The result
 shows which setting would have put the thing closest to your pin, with
 **Apply best fit**, **Pin another** and **Undo pin**. A selected thing's
 **Here** quick action opens the same wizard at its map step.
-Sextant keeps the solver inputs of the last few minutes for every
+PitterPatter keeps the solver inputs of the last few minutes for every
 thing, so it re-solves those cycles under every blend of geometric fit
 and fingerprint match and every reference gain, and shows how far each
 lands from your pin and how often it gets the room right. **Apply** on a
@@ -262,9 +262,9 @@ leaves the pin as it was and marks it *readings changed - moved? Re-pin
 it*. The mark clears itself when the readings match again; turning keep
 fresh off and on again accepts the pin's readings as they are now.
 
-Pins stay, with their samples, in `.storage/sextant_truth`, and do two
+Pins stay, with their samples, in `.storage/pitterpatter_truth`, and do two
 more jobs. The add-on
-[Sextant: Lab](https://github.com/davidcoulson/sextant-lab) shows, for each
+[PitterPatter: Lab](https://github.com/davidcoulson/pitterpatter-lab) shows, for each
 thing, how far off its pins land on average and how often the room is right,
 with the settings in force. And each pin becomes a fingerprint reference
 at the pinned point, in the pinning thing's own scale, so rooms with no
@@ -289,7 +289,7 @@ week. Asking for more than is kept says how far back it goes.
 With a thing selected, **Signal lines** (off by default, an Expert layer) draws a line from it
 to every proxy the solver used for it this cycle. Each line is green when the
 proxy is close and red by ten metres, labelled with the distance, and thicker
-for the proxies the solver weighted most. With the add-on [Sextant: Wi-Fi](https://github.com/davidcoulson/sextant/blob/main/addons/sextant_wifi/README.md#access-points),
+for the proxies the solver weighted most. With the add-on [PitterPatter: Wi-Fi](https://github.com/davidcoulson/pitterpatter/blob/main/addons/pitterpatter_wifi/README.md#access-points),
 a phone or watch also gets a dashed line to its access point. The thing's
 [location pins](live.md#location-pins) carry their numbers while the lines are on.
 
@@ -313,7 +313,7 @@ the Edit page, where the Scale tool sets one.
 
 ## Wi-Fi signal
 
-With the add-on [Sextant: Wi-Fi](https://github.com/davidcoulson/sextant/blob/main/addons/sextant_wifi/README.md#wi-fi-signal-map), the
+With the add-on [PitterPatter: Wi-Fi](https://github.com/davidcoulson/pitterpatter/blob/main/addons/pitterpatter_wifi/README.md#wi-fi-signal-map), the
 **Signal** switch over the map (admins only) shows how strong the Wi-Fi is
 across the floor.
 
@@ -334,12 +334,12 @@ Drag to pan, scroll, pinch or use **+**/**−** to zoom (past the map's last til
 
 A read-only page beside Live: floors stacked top to bottom, and on each floor a row per room with something going on (alphabetical), then one line naming the empty ones ("Empty: Pepper's Room"; "Nobody:" when the whole floor is empty). A row shows the room's name, its mode if it has one ("Sleep"), the people and pets in it as chips, and icons for why the room is on (Bluetooth, media playing, radar, door held; hover for the name; see [How occupancy works](occupancy.md)). The row's left edge says what kind of on it is: solid for people, faint for pets only, orange (with a tinted row) for a room in a mode. On a wider screen each room fits one line, with the time it last turned on or off; on a phone the chips sit under the name. It reads the room sensors, so it follows them live.
 
-A person's chip shows their first name (the full name is in the details), and a chip names the spot when the person or pet is in one ("Pepper · Cafe"). A chip's icon is grey while a locked iPhone is what tracks the person: a locked phone is heard less and is less sure than one in use (needs the add-on [Sextant: Apple Devices](https://github.com/davidcoulson/sextant-people-apple)). With a mouse, hover a chip for a short summary: the room and spot, the floor, and icons for how long they have been in the room (a spot's own time is in brackets after it, "Robin's Room · Bedside Table (8m)"), when they were last heard (and by Bluetooth, Wi-Fi or GPS), how sure Sextant is of the room (crosshairs: Confident in green from 70%, Likely in amber from 40%, else Unsure in red; hover it for the percentages) and what tracks them. On a phone, tap the chip: the same summary heads its history, with the percentages written out.
+A person's chip shows their first name (the full name is in the details), and a chip names the spot when the person or pet is in one ("Pepper · Cafe"). A chip's icon is grey while a locked iPhone is what tracks the person: a locked phone is heard less and is less sure than one in use (needs the add-on [PitterPatter: Apple Devices](https://github.com/davidcoulson/pitterpatter-people-apple)). With a mouse, hover a chip for a short summary: the room and spot, the floor, and icons for how long they have been in the room (a spot's own time is in brackets after it, "Robin's Room · Bedside Table (8m)"), when they were last heard (and by Bluetooth, Wi-Fi or GPS), how sure PitterPatter is of the room (crosshairs: Confident in green from 70%, Likely in amber from 40%, else Unsure in red; hover it for the percentages) and what tracks them. On a phone, tap the chip: the same summary heads its history, with the percentages written out.
 
 **History.** Tap or click a person's or pet's chip, a room's name (empty ones too) or a floor's name to see the last 24 hours of it as a timeline, newest first. Each move reads like "Sam Great Room → Master Bedroom": the room they came from, then the room they went to, with how long they stayed on the right.
 
-- a person or pet: their details as above; the floor plan about 4 m each way round their photo, which stays in the middle (tap it for a line to each proxy that heard them, greener and thicker the nearer and surer, and how many heard them and how near the nearest is, the plan widening to take in those proxies; tap again to close); a lane for each of their 6 longest rooms over the 24 hours, ending in their time there in all, the rest (and any under 20 minutes) sharing an **Other** lane - tap it for every room, and **Fewer** under them to fold them again - with a line of totals under it (rooms, moves and the longest stay); then each room they were in, when they arrived and how long they stayed ("Not placed" while Sextant had no room for them; a gap under two minutes, such as Sextant reloading, is left out and the stays either side are joined). The plan shows only while they are placed in a room on a floor that has one; placed by Wi-Fi or GPS, it shows the room with no position. Away, the place reads their GPS zone (or **Away** outside any zone) with how far from home they are under it, and Home Assistant's own map card shows them at their GPS position instead of the plan;
+- a person or pet: their details as above; the floor plan about 4 m each way round their photo, which stays in the middle (tap it for a line to each proxy that heard them, greener and thicker the nearer and surer, and how many heard them and how near the nearest is, the plan widening to take in those proxies; tap again to close); a lane for each of their 6 longest rooms over the 24 hours, ending in their time there in all, the rest (and any under 20 minutes) sharing an **Other** lane - tap it for every room, and **Fewer** under them to fold them again - with a line of totals under it (rooms, moves and the longest stay); then each room they were in, when they arrived and how long they stayed ("Not placed" while PitterPatter had no room for them; a gap under two minutes, such as PitterPatter reloading, is left out and the stays either side are joined). The plan shows only while they are placed in a room on a floor that has one; placed by Wi-Fi or GPS, it shows the room with no position. Away, the place reads their GPS zone (or **Away** outside any zone) with how far from home they are under it, and Home Assistant's own map card shows them at their GPS position instead of the plan;
 - a room: who was in it, when and for how long, and when its mode began and how long it lasted ("Robin's Room → Sleep", from the mode its occupancy sensor recorded);
 - a floor: who was on it, in which room, when and for how long, and its rooms' modes.
 
-Each dot is in the colour the map gives that person's or pet's name, and a mode's dot is amber. The same move made several times in a row, such as a cat going from Alex's Room to the Catwalk again and again, is one row: "12 times since 12:08 AM", with the time there in all on the right. The current stay reads "now" and has a filled dot. On a phone the history comes up from the bottom of the screen; on a wider screen it opens on the right. Close it with the cross, by tapping outside it or with Escape. A pet known only by its tag (no person entity) has no room sensors, so it has no history. It comes from Home Assistant's own history of each person's and pet's room and floor sensors (`sensor.<person>_sextant_person_room` and `_floor`, `sensor.<pet>_sextant_pet_room` and `_floor`) and of each room's Sextant occupancy sensor (its `mode` attribute; the mode entity itself where the room has no sensor), so anyone who can open the panel can read it, and it is only there for sensors the recorder keeps. A stay that began before the 24 hours shows from the start of the window.
+Each dot is in the colour the map gives that person's or pet's name, and a mode's dot is amber. The same move made several times in a row, such as a cat going from Alex's Room to the Catwalk again and again, is one row: "12 times since 12:08 AM", with the time there in all on the right. The current stay reads "now" and has a filled dot. On a phone the history comes up from the bottom of the screen; on a wider screen it opens on the right. Close it with the cross, by tapping outside it or with Escape. A pet known only by its tag (no person entity) has no room sensors, so it has no history. It comes from Home Assistant's own history of each person's and pet's room and floor sensors (`sensor.<person>_pitterpatter_person_room` and `_floor`, `sensor.<pet>_pitterpatter_pet_room` and `_floor`) and of each room's PitterPatter occupancy sensor (its `mode` attribute; the mode entity itself where the room has no sensor), so anyone who can open the panel can read it, and it is only there for sensors the recorder keeps. A stay that began before the 24 hours shows from the start of the window.

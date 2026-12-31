@@ -1,4 +1,4 @@
-"""The one door for what the engine reads (sextant/world.py)."""
+"""The one door for what the engine reads (pitterpatter/world.py)."""
 import ast
 import asyncio
 import importlib
@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-import sextant
-from sextant import api, binary_sensor, sensor, switch, world, ws  # noqa: F401 - a platform names its tick on import
+import pitterpatter
+from pitterpatter import api, binary_sensor, sensor, switch, world, ws  # noqa: F401 - a platform names its tick on import
 from people_addon import engine, link
 
 
@@ -423,17 +423,17 @@ def test_the_engine_names_its_ticks(monkeypatch):
     monkeypatch.setitem(sys.modules, "homeassistant.components.device_tracker",
                         types.SimpleNamespace(SourceType=None, TrackerEntity=object))
     monkeypatch.setattr(sys.modules["homeassistant.helpers.device_registry"], "DeviceInfo", dict, raising=False)
-    monkeypatch.delitem(sys.modules, "sextant.device_tracker", raising=False)
-    importlib.import_module("sextant.device_tracker")
-    sys.modules.pop("sextant.device_tracker")
+    monkeypatch.delitem(sys.modules, "pitterpatter.device_tracker", raising=False)
+    importlib.import_module("pitterpatter.device_tracker")
+    sys.modules.pop("pitterpatter.device_tracker")
     assert {"start", "start.layout", "cycle", "platform.sensor", "platform.binary_sensor",
             "platform.device_tracker", "platform.switch"} <= set(world.TICKS)
     # On the right function too: one inserted under a decorator takes the tick for itself.
     on = {name: (f.__module__, f.__qualname__) for name, f in world.TICKS.items()}
     assert on == {
-        "start": ("sextant", "_start_engine"), "start.layout": ("sextant", "_start_layout"),
-        "cycle": ("sextant", "_cycle_once"),
-        **{f"platform.{p}": (f"sextant.{p}", "async_setup_entry") for p in ("sensor", "binary_sensor", "device_tracker", "switch")}}
+        "start": ("pitterpatter", "_start_engine"), "start.layout": ("pitterpatter", "_start_layout"),
+        "cycle": ("pitterpatter", "_cycle_once"),
+        **{f"platform.{p}": (f"pitterpatter.{p}", "async_setup_entry") for p in ("sensor", "binary_sensor", "device_tracker", "switch")}}
 
 
 @pytest.mark.parametrize("already_waited, waits", [(True, 0), (None, 1)])
@@ -448,10 +448,10 @@ def test_the_loop_waits_only_after_a_pass_that_did_not(monkeypatch, already_wait
     async def wait():
         waited.append(1)
 
-    monkeypatch.setattr(sextant, "_cycle_once", once)
-    monkeypatch.setattr(sextant, "_wait_for_next_cycle", wait)
+    monkeypatch.setattr(pitterpatter, "_cycle_once", once)
+    monkeypatch.setattr(pitterpatter, "_wait_for_next_cycle", wait)
     with pytest.raises(asyncio.CancelledError):
-        run(sextant.update_tracked_entities(None))
+        run(pitterpatter.update_tracked_entities(None))
     assert len(waited) == waits
 
 
@@ -685,9 +685,9 @@ def test_states_calls_home_assistant_as_the_engine_did():
 
 def _registries(monkeypatch, entities, devices=None):
     """er and dr answering from {entity_id: entry} and {device_id: device}."""
-    monkeypatch.setattr(sextant.er, "async_get", lambda h: types.SimpleNamespace(async_get=entities.get))
-    monkeypatch.setattr(sextant.er, "async_entries_for_device", lambda reg, d: [e for e in entities.values() if e.device_id == d], raising=False)
-    monkeypatch.setattr(sextant.dr, "async_get", lambda h: types.SimpleNamespace(async_get=(devices or {}).get))
+    monkeypatch.setattr(pitterpatter.er, "async_get", lambda h: types.SimpleNamespace(async_get=entities.get))
+    monkeypatch.setattr(pitterpatter.er, "async_entries_for_device", lambda reg, d: [e for e in entities.values() if e.device_id == d], raising=False)
+    monkeypatch.setattr(pitterpatter.dr, "async_get", lambda h: types.SimpleNamespace(async_get=(devices or {}).get))
 
 
 def _entry(entity_id, platform="mobile_app", device_id="d1", **more):
@@ -707,10 +707,10 @@ def test_the_dump_is_recorded_without_its_device_ids():
             "made-up-id-2": {"name": "made-up-id-2", "last_seen": 100.0}, "odd": "not a device"}
     sink, dom = Sink(), {}
     world.record(sink)
-    sextant._refresh_dump_ages(None, dom, run(sextant._dump_devices(_service(dump))))
+    pitterpatter._refresh_dump_ages(None, dom, run(pitterpatter._dump_devices(_service(dump))))
     assert [round(age) for age in dom["rl_ages"].values()] == [10]
     assert len(sink.calls) == 1 and "made-up-id" not in repr(sink.calls)
-    assert run(sextant._dump_devices(_service(RuntimeError("no such action")))) is None
+    assert run(pitterpatter._dump_devices(_service(RuntimeError("no such action")))) is None
 
 
 def test_the_last_charge_is_asked_of_the_recorder_once_and_again_after_a_failure(monkeypatch):
@@ -721,26 +721,26 @@ def test_the_last_charge_is_asked_of_the_recorder_once_and_again_after_a_failure
     history = types.SimpleNamespace(state_changes_during_period=lambda *a, **k: found)
     recorder = types.SimpleNamespace(get_instance=lambda h: types.SimpleNamespace(async_add_executor_job=executor), history=history)
     monkeypatch.setitem(sys.modules, "homeassistant.components.recorder", recorder)
-    monkeypatch.setattr(sextant.persons_mod, "last_charge_began", lambda states: 50.0)
-    monkeypatch.setattr(sextant, "_charging_asked", set())
-    monkeypatch.setattr(sextant, "_last_charging", {})
-    monkeypatch.setattr(sextant, "get_layout", lambda h: {"thing_charging_entity": {"watch": "sensor.w"}})
+    monkeypatch.setattr(pitterpatter.persons_mod, "last_charge_began", lambda states: 50.0)
+    monkeypatch.setattr(pitterpatter, "_charging_asked", set())
+    monkeypatch.setattr(pitterpatter, "_last_charging", {})
+    monkeypatch.setattr(pitterpatter, "get_layout", lambda h: {"thing_charging_entity": {"watch": "sensor.w"}})
     hass = types.SimpleNamespace(config=types.SimpleNamespace(components={"recorder"}), async_create_task=run)
     sink = Sink()
     world.record(sink)
-    sextant._ask_last_charge(hass, "watch", "sensor.w", 1e9)
-    assert sextant._last_charging == {"watch": 50.0} and sextant._charging_asked == {("watch", "sensor.w")}
+    pitterpatter._ask_last_charge(hass, "watch", "sensor.w", 1e9)
+    assert pitterpatter._last_charging == {"watch": 50.0} and pitterpatter._charging_asked == {("watch", "sensor.w")}
     assert sink.calls == [("read", None, "history.last_charge", ("sensor.w",), (50.0, None))]
 
-    sextant._charging_asked.clear()
+    pitterpatter._charging_asked.clear()
     recorder.get_instance = lambda h: 1 / 0
-    sextant._ask_last_charge(hass, "watch", "sensor.w", 1e9)
-    assert sextant._charging_asked == set()
+    pitterpatter._ask_last_charge(hass, "watch", "sensor.w", 1e9)
+    assert pitterpatter._charging_asked == set()
 
 
 def _asks(monkeypatch, hass):
-    """Sextant: People asks this hass, through the interface."""
-    monkeypatch.setattr(link, "_hass", types.SimpleNamespace(data={"sextant": {"api": api.SextantApi(hass)}}))
+    """PitterPatter: People asks this hass, through the interface."""
+    monkeypatch.setattr(link, "_hass", types.SimpleNamespace(data={"pitterpatter": {"api": api.PitterPatterApi(hass)}}))
 
 
 def test_a_companion_phone_s_notifier_and_network_sensors(monkeypatch):
@@ -830,30 +830,30 @@ def test_the_recorder_is_looked_for_only_after_a_failed_history_read(monkeypatch
         get_instance=lambda h: types.SimpleNamespace(async_add_executor_job=executor),
         history=types.SimpleNamespace(state_changes_during_period=lambda *a, **k: {}))
     monkeypatch.setitem(sys.modules, "homeassistant.components.recorder", recorder)
-    monkeypatch.setattr(sextant.persons_mod, "last_charge_began", lambda states: 50.0)
-    monkeypatch.setattr(sextant, "_charging_asked", set())
-    monkeypatch.setattr(sextant, "_last_charging", {})
-    monkeypatch.setattr(sextant, "get_layout", lambda h: {"thing_charging_entity": {"watch": "sensor.w"}})
+    monkeypatch.setattr(pitterpatter.persons_mod, "last_charge_began", lambda states: 50.0)
+    monkeypatch.setattr(pitterpatter, "_charging_asked", set())
+    monkeypatch.setattr(pitterpatter, "_last_charging", {})
+    monkeypatch.setattr(pitterpatter, "get_layout", lambda h: {"thing_charging_entity": {"watch": "sensor.w"}})
     hass = types.SimpleNamespace(config=types.SimpleNamespace(components=Components()), async_create_task=run)
-    sextant._ask_last_charge(hass, "watch", "sensor.w", 1e9)
-    assert sextant._last_charging == {"watch": 50.0} and looked == []
+    pitterpatter._ask_last_charge(hass, "watch", "sensor.w", 1e9)
+    assert pitterpatter._last_charging == {"watch": 50.0} and looked == []
     recorder.get_instance = lambda h: 1 / 0
-    sextant._charging_asked.clear()
-    sextant._ask_last_charge(hass, "watch", "sensor.w", 1e9)
-    assert looked == ["recorder"] and sextant._charging_asked == {("watch", "sensor.w")}   # no recorder: not asked again
+    pitterpatter._charging_asked.clear()
+    pitterpatter._ask_last_charge(hass, "watch", "sensor.w", 1e9)
+    assert looked == ["recorder"] and pitterpatter._charging_asked == {("watch", "sensor.w")}   # no recorder: not asked again
 
 
 def test_only_an_outside_door_s_own_change_is_a_push(monkeypatch):
-    monkeypatch.setattr(sextant, "_exit_doors", frozenset({"binary_sensor.front"}))
-    monkeypatch.setattr(sextant, "_exit_door_opened", {})
+    monkeypatch.setattr(pitterpatter, "_exit_doors", frozenset({"binary_sensor.front"}))
+    monkeypatch.setattr(pitterpatter, "_exit_door_opened", {})
     sink = Sink()
     world.record(sink)
-    sextant.note_exit_door("sensor.temperature", _state("sensor.temperature", "21"))
+    pitterpatter.note_exit_door("sensor.temperature", _state("sensor.temperature", "21"))
     assert sink.calls == []
-    sextant.note_exit_door("binary_sensor.front", _state("binary_sensor.front", "on"))
+    pitterpatter.note_exit_door("binary_sensor.front", _state("binary_sensor.front", "on"))
     [push] = sink.calls
     assert push[0] == "push" and push[2:4] == ("exit_door", ("binary_sensor.front", "on"))
-    assert "binary_sensor.front" in sextant._exit_door_opened
+    assert "binary_sensor.front" in pitterpatter._exit_door_opened
 
 
 # With the recorder off, an error reaches the handler it always reached.
@@ -875,25 +875,25 @@ def test_a_layout_error_after_the_charge_history_is_still_a_history_failure(monk
         get_instance=lambda h: types.SimpleNamespace(async_add_executor_job=executor),
         history=types.SimpleNamespace(state_changes_during_period=lambda *a, **k: {}))
     monkeypatch.setitem(sys.modules, "homeassistant.components.recorder", recorder)
-    monkeypatch.setattr(sextant.persons_mod, "last_charge_began", lambda states: 50.0)
-    monkeypatch.setattr(sextant, "_charging_asked", set())
-    monkeypatch.setattr(sextant, "_last_charging", {})
+    monkeypatch.setattr(pitterpatter.persons_mod, "last_charge_began", lambda states: 50.0)
+    monkeypatch.setattr(pitterpatter, "_charging_asked", set())
+    monkeypatch.setattr(pitterpatter, "_last_charging", {})
 
     def broken(_hass):
         raise RuntimeError("no layout")
-    monkeypatch.setattr(sextant, "get_layout", broken)
+    monkeypatch.setattr(pitterpatter, "get_layout", broken)
     hass = types.SimpleNamespace(config=types.SimpleNamespace(components={"recorder"}), async_create_task=run)
     with caplog.at_level("DEBUG"):
-        sextant._ask_last_charge(hass, "watch", "sensor.w", 1e9)
+        pitterpatter._ask_last_charge(hass, "watch", "sensor.w", 1e9)
     assert "Charge history for sensor.w not read: no layout" in caplog.text
-    assert sextant._charging_asked == set() and sextant._last_charging == {}
+    assert pitterpatter._charging_asked == set() and pitterpatter._last_charging == {}
 
 
 def test_a_bermuda_update_is_a_push_and_no_tick(monkeypatch):
     monkeypatch.setattr(sensor.bermuda_source, "async_get_tracked_device_prefixes", lambda hass: {"phone"})
     sink = Sink()
     world.record(sink)
-    sensor._bermuda_updated(types.SimpleNamespace(data={"sextant_sensors": {}, "sextant_known_things": {"phone"}}))
+    sensor._bermuda_updated(types.SimpleNamespace(data={"pitterpatter_sensors": {}, "pitterpatter_known_things": {"phone"}}))
     assert [(c[0], c[2]) for c in sink.calls] == [("push", "bermuda_updated")]
 
 
@@ -901,7 +901,7 @@ def test_the_name_a_person_gave_a_device_is_read_through_the_door(monkeypatch):
     monkeypatch.setattr(ws.bermuda_source, "async_get_tracked_devices", lambda hass: {
         slug: {"slug": slug, "name": f"Old {slug}"} for slug in ("fry", "meg", "socks", "late")})
     _registries(monkeypatch, {
-        "sensor.fry_sextant_room": _entry("sensor.fry_sextant_room", "sextant", None),
+        "sensor.fry_pitterpatter_room": _entry("sensor.fry_pitterpatter_room", "pitterpatter", None),
         "sensor.fry_area": _entry("sensor.fry_area", "bermuda", "d1"),
         "device_tracker.meg": _entry("device_tracker.meg", "bermuda", "d2"),
         "sensor.socks_area": _entry("sensor.socks_area", "bermuda", "gone"),
@@ -929,8 +929,8 @@ def test_the_names_read_before_the_registry_fails_count_and_no_later_ones(monkey
         if entity_id == "sensor.b_area":
             raise RuntimeError("registry trouble")
         return entities.get(entity_id)
-    monkeypatch.setattr(sextant.er, "async_get", lambda h: types.SimpleNamespace(async_get=get))
-    monkeypatch.setattr(sextant.dr, "async_get", lambda h: types.SimpleNamespace(async_get=lambda d: types.SimpleNamespace(name_by_user=d.upper())))
+    monkeypatch.setattr(pitterpatter.er, "async_get", lambda h: types.SimpleNamespace(async_get=get))
+    monkeypatch.setattr(pitterpatter.dr, "async_get", lambda h: types.SimpleNamespace(async_get=lambda d: types.SimpleNamespace(name_by_user=d.upper())))
     if recording:
         world.record(Sink())
     assert ws._thing_names(None, ["a", "b", "c"]) == {"a": "A"}
@@ -939,8 +939,8 @@ def test_the_names_read_before_the_registry_fails_count_and_no_later_ones(monkey
 def test_whether_an_id_is_taken_is_read_through_the_door(monkeypatch):
     def follows(entities):
         room = types.SimpleNamespace(entity_id="binary_sensor.hall", wanted_id="binary_sensor.hall", _attr_unique_id="u_hall", _attr_name="Hall")
-        _registries(monkeypatch, {e: _entry(e, "sextant") for e in entities})
-        registry = sextant.er.async_get(None)
+        _registries(monkeypatch, {e: _entry(e, "pitterpatter") for e in entities})
+        registry = pitterpatter.er.async_get(None)
         registry.async_get_entity_id = lambda domain, platform, unique_id: {"u_hall": "binary_sensor.hall"}.get(unique_id)
         registry.async_update_entity = lambda entity_id, **changes: None
         binary_sensor._follow_ids(registry, room, {"entity_id": "binary_sensor.hall_ground", "unique_id": "u_hall", "name": "Hall (Ground)"})

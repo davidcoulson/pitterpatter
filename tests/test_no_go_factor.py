@@ -1,6 +1,6 @@
 from shapely.geometry import box
 
-import sextant as s
+import pitterpatter as s
 
 
 def test_no_go_penalty_ramps_in_from_the_edge():

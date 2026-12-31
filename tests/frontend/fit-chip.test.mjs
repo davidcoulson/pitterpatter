@@ -7,13 +7,13 @@ globalThis.HTMLElement = class { attachShadow() { return { appendChild() {} }; }
 globalThis.customElements = { get: () => undefined, define() {}, whenDefined: () => new Promise(() => {}) };
 globalThis.window = Object.assign(globalThis.window ?? {}, { customCards: [], addEventListener() {}, removeEventListener() {} });
 globalThis.document = { createTreeWalker: () => ({}), createComment: () => ({}), createElement: () => stub, addEventListener() {}, removeEventListener() {}, head: stub, body: stub };
-const { details } = await import("../../custom_components/sextant/frontend/sextant-history.js");
+const { details } = await import("../../custom_components/pitterpatter/frontend/pitterpatter-history.js");
 const cards = {};
 globalThis.customElements.define = (name, cls) => { cards[name] = cls; };
-await import("../../custom_components/sextant/frontend/sextant-where-card.js");
-const SextantWhereCard = cards["sextant-where-card"];
-await import("../../custom_components/sextant/frontend/sextant-occupancy.js");
-const { chipDetail } = await import("../../custom_components/sextant/frontend/sextant-occupancy-data.js");
+await import("../../custom_components/pitterpatter/frontend/pitterpatter-where-card.js");
+const PitterPatterWhereCard = cards["pitterpatter-where-card"];
+await import("../../custom_components/pitterpatter/frontend/pitterpatter-occupancy.js");
+const { chipDetail } = await import("../../custom_components/pitterpatter/frontend/pitterpatter-occupancy-data.js");
 
 const text = (t) => Array.isArray(t) ? t.map(text).join("") : t?.strings ? t.strings.map((s, i) => s + (i < t.values.length ? text(t.values[i]) : "")).join("")
   : typeof t === "string" || typeof t === "number" ? String(t) : "";
@@ -23,8 +23,8 @@ function popup(person = {}, full = true) {
   const at = { room: "Office", floor: "Ground", presence: "here" };
   const states = {
     "person.david": { state: "home", attributes: { friendly_name: "David" } },
-    "sensor.david_sextant_person_location": { state: "Office", attributes: { ...at, source: "ble", via: "phone", conf: 0.9, ...person } },
-    "sensor.phone_sextant_location": { state: "Office", attributes: at },
+    "sensor.david_pitterpatter_person_location": { state: "Office", attributes: { ...at, source: "ble", via: "phone", conf: 0.9, ...person } },
+    "sensor.phone_pitterpatter_location": { state: "Office", attributes: at },
   };
   return text(details({}, chipDetail(states, "David", {}), false, full, "David"));
 }
@@ -38,7 +38,7 @@ test("a place of the 3D fit model says so", () => {
   const shown = popup({ fit_model: "3d" });
   assert.match(shown, /icon=mdi:test-tube[^>]*><\/ha-icon>3D fit<\/span>/);
   assert.match(shown, /style=--c: var\(--purple-color, #926bc7\) title=[^>]*><ha-icon icon=mdi:test-tube>/);
-  assert.match(String(SextantWhereCard.styles?.cssText ?? SextantWhereCard.styles), /\.badge\.fit \{ background: var\(--purple-color, #926bc7\);/);   // the card's badge is the same
+  assert.match(String(PitterPatterWhereCard.styles?.cssText ?? PitterPatterWhereCard.styles), /\.badge\.fit \{ background: var\(--purple-color, #926bc7\);/);   // the card's badge is the same
   assert.match(shown, /<div class="why">Placed by the 3D fit model/);   // written out in the sheet: a phone has no hover
   const hover = popup({ fit_model: "3d" }, false);
   assert.doesNotMatch(hover, /class="why"/);
@@ -66,22 +66,22 @@ test("the chip does not claim a spot that a proxy, a radar or a faint signal gav
 });
 
 test("a thing without a person has its own", () => {
-  const states = { "sensor.tag_sextant_location": { state: "Office", attributes: { room: "Office", floor: "Ground", fit_model: "3d" } } };
+  const states = { "sensor.tag_pitterpatter_location": { state: "Office", attributes: { room: "Office", floor: "Ground", fit_model: "3d" } } };
   const said = () => text(details({}, chipDetail(states, "Tag", { Tag: "tag" }), true, false, "Tag"));
   assert.match(said(), />3D fit</);
-  states["sensor.tag_sextant_location"].attributes.presence = "away";   // given up on: its last place is no place now
+  states["sensor.tag_pitterpatter_location"].attributes.presence = "away";   // given up on: its last place is no place now
   assert.doesNotMatch(said(), /3D fit/);
 });
 
 /** The people card's portraits, as text: each badge's place on the right edge and its icon. */
-function badges(attributes, { layout = "rings", id = "sensor.david_sextant_person_location", rooms = [], state = "Office" } = {}) {
-  const card = new SextantWhereCard();
+function badges(attributes, { layout = "rings", id = "sensor.david_pitterpatter_person_location", rooms = [], state = "Office" } = {}) {
+  const card = new PitterPatterWhereCard();
   card.setAttribute = () => {};
   card.style = {};
-  card.setConfig({ layout, entities: [{ entity: id, name: "David" }], rooms: ["binary_sensor.office_sextant_occupancy"] });
+  card.setConfig({ layout, entities: [{ entity: id, name: "David" }], rooms: ["binary_sensor.office_pitterpatter_occupancy"] });
   card.hass = { states: {
     [id]: { state, attributes: { room: "Office", floor: "Ground", kind: "room", presence: "here", source: "ble", conf: 0.9, via: "phone", via_class: "phone", ...attributes } },
-    "binary_sensor.office_sextant_occupancy": { state: "on", attributes: { room: "Office", ...rooms } },
+    "binary_sensor.office_pitterpatter_occupancy": { state: "on", attributes: { room: "Office", ...rooms } },
   } };
   return [...text(card.render()).matchAll(/class="?badge ([^">]*)"?[^>]*><ha-icon icon=([^>]*)>/g)].map((m) => [...m[1].trim().split(/\s+/), m[2]].join(" "));
 }
@@ -103,15 +103,15 @@ test("the card: the badges stack down the right edge from the top place, the tes
 
 test("the card: a room's mode has the Occupancy page's colour, which is not the test tube's", () => {
   const css = (cls) => [cls.styles].flat().map((s) => s.cssText).join("");
-  const page = css(cards["sextant-occupancy"]).match(/\.src \.mi \{[^}]*color: ([^;]+);/)[1];
+  const page = css(cards["pitterpatter-occupancy"]).match(/\.src \.mi \{[^}]*color: ([^;]+);/)[1];
   assert.equal(page, "var(--accent-color, #ff9800)");
-  assert.ok(css(SextantWhereCard).includes(`.badge.mode { background: ${page}; color: #23272e; }`));   // a dark icon: white on this orange is 2:1
-  assert.ok(css(SextantWhereCard).includes(`.badge.mode { color: color(from ${page} xyz-d65 `));   // black or white by the theme's accent, where the browser can
+  assert.ok(css(PitterPatterWhereCard).includes(`.badge.mode { background: ${page}; color: #23272e; }`));   // a dark icon: white on this orange is 2:1
+  assert.ok(css(PitterPatterWhereCard).includes(`.badge.mode { color: color(from ${page} xyz-d65 `));   // black or white by the theme's accent, where the browser can
 });
 
 test("the card: people as tiles and the pets have it too, a small face has no badges", () => {
   assert.deepEqual(badges({ fit_model: "3d" }, { layout: "tiles" }), ["r0 mdi:cellphone", "r1 fit mdi:test-tube"]);
-  assert.deepEqual(badges({ fit_model: "3d", via_class: "cat" }, { layout: "pets", id: "sensor.david_sextant_pet_location" }), ["r0 fit mdi:test-tube"]);
-  assert.deepEqual(badges({ fit_model: "3d", fit_spot: "proxy", via_class: "cat", activity: "still" }, { layout: "pets", id: "sensor.david_sextant_pet_location" }), ["r0 fit mdi:test-tube"]);
+  assert.deepEqual(badges({ fit_model: "3d", via_class: "cat" }, { layout: "pets", id: "sensor.david_pitterpatter_pet_location" }), ["r0 fit mdi:test-tube"]);
+  assert.deepEqual(badges({ fit_model: "3d", fit_spot: "proxy", via_class: "cat", activity: "still" }, { layout: "pets", id: "sensor.david_pitterpatter_pet_location" }), ["r0 fit mdi:test-tube"]);
   assert.deepEqual(badges({ fit_model: "3d" }, { layout: "strip" }), []);
 });

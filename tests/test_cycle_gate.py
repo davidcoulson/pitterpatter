@@ -14,7 +14,7 @@ import time
 
 import pytest
 
-from sextant import cycle_log
+from pitterpatter import cycle_log
 from test_cycle_log import unpacked
 from test_cycle_run import ROOT, _engine_copy, _python, _rewritten, cut, in_hours, older, recorded  # noqa: F401 - the last is a fixture
 import cycle_gate  # isort: skip - tools/ is on the path from test_cycle_run on
@@ -44,7 +44,7 @@ def versions(tmp_path):
                        check=True, capture_output=True)
 
     def of(base="", head="", module="__init__"):
-        engine = repo / "custom_components" / "sextant" / f"{module}.py"
+        engine = repo / "custom_components" / "pitterpatter" / f"{module}.py"
         plain = engine.read_text()
 
         def write(change):
@@ -81,7 +81,7 @@ def test_two_runs_of_the_same_code_pass(versions, recorded):  # noqa: F811
     assert "says nothing about: event, issue, call" in done.stdout, "what a pass does not cover is said"
 
 
-@pytest.mark.parametrize("does, shown", [("hass.bus.async_fire('sextant_test')", "event sextant_test"),
+@pytest.mark.parametrize("does, shown", [("hass.bus.async_fire('pitterpatter_test')", "event pitterpatter_test"),
                                          ("hass.states.get('sensor.x')", "untapped states.get")])
 def test_code_that_is_not_repeatable_fails_against_itself(versions, recorded, tmp_path, does, shown):  # noqa: F811
     first = f"""with __import__('contextlib').suppress(OSError):
@@ -104,11 +104,11 @@ def test_a_changed_rule_fails_the_gate(versions, recorded):  # noqa: F811
     # Who and where only when asked.
     assert not [name for name in ("phone", "robin", "Dining", "Kitchen") if name in done.stdout + done.stderr]
     shown = gate(recorded[0], "--show-values")
-    assert shown.returncode == 1 and '"e":"sensor.phone_sextant_room"' in shown.stdout and "Dining" in shown.stdout
+    assert shown.returncode == 1 and '"e":"sensor.phone_pitterpatter_room"' in shown.stdout and "Dining" in shown.stdout
 
 
 @pytest.mark.parametrize("ask, key", [
-    ("api_mod.addon_owns(hass, 'sextant_new')", "miss entries.addon sextant_new"),
+    ("api_mod.addon_owns(hass, 'pitterpatter_new')", "miss entries.addon pitterpatter_new"),
     ("hass.states.get('sensor.around_the_door')", "untapped states.get sensor.around_the_door"),
 ])
 def test_a_new_unanswered_read_is_exit_2_unless_it_is_excused(versions, recorded, ask, key):  # noqa: F811
@@ -116,7 +116,7 @@ def test_a_new_unanswered_read_is_exit_2_unless_it_is_excused(versions, recorded
     done = gate(recorded[0])
     assert done.returncode == 2, done.stdout + done.stderr
     assert "NEW unanswered questions" in done.stdout and " ".join(key.split()[:2]) in done.stdout
-    assert "sextant_new" not in done.stdout and "around_the_door" not in done.stdout
+    assert "pitterpatter_new" not in done.stdout and "around_the_door" not in done.stdout
     done = gate(recorded[0], "--allow", key)
     assert done.returncode == 0, done.stdout + done.stderr
     assert f"Excused by '{key}': 0 on the base, " in done.stdout and ", 0 on this checkout" not in done.stdout
@@ -138,7 +138,7 @@ def test_what_an_older_recording_cannot_prove_is_said_with_the_verdict(versions,
 
 @pytest.mark.parametrize("base, head", [(1, 3), (3, 1)])
 def test_a_question_asked_more_or_less_often_passes(versions, recorded, base, head):  # noqa: F811
-    asked = ["api_mod.addon_owns(hass, 'sextant_new')\n    " * n for n in (base, head)]
+    asked = ["api_mod.addon_owns(hass, 'pitterpatter_new')\n    " * n for n in (base, head)]
     done = versions(_each_cycle(asked[0]), _each_cycle(asked[1]))(recorded[0])
     assert done.returncode == 0, done.stdout + done.stderr
     assert "nanswered questions" not in done.stdout, done.stdout
@@ -164,7 +164,7 @@ def test_a_new_borrowed_question_is_exit_2_unless_it_is_excused(versions, record
 
 
 def test_a_question_no_longer_asked_is_said_and_fails_nothing(versions, recorded):  # noqa: F811
-    done = versions(base=_each_cycle("api_mod.addon_owns(hass, 'sextant_old')"))(recorded[0])
+    done = versions(base=_each_cycle("api_mod.addon_owns(hass, 'pitterpatter_old')"))(recorded[0])
     assert done.returncode == 0, done.stdout + done.stderr
     assert "no longer asks (not a failure): 60" in done.stdout and "60 x - miss entries.addon" in done.stdout
 
@@ -173,15 +173,15 @@ def test_a_removed_sensor_can_be_excused_and_a_stale_excuse_fails(versions, reco
     without = """
 _sensors = world.TICKS["platform.sensor"]
 async def _fewer(hass, entry, add):
-    await _sensors(hass, entry, lambda new, **k: add([e for e in new if e.entity_id != "sensor.sextant_people_home"], **k))
+    await _sensors(hass, entry, lambda new, **k: add([e for e in new if e.entity_id != "sensor.pitterpatter_people_home"], **k))
 world.TICKS["platform.sensor"] = _fewer
 """
     gate = versions(head=without, module="sensor")
     assert gate(recorded[0]).returncode == 1
-    excuses = ("--allow", "state sensor.sextant_people_home", "--allow", "entity sensor.sextant_people_home")
+    excuses = ("--allow", "state sensor.pitterpatter_people_home", "--allow", "entity sensor.pitterpatter_people_home")
     done = gate(recorded[0], *excuses)
     assert done.returncode == 0, done.stdout + done.stderr
-    assert "Excused by 'entity sensor.sextant_people_home': 1 on the base, 0 on this checkout" in done.stdout
+    assert "Excused by 'entity sensor.pitterpatter_people_home': 1 on the base, 0 on this checkout" in done.stdout
     stale = gate(recorded[0], *excuses, "--allow", "state sensor.long_gone")
     assert stale.returncode == 1 and "UNUSED: --allow 'state sensor.long_gone'" in stale.stdout
 
@@ -197,13 +197,13 @@ def test_an_engine_error_on_either_side_is_exit_1(versions, recorded, sides, sai
     assert f"ENGINE ERRORS, {said}" in done.stdout and "Robin" not in done.stdout + done.stderr
 
 
-PUBLISH = """hass.bus.async_fire("sextant_test", {{"v": "{event}"}})
+PUBLISH = """hass.bus.async_fire("pitterpatter_test", {{"v": "{event}"}})
     await hass.services.async_call("light", "turn_on", {{"v": "{call}"}})
     ir.async_create_issue(hass, DOMAIN, "test_{issue}")"""
 SAME = {"event": "one", "call": "one", "issue": "one"}
 
 
-@pytest.mark.parametrize("kind, shown", [("event", "event sextant_test"), ("call", "call light"), ("issue", "issue")])
+@pytest.mark.parametrize("kind, shown", [("event", "event pitterpatter_test"), ("call", "call light"), ("issue", "issue")])
 def test_a_changed_event_call_or_repair_fails_the_gate(versions, recorded, kind, shown):  # noqa: F811
     # The scripted house publishes none of the three by itself, nor did the first real recording.
     gate = versions(_each_cycle(PUBLISH.format(**SAME)), _each_cycle(PUBLISH.format(**{**SAME, kind: "two"})))
@@ -224,15 +224,15 @@ def _swapped(text, other):
     return change
 
 
-PEOPLE = 'hass.data["sextant_sensors"]["sensor.sextant_people_home"]'
+PEOPLE = 'hass.data["pitterpatter_sensors"]["sensor.pitterpatter_people_home"]'
 
 
 @pytest.mark.parametrize("module, head, domain", [
-    ("sensor", _swapped('_attr_unique_id = "sextant_position_accuracy"', '_attr_unique_id = "sextant_accuracy"'), "sensor"),
-    ("sensor", '\nSextantAccuracySensor._attr_native_unit_of_measurement = "ft"\n', "sensor"),
-    ("sensor", '\nSextantAccuracySensor._attr_device_class = "distance"\n', "sensor"),
-    ("binary_sensor", '\nSextantClassOccupancy._attr_device_class = "motion"\n', "binary_sensor"),   # made disabled
-    ("__init__", _each_cycle(f'{PEOPLE}._attr_unique_id = "sextant_crowd"; {PEOPLE}.async_write_ha_state()'), "sensor"),   # in the middle of a run
+    ("sensor", _swapped('_attr_unique_id = "pitterpatter_position_accuracy"', '_attr_unique_id = "pitterpatter_accuracy"'), "sensor"),
+    ("sensor", '\nPitterPatterAccuracySensor._attr_native_unit_of_measurement = "ft"\n', "sensor"),
+    ("sensor", '\nPitterPatterAccuracySensor._attr_device_class = "distance"\n', "sensor"),
+    ("binary_sensor", '\nPitterPatterClassOccupancy._attr_device_class = "motion"\n', "binary_sensor"),   # made disabled
+    ("__init__", _each_cycle(f'{PEOPLE}._attr_unique_id = "pitterpatter_crowd"; {PEOPLE}.async_write_ha_state()'), "sensor"),   # in the middle of a run
 ], ids=["unique id", "unit", "device class", "of a disabled one", "during the run"])
 def test_a_change_to_what_home_assistant_keeps_of_an_entity_fails_the_gate(versions, recorded, module, head, domain):  # noqa: F811
     # The same write on both sides of the last one: only the id is to differ.
@@ -257,7 +257,7 @@ def test_a_change_to_what_a_repair_says_fails_the_gate(versions, recorded, other
 
 
 def test_a_repair_under_another_domain_fails_the_gate(versions, recorded):  # noqa: F811
-    base, head = (_each_cycle(f"ir.async_create_issue(hass, '{domain}', 'test_one')") for domain in ("sextant", "bermuda"))
+    base, head = (_each_cycle(f"ir.async_create_issue(hass, '{domain}', 'test_one')") for domain in ("pitterpatter", "bermuda"))
     done = versions(base, head)(recorded[0])
     assert done.returncode == 1, done.stdout + done.stderr
 
@@ -271,15 +271,15 @@ def test_a_changed_target_of_a_call_fails_the_gate(versions, recorded):  # noqa:
 
 def test_a_tracker_s_coordinates_read_back_as_a_state_fail_the_gate(versions, recorded):  # noqa: F811
     def publishes(latitude):
-        return _each_cycle(f"""tracker = hass.data["sextant_trackers"]["robin"]
+        return _each_cycle(f"""tracker = hass.data["pitterpatter_trackers"]["robin"]
     tracker._attr_location_name = tracker._attr_in_zones = None
     tracker._attr_latitude, tracker._attr_longitude = {latitude}, 2.0
     tracker.async_write_ha_state()
-    hass.bus.async_fire("sextant_test", {{"state": world.state(hass, tracker.entity_id).state}})""")
+    hass.bus.async_fire("pitterpatter_test", {{"state": world.state(hass, tracker.entity_id).state}})""")
     # The tracker's own line differs either way: it is what the engine makes of the state that is looked at.
-    done = versions(publishes(None), publishes(1.0))(recorded[0], "--allow", "state device_tracker.robin_sextant")
+    done = versions(publishes(None), publishes(1.0))(recorded[0], "--allow", "state device_tracker.robin_pitterpatter")
     assert done.returncode == 1, done.stdout + done.stderr
-    assert sorted(line for line in done.stdout.splitlines() if " x " in line) == ["  60 x + event sextant_test", "  60 x - event sextant_test"]
+    assert sorted(line for line in done.stdout.splitlines() if " x " in line) == ["  60 x + event pitterpatter_test", "  60 x - event pitterpatter_test"]
 
 
 @pytest.mark.parametrize("base, args, why", [
@@ -527,12 +527,12 @@ def test_the_worst_of_two_recordings_counts_and_a_pattern_used_in_either_is_used
     # The second recording ends before the head's late event, so the two disagree.
     short = _rewritten(recorded[0], tmp_path / "short", lambda line: None if (line.get("i") or 0) > 30 else line)
     gate = versions(head=_each_cycle("""hass.states.get('sensor.x')
-    if hass.clock.t > 1_800_000_200: hass.bus.async_fire('sextant_late')"""))
+    if hass.clock.t > 1_800_000_200: hass.bus.async_fire('pitterpatter_late')"""))
     assert gate(short).returncode == 2
     for order in ((recorded[0], short), (short, recorded[0])):
         done = gate(*order)
         assert done.returncode == 1, done.stdout + done.stderr
-        done = gate(*order, "--allow", "event sextant_late", "--allow", "untapped states.get sensor.x")
+        done = gate(*order, "--allow", "event pitterpatter_late", "--allow", "untapped states.get sensor.x")
         assert done.returncode == 0 and "UNUSED" not in done.stdout, done.stdout + done.stderr
 
 
@@ -614,11 +614,11 @@ def test_the_key_of_every_kind_and_what_the_screen_gets_of_it():
     keys = {
         "state sensor.robin_room": ({"k": "state", "e": "sensor.robin_room"}, "state sensor"),
         "entity sensor.robin_room": ({"k": "entity", "op": "add", "e": "sensor.robin_room"}, "entity sensor"),
-        "event sextant_moved": ({"k": "event", "ev": "sextant_moved", "d": {}}, "event sextant_moved"),
+        "event pitterpatter_moved": ({"k": "event", "ev": "pitterpatter_moved", "d": {}}, "event pitterpatter_moved"),
         "call notify.robins_phone": ({"k": "call", "domain": "notify", "service": "robins_phone", "d": {}}, "call notify"),
         "issue dead_robin": ({"k": "issue", "op": "create", "id": "dead_robin"}, "issue"),
-        "signal sextant_update": ({"k": "signal", "n": "sextant_update", "sha": ""}, "signal sextant_update"),
-        "save sextant": ({"k": "save", "key": "sextant", "sha": ""}, "save sextant"),
+        "signal pitterpatter_update": ({"k": "signal", "n": "pitterpatter_update", "sha": ""}, "signal pitterpatter_update"),
+        "save pitterpatter": ({"k": "save", "key": "pitterpatter", "sha": ""}, "save pitterpatter"),
         "miss state person.robin": ({"k": "miss", "n": "state", "a": ["person.robin"]}, "miss state"),
         'miss history person.robin 24.0 ["a","b"]': ({"k": "miss", "n": "history", "a": ["person.robin", 24.0, ["a", "b"]]}, "miss history"),
         "borrowed state person.robin": ({"k": "borrowed", "n": "state", "a": ["person.robin"], "asks": 2}, "borrowed state"),

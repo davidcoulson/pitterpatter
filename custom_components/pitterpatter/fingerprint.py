@@ -1,0 +1,537 @@
+"""Fingerprint positioning with the receivers as free reference points.
+
+Every receiver that advertises (an ESPHome iBeacon, a Shelly) is heard by
+every other receiver, so Bermuda continuously measures a labelled vector of
+ranges at a known position - one per placed receiver, refreshed for free.
+A thing's own vector of ranges can be matched against those reference
+vectors by similarity, and the thing placed at a weighted average of the
+best-matching receivers' positions. Nothing here uses a path-loss model to
+turn a range into geometry: a wall that makes receiver X read a thing
+long makes X read the reference receivers behind that wall long too, and
+the comparison cancels it. That is what ESPresense Companion and
+room-assistant lean on, and it is what a dense receiver layout is good at.
+
+The trilateration keeps its job; this module produces a second opinion
+(a fix and a per-floor confidence) that __init__ fuses with the geometric
+fit according to the ``position_estimator`` tuning. It can also place a
+thing that only ONE receiver hears, where trilateration has nothing.
+
+All functions are pure so the match can run in the executor.
+"""
+
+from __future__ import annotations
+
+import math
+from collections import deque
+from collections.abc import Sequence
+
+import numpy as np
+
+from .const import INVALID_RANGE_M
+from .layout_check import _finite
+
+# A receiver does not hear itself, but a thing standing at a receiver
+# hears it very close: the reference vector gets this self-range.
+SELF_DISTANCE_M = 0.5
+# Reference ranges are medians over this many refreshes: the receivers do
+# not move, so smoothing hard costs nothing and takes Bermuda's per-cycle
+# noise out of the database.
+REF_SAMPLES = 12
+# Pairs not heard within this many seconds are not sampled.
+REF_MAX_AGE_SECS = 60.0
+# Log-ratio at which a single receiver's disagreement costs half the
+# confidence: ln(2) = the reference and the thing differ by a factor 2.
+SCORE_SCALE = math.log(2.0)
+# References scoring worse than this multiple of the best are not averaged
+# in, even inside the k cut - a poor third neighbour would drag the fix.
+# Scores lie close together (the third best is 1.2x the best at the median),
+# so a loose cut hardly ever bites: at 3.0 a proxy 8 m off, at 1.5x the best, held a
+# still collar on the wrong side of a wall all night. Replayed over two days:
+# 1.4 mostly still lets that one in, 1.2 makes put-down things change rooms more.
+NEIGHBOUR_SCORE_RATIO = 1.3
+
+# Auto-gain: each accepted match moves the learned reference gain by
+# ratio ** (LEARN_ALPHA * conf); at one match per thing per cycle, a
+# household of things walks a factor-of-two error off in a few minutes
+# and then hovers, never runs away (clamped).
+LEARN_ALPHA = 0.02
+LEARNED_GAIN_MIN = 0.25
+LEARNED_GAIN_MAX = 4.0
+# Every radio reads differently (a watch weak, a Tile hot): each thing also learns its own
+# multiplier on the shared gain, faster, since it only ever affects that thing.
+THING_LEARN_ALPHA = 0.1
+# A match whose thing/reference range ratio is this far from 1 (a factor of three) says nothing
+# about where the thing is; the fusion weight falls linearly to zero there.
+TRUST_SCALE = math.log(3.0)
+MIN_SHARED_FOR_RATIO = 3   # receivers both vectors need before a ratio is trusted
+
+
+class ReferenceDB:
+    """Rolling per-pair ranges between receivers, from Bermuda's scanner ranging."""
+
+    def __init__(self, samples=REF_SAMPLES):
+        self._samples = {}  # (tx_address, rx_address) -> deque of raw metres
+        # vectors() is asked for by every thing on every cycle, but the samples
+        # only change on ingest(), which runs every FINGERPRINT_REFRESH_SECS.
+        # Recomputing a median per scanner pair each time was ~180,000 medians
+        # a minute for answers that had not changed.
+        self._vectors = None
+        self._maxlen = samples
+        self.stamp = None
+        # Bumped whenever the samples change, so a save can tell whether there is anything new.
+        self.revision = 0
+        # address -> [floor, x, y] where that receiver stood when its samples were taken
+        # (forget_moved), so a proxy moved on the plan invalidates its old ranges, saved or not.
+        self.at = {}
+        self._quiet = {}      # address -> when it was seen moved (ingest skips it for max_age)
+        # Multiplies the configured reference gain (see learn()).
+        self.learned_gain = 1.0
+        # Per-thing multiplier on top of learned_gain (see learn(entity=...)).
+        self.thing_gain = {}
+
+    def gain_for(self, entity=None):
+        """The learned gain for one thing: the shared gain times its own multiplier."""
+        return self.learned_gain * self.thing_gain.get(entity, 1.0)
+
+    def learn(self, ratio, conf=1.0, alpha=LEARN_ALPHA, entity=None):
+        """Fold one match's thing/reference range ratio into the learned gain.
+
+        ``ratio`` > 1 means the thing reads farther than the reference the
+        matcher paired it with, i.e. the references are built too short and
+        the gain should rise. A thing is rarely exactly at a reference, so
+        single ratios scatter either side of the truth; the exponent is
+        small and scaled by the match confidence so only the average moves
+        the gain. Returns the new gain.
+        """
+        if not isinstance(ratio, (int, float)) or isinstance(ratio, bool) or not ratio > 0 or not math.isfinite(ratio):
+            return self.learned_gain
+        weight = max(0.0, min(1.0, float(conf)))
+        self.learned_gain = min(LEARNED_GAIN_MAX, max(LEARNED_GAIN_MIN, self.learned_gain * ratio ** (alpha * weight)))
+        if entity is not None:
+            own = self.thing_gain.get(entity, 1.0) * ratio ** (THING_LEARN_ALPHA * weight)
+            self.thing_gain[entity] = min(LEARNED_GAIN_MAX, max(LEARNED_GAIN_MIN, own))
+        return self.learned_gain
+
+    def ingest(self, ranging, max_age=REF_MAX_AGE_SECS, positions=None, now=None):
+        """Fold one ``async_get_scanner_ranging`` payload into the medians.
+
+        With ``positions`` (``receiver_positions``), only pairs between receivers
+        on the layout are taken, each end is recorded where it stands now (so a
+        later move can be detected, ``forget_moved``), and a receiver moved
+        less than ``max_age`` ago is skipped: Bermuda still holds readings from
+        before the move.
+        """
+        if not isinstance(ranging, dict):
+            return
+        scanners = ranging.get("scanners")
+        if not isinstance(scanners, dict):
+            return
+        if positions is not None and now is not None:
+            self._quiet = {a: t for a, t in self._quiet.items() if now - t < max_age}
+        added = False
+        for tx, heard in scanners.items():
+            if not isinstance(heard, dict):
+                continue
+            for rx, reading in heard.items():
+                if not isinstance(reading, dict):
+                    continue
+                age = reading.get("age")
+                if age is not None and age > max_age:
+                    continue
+                # The raw range: Bermuda's filtered one is biased toward the
+                # minimum, and the median below does the smoothing anyway.
+                d = reading.get("distance_raw")
+                if d is None:
+                    d = reading.get("distance")
+                if not isinstance(d, (int, float)) or isinstance(d, bool) or not math.isfinite(d) or d < INVALID_RANGE_M:
+                    continue
+                key = (str(tx).lower(), str(rx).lower())
+                if positions is not None:
+                    if any(a not in positions or a in self._quiet for a in key):
+                        continue
+                    for a in key:
+                        self.at.setdefault(a, positions[a])
+                dq = self._samples.get(key)
+                if dq is None:
+                    dq = self._samples[key] = deque(maxlen=self._maxlen)
+                dq.append(float(d))
+                added = True
+        self.stamp = ranging.get("stamp")
+        if added:
+            self.revision += 1
+            self._vectors = None
+
+    def vectors(self):
+        """{tx_address: {rx_address: median metres}} for every sampled pair.
+
+        Cached until the next ingest. Callers get the shared dict and must
+        treat it as read-only, which build_references already does.
+        """
+        if self._vectors is None:
+            out = {}
+            for (tx, rx), dq in self._samples.items():
+                if not dq:
+                    continue
+                out.setdefault(tx, {})[rx] = _median(dq)
+            self._vectors = out
+        return self._vectors
+
+    def pairs(self):
+        return sum(1 for dq in self._samples.values() if dq)
+
+    def forget_moved(self, positions, now=None):
+        """Drop the samples of every receiver that is not where they were taken; returns how many.
+
+        A receiver missing from ``positions`` counts as moved: its pairs are no
+        reference while it is off the layout, and the next calibration run
+        (automation.pitterpatter_refresh_proxy_references) samples it again.
+        """
+        gone = {a for a, p in self.at.items() if _moved(p, positions.get(a))}
+        if not gone:
+            return 0
+        drop = [k for k in self._samples if k[0] in gone or k[1] in gone]
+        for k in drop:
+            del self._samples[k]
+        for a in gone:
+            del self.at[a]
+            if now is not None:
+                self._quiet[a] = now
+        self.revision += 1
+        self._vectors = None
+        return len(drop)
+
+    def snapshot_rows(self):
+        """A copy of the samples and positions, cheap enough for the event loop;
+        ``build_snapshot`` turns it into the stored form (in the executor)."""
+        return [(tx, rx, list(dq)) for (tx, rx), dq in self._samples.items() if dq], dict(self.at)
+
+    def restore(self, saved, positions, now=None):
+        """Add the saved pairs this run does not have yet; returns ``(added, dropped)``.
+
+        A pair comes back only when both receivers are on the layout exactly
+        where they stood when it was saved. Any other is dropped, and a receiver
+        seen moved is skipped by ``ingest`` for a while, as in ``forget_moved``.
+        """
+        if not isinstance(saved, dict) or not isinstance(saved.get("pairs"), list):
+            return 0, 0
+        at = saved.get("at") if isinstance(saved.get("at"), dict) else {}
+        added = dropped = 0
+        for row in saved["pairs"]:
+            if not (isinstance(row, list) and len(row) == 3 and isinstance(row[0], str) and isinstance(row[1], str)
+                    and isinstance(row[2], list)):
+                continue
+            key = (row[0].lower(), row[1].lower())
+            if key in self._samples:
+                continue
+            moved = [a for a in key if _moved(at.get(a), positions.get(a))]
+            if moved:
+                dropped += 1
+                if now is not None:
+                    for a in moved:
+                        if a in positions:
+                            self._quiet[a] = now
+                continue
+            values = [float(v) for v in row[2] if _finite(v) and v >= INVALID_RANGE_M][-self._maxlen:]
+            if values:
+                self._samples[key] = deque(values, maxlen=self._maxlen)
+                for a in key:
+                    self.at.setdefault(a, positions[a])
+                added += 1
+        if added:
+            self.revision += 1
+            self._vectors = None
+        return added, dropped
+
+
+def build_snapshot(rows, at, now):
+    """The stored form of ``ReferenceDB.snapshot_rows``: only pairs whose two receivers
+    were on the layout when sampled (nothing else can ever be a reference), to the millimetre."""
+    pairs = [[tx, rx, [round(d, 3) for d in values]] for tx, rx, values in rows if tx in at and rx in at]
+    used = {a for tx, rx, _ in pairs for a in (tx, rx)}
+    return {"saved_at": now, "at": {a: at[a] for a in used}, "pairs": pairs}
+
+
+def _moved(then, now):
+    """True when a receiver's recorded placements are not what the layout has now (or it is gone)."""
+    return now is None or then != now
+
+
+def receiver_positions(layout):
+    """``{address: [[floor, x, y], ...]}``, sorted, for every receiver on the layout with a scanner
+    address: one proxy can be placed on several floors (x and y None while it is not placed)."""
+    out = {}
+    for floor in (layout or {}).get("floor", []) or []:
+        for receiver in floor.get("receivers", []) or []:
+            address = receiver.get("address")
+            if isinstance(address, str) and address:
+                cords = receiver.get("cords") or {}
+                x, y = cords.get("x"), cords.get("y")
+                out.setdefault(address.lower(), []).append(
+                    [str(floor.get("name")), float(x) if _finite(x) else None, float(y) if _finite(y) else None])
+    for spots in out.values():
+        spots.sort(key=lambda p: (p[0], p[1] is None, p[1] or 0.0, p[2] is None, p[2] or 0.0))
+    return out
+
+
+def trust(ratio):
+    """How much a match with this thing/reference range ratio should weigh: 1 at a ratio of 1,
+    falling to 0 at a factor of TRUST_SCALE either way. None (no ratio) is trusted in full."""
+    if not isinstance(ratio, (int, float)) or isinstance(ratio, bool) or not ratio > 0 or not math.isfinite(ratio):
+        return 1.0
+    return max(0.0, 1.0 - abs(math.log(ratio)) / TRUST_SCALE)
+
+
+def _median(values):
+    ordered = sorted(values)
+    n = len(ordered)
+    mid = n // 2
+    return ordered[mid] if n % 2 else 0.5 * (ordered[mid - 1] + ordered[mid])
+
+
+# The receiver references before any gain, kept while the placed receivers and
+# the vectors object (ReferenceDB.vectors(), replaced on ingest) stay the same.
+# "tables": the match's form of them, by the floors' names and the truth marks added (see build_references).
+# Replaced whole, never changed in place: a truth evaluation in a worker reads it while the cycle does.
+_base = {"key": None, "vectors": None, "refs": None, "tables": {}}
+_MAX_TABLES = 64   # one per set of marks in use: a thing's, its class's or everyone's
+
+
+def _base_references(floors, vectors):
+    """The ``_base`` entry of these floors and vectors. Its "refs": per floor (None for one with
+    no scale), each receiver reference as (slug, address, x, y, vector without its self entry, at gain 1).
+
+    Every thing asks for the references every cycle and only the gain and the
+    truth marks differ between them: building this part each time was a
+    quarter of PitterPatter's time on the event loop.
+    """
+    try:
+        key = tuple(
+            (bool(floor.get("scale")), tuple(
+                (r.get("address"), (r.get("cords") or {}).get("x"), (r.get("cords") or {}).get("y"), r.get("correction"), r.get("entity_id"))
+                for r in floor.get("receivers", []) or []))
+            for floor in floors)
+        hash(key)
+    except TypeError:  # a layout value that cannot be a key: build it uncached
+        key = None
+    global _base
+    kept = _base
+    if key is not None and kept["vectors"] is vectors and kept["key"] == key:
+        return kept
+    # Every placed receiver's correction, by address, across all floors: a
+    # reference on the ground floor is ranged by upstairs receivers too.
+    correction_by_address = {}
+    for floor in floors:
+        for receiver in floor.get("receivers", []) or []:
+            address = receiver.get("address")
+            if not isinstance(address, str) or not address:
+                continue
+            corr = receiver.get("correction")
+            correction_by_address[address.lower()] = (
+                float(corr) if isinstance(corr, (int, float)) and not isinstance(corr, bool) and corr > 0 else 1.0
+            )
+    out = []
+    for floor in floors:
+        if not floor.get("scale"):
+            out.append(None)
+            continue
+        refs = []
+        for receiver in floor.get("receivers", []) or []:
+            address = receiver.get("address")
+            cords = receiver.get("cords") or {}
+            if not isinstance(address, str) or not address or not _finite(cords.get("x")) \
+                    or not _finite(cords.get("y")):
+                continue  # unplaced, or a coordinate that is not a number: never a reference
+            address = address.lower()
+            heard = vectors.get(address) or {}
+            vector = {rx: d * correction_by_address[rx] for rx, d in heard.items() if rx in correction_by_address and rx != address}
+            if vector:
+                refs.append((receiver.get("entity_id"), address, float(cords["x"]), float(cords["y"]), vector))
+        out.append(refs)
+    built = {"key": key, "vectors": vectors, "refs": out, "tables": {}}
+    if key is not None:
+        _base = built
+    return built
+
+
+class _Table:
+    """One floor's references as a matrix, a row each and a column per receiver, before any gain.
+
+    ``rows`` are (slug, address, x, y, vector). ``self_entry``: add each row's
+    own SELF_DISTANCE_M, which no gain scales. Never changed once built: the
+    solver threads read it.
+    """
+    __slots__ = ("rows", "cols", "metres", "has", "own")
+
+    def __init__(self, rows, self_entry=True):
+        self.rows, self.cols = rows, {}
+        for _slug, address, _x, _y, vector in rows:
+            for rx in (*vector, address) if self_entry and address else vector:
+                self.cols.setdefault(rx, len(self.cols))
+        self.metres = np.full((len(rows), len(self.cols)), np.inf)   # inf: this receiver never ranged it
+        self.own = np.zeros(self.metres.shape, bool)
+        for i, (_slug, address, _x, _y, vector) in enumerate(rows):
+            for rx, d in vector.items():
+                self.metres[i, self.cols[rx]] = d
+            if self_entry and address:
+                self.metres[i, self.cols[address]] = SELF_DISTANCE_M
+                self.own[i, self.cols[address]] = True
+        self.has = np.isfinite(self.metres)
+
+
+class References(Sequence):
+    """A floor's references at one gain. Indexed, each is a dict: slug, address, x, y and vector."""
+    __slots__ = ("table", "gain")
+
+    def __init__(self, table, gain=1.0):
+        self.table, self.gain = table, gain
+
+    def __len__(self):
+        return len(self.table.rows)
+
+    def __getitem__(self, i):
+        slug, address, x, y, _vector = self.table.rows[i]
+        return {"slug": slug, "address": address, "x": x, "y": y, "vector": self.vector(i)}
+
+    def vector(self, i):
+        """{receiver: metres} of the i-th reference."""
+        _slug, address, _x, _y, ranged = self.table.rows[i]
+        vector = {rx: d * self.gain for rx, d in ranged.items()}
+        if address and address in self.table.cols and self.table.own[i, self.table.cols[address]]:
+            vector[address] = SELF_DISTANCE_M
+        return vector
+
+
+def build_references(layout, vectors, gain=1.0, extra=None):
+    """Per floor, the reference points with their fingerprint vectors (``References``).
+
+    A placed receiver becomes a reference when it carries a scanner address
+    and at least one other placed receiver has ranged it. The vector is
+    keyed by receiving scanner address and holds metres on the same scale
+    the thing's readings use: Bermuda's estimate, times that receiver's
+    calibration correction (exactly what update_receiver_radii applies to a
+    thing's reading from the same receiver), times ``gain`` - the knob for
+    a probe beacon that transmits hotter or cooler than the things do.
+    The receiver's own entry is SELF_DISTANCE_M. ``extra`` adds references
+    that are not receivers (truth marks: a known point with the vector a
+    thing read there, stored in probe scale), scaled by the same gain.
+    """
+    floors = (layout or {}).get("floor") if isinstance(layout, dict) else None
+    if not floors or not isinstance(vectors, dict):
+        return {}
+    base = _base_references(floors, vectors)
+    marks = tuple(extra or ())
+    # The marks by identity: the same dicts come back until a mark or a correction changes.
+    key = (tuple(floor.get("name") for floor in floors), tuple(map(id, marks)))
+    entry = base["tables"].get(key)
+    if entry is None:
+        tables = {}
+        for floor, refs in zip(floors, base["refs"]):
+            if refs is None:
+                continue
+            rows = refs + [(r.get("slug"), None, float(r["x"]), float(r["y"]), r["vector"])
+                           for r in marks if r.get("floor") == floor["name"] and r.get("vector")]
+            if rows:
+                tables[floor["name"]] = _Table(rows)
+        entry = (marks, tables)   # holding the marks keeps their ids unique
+        if len(base["tables"]) >= _MAX_TABLES:
+            base["tables"].clear()
+        base["tables"][key] = entry
+    return {name: References(table, gain) for name, table in entry[1].items()}
+
+
+def thing_vector(layout):
+    """{rx_address: metres} from this cycle's per-receiver readings, all floors."""
+    vector = {}
+    floors = (layout or {}).get("floor") if isinstance(layout, dict) else None
+    for floor in floors or []:
+        for receiver in floor.get("receivers", []) or []:
+            address = receiver.get("address")
+            d = receiver.get("distance")
+            if not isinstance(address, str) or not address:
+                continue
+            if not isinstance(d, (int, float)) or isinstance(d, bool) or not math.isfinite(d) or d < INVALID_RANGE_M:
+                continue
+            vector[address.lower()] = float(d)
+    return vector
+
+
+def _scores(thing, refs, missing_m):
+    """Each reference's weighted RMS log-ratio to ``thing``; lower is closer.
+
+    Over the union of receivers: a receiver hearing only one of the two
+    counts as hearing the other at ``missing_m`` (out of range is
+    information - a receiver hearing the thing at 3 m but not the
+    reference says the reference is far from it). Near receivers weigh
+    more: they carry the geometry, far ones mostly carry the noise. inf
+    when there is nothing to compare.
+    """
+    # Hot path (about 70 floors a cycle): every reference at once.
+    table = refs.table
+    t = np.full(len(table.cols), np.inf)
+    num = den = 0.0
+    for rx, dt in thing.items():
+        if dt is None:
+            continue
+        if (col := table.cols.get(rx)) is not None:
+            t[col] = dt
+            continue
+        w = 1.0 / (1.0 + dt)   # no reference here was ranged by it: the same for all of them
+        if dt < missing_m:
+            num += w * math.log(dt / missing_m) ** 2
+        den += w
+    has_t, has_r = np.isfinite(t), table.has
+    r = np.where(table.own, table.metres, table.metres * refs.gain)
+    w = 1.0 / (1.0 + np.minimum(t, r))   # neither side heard: 0. One side: the other is the nearer.
+    with np.errstate(divide="ignore", invalid="ignore"):
+        e = np.log(np.where(has_t, t, missing_m) / np.where(has_r, r, missing_m))
+        e[(~has_t & (r >= missing_m)) | (~has_r & (t >= missing_m))] = 0.0   # out of range on both sides
+        scores = np.sqrt(((w * e * e).sum(axis=1) + num) / (w.sum(axis=1) + den))
+    return np.where(np.isfinite(scores), scores, np.inf)
+
+
+def match(thing, refs, k=3, missing_m=12.0):
+    """Place a thing vector against one floor's references.
+
+    Returns None when nothing can be compared, else
+    {"x", "y", "conf", "score", "ratio", "shared", "refs": [(slug, score), ...]}
+    where the fix is the mean of the best ``k`` references (those within
+    NEIGHBOUR_SCORE_RATIO of the best), each weighing 1 / (score + 0.05) ** 2.
+    The rest comes from the best reference alone: ``ratio`` is how far the thing
+    reads against it over the ``shared`` receivers, and ``conf`` in (0, 1] falls with
+    its score: 0.5 when the closest reference still disagrees with the
+    thing by a factor of two on average.
+    """
+    if not thing or not refs:
+        return None
+    if not isinstance(refs, References):   # plain dicts, their vectors complete and to scale
+        refs = References(_Table([(r.get("slug"), r.get("address"), r["x"], r["y"], r["vector"]) for r in refs], self_entry=False))
+    scores = _scores(thing, refs, missing_m)
+    order = np.argsort(np.round(scores, 12), kind="stable")   # equals keep their order, whatever the last digits say
+    scored = [(float(scores[i]), int(i)) for i in order[: max(1, int(k))] if scores[i] < np.inf]
+    if not scored:
+        return None
+    best = scored[0][0]
+    rows = refs.table.rows
+    chosen = [(s, rows[i]) for s, i in scored if s <= best * NEIGHBOUR_SCORE_RATIO + 1e-9]
+    wsum = x = y = 0.0
+    for s, (_slug, _address, rx_x, rx_y, _vector) in chosen:
+        w = 1.0 / (s + 0.05) ** 2
+        wsum += w
+        x += w * rx_x
+        y += w * rx_y
+    conf = 1.0 / (1.0 + (best / SCORE_SCALE) ** 2)
+    # Gain evidence: over the receivers that heard BOTH the thing and the
+    # best reference (never the reference's own self entry), the median of
+    # thing / reference. Independent of the score's weighting on purpose.
+    best_address, best_vector = rows[scored[0][1]][1], refs.vector(scored[0][1])
+    logs = [math.log(thing[rx] / best_vector[rx]) for rx in thing if rx != best_address and best_vector.get(rx, 0) > 0]
+    ratio = math.exp(_median(logs)) if len(logs) >= MIN_SHARED_FOR_RATIO else None
+    return {
+        "x": x / wsum,
+        "y": y / wsum,
+        "conf": conf,
+        "score": best,
+        "refs": [(row[0], round(s, 3)) for s, row in chosen],
+        "ratio": ratio,
+        "shared": len(logs),
+    }

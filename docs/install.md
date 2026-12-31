@@ -1,24 +1,24 @@
-[Sextant](../README.md) › Installing Sextant
+[PitterPatter](../README.md) › Installing PitterPatter
 
-# Installing Sextant
+# Installing PitterPatter
 
 ## What you need
 
 - **Home Assistant** 2026.x (developed on 2026.9).
 - **Bermuda** tracking at least one device. For positioning alone upstream
-  Bermuda is enough. For everything Sextant does, install
+  Bermuda is enough. For everything PitterPatter does, install
   [davidcoulson/bermuda](https://github.com/davidcoulson/bermuda) (the
   fork's latest release): it adds the device-management API behind the
   Things and Bermuda pages, proxy-to-proxy ranging for fingerprint fusion
   and calibration (the add-on below), RSSI history for the median estimator, per-scanner RSSI
   offsets so calibration can be written into Bermuda, and Tile tracking
-  across address rotations. Sextant detects what the installed Bermuda
+  across address rotations. PitterPatter detects what the installed Bermuda
   offers and hides what it cannot do.
 - **Three or more Bluetooth proxies per floor** you want positions on:
   ESPHome `bluetooth_proxy` boards or Shelly Plus/Gen2+ devices. More is
   better; a proxy every three to four metres gives room-level accuracy.
 - For calibration (the add-on
-  [Sextant: Calibration](https://github.com/davidcoulson/sextant-calibration),
+  [PitterPatter: Calibration](https://github.com/davidcoulson/pitterpatter-calibration),
   installed separately) and fingerprint fusion, **each ESPHome proxy should
   advertise an iBeacon** so its siblings can range it (Shelly proxies
   already advertise). One block per proxy, same UUID across the fleet,
@@ -43,13 +43,13 @@ same thing step by step, with what to check when a thing lands in the
 wrong room.
 
 1. **Settings → Marketplace → Add from link**. Enter
-   `davidcoulson/sextant`, then install **Sextant** (restart Home Assistant
+   `davidcoulson/pitterpatter`, then install **PitterPatter** (restart Home Assistant
    if it asks). Adding from a link needs a one-time GitHub sign-in. On
    Home Assistant 2026.9 or 2026.10, use HACS → ⋮ → **Custom
    repositories**, add it as an Integration, download it and restart.
-2. **Settings → Devices & Services → Add Integration → Sextant**. Bermuda
+2. **Settings → Devices & Services → Add Integration → PitterPatter**. Bermuda
    must already be set up.
-3. Open **Sextant** in the sidebar. On the **Edit** page add a floor from a
+3. Open **PitterPatter** in the sidebar. On the **Edit** page add a floor from a
    floor-plan image, set its scale by measuring a known distance, place the
    proxies (picked from the list Bermuda reports), draw the rooms, Save.
 4. On **Things**, pick what to track from everything Bermuda hears.
@@ -58,7 +58,11 @@ wrong room.
 The integration's options (⋮ on its card) hold the sidebar toggle and the
 positioning interval (15 s by default, 1 to 300).
 
-### Upgrading from a Sextant without add-ons
+### Coming from Sextant
+
+PitterPatter is the new name of Sextant, and takes a Sextant install over as it is: see [Coming from Sextant](from-sextant.md).
+
+### Upgrading from a PitterPatter without add-ons
 
 Earlier versions did by themselves what [add-ons](../README.md#add-ons) do
 now. To keep what you had, install the ones you used: People (and Apple
@@ -67,19 +71,19 @@ Your settings and history stay. Add-ons need Home Assistant 2026.10 or
 newer, so update it first. **Settings → Repairs** cannot see every case, so
 go by this list: it can miss GPS or Slept In used only for pets, paw tags
 that need Pets, or Toybox cards on a YAML dashboard. If you added the old
-`sextant-cat-board.js` resource in YAML, remove it; Pets Toybox loads its
+`pitterpatter-cat-board.js` resource in YAML, remove it; Pets Toybox loads its
 card itself.
 
 ### Who can see and change what
 
-Every Home Assistant user gets Sextant in the sidebar with two pages,
+Every Home Assistant user gets PitterPatter in the sidebar with two pages,
 **Live** and **Occupancy**: the plan, where every tracked thing and person
 is, and which rooms are occupied. The map card shows the plan and the
 positions on it to anyone who can open the dashboard it is on.
 
 Changing anything needs an administrator. The Edit, Things, Bermuda,
 Proxies and Tuning pages, the add-ons' pages, the pin buttons on Live and
-every `sextant.*` service are for administrators only, and Home Assistant
+every `pitterpatter.*` service are for administrators only, and Home Assistant
 refuses them for anyone else. The one exception is a room's
 [force occupied switch](occupancy.md), an ordinary Home Assistant switch
 that any user can turn on and off. On the Live
@@ -97,17 +101,17 @@ user either way.
 
 ### Upgrading from BPS or BPS-improved
 
-Sextant is a separate integration, so this is a re-install rather than an
+PitterPatter is a separate integration, so this is a re-install rather than an
 update:
 
-1. Install Sextant and add the integration as above. On its first start it
+1. Install PitterPatter and add the integration as above. On its first start it
    copies the old layout, calibration state, position history and map
    images from where BPS kept them. Nothing is deleted.
 2. Remove the old BPS integration entry.
 3. Update automations: `sensor.<device>_bps_zone` is now
-   `sensor.<device>_sextant_room`, `_bps_floor` is `_sextant_floor`,
-   `_bps_nearest_zone` is `_sextant_nearest_room`, and `_bps_sub_zone` is
-   `_sextant_spot`. Services are `sextant.*`.
-4. Dashboards switch to `custom:sextant-map-card` (resource
-   `/sextant/sextant-map-card.js`). The old `custom:bps-map-card` type
+   `sensor.<device>_pitterpatter_room`, `_bps_floor` is `_pitterpatter_floor`,
+   `_bps_nearest_zone` is `_pitterpatter_nearest_room`, and `_bps_sub_zone` is
+   `_pitterpatter_spot`. Services are `pitterpatter.*`.
+4. Dashboards switch to `custom:pitterpatter-map-card` (resource
+   `/pitterpatter/pitterpatter-map-card.js`). The old `custom:bps-map-card` type
    and the `/bps/` path were retired in 3.10.0.

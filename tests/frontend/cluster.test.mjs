@@ -1,7 +1,7 @@
-// Things in one place become one marker (sextant-map.js clusterThings). Run: node --test tests/frontend
+// Things in one place become one marker (pitterpatter-map.js clusterThings). Run: node --test tests/frontend
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clusterThings } from "../../custom_components/sextant/frontend/sextant-map.js";
+import { clusterThings } from "../../custom_components/pitterpatter/frontend/pitterpatter-map.js";
 
 const thing = (ent, x, y) => ({ ent, cords: [x, y] });
 const names = (c) => c.members.map((m) => m.ent);

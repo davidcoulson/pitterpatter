@@ -3,8 +3,8 @@ import pytest
 
 from conftest import make_hass
 
-import sextant
-from sextant import engine_state, hooks
+import pitterpatter
+from pitterpatter import engine_state, hooks
 
 LAYOUT = {"floor": [{"name": name, "scale": 100.0, "receivers": [], "zones": []} for name in ("F", "Up")]}
 
@@ -12,7 +12,7 @@ LAYOUT = {"floor": [{"name": name, "scale": 100.0, "receivers": [], "zones": []}
 @pytest.fixture
 def clock(monkeypatch):
     clock = {"t": 1000.0}
-    monkeypatch.setattr(sextant.time, "time", lambda: clock["t"])
+    monkeypatch.setattr(pitterpatter.time, "time", lambda: clock["t"])
     return clock
 
 
@@ -20,8 +20,8 @@ def _elect(state, incumbent, replay_in=None, **scores):
     """One floor election for "x", each floor solved with the fit it is given: (the answer, the case)."""
     solved = {f: {"fix": (100.0, 100.0), "conf": conf} for f, conf in scores.items()}
     candidates = [{"name": f, "nearest_m": 3.0} for f in scores]
-    case = sextant._FloorCase(state, make_hass(), "x", LAYOUT, candidates, solved, replay_in, incumbent)
-    return sextant._run_steps(sextant.FLOOR_STEPS, case), case
+    case = pitterpatter._FloorCase(state, make_hass(), "x", LAYOUT, candidates, solved, replay_in, incumbent)
+    return pitterpatter._run_steps(pitterpatter.FLOOR_STEPS, case), case
 
 
 def _shut_in(at):
@@ -37,20 +37,20 @@ def _shut_in(at):
 def test_steps_run_in_order_until_one_answers():
     ran = []
     steps = (lambda c: ran.append(1), lambda c: ran.append(2) or (None,), lambda c: ran.append(3))
-    assert sextant._run_steps(steps, None) == (None,)
+    assert pitterpatter._run_steps(steps, None) == (None,)
     assert ran == [1, 2]
 
 
 def test_releasing_a_shut_in_thing_remembers_that_shutting():
     state, shutting = engine_state.EngineState(), ("F", "Kitchen", 100.0)
     state.shut_in["x"] = shutting
-    sextant._release_shut_in(state, "x")
+    pitterpatter._release_shut_in(state, "x")
     assert "x" not in state.shut_in
     assert state.let_out["x"] == shutting
 
 
 def test_the_floor_steps_and_their_order():
-    assert [s.__name__ for s in sextant.FLOOR_STEPS] == [
+    assert [s.__name__ for s in pitterpatter.FLOOR_STEPS] == [
         "_floor_gone", "_floor_dark", "_floor_scores", "_floor_report", "_floor_odds", "_floor_door", "_floor_holds", "_floor_pick",
         "_floor_landed"]
 
@@ -60,12 +60,12 @@ def test_a_dark_floor_freezes_everything_until_the_grace_ends(clock):
     state.last_floor["x"] = "F"
     state.floor_probability["x"] = {"F": 0.9, "Up": 0.1}
     state.behind_since["x"] = ("F", 990.0, 0.2, 999.0)
-    for t in (1000.0, 1000.0 + sextant.FLOOR_DARK_GRACE_S - 1):
+    for t in (1000.0, 1000.0 + pitterpatter.FLOOR_DARK_GRACE_S - 1):
         clock["t"] = t
         assert _elect(state, "F", Up=0.8)[0] == (None,)
         assert state.floor_probability["x"] == {"F": 0.9, "Up": 0.1} and state.last_floor["x"] == "F"
         assert "x" not in state.behind_since, "a blind cycle breaks the lead that lets a thing out"
-    clock["t"] = 1000.0 + sextant.FLOOR_DARK_GRACE_S
+    clock["t"] = 1000.0 + pitterpatter.FLOOR_DARK_GRACE_S
     assert _elect(state, "F", Up=0.8)[0] == ("Up",)
     assert state.last_floor["x"] == "Up" and "x" not in state.floor_dark_cycles
 
@@ -84,10 +84,10 @@ def test_a_renamed_floor_is_not_held_dark(clock):
 
 def test_a_thing_let_out_as_the_door_shut_is_not_held_by_that_door(clock):
     state = _shut_in(at=1000.0)
-    for t in (1005.0, 1015.0, 1030.0, 1005.0 + sextant.DOOR_OUT_LEAD_S - 1):   # another floor starts to lead
+    for t in (1005.0, 1015.0, 1030.0, 1005.0 + pitterpatter.DOOR_OUT_LEAD_S - 1):   # another floor starts to lead
         clock["t"] = t
         assert _elect(state, "F", F=0.4, Up=0.6)[1].shut_in is True
-    clock["t"] = 1005.0 + sextant.DOOR_OUT_LEAD_S
+    clock["t"] = 1005.0 + pitterpatter.DOOR_OUT_LEAD_S
     assert _elect(state, "F", F=0.4, Up=0.6)[1].shut_in is False
     assert "x" not in state.shut_in and state.let_out["x"] == ("F", "Kitchen", 1000.0)
 
@@ -128,7 +128,7 @@ def test_a_clock_set_back_starts_the_lead_again(clock):
 
 
 def test_a_slower_refresh_set_in_the_panel_is_no_gap(clock, monkeypatch):
-    monkeypatch.setattr(sextant, "_interval_override", {"secs": 60.0, "until": 2000.0})
+    monkeypatch.setattr(pitterpatter, "_interval_override", {"secs": 60.0, "until": 2000.0})
     state = _shut_in(at=1000.0)
     for t in (1030, 1090):
         clock["t"] = float(t)
@@ -150,8 +150,8 @@ def test_a_door_hold_leaves_the_companion_and_collar_unasked(clock, monkeypatch)
     def asked(*args):
         raise AssertionError("asked behind a shut door")
 
-    monkeypatch.setattr(sextant, "_companion_holds_floor", asked)
-    monkeypatch.setattr(sextant, "_collar_holds_floor", asked)
+    monkeypatch.setattr(pitterpatter, "_companion_holds_floor", asked)
+    monkeypatch.setattr(pitterpatter, "_collar_holds_floor", asked)
     replay_in = {}
     assert _elect(_shut_in(at=900.0), "F", replay_in, F=0.5, Up=0.4)[0] == ("F",)
     assert replay_in["el"]["door"] is True
@@ -178,8 +178,8 @@ def test_a_new_floor_drops_the_old_floors_spot_and_a_first_one_is_no_arrival(clo
 def test_the_floor_scores_multiply_in_todays_order(clock, monkeypatch):
     # F's numbers give another last digit in any other order or grouping.
     bias, wifi, habit = {"F": 1.3, "Up": 0.7}, {"F": 0.85, "Up": 0.9}, {"F": 0.9, "Up": 1.3}
-    monkeypatch.setattr(sextant, "_floor_bias", lambda layout, floor, fix: bias[floor])
-    monkeypatch.setattr(sextant, "_habit_floor_factors", lambda *_: habit)
+    monkeypatch.setattr(pitterpatter, "_floor_bias", lambda layout, floor, fix: bias[floor])
+    monkeypatch.setattr(pitterpatter, "_habit_floor_factors", lambda *_: habit)
     state = engine_state.EngineState()
     hooks.add(state.hooks, "floor_factors", "test", lambda entity, layout, floors: wifi)
     case = _elect(state, None, F=0.61, Up=0.47)[1]

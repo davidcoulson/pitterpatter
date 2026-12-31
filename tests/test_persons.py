@@ -1,9 +1,9 @@
-"""A person's location from the things they own (sextant.persons)."""
+"""A person's location from the things they own (pitterpatter.persons)."""
 from datetime import datetime, timezone
 
-import sextant  # noqa: F401
-from sextant import persons
-from sextant import sensor as sensor_mod
+import pitterpatter  # noqa: F401
+from pitterpatter import persons
+from pitterpatter import sensor as sensor_mod
 
 NOW = 10_000.0
 
@@ -87,16 +87,16 @@ def test_unheard_or_unplaced_things_do_not_count():
 
 def test_states_give_the_spot_or_the_room_and_say_which_thing():
     s = persons.states(thing("phone", "phone", spot="Couch"))
-    assert s["sextant_person_location"] == ("Couch", {"kind": "spot", "room": "Great Room", "spot": "Couch", "floor": "Ground Floor",
+    assert s["pitterpatter_person_location"] == ("Couch", {"kind": "spot", "room": "Great Room", "spot": "Couch", "floor": "Ground Floor",
                                                        "area_id": None, "floor_id": None, "via": "phone", "considered": []})
     linked = persons.states({**thing("phone", "phone", spot="Couch"), "area": ("great_room", "ground")})
-    assert linked["sextant_person_location"][1]["area_id"] == "great_room"
-    assert linked["sextant_person_location"][1]["floor_id"] == "ground"
-    assert linked["sextant_person_room"] == ("Great Room", {"area_id": "great_room", "via": "phone"})
+    assert linked["pitterpatter_person_location"][1]["area_id"] == "great_room"
+    assert linked["pitterpatter_person_location"][1]["floor_id"] == "ground"
+    assert linked["pitterpatter_person_room"] == ("Great Room", {"area_id": "great_room", "via": "phone"})
     assert persons.considered([thing("phone", "phone", still_for=600, spot="Couch")], NOW) == [
         {"thing": "phone", "where": "Couch", "here_since": datetime.fromtimestamp(NOW - 600, timezone.utc).replace(microsecond=0).isoformat()}]
-    assert s["sextant_person_room"] == ("Great Room", {"area_id": None, "via": "phone"})
-    assert persons.states(None)["sextant_person_location"][0] == "unknown"
+    assert s["pitterpatter_person_room"] == ("Great Room", {"area_id": None, "via": "phone"})
+    assert persons.states(None)["pitterpatter_person_location"][0] == "unknown"
 
 
 def test_person_sensors_are_never_mistaken_for_an_untracked_things():
@@ -139,7 +139,7 @@ def test_arrival_survives_a_restart_with_a_late_history_and_a_wrong_floor_blip(m
     """What happened on 2026-09-19: after a restart the history had not loaded on
     the first cycle, the watch was placed a floor down for a minute, and every
     thing looked freshly arrived - so the watch on its charger won on class."""
-    sextant._engine.arrivals.clear()
+    pitterpatter._engine.arrivals.clear()
     layout = {"floor": [{"name": "Up", "scale": 100.0}, {"name": "Down", "scale": 100.0}]}
     night = 1000.0                       # when the watch really came to rest
     answers = {"ready": False}
@@ -147,24 +147,24 @@ def test_arrival_survives_a_restart_with_a_late_history_and_a_wrong_floor_blip(m
     def history(hass, ent, floor, x, y, now):
         return night if answers["ready"] and floor == "Up" else None
 
-    monkeypatch.setattr(sextant, "_history_arrival", history)
+    monkeypatch.setattr(pitterpatter, "_history_arrival", history)
     at_table = {"floor": "Up", "cords": [500.0, 500.0]}
     downstairs = {"floor": "Down", "cords": [900.0, 400.0]}
     t = 50_000.0
     # First cycle after the restart: history not loaded yet.
-    assert sextant._arrived_at(sextant._engine, None, layout, "watch", at_table, t) == t
+    assert pitterpatter._arrived_at(pitterpatter._engine, None, layout, "watch", at_table, t) == t
     # It loads; the next cycle corrects the provisional answer.
     answers["ready"] = True
-    assert sextant._arrived_at(sextant._engine, None, layout, "watch", at_table, t + 15) == night
+    assert pitterpatter._arrived_at(pitterpatter._engine, None, layout, "watch", at_table, t + 15) == night
     # A wrong-floor blip for a minute: not a move.
     for dt in (30, 45, 60, 75):
-        assert sextant._arrived_at(sextant._engine, None, layout, "watch", downstairs, t + dt) == night
-    assert sextant._arrived_at(sextant._engine, None, layout, "watch", at_table, t + 90) == night
+        assert pitterpatter._arrived_at(pitterpatter._engine, None, layout, "watch", downstairs, t + dt) == night
+    assert pitterpatter._arrived_at(pitterpatter._engine, None, layout, "watch", at_table, t + 90) == night
     # Really carried downstairs (over two minutes): a new arrival, from when it left.
     for dt in (100, 160, 230):
-        got = sextant._arrived_at(sextant._engine, None, layout, "watch", downstairs, t + dt)
+        got = pitterpatter._arrived_at(pitterpatter._engine, None, layout, "watch", downstairs, t + dt)
     assert got == t + 100
-    sextant._engine.arrivals.clear()
+    pitterpatter._engine.arrivals.clear()
 
 
 def test_a_thing_on_its_charger_does_not_speak_for_its_owner():
@@ -210,7 +210,7 @@ def test_what_counts_as_on_the_charger():
 
 
 def test_a_long_silence_ends_the_stay_but_a_restart_does_not():
-    from sextant import history
+    from pitterpatter import history
     assert persons.GAP_DROPOUT == history.GAP_DROPOUT
     here = ("Ground", 1.0, 1.0)
     # Here at 0..600 s, unheard for an hour, back in the same place from 4200 s.
@@ -244,12 +244,12 @@ def test_a_person_who_owns_only_pet_tags_is_a_pet_and_gets_a_pets_device():
 
 def test_a_thing_beyond_every_room_reads_outside():
     best = {"ent": "primrose", "zone": "Kitchen", "floor": "Ground Floor", "outside": True}
-    state, attrs = persons.states(best)["sextant_person_location"]
+    state, attrs = persons.states(best)["pitterpatter_person_location"]
     assert state == "Outside" and attrs["kind"] == "outside" and attrs["via"] == "primrose"
 
 
 def test_keep_since_holds_the_persons_time_across_a_device_handover():
-    from sextant.persons import keep_since
+    from pitterpatter.persons import keep_since
     prev = {"floor": "Up", "room": "Office", "spot": "Desk", "since": 100.0, "spot_since": 200.0}
     # The phone takes over from the watch: same room and spot, the phone's own times are later.
     a = keep_since(prev, {"floor": "Up", "room": "Office", "spot": "Desk", "since": 900.0, "spot_since": 950.0})
@@ -289,7 +289,7 @@ def test_has_exit_finds_the_rooms_outside_door():
     # Held outside: the location reads Outside, out since the last sighting.
     out = persons.fuse(None, [], "quiet", {"ent": "phone", "zone": "Laundry Room", "floor": "Ground", "outside": True, "since": 100.0},
                        None, [])
-    state, attrs = out["sextant_person_location"]
+    state, attrs = out["pitterpatter_person_location"]
     assert state == "Outside" and attrs["kind"] == "outside" and attrs["since"] == 100.0 and attrs["source"] == "held"
 
 
@@ -311,11 +311,11 @@ def test_the_last_charge_is_read_from_the_sensors_history():
 def test_a_dog_unheard_with_her_collar_at_home_is_outside():
     gps = {"zone": "home", "latitude": 1.0, "longitude": 2.0, "gps_accuracy": 5, "tracker": "device_tracker.collar"}
     out = persons.fuse(None, [], "away", None, gps, [], dog=True)
-    assert out["sextant_person_location"][0] == "Outside" and out["sextant_person_location"][1]["kind"] == "outside"
-    assert out["sextant_person_room"][0] == "Outside"
-    assert persons.fuse(None, [], "away", None, gps, [])["sextant_person_location"][0] == "home"      # a cat or a person
+    assert out["pitterpatter_person_location"][0] == "Outside" and out["pitterpatter_person_location"][1]["kind"] == "outside"
+    assert out["pitterpatter_person_room"][0] == "Outside"
+    assert persons.fuse(None, [], "away", None, gps, [])["pitterpatter_person_location"][0] == "home"      # a cat or a person
     away = {**gps, "zone": "not_home"}
-    assert persons.fuse(None, [], "away", None, away, [], dog=True)["sextant_person_location"][0] == "away"
+    assert persons.fuse(None, [], "away", None, away, [], dog=True)["pitterpatter_person_location"][0] == "away"
 
 
 def test_an_outside_door_with_a_sensor_must_have_opened_for_a_quiet_person_to_have_gone_out():
@@ -413,12 +413,12 @@ def test_a_phone_beside_a_worn_watch_speaks_until_they_part():
     # The watch the phone is beside is named, and published beside via; a watch speaking alone names nobody.
     both = persons.pick([phone, other, watch], NOW + 80, 120, together_m=5.0, together=seen)
     assert both["with"] == "watch"
-    assert persons.states(both)["sextant_person_room"][1]["with"] == "watch"
+    assert persons.states(both)["pitterpatter_person_room"][1]["with"] == "watch"
     # A held place names no watch, and a pair time ahead of now (the clock set back) does not outrank the watch beside it.
-    assert "with" not in persons.fuse(None, [], "quiet", both, None, [])["sextant_person_room"][1]
-    assert persons.fuse(both, [], "here", None, None, [])["sextant_person_room"][1]["with"] == "watch"
+    assert "with" not in persons.fuse(None, [], "quiet", both, None, [])["pitterpatter_person_room"][1]
+    assert persons.fuse(both, [], "here", None, None, [])["pitterpatter_person_room"][1]["with"] == "watch"
     assert persons.pick([phone, other, watch], NOW + 80, 120, together_m=5.0, together={**seen, ("other", "phone"): NOW + 1000})["with"] == "watch"
-    assert "with" not in persons.states(persons.pick([watch], NOW + 80, 120, together_m=5.0, together=seen))["sextant_person_location"][1]
+    assert "with" not in persons.states(persons.pick([watch], NOW + 80, 120, together_m=5.0, together=seen))["pitterpatter_person_location"][1]
     # With no wait the watch speaks the cycle they part.
     assert persons.pick([phone, watch], NOW, 120, together_m=5.0, together=seen)["ent"] == "phone"
     assert persons.pick([phone, far], NOW + 1, 120, together_m=5.0, together=seen)["ent"] == "watch"

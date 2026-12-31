@@ -1,8 +1,8 @@
 """Where a thing usually is, by hour (habits.py), and its pull on a close room switch."""
-import sextant  # noqa: F401
+import pitterpatter  # noqa: F401
 from datetime import datetime, timezone
 
-from sextant import habits
+from pitterpatter import habits
 
 MON_7AM = datetime(2026, 11, 16, 7, 0, tzinfo=timezone.utc).timestamp()   # a Monday
 SAT_7AM = datetime(2026, 11, 21, 7, 0, tzinfo=timezone.utc).timestamp()
@@ -103,7 +103,7 @@ def test_a_pause_covers_its_things_and_classes_until_it_ends():
 def test_the_floor_prior_skips_charging_things_unworn_watches_and_pauses(monkeypatch):
     import types
     import apple_addon
-    core = sextant
+    core = pitterpatter
     s = habits.new_store()
     now = __import__("time").time()
     for ent in ("ph", "w"):
@@ -183,7 +183,7 @@ def test_usual_names_the_top_floor_room_and_spot_with_shares():
 
 
 def test_usual_attributes_for_the_sensors_and_none_while_paused(monkeypatch):
-    core = sextant
+    core = pitterpatter
     now = __import__("time").time()
     s = {"meg": {habits.slot_of(now): {"at": now, "z": {"Second|Bed": 3000.0, "Ground|Kitchen": 600.0},
                                         "s": {habits.spot_key("Second|Bed", "Pillow"): 1800.0}}}}

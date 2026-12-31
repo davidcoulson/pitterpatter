@@ -1,6 +1,6 @@
-"""What the core keeps of calibration (sextant.calibration): a Bermuda dump or the fork's ranging table is
+"""What the core keeps of calibration (pitterpatter.calibration): a Bermuda dump or the fork's ranging table is
 ingested, scanners are matched to placed proxies, and factors are written to the layout and reset again.
-The runs and the solve are Sextant: Calibration's (addons/sextant_calibration/tests).
+The runs and the solve are PitterPatter: Calibration's (addons/pitterpatter_calibration/tests).
 
 The synthetic house has five proxies on a 10 m square; every proxy hears every other's beacon in every dump.
 """
@@ -11,9 +11,9 @@ import types
 
 import pytest
 
-import sextant  # noqa: F401
-from sextant import calibration as cal_mod
-from sextant import storage as st
+import pitterpatter  # noqa: F401
+from pitterpatter import calibration as cal_mod
+from pitterpatter import storage as st
 
 from conftest import make_hass
 
@@ -33,7 +33,7 @@ def _layout():
 
 def _hass(tmp_path):
     hass = make_hass(tmp_path)
-    hass.data["sextant"] = {}
+    hass.data["pitterpatter"] = {}
     hass.states = types.SimpleNamespace(async_all=lambda domain=None: [])
     run(st.save_layout(hass, _layout()))
     return hass

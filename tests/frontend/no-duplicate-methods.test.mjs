@@ -1,16 +1,16 @@
 // A class with the same method twice keeps only the last one, silently. That
-// cost a day: sextant-devices had two updated(), so the one that opens a
+// cost a day: pitterpatter-devices had two updated(), so the one that opens a
 // thing's dialog from the Live page had never run once.
 import { test } from "node:test";
 import assert from "node:assert";
 import { readdirSync, readFileSync } from "node:fs";
 
-const DIR = new URL("../../custom_components/sextant/frontend/", import.meta.url);
+const DIR = new URL("../../custom_components/pitterpatter/frontend/", import.meta.url);
 const KEYWORDS = new Set(["if", "for", "while", "return", "switch", "catch", "function"]);
 
 test("no class defines the same method twice", () => {
   const offenders = [];
-  for (const file of readdirSync(DIR).filter((f) => f.startsWith("sextant-") && f.endsWith(".js"))) {
+  for (const file of readdirSync(DIR).filter((f) => f.startsWith("pitterpatter-") && f.endsWith(".js"))) {
     let cls = null;
     let seen = new Map();
     readFileSync(new URL(file, DIR), "utf8").split("\n").forEach((line, i) => {

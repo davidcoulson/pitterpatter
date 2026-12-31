@@ -5,7 +5,7 @@ import json
 import string
 from pathlib import Path
 
-ROOT = Path(__file__).parent.parent / "custom_components" / "sextant"
+ROOT = Path(__file__).parent.parent / "custom_components" / "pitterpatter"
 
 
 def _raises():

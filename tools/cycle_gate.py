@@ -43,7 +43,7 @@ A line's key is its kind, a space, and what it is about:
     untapped <what was asked> <its arguments that are text>
     absent <tick or push>    (one of the recording that this side's code does not have)
 A pattern is a whole key, where * stands for any text; its kind is written out. No pattern excuses an engine error or an `unknown`.
-    --allow "state sensor.robin_old"    --allow "miss entries.addon sextant_new"
+    --allow "state sensor.robin_old"    --allow "miss entries.addon pitterpatter_new"
 A pattern that excused nothing in any of the recordings fails: take it out of the command.
 
 The outputs hold where real people were. The screen gets each differing line's tick, kind and entity domain or reader;

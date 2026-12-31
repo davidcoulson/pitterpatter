@@ -1,20 +1,20 @@
-// The element an add-on's templates are drawn in (sextant-addon-box.js): what throws while Lit draws it stays inside.
+// The element an add-on's templates are drawn in (pitterpatter-addon-box.js): what throws while Lit draws it stays inside.
 // Run: node --test tests/frontend/*.test.mjs
 import { elements, Node } from "./fixtures/fake-dom.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const FRONTEND = "../../custom_components/sextant/frontend/";
+const FRONTEND = "../../custom_components/pitterpatter/frontend/";
 const lit = await import(`${FRONTEND}lit.js`);
-const { builtin, slot, drawn } = await import(`${FRONTEND}sextant-addons.js`);
-await import(`${FRONTEND}sextant-addon-box.js`);
+const { builtin, slot, drawn } = await import(`${FRONTEND}pitterpatter-addons.js`);
+await import(`${FRONTEND}pitterpatter-addon-box.js`);
 
 const warnings = [];
 console.warn = (...a) => warnings.push(a.join(" "));
 
 const boom = lit.directive(class extends lit.Directive { render() { throw new Error("while drawn"); } });
 const registration = { id: "mine", render() {} };
-const box = () => new (elements.get("sextant-addon-box"))();
+const box = () => new (elements.get("pitterpatter-addon-box"))();
 const give = (el, value) => { el.draw = { registration, what: "render", value }; };
 
 test("what throws while Lit draws it is caught and reported once, and the next good answer is drawn", () => {
@@ -43,7 +43,7 @@ test("good answers are drawn into the same nodes, so focus and what was typed st
 
 test("only an add-on's object goes in a box: text, nothing and a built-in's go in as they are", () => {
   builtin("roomOptions", { id: "core", render() {} });
-  globalThis.sextantAddons = { interface: 1, pictures: [], roomOptions: [{ id: "added", render() {} }] };
+  globalThis.pitterpatterAddons = { interface: 1, pictures: [], roomOptions: [{ id: "added", render() {} }] };
   const [core, added] = slot("roomOptions");
   const template = lit.html`x`;
   assert.equal(drawn(core, "render", template), template);

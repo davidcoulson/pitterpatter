@@ -1,21 +1,21 @@
-![Sextant](img/logo.png)
+![PitterPatter](img/logo.png)
 
-# Sextant
+# PitterPatter
 
 **Know which room every person, pet and phone is in, live on your own floor plan, in Home Assistant.**
 
-Sextant listens to the Bluetooth devices around your house (phones,
+PitterPatter listens to the Bluetooth devices around your house (phones,
 watches, pet collar tags, key finders) through the small Bluetooth
 proxies you may already have, and places each one on a map of your
 home. Your automations then know who is in which room, and even on which
 spot: the sofa, the bed, the dog basket.
 
-[![Open your Home Assistant instance and show Sextant in the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=davidcoulson&repository=sextant&category=Integration)
+[![Open your Home Assistant instance and show PitterPatter in the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=davidcoulson&repository=pitterpatter&category=Integration)
 
 <!-- SCREENSHOT TO REPLACE: hero image. See "Shot list" in the PR description.
      A cropped Live page: one floor, a few people and pets, one pet's card open,
      with fewer overlapping labels than the current image. -->
-![The Live page: the floor plan with everyone and everything on it, a list grouped by person with pets on their own, and the dog's card open showing its room, spot and the last few hours](img/screenshots/sextant-live.png)
+![The Live page: the floor plan with everyone and everything on it, a list grouped by person with pets on their own, and the dog's card open showing its room, spot and the last few hours](img/screenshots/pitterpatter-live.png)
 
 ## What you can do with it
 
@@ -52,16 +52,16 @@ spot: the sofa, the bed, the dog basket.
 2. **[Bermuda](https://github.com/agittins/bermuda) turns that into
    distances.** It is a Home Assistant integration that works out how far
    each thing is from each proxy.
-3. **Sextant puts it on your floor plan.** It turns those distances into a
+3. **PitterPatter puts it on your floor plan.** It turns those distances into a
    position on the map, then decides the floor, the room and the spot, and
    keeps the answer steady so a watch on the line between two rooms
    doesn't flip back and forth.
 
 It doesn't have to rely on Bluetooth alone. Add the motion sensors,
 mmWave presence sensors, door contacts and TVs you already have to a room
-and Sextant counts them too, so a guest without a phone still lights up
+and PitterPatter counts them too, so a guest without a phone still lights up
 the room. (The mmWave sensors need the add-on
-[Sextant: Radar](#add-ons).)
+[PitterPatter: Radar](#add-ons).)
 
 ![A sketch plan of an invented single-floor house with seven rooms. Bluetooth proxies sit in most rooms, motion sensors in the Kitchen, Lounge, Study and Bedroom, a tracking mmWave radar and a presence sensor on the Study wall, a door contact on the Bedroom door, and a TV in the Kitchen whose power draw is used as a sensor. Sam is in the Study, Robin in the Bedroom and Pepper the cat in the Lounge.](docs/images/occupancy-house.svg)
 
@@ -87,14 +87,14 @@ calibration, and why some features want
 
 ## Get started
 
-1. Install **Sextant** from the Marketplace with the button above, or
-   **Settings → Marketplace → Add from link** and `davidcoulson/sextant`.
-2. Go to **Settings → Devices & Services → Add Integration → Sextant**.
-3. Open **Sextant** in the sidebar. Upload your floor plan, draw your
+1. Install **PitterPatter** from the Marketplace with the button above, or
+   **Settings → Marketplace → Add from link** and `davidcoulson/pitterpatter`.
+2. Go to **Settings → Devices & Services → Add Integration → PitterPatter**.
+3. Open **PitterPatter** in the sidebar. Upload your floor plan, draw your
    rooms and mark where the proxies are.
 4. Pick what to track. It shows up on the map a few seconds later.
 
-There's no YAML for Sextant itself: everything is set up on its own page
+There's no YAML for PitterPatter itself: everything is set up on its own page
 in Home Assistant. Plan on an afternoon for a whole house; most of it is
 drawing rooms. [Getting started](docs/getting-started.md) walks through
 every step and ends with a first automation.
@@ -103,9 +103,9 @@ On Home Assistant 2026.9 or 2026.10, install it through HACS →
 **Custom repositories** instead, as an Integration
 ([details](docs/install.md#installation)).
 
-## A tour of the Sextant page
+## A tour of the PitterPatter page
 
-Sextant adds its own page to the Home Assistant sidebar, in your theme
+PitterPatter adds its own page to the Home Assistant sidebar, in your theme
 and units:
 
 - **[Live](docs/live.md)**: everything on the plan, with each thing's room,
@@ -125,41 +125,41 @@ and units:
 A few more things it does:
 
 - **People, not just phones.** Give each phone, watch or tag an owner and
-  Sextant places the person by whichever of their things is with them.
+  PitterPatter places the person by whichever of their things is with them.
 - **Steady answers.** Someone asleep on the sofa stays "on the sofa".
 - **Teach it.** If something shows up in the wrong place, click where it
-  really is and Sextant works out better settings for your house.
+  really is and PitterPatter works out better settings for your house.
 
 ## How it compares
 
 Other Home Assistant projects do part of this. Bermuda and ESPresense
 track Bluetooth devices; Magic Areas and Area Occupancy Detection turn
-sensors into room occupancy. Sextant does both, on a floor plan, and
+sensors into room occupancy. PitterPatter does both, on a floor plan, and
 leaves what to do about it to your automations. It works alongside them:
 it needs Bermuda to hear the devices, and its room sensors can feed Magic
 Areas or Area Occupancy Detection.
 
-Sextant began as a fork of [BPS](https://github.com/Hogster/BPS) and can
+PitterPatter began as a fork of [BPS](https://github.com/Hogster/BPS) and can
 [take over a BPS setup](docs/install.md#upgrading-from-bps-or-bps-improved).
-[Where Sextant fits](docs/compared.md#next-to-other-room-presence-projects)
+[Where PitterPatter fits](docs/compared.md#next-to-other-room-presence-projects)
 has the full side-by-side table.
 
 ## Add-ons
 
-Sextant works on its own. Nine add-ons add the rest, each its own
+PitterPatter works on its own. Nine add-ons add the rest, each its own
 integration from its own repository.
 
 | Add-on | What it adds |
 |---|---|
-| [Sextant: People](https://github.com/davidcoulson/sextant-people) | Events when people come, leave and change rooms, GPS for someone the house has lost, and a Slept In sensor |
-| [Sextant: Apple Devices](https://github.com/davidcoulson/sextant-people-apple) | Whether an Apple Watch is worn and an iPhone, iPad or Mac is in use, so the right device speaks for its owner (needs Sextant: People) |
-| [Sextant: Pets](https://github.com/davidcoulson/sextant-pets) | Rules for cats and dogs (outdoors, shut doors) and activity points from motion collars |
-| [Sextant: Pets Toybox](https://github.com/davidcoulson/sextant-pets-toybox) | A cat board card, and holiday and away pictures |
-| [Sextant: Vacuums](https://github.com/davidcoulson/sextant-vacuums) | Roborock vacuums and Ecovacs Deebots on the plan |
-| [Sextant: Radar](https://github.com/davidcoulson/sextant-radar) | mmWave presence sensors on the plan, and a count of people no tracked thing accounts for |
-| [Sextant: Wi-Fi](https://github.com/davidcoulson/sextant-wifi) | With UniFi: a phone on the home Wi-Fi keeps its owner home, a floor hint, and a signal map |
-| [Sextant: Calibration](https://github.com/davidcoulson/sextant-calibration) | Measures how far each proxy reads long or short, and corrects it |
-| [Sextant: Lab](https://github.com/davidcoulson/sextant-lab) | How steady and accurate positions are, what another setting would do, and where one more proxy would help |
+| [PitterPatter: People](https://github.com/davidcoulson/pitterpatter-people) | Events when people come, leave and change rooms, GPS for someone the house has lost, and a Slept In sensor |
+| [PitterPatter: Apple Devices](https://github.com/davidcoulson/pitterpatter-people-apple) | Whether an Apple Watch is worn and an iPhone, iPad or Mac is in use, so the right device speaks for its owner (needs PitterPatter: People) |
+| [PitterPatter: Pets](https://github.com/davidcoulson/pitterpatter-pets) | Rules for cats and dogs (outdoors, shut doors) and activity points from motion collars |
+| [PitterPatter: Pets Toybox](https://github.com/davidcoulson/pitterpatter-pets-toybox) | A cat board card, and holiday and away pictures |
+| [PitterPatter: Vacuums](https://github.com/davidcoulson/pitterpatter-vacuums) | Roborock vacuums and Ecovacs Deebots on the plan |
+| [PitterPatter: Radar](https://github.com/davidcoulson/pitterpatter-radar) | mmWave presence sensors on the plan, and a count of people no tracked thing accounts for |
+| [PitterPatter: Wi-Fi](https://github.com/davidcoulson/pitterpatter-wifi) | With UniFi: a phone on the home Wi-Fi keeps its owner home, a floor hint, and a signal map |
+| [PitterPatter: Calibration](https://github.com/davidcoulson/pitterpatter-calibration) | Measures how far each proxy reads long or short, and corrects it |
+| [PitterPatter: Lab](https://github.com/davidcoulson/pitterpatter-lab) | How steady and accurate positions are, what another setting would do, and where one more proxy would help |
 
 To install one, add its repository in the Marketplace as a custom repository
 of the type Integration and download it, restart Home Assistant, then add it
@@ -170,14 +170,14 @@ or newer.
 
 | Start | Set up | Improve | Automate |
 |---|---|---|---|
-| [Getting started](docs/getting-started.md) · [Installing](docs/install.md) · [Hardware](docs/hardware.md) | [Edit](docs/edit.md) · [Things](docs/things.md) · [Bermuda](docs/bermuda.md) · [Proxies](docs/proxies.md) | [Live](docs/live.md) · [Calibration](https://github.com/davidcoulson/sextant-calibration) · [Tuning](docs/tuning.md) · [Lab](https://github.com/davidcoulson/sextant-lab) · [How positioning works](docs/positioning.md) | [Recipes](docs/recipes.md) · [How occupancy works](docs/occupancy.md) · [Sensors, card and services](docs/automation.md) · [Voice](docs/voice.md) |
+| [Getting started](docs/getting-started.md) · [Installing](docs/install.md) · [Hardware](docs/hardware.md) | [Edit](docs/edit.md) · [Things](docs/things.md) · [Bermuda](docs/bermuda.md) · [Proxies](docs/proxies.md) | [Live](docs/live.md) · [Calibration](https://github.com/davidcoulson/pitterpatter-calibration) · [Tuning](docs/tuning.md) · [Lab](https://github.com/davidcoulson/pitterpatter-lab) · [How positioning works](docs/positioning.md) | [Recipes](docs/recipes.md) · [How occupancy works](docs/occupancy.md) · [Sensors, card and services](docs/automation.md) · [Voice](docs/voice.md) |
 
-Also [Where Sextant fits](docs/compared.md) and
+Also [Where PitterPatter fits](docs/compared.md) and
 [Data and development](docs/development.md).
 
 ## Built with AI, tested in a real house
 
-Sextant was written with [Claude](https://claude.ai) as a coding partner.
+PitterPatter was written with [Claude](https://claude.ai) as a coding partner.
 Claude wrote most of the code, tests and docs; the author sets the
 direction and decides what ships. Every change runs in the author's home
 first: more than 100 Bluetooth proxies, 21 rooms on three floors, mmWave
@@ -187,7 +187,7 @@ them, so issues and pull requests are welcome.
 
 ## Credits
 
-Sextant began as a fork of [Hogster/BPS](https://github.com/Hogster/BPS)
+PitterPatter began as a fork of [Hogster/BPS](https://github.com/Hogster/BPS)
 via [maxi1134/BPS-improved](https://github.com/maxi1134/BPS-improved).
 Thanks to [@Hogster](https://github.com/Hogster) and
 [@maxi1134](https://github.com/maxi1134) for the original integration, to

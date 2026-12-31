@@ -1,4 +1,4 @@
-"""The recording files (sextant/cycle_log.py): the encoding, the scrubber, the writer and the reader."""
+"""The recording files (pitterpatter/cycle_log.py): the encoding, the scrubber, the writer and the reader."""
 import functools
 import gzip
 import importlib.util
@@ -17,8 +17,8 @@ from pathlib import Path
 
 import pytest
 
-import sextant  # noqa: F401 - its import registers the readers
-from sextant import bermuda_source, const, cycle_log, world
+import pitterpatter  # noqa: F401 - its import registers the readers
+from pitterpatter import bermuda_source, const, cycle_log, world
 
 import test_bermuda_source as fake_bermuda
 
@@ -258,13 +258,13 @@ _DASHED = f"{_OTHER_ID[:8]}-{_OTHER_ID[8:12]}-{_OTHER_ID[12:16]}-{_OTHER_ID[16:2
 def test_a_beacon_id_that_a_thing_is_named_after_is_learned_though_its_id_is_another(tmp_path, name, value, form):
     """A tag whose iBeacon numbers were changed keeps the slug and the name it got from the old ones."""
     rec = recording(tmp_path)
-    rec.read(1, "state", (f"sensor.{_BEACON}_sextant_room",), {"s": "Kitchen"})   # queued before anything is known
+    rec.read(1, "state", (f"sensor.{_BEACON}_pitterpatter_room",), {"s": "Kitchen"})   # queued before anything is known
     rec.read(1, name, (), value(form))
     rec.read(1, "state", (f"device_tracker.{_BEACON}_bermuda_tracker",), {"s": "home", "a": {"uuid": _DASHED}})
     rec.flush()
     assert_absent(tmp_path, _OTHER_ID)
     reads = [line["a"]["__t"][0] for line in lines(tmp_path) if line["n"] == "state"]
-    stand_in = re.fullmatch(r"sensor\.(h_[0-9a-f]{16})_sextant_room", reads[0])[1]
+    stand_in = re.fullmatch(r"sensor\.(h_[0-9a-f]{16})_pitterpatter_room", reads[0])[1]
     assert reads[1] == f"device_tracker.{stand_in}_bermuda_tracker", "whole, and the same everywhere"
 
 
@@ -866,12 +866,12 @@ def test_the_reader_gives_the_layout_of_a_tick_and_what_was_published(tmp_path):
     rec.layout(2, {"floor": [1]})
     rec.layout(5, {"floor": [2]})
     rec.published({"t": _START, "e": "sensor.socks", "s": "Kitchen", "a": {"xy": (1, 2)}})
-    rec.published({"t": _START, "ev": "sextant_moved", "d": {"to": "Office"}})
+    rec.published({"t": _START, "ev": "pitterpatter_moved", "d": {"to": "Office"}})
     rec.flush()
     r = reader(tmp_path)
     assert [r.layout_at(i) for i in (5, 1, 2, 4, 9)] == [{"floor": [2]}, None, {"floor": [1]}, {"floor": [1]}, {"floor": [2]}]
     assert list(r.published()) == [{"k": "pub", "t": _START, "e": "sensor.socks", "s": "Kitchen", "a": {"xy": (1, 2)}},
-                                   {"k": "pub", "t": _START, "ev": "sextant_moved", "d": {"to": "Office"}}]
+                                   {"k": "pub", "t": _START, "ev": "pitterpatter_moved", "d": {"to": "Office"}}]
 
 
 def test_a_segment_cut_short_gives_what_came_before_the_cut(tmp_path, format_1):
@@ -1127,7 +1127,7 @@ def fill(rec):
     rec.layout(1, {"floor": [1]})
     rec.read(1, "state", ("sensor.x",), {"s": "on"})
     rec.read(1, "zones", (), cycle_log.Ready(big))
-    rec.published({"t": _START, "ev": "sextant_moved", "d": {"to": "Office"}})
+    rec.published({"t": _START, "ev": "pitterpatter_moved", "d": {"to": "Office"}})
     rec.flush()
     rec.push(2, "exit_door", ("lock.front",), _START + 1, 1.0)
     rec.read(2, "state", ("sensor.x",), {"s": "on"})
@@ -1142,7 +1142,7 @@ def assert_filled(r):
     big = {"phone|a": {"distance": 1.5, "age": None, "hist": [-70, -71]}, "tag|b": {"distance": None, "age": 2.0}}
     assert seen == [("tick", 1, {"s": "on"}, big), ("push", 2, {"s": "on"}, big), ("tick", 3, {"s": "off"}, big)]
     assert r.misses == {} and r.layout_at(3) == {"floor": [1]}
-    assert list(r.published()) == [{"k": "pub", "t": _START, "ev": "sextant_moved", "d": {"to": "Office"}}]
+    assert list(r.published()) == [{"k": "pub", "t": _START, "ev": "pitterpatter_moved", "d": {"to": "Office"}}]
 
 
 @needs_zstd

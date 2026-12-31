@@ -1,7 +1,7 @@
-// The room setup wizard's suggestions (sextant-room-setup.js). Run: node --test tests/frontend
+// The room setup wizard's suggestions (pitterpatter-room-setup.js). Run: node --test tests/frontend
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ROOM_STEPS, areaEntities, suggestions, picked, toggled } from "../../custom_components/sextant/frontend/sextant-room-setup.js";
+import { ROOM_STEPS, areaEntities, suggestions, picked, toggled } from "../../custom_components/pitterpatter/frontend/pitterpatter-room-setup.js";
 
 const st = (entity_id, device_class, friendly_name) => ({ entity_id, attributes: { device_class, friendly_name } });
 const hass = {
@@ -11,7 +11,7 @@ const hass = {
     "media_player.den_tv": { entity_id: "media_player.den_tv", area_id: "den" },
     "sensor.den_lux": { entity_id: "sensor.den_lux", area_id: "den" },
     "binary_sensor.den_door": { entity_id: "binary_sensor.den_door", area_id: "den" },
-    "binary_sensor.den_sextant_occupancy": { entity_id: "binary_sensor.den_sextant_occupancy", area_id: "den" },
+    "binary_sensor.den_pitterpatter_occupancy": { entity_id: "binary_sensor.den_pitterpatter_occupancy", area_id: "den" },
     "binary_sensor.hall_motion": { entity_id: "binary_sensor.hall_motion", area_id: "hall" },
     "input_select.den_mode": { entity_id: "input_select.den_mode", area_id: "den", hidden: true },
   },
@@ -20,13 +20,13 @@ const hass = {
     "media_player.den_tv": st("media_player.den_tv", undefined, "Den TV"),
     "sensor.den_lux": st("sensor.den_lux", "illuminance"),
     "binary_sensor.den_door": st("binary_sensor.den_door", "door"),
-    "binary_sensor.den_sextant_occupancy": st("binary_sensor.den_sextant_occupancy", "occupancy"),
+    "binary_sensor.den_pitterpatter_occupancy": st("binary_sensor.den_pitterpatter_occupancy", "occupancy"),
     "binary_sensor.hall_motion": st("binary_sensor.hall_motion", "motion"),
     "input_select.den_mode": st("input_select.den_mode"),
   },
 };
 
-test("the area's own entities, by entity or device, without Sextant's or hidden ones", () => {
+test("the area's own entities, by entity or device, without PitterPatter's or hidden ones", () => {
   const ids = areaEntities(hass, "den").map((s) => s.entity_id).sort();
   assert.deepEqual(ids, ["binary_sensor.den_door", "binary_sensor.den_motion", "media_player.den_tv", "sensor.den_lux"]);
   assert.deepEqual(areaEntities(hass, undefined), []);

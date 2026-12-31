@@ -6,9 +6,9 @@ import types
 import pytest
 from homeassistant.exceptions import Unauthorized
 
-import sextant
+import pitterpatter
 from conftest import make_hass
-from sextant import election_log, engine_state, feedback, shadow, storage, ws
+from pitterpatter import election_log, engine_state, feedback, shadow, storage, ws
 
 NOW = 1_000_000.0
 LAYOUT = {
@@ -141,15 +141,15 @@ def test_a_damaged_answer_in_the_store_is_left_out(bad):
 def house(tmp_path, monkeypatch):
     """A house with the dog heard a moment ago. -> (hass, the shadow, the clock)."""
     clock = {"t": NOW}
-    monkeypatch.setattr(sextant.time, "time", lambda: clock["t"])
+    monkeypatch.setattr(pitterpatter.time, "time", lambda: clock["t"])
     hass = make_hass(tmp_path)
     states = {"person.primrose": {"friendly_name": "Primrose", "entity_picture": "/api/image/p"}, "person.david": {"friendly_name": "David", "entity_picture": "/api/image/d"}}
     hass.states = types.SimpleNamespace(async_all=lambda domain=None: [], get=lambda e: types.SimpleNamespace(attributes=states[e], state="home") if e in states else None)
-    hass.data["sextant"] = {}
+    hass.data["pitterpatter"] = {}
     run(storage.save_layout(hass, json.loads(json.dumps(LAYOUT))))
     runner = shadow.Shadow()
-    monkeypatch.setattr(sextant, "_shadow_floor", runner)
-    monkeypatch.setattr(sextant, "_last_seen", {})
+    monkeypatch.setattr(pitterpatter, "_shadow_floor", runner)
+    monkeypatch.setattr(pitterpatter, "_last_seen", {})
     run(runner.load(hass))
     _hear(runner, "collar", DOG)
     return hass, runner, clock
@@ -196,7 +196,7 @@ def test_the_card_reads_what_each_model_says_with_the_pets_name_and_picture(hous
 
 
 def _says(hass, entity_id, state="x", **attributes):
-    """What Sextant's own entity says of a person."""
+    """What PitterPatter's own entity says of a person."""
     before, st = hass.states.get, types.SimpleNamespace(attributes=attributes, state=state)
     hass.states.get = lambda e: st if e == entity_id else before(e)
 
@@ -213,7 +213,7 @@ def test_a_person_has_a_line_for_each_thing_that_can_stand_for_them(house):
     hass, runner, _clock = house
     _hear(runner, "watch", {"published": OFFICE}, NOW - 2)
     _hear(runner, "phone", {"published": FOYER, "raw": OFFICE}, NOW - 5)
-    _says(hass, "sensor.david_sextant_person_location", via="watch", source="ble", presence="here")
+    _says(hass, "sensor.david_pitterpatter_person_location", via="watch", source="ble", presence="here")
     got = _get(hass, things=["person.david"])
     assert _lines(got) == [("David", "phone", False), ("David", "watch", True)], "in the order of their names, whoever speaks"
     assert [(r["person"], r["picture"], r["said"], r["fresh"]) for r in got["rows"]] == [
@@ -240,7 +240,7 @@ def test_someone_out_is_not_read_through_the_luggage_they_left(house, tracker, w
     _hear(runner, "luggage", {"published": OFFICE})
     _hear(runner, "phone", {"published": FOYER}, NOW - 5 * 3600)
     if tracker:
-        _says(hass, "device_tracker.david_sextant", tracker)
+        _says(hass, "device_tracker.david_pitterpatter", tracker)
     (row,) = _get(hass, things=["person.david"])["rows"]
     assert (row["name"], row["thing"], row["word"], row["said"], row["fresh"], row["speaks"]) == ("David", None, word, {}, False, False)
     assert [r["thing"] for r in _get(hass, things=["person.david"], classes=["luggage"])["rows"]] == [None, "luggage"], "by its class it is itself"
@@ -251,14 +251,14 @@ def test_a_thing_heard_but_not_placed_keeps_its_line(house, monkeypatch):
     hass, runner, _clock = house
     _hear(runner, "phone", {"published": FOYER}, NOW - 5 * 3600)
     for unheard, word, age in ((3, "not placed", 5 * 3600), (600, "not heard", 600)):   # each time is the one its word is about
-        monkeypatch.setattr(sextant, "_last_seen", {"phone": {"updated": NOW - unheard}})
+        monkeypatch.setattr(pitterpatter, "_last_seen", {"phone": {"updated": NOW - unheard}})
         (row,) = _get(hass, things=["person.david"])["rows"]
         assert (row["thing"], row["fresh"], row["word"], row["age"]) == ("phone", False, word, age)
 
 
 def test_a_thing_heard_and_not_placed_since_the_start_has_its_line(house, monkeypatch):
     hass, _runner, _clock = house
-    monkeypatch.setattr(sextant, "_last_seen", {"phone": {"updated": NOW - 3}})
+    monkeypatch.setattr(pitterpatter, "_last_seen", {"phone": {"updated": NOW - 3}})
     (row,) = _get(hass, things=["person.david"], classes=["phone"])["rows"]
     assert (row["thing"], row["fresh"], row["word"], row["age"], row["said"]) == ("phone", False, "not placed", None, {})
 
@@ -292,7 +292,7 @@ def test_a_person_is_not_read_through_a_thing_that_is_no_longer_theirs(house, ow
     hass, runner, _clock = house
     _hear(runner, "phone", {"published": FOYER}, NOW - 5)
     _hear(runner, "watch", {"published": OFFICE})
-    _says(hass, "sensor.david_sextant_person_location", via="watch", source="ble", presence="here")   # from the cycle before
+    _says(hass, "sensor.david_pitterpatter_person_location", via="watch", source="ble", presence="here")   # from the cycle before
     _lay(hass, thing_owners=owners)
     (row,) = _get(hass, things=["person.david"])["rows"]
     assert (row["thing"], row["name"], bool(row["said"]), row["speaks"]) == (thing, "David", thing is not None, False)
@@ -315,7 +315,7 @@ def test_classes_take_the_things_heard_and_a_thing_is_there_once(house):
     _hear(runner, "phone", {"published": FOYER})
     rows = _get(hass, things=["collar"], classes=["paw", "phone"])["rows"]
     assert [r["thing"] for r in rows] == ["collar", "phone"]
-    assert rows[1]["picture"] == "/sextant/phone.png" and rows[1]["via"] is None
+    assert rows[1]["picture"] == "/pitterpatter/phone.png" and rows[1]["via"] is None
 
 
 def test_a_thing_not_heard_lately_is_not_fresh_and_one_never_heard_says_nothing(house):
@@ -354,7 +354,7 @@ def test_the_counts_sensor_has_the_cards_tally(house, monkeypatch):
     hass, runner, _clock = house
     _tap(hass, _get(hass, things=["collar"])["rows"][0], MORNING)
     shown = []
-    monkeypatch.setattr(sextant, "update_sextant_sensor_state", lambda _h, _e, state, attrs: shown.append((state, attrs)))
+    monkeypatch.setattr(pitterpatter, "update_pitterpatter_sensor_state", lambda _h, _e, state, attrs: shown.append((state, attrs)))
     runner.show(hass)
     assert shown[0][0] == 0 and shown[0][1]["card"] == runner.feedback.tally
 
@@ -375,7 +375,7 @@ def test_an_undo_before_the_store_is_read_reaches_what_is_in_it(house, monkeypat
     other = _tap(hass, _get(hass, things=["phone"])["rows"][0], OFFICE)
     run(runner.answered(hass, "collar", "neither"))
     fresh = shadow.Shadow()
-    monkeypatch.setattr(sextant, "_shadow_floor", fresh)
+    monkeypatch.setattr(pitterpatter, "_shadow_floor", fresh)
     assert _ask(hass, ws.ws_feedback_undo, answer=got["id"])["tally"]["answers"] == 0
     run(fresh.load(hass))
     stored = run(storage.load_shadow(hass))
@@ -534,8 +534,8 @@ def test_each_answer_is_a_line_of_the_election_log_that_its_readers_pass_over(ho
     assert [line["t"] for line in lines] == [NOW] * 4 and not any("ent" in line for line in lines)
     assert lines[0]["answer"] == {"id": first, "thing": "collar", "shown": NOW, "truth": {**FOYER, "none": False}, "said": DOG}
     assert [line["answer"] for line in lines[1:]] == [{"undo": first}, {**lines[0]["answer"], "id": second, "truth": {**MORNING, "none": False}}, {"undo": second}]
-    from sextant import api, replay
-    assert list(api.SextantApi.log_rows(types.SimpleNamespace(_hass=hass), 0)) == [] and replay.load_rows(log.dirpath, 1, NOW) == []
+    from pitterpatter import api, replay
+    assert list(api.PitterPatterApi.log_rows(types.SimpleNamespace(_hass=hass), 0)) == [] and replay.load_rows(log.dirpath, 1, NOW) == []
 
 
 def test_a_thing_forgotten_says_nothing_any_more(house):
@@ -562,7 +562,7 @@ def test_a_page_from_before_the_fit_model_cannot_answer(house):
     row = _get(hass, things=["collar"])["rows"][0]
     truth = row["said"]["published"]
     old = {"thing": row["thing"], "t": row["t"], "said": row["said"], "truth": truth, "none": False}
-    layout = sextant.get_layout(hass)
+    layout = pitterpatter.get_layout(hass)
     for models in ({row["thing"]: "3d"}, {}):
         layout["thing_fit_models"] = models
         assert "Reload" in _ask(hass, ws.ws_feedback_answer, True, **old)

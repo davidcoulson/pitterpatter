@@ -28,23 +28,23 @@ globalThis.document = {
 };
 const timer = globalThis.setTimeout;   // a toast's few seconds do not hold up the end of the run
 globalThis.setTimeout = (fn, ms, ...rest) => { const t = timer(fn, ms, ...rest); return ms >= 1000 ? t.unref() : t; };
-const FRONTEND = "../../custom_components/sextant/frontend/";
+const FRONTEND = "../../custom_components/pitterpatter/frontend/";
 const { nothing } = await import(`${FRONTEND}lit.js`);
-await import(`${FRONTEND}sextant-panel.js`);
-await import(`${FRONTEND}sextant-where-card.js`);
+await import(`${FRONTEND}pitterpatter-panel.js`);
+await import(`${FRONTEND}pitterpatter-where-card.js`);
 
 const warnings = [];
 console.warn = (...a) => warnings.push(a.join(" "));
-afterEach(() => { delete globalThis.sextantAddons; warnings.length = 0; });
-/** Sextant: Vacuums' own page parts, registered again for this test. */
-const vacuums = () => runInThisContext(`{${readFileSync(new URL("../../addons/sextant_vacuums/custom_components/sextant_vacuums/frontend/sextant-vacuums.js", import.meta.url), "utf8")}\n}`);
-const register = (kind, ...r) => { (globalThis.sextantAddons ||= { interface: 1, pictures: [] })[kind] = r; };
+afterEach(() => { delete globalThis.pitterpatterAddons; warnings.length = 0; });
+/** PitterPatter: Vacuums' own page parts, registered again for this test. */
+const vacuums = () => runInThisContext(`{${readFileSync(new URL("../../addons/pitterpatter_vacuums/custom_components/pitterpatter_vacuums/frontend/pitterpatter-vacuums.js", import.meta.url), "utf8")}\n}`);
+const register = (kind, ...r) => { (globalThis.pitterpatterAddons ||= { interface: 1, pictures: [] })[kind] = r; };
 
 /** A template as the text it would put on the page. */
 function text(t) {
   if (t === nothing || t == null || typeof t === "function" || typeof t === "boolean") return "";
   if (Array.isArray(t)) return t.map(text).join("");
-  if (t.strings?.[0].startsWith("<sextant-addon-box")) return text(t.values[0].value);   // an add-on's, in its box
+  if (t.strings?.[0].startsWith("<pitterpatter-addon-box")) return text(t.values[0].value);   // an add-on's, in its box
   if (t.strings) return t.strings.reduce((out, s, i) => out + s + (i < t.values.length ? text(t.values[i]) : ""), "");
   return typeof t === "object" ? "" : String(t);
 }
@@ -53,7 +53,7 @@ const flat = (t) => text(t).replace(/\s+/g, " ").replace(/> </g, "><");
 const hass = (over = {}) => ({ states: {}, areas: {}, user: { is_admin: true }, config: { unit_system: { length: "m" } }, ...over });
 const NOW_MS = 1_800_000_000_000;   // a clock that stands still, for t.mock.method(Date, "now", ...)
 function live({ row = {}, states = {}, layout = {}, selected = null, admin = true } = {}) {
-  const el = new (elements.get("sextant-live"))();
+  const el = new (elements.get("pitterpatter-live"))();
   el.performUpdate = () => {};
   el.hass = hass({ states, user: { is_admin: admin } });
   el.data = { layout, floor: [] };
@@ -63,7 +63,7 @@ function live({ row = {}, states = {}, layout = {}, selected = null, admin = tru
   return el;
 }
 const rowOf = (el) => flat(el._renderRow(el.positions.positions[0]));
-const battery = (v) => ({ "sensor.phone_sextant_battery": { state: String(v) } });
+const battery = (v) => ({ "sensor.phone_pitterpatter_battery": { state: String(v) } });
 
 test("the battery badge comes out the same", () => {
   const low = rowOf(live({ states: battery(8) }));
@@ -142,22 +142,22 @@ test("Live redraws when an add-on arrives late, and stops listening when it goes
   let asked = 0;
   el.connectedCallback();
   el.requestUpdate = () => { asked++; };
-  events.dispatchEvent(new Event("sextant-addons"));
+  events.dispatchEvent(new Event("pitterpatter-addons"));
   assert.equal(asked, 1);
   el.disconnectedCallback();
-  events.dispatchEvent(new Event("sextant-addons"));
+  events.dispatchEvent(new Event("pitterpatter-addons"));
   assert.equal(asked, 1);
 });
 
 let asks = [];
 function card(layout, { admin = true } = {}) {
-  const el = new (elements.get("sextant-where-card"))();
+  const el = new (elements.get("pitterpatter-where-card"))();
   el.performUpdate = () => {};
-  el.setConfig({ layout, entities: ["sensor.fry_sextant_pet_location"] });
+  el.setConfig({ layout, entities: ["sensor.fry_pitterpatter_pet_location"] });
   Object.defineProperty(el, "renderRoot", { value: { querySelectorAll: () => [], querySelector: () => null }, configurable: true });
   el.hass = hass({
     user: { is_admin: admin },
-    states: { "sensor.fry_sextant_pet_location": { state: "Office", attributes: { room: "Office" }, last_changed: new Date().toISOString() } },
+    states: { "sensor.fry_pitterpatter_pet_location": { state: "Office", attributes: { room: "Office" }, last_changed: new Date().toISOString() } },
     connection: { sendMessagePromise: (m) => { asks.push(m); return Promise.resolve(); } },
   });
   el._fetchDays = () => {};
@@ -174,7 +174,7 @@ test("a card badge is drawn over the picture in every layout, and the markup is 
     assert.equal(flat(card(layout).render()), bare, layout);
     register("cardBadges", badge);
     assert.match(flat(card(layout).render()), /<span class="cb">\[Fry\]<\/span>/, layout);
-    delete globalThis.sextantAddons;
+    delete globalThis.pitterpatterAddons;
   }
 });
 
@@ -196,7 +196,7 @@ test("the card redraws when an add-on arrives late", () => {
   el.requestUpdate = () => { asked++; };
   el.updated(new Map());
   register("cardBadges", badge);
-  events.dispatchEvent(new Event("sextant-addons"));
+  events.dispatchEvent(new Event("pitterpatter-addons"));
   assert.equal(asked, 1);
   el.updated(new Map());
   assert.match(flat(el.render()), /\[Fry\]/);
@@ -208,9 +208,9 @@ test("the row is copied once, however many badges a thing or a card picture has"
   const things = [], cards = [];
   const take = (to, key) => ({ render: (ctx) => (to.push(ctx[key]), "x") });
   register("liveBadges", { id: "a", ...take(things, "thing") }, { id: "b", ...take(things, "thing") });
-  globalThis.sextantAddons.cardBadges = [{ id: "a", ...take(cards, "row") }, { id: "b", ...take(cards, "row") }];
+  globalThis.pitterpatterAddons.cardBadges = [{ id: "a", ...take(cards, "row") }, { id: "b", ...take(cards, "row") }];
   rowOf(live());
-  new (elements.get("sextant-where-card"))()._badges({ id: "sensor.meg" });
+  new (elements.get("pitterpatter-where-card"))()._badges({ id: "sensor.meg" });
   assert.equal(things[0], things[1]);
   assert.equal(cards[0], cards[1]);
 });
@@ -227,9 +227,9 @@ test("Live's map follows a change of admin at once", () => {
   assert.equal(drawn, 1);
 });
 
-await import(`${FRONTEND}sextant-map-card.js`);
+await import(`${FRONTEND}pitterpatter-map-card.js`);
 function mapCard({ admin }) {
-  const el = new (elements.get("sextant-map-card"))();
+  const el = new (elements.get("pitterpatter-map-card"))();
   el.performUpdate = () => {};
   el.hass = hass({ user: { is_admin: admin } });
   Object.assign(el, { _config: {}, _data: {}, _unsub: Promise.resolve(() => {}) });
@@ -256,15 +256,15 @@ test("an answer that comes after the map card was removed builds no map", () => 
 });
 
 test("with no card badge no row is copied, and each list is looked up once per render", () => {
-  const badges = () => new (elements.get("sextant-where-card"))()._badges({ id: "sensor.meg", f() {} });   // a function cannot be copied
+  const badges = () => new (elements.get("pitterpatter-where-card"))()._badges({ id: "sensor.meg", f() {} });   // a function cannot be copied
   assert.doesNotThrow(badges);
   let asked = 0;
   const count = { id: "n", get admin() { return false; }, render: () => nothing };
   register("cardBadges", count);
   const el = card("tiles");
   el._cardBadges = ((inner) => () => (asked++, inner.call(el)))(el._cardBadges);
-  el.hass = { ...el.hass, states: { ...el.hass.states, "sensor.meg_sextant_pet_location": el.hass.states["sensor.fry_sextant_pet_location"] } };
-  el.setConfig({ layout: "tiles", entities: ["sensor.fry_sextant_pet_location", "sensor.meg_sextant_pet_location"] });
+  el.hass = { ...el.hass, states: { ...el.hass.states, "sensor.meg_pitterpatter_pet_location": el.hass.states["sensor.fry_pitterpatter_pet_location"] } };
+  el.setConfig({ layout: "tiles", entities: ["sensor.fry_pitterpatter_pet_location", "sensor.meg_pitterpatter_pet_location"] });
   flat(el.render());
   assert.equal(asked, 1);
   const panel = live();
@@ -296,7 +296,7 @@ test("a robot's dock is marked from the plan and from the phone's ring", async (
   assert.match(flat(el._renderMarkingPrompt("phone")), /Tap where Phone's dock is on the Ground plan \(the robot need not be on it\)\./);
   assert.equal(el._placeMark({ x: 3, y: 4 }), true);
   await settle();
-  const dock = { type: "sextant/robot/dock", vacuum: "vacuum.r", floor: "Ground", x: 3, y: 4 };
+  const dock = { type: "pitterpatter/robot/dock", vacuum: "vacuum.r", floor: "Ground", x: 3, y: 4 };
   assert.deepEqual([seen.sent, seen.changed], [[dock], 1]);
 
   el._pinUnderRing = () => ({ m: { x: 3, y: 4 }, room: "Office" });
@@ -404,7 +404,7 @@ test("a layer that arrives late, or that a new administrator may see, has its da
   el.connectedCallback();
   el._map = new Proxy({ isAdmin: false, setLayerData: (id, value) => { given[id] = value; } }, { get: (t, k) => t[k] ?? (() => {}) });
   register("layers", { id: "beams", draw() {}, live: () => 1 }, { id: "secret", admin: true, draw() {}, live: () => 2 });
-  events.dispatchEvent(new Event("sextant-addons"));
+  events.dispatchEvent(new Event("pitterpatter-addons"));
   assert.deepEqual(given, { beams: 1 });
   const old = el.hass;
   el.hass = hass({ areas: old.areas });
@@ -458,7 +458,7 @@ test("an overlay's first legend is drawn without waiting for anything else, and 
 });
 
 test("a switch whose tip or icon is no text is left out, and a layer's modes cannot be changed later", async () => {
-  const { slot } = await import("../../custom_components/sextant/frontend/sextant-addons.js");
+  const { slot } = await import("../../custom_components/pitterpatter/frontend/pitterpatter-addons.js");
   const modes = ["live"], toggle = { option: "mine", label: "My map" };
   register("liveOverlays", { id: "tip", toggle: { ...toggle, tip: Symbol() }, create() {} }, { id: "icon", toggle: { ...toggle, icon: {} }, create() {} }, { id: "good", toggle, create() {} });
   assert.deepEqual(slot("liveOverlays").map((r) => r.id), ["good"]);
@@ -502,7 +502,7 @@ test("no model rows beside a thing that is not heard any more, though nothing ha
 
 test("the radars' own pushes between two cycles do not read the models again", () => {
   const el = live({ selected: "phone" }), asked = [];
-  el.hass = hass({ callWS: async (m) => { if (m.type === "sextant/feedback/get") asked.push(m.things); return {}; } });
+  el.hass = hass({ callWS: async (m) => { if (m.type === "pitterpatter/feedback/get") asked.push(m.things); return {}; } });
   el._map = new Proxy({}, { get: () => () => {} });
   const push = (payload) => { const old = el.positions; el.positions = payload; el.updated(new Map([["positions", old]])); };
   push({ ...el.positions, radar_targets: [1] });
@@ -513,7 +513,7 @@ test("the radars' own pushes between two cycles do not read the models again", (
 
 test("the models are read again with every update while a thing is open, and a late answer about another is dropped", async () => {
   const el = live(), asked = [], answer = [];
-  el.hass = hass({ callWS: (m) => (m.type === "sextant/feedback/get" ? new Promise((yes, no) => { asked.push(m.things); answer.push({ yes, no }); }) : Promise.resolve({})) });
+  el.hass = hass({ callWS: (m) => (m.type === "pitterpatter/feedback/get" ? new Promise((yes, no) => { asked.push(m.things); answer.push({ yes, no }); }) : Promise.resolve({})) });
   el._map = new Proxy({}, { get: () => () => {} });
   const settle = () => new Promise((r) => setTimeout(r));
   el.updated(new Map([["positions", null]]));
@@ -579,7 +579,7 @@ test("a new layout takes the marks on the old plan away until the models are rea
   t.mock.method(Date, "now", () => NOW_MS);
   const el = live({ selected: "phone" }), answer = [], pushed = [];
   const said = { published: GROUND, shadow: GROUND }, at = { shadow: { floor: "Ground", cords: [30, 40] } };
-  el.hass = hass({ callWS: (m) => (m.type === "sextant/feedback/get" ? new Promise((yes) => answer.push(yes)) : Promise.resolve({})) });
+  el.hass = hass({ callWS: (m) => (m.type === "pitterpatter/feedback/get" ? new Promise((yes) => answer.push(yes)) : Promise.resolve({})) });
   el._map = new Proxy({}, { get: (_t, k) => (k === "setModelMarks" ? (list) => pushed.push(list.length) : () => {}) });
   el._pushFloor = el._pushThings = el._pushHeat = el._syncOverlays = () => {};
   const settle = () => new Promise((r) => setTimeout(r));
@@ -615,14 +615,14 @@ test("a map built again when the page is attached a second time gets the marks b
 
 /** The panel with no saved Expert setting; `saved` is what Home Assistant holds for this user. */
 function expertPanel({ admin = true, saved = null } = {}) {
-  const el = new (elements.get("sextant-panel"))(), sent = [];
+  const el = new (elements.get("pitterpatter-panel"))(), sent = [];
   el.performUpdate = () => {};
   el.hass = hass({ user: { is_admin: admin }, callWS: async (m) => { sent.push(m); return m.type === "frontend/get_user_data" ? { value: saved } : {}; } });
   el._data = { layout: { floor: [{ name: "Ground" }] } };
   return { el, sent };
 }
 const liveExpert = (el) => el._renderMode().values[0];
-const oldSetting = (value) => { globalThis.localStorage = { getItem: (k) => (k === "sextant.expert" ? value : null), setItem() {}, removeItem() {} }; };
+const oldSetting = (value) => { globalThis.localStorage = { getItem: (k) => (k === "pitterpatter.expert" ? value : null), setItem() {}, removeItem() {} }; };
 
 test("a non-admin's Live is simple until they switch Expert on", async () => {
   const { el, sent } = expertPanel({ admin: false });
@@ -631,7 +631,7 @@ test("a non-admin's Live is simple until they switch Expert on", async () => {
   el._setExpert(true);
   assert.equal(liveExpert(el), true);
   assert.match(flat(el.render()), /Expert ×/);
-  assert.deepEqual(sent.at(-1), { type: "frontend/set_user_data", key: "sextant.expert", value: true });
+  assert.deepEqual(sent.at(-1), { type: "frontend/set_user_data", key: "pitterpatter.expert", value: true });
 });
 
 test("Expert is loaded per user; what a browser remembered from before no longer counts", async (t) => {
@@ -703,8 +703,8 @@ test("losing administrator access disarms a half-placed pin", () => {
 });
 
 test("Expert off in Edit takes the floor bias overlay with it", async () => {
-  await import("../../custom_components/sextant/frontend/sextant-edit.js");
-  const el = new (elements.get("sextant-edit"))(), drawn = [];
+  await import("../../custom_components/pitterpatter/frontend/pitterpatter-edit.js");
+  const el = new (elements.get("pitterpatter-edit"))(), drawn = [];
   el._map = { setBiasMap: (m) => drawn.push(m) };
   el._biasView = { on: true }; el.expert = false;
   el.updated(new Map([["expert", true]]));

@@ -71,9 +71,9 @@ The panel, its pages and the where card draw lists that a built-in or an
 add-on registers into: map layers, Live overlays, editor tools, Things
 sections and options, a person's rows, room options, Proxies sections, Live
 badges and details, card badges, tabs and pictures. The header of
-`custom_components/sextant/frontend/sextant-addons.js` is the contract: each list's fields, when they are called and what they are handed.
+`custom_components/pitterpatter/frontend/pitterpatter-addons.js` is the contract: each list's fields, when they are called and what they are handed.
 A feature of the core's own registers with `builtin()`, as
-`sextant-layer-radar.js` does.
+`pitterpatter-layer-radar.js` does.
 
 `tests/frontend/fixtures/every-slot-addon.js` has a good and a failing
 registration in every list, and `every-slot.test.mjs` runs the pages with
@@ -87,7 +87,7 @@ By contributing, you agree that your contributions will be licensed under its MI
 
 Publish a GitHub release whose tag is the new version (`2026.12.2.8`, no
 `v`). The release workflow writes that version into `manifest.json` and
-`frontend/sextant-version.js` before it builds `sextant.zip`, so nothing is
+`frontend/pitterpatter-version.js` before it builds `pitterpatter.zip`, so nothing is
 bumped by hand; the copies on `main` keep the last hand-set version. The frontend is served from disk, so a release that only
 touches `frontend/` needs a page reload, not a Home Assistant restart; the
 panel asks for a restart only when the Python sources on disk differ from
@@ -95,31 +95,31 @@ the ones that were loaded.
 
 ### Publishing an add-on
 
-Sextant's release publishes only Sextant. Each add-on in `addons/` has an
-install repository, where the Marketplace finds it (`sextant_pets_toybox` has
-`davidcoulson/sextant-pets-toybox`), and that repository fetches the add-on
+PitterPatter's release publishes only PitterPatter. Each add-on in `addons/` has an
+install repository, where the Marketplace finds it (`pitterpatter_pets_toybox` has
+`davidcoulson/pitterpatter-pets-toybox`), and that repository fetches the add-on
 from here itself. No token is stored anywhere: its workflow reads this public
 repository and writes to its own with the token GitHub gives every run.
 
-After a Sextant release, open the install repository's Actions, choose
-**Publish** and run it. Left empty, `ref` is Sextant's newest full release. It
+After a PitterPatter release, open the install repository's Actions, choose
+**Publish** and run it. Left empty, `ref` is PitterPatter's newest full release. It
 also runs once a day, but GitHub switches off scheduled workflows in a
 repository with no activity for 60 days, so running it by hand is the
 dependable way.
 
-- The add-on gets Sextant's version. When nothing it is built from (its folder,
+- The add-on gets PitterPatter's version. When nothing it is built from (its folder,
   `LICENSE` and `tools/build_addon.sh`) has changed since its newest release,
-  the run says so and publishes nothing. Each publish commit names the Sextant
+  the run says so and publishes nothing. Each publish commit names the PitterPatter
   commit it was built from (`Source-Commit:`), and that is what is compared.
-- Refused: anything but the tag of a published Sextant release, a release older than
-  the add-on's `MIN_SEXTANT`, and a version not newer than what the install
+- Refused: anything but the tag of a published PitterPatter release, a release older than
+  the add-on's `MIN_PITTERPATTER`, and a version not newer than what the install
   repository has.
 - If a publish fails or breaks off, run it again: it looks at what the install
   repository has and does what is missing (push, tag, release, zip). Do that
   before copying workflow files there.
 - Every run ends by validating what is published.
 
-A Sextant pre-release is never published by itself. To publish an add-on from
+A PitterPatter pre-release is never published by itself. To publish an add-on from
 one, run Publish with its tag as `ref`; the add-on's release is then marked a
 pre-release too.
 
@@ -129,20 +129,20 @@ pre-release too.
   full release among its newest 30 does it follow `main`, so there a pre-release
   is refused: publish a full release first. (Somebody who chose `main` as their
   version gets every push, as ever.)
-- The first full Sextant release with the same add-on takes the mark off the
+- The first full PitterPatter release with the same add-on takes the mark off the
   pre-release instead of publishing it again. If the add-on has changed since,
   it is published as usual.
-- While the pre-release is newer than Sextant's newest full release, the daily
+- While the pre-release is newer than PitterPatter's newest full release, the daily
   run has nothing to do and says so.
 - `tools/publish_addon.sh` comes from the release being published, so this works
-  from the first Sextant tag that has it, and only where the install repository
+  from the first PitterPatter tag that has it, and only where the install repository
   has the `publish.yaml` that allows it.
 
 To try it from a branch, run Publish with the branch (or a full commit) as
 `ref` and `dry_run` ticked. It says what a publish would do, keeps the tree and
 the zip as an artifact of the run, and changes nothing. The version in a
 branch's build is 9999.0.0.0. To only build on your own machine, run
-`tools/build_addon.sh sextant_pets_toybox <version> <new folder>`; it builds
+`tools/build_addon.sh pitterpatter_pets_toybox <version> <new folder>`; it builds
 only files git tracks, so `git add` a new one first.
 
 The work is done by `tools/publish_addon.sh`, taken from the release being
@@ -152,24 +152,24 @@ hand, because a publish never touches `.github` there. Copy both whenever
 either changes here; a run warns when they differ.
 
 Keep the Publish workflow in the install repository disabled until the first
-Sextant release that contains `tools/publish_addon.sh`. With an older release
+PitterPatter release that contains `tools/publish_addon.sh`. With an older release
 it fails, every day.
 
 ### Reloading while developing
 
-While developing, the `sextant.reload_code` action (admins only) replaces
-a restart: it unloads Sextant, imports the Python files from disk again
+While developing, the `pitterpatter.reload_code` action (admins only) replaces
+a restart: it unloads PitterPatter, imports the Python files from disk again
 and sets it up. It leans on Home Assistant internals, so a restart remains
-the supported way to load a release. Reload any open Sextant page
-afterwards: a map that stays open keeps its old data feed. The `/api/sextant/...` HTTP endpoints,
+the supported way to load a release. Reload any open PitterPatter page
+afterwards: a map that stays open keeps its old data feed. The `/api/pitterpatter/...` HTTP endpoints,
 the config flow and anything in `manifest.json` still need a restart.
 So does a service or websocket command you removed or renamed (the old one
 stays callable), and a setup that failed part-way: if `reload_code` reports
 that the new code did not set up and a second call after the fix fails too,
 restart.
 
-With `integration: sextant_pets_toybox` the action reloads that add-on
-instead, and leaves Sextant running. An add-on that was not running has no
+With `integration: pitterpatter_pets_toybox` the action reloads that add-on
+instead, and leaves PitterPatter running. An add-on that was not running has no
 previous code to go back to: a failure leaves it stopped, and the event's
 `version` is then the one on disk.
 

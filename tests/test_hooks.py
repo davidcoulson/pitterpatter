@@ -4,7 +4,7 @@ import logging
 
 import pytest
 
-from sextant import api, hooks
+from pitterpatter import api, hooks
 
 
 @pytest.fixture(autouse=True)

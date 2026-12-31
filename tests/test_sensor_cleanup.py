@@ -1,16 +1,16 @@
-"""Untracking a device removes its Sextant sensors (sensor.py reconcile + removal).
+"""Untracking a device removes its PitterPatter sensors (sensor.py reconcile + removal).
 
 Before this, untrack only told Bermuda; the four per-thing sensors and the
-"<device> (Sextant)" device stayed in the registry as `unavailable` forever
+"<device> (PitterPatter)" device stayed in the registry as `unavailable` forever
 (twenty of them on the reference house after four Tiles and a phone were
 untracked). The removal is used by the untrack command, the reconcile by the
 positioning loop against Bermuda's full tracked set.
 """
 import types
 
-import sextant  # noqa: F401  (installs the package on the path)
-from sextant import sensor as sn
-from sextant.const import ACCURACY_ENTITY_ID
+import pitterpatter  # noqa: F401  (installs the package on the path)
+from pitterpatter import sensor as sn
+from pitterpatter.const import ACCURACY_ENTITY_ID
 
 from conftest import make_hass
 from homeassistant.helpers import device_registry as dr
@@ -36,17 +36,17 @@ def _house(tmp_path, things=("phone", "tile_1")):
     hass = make_hass(tmp_path)
     hass.states = _States()
     reg, devs = er.async_get(hass), dr.async_get(hass)
-    hass.data["sextant_sensors"] = {}
+    hass.data["pitterpatter_sensors"] = {}
     for thing in things:
-        devs.add({("sextant", thing)}, device_id=f"dev_{thing}")
+        devs.add({("pitterpatter", thing)}, device_id=f"dev_{thing}")
         for suffix, _label in sn.SENSOR_KINDS:
             entity_id, unique_id = f"sensor.{thing}_{suffix}", f"{suffix}_{thing}"
             reg.add(entity_id, unique_id=unique_id, device_id=f"dev_{thing}")
-            hass.data["sextant_sensors"][entity_id] = types.SimpleNamespace(unique_id=unique_id)
+            hass.data["pitterpatter_sensors"][entity_id] = types.SimpleNamespace(unique_id=unique_id)
             hass.states.states[entity_id] = "Kitchen"
-    devs.add({("sextant", "sextant_system")}, device_id="dev_sys")
-    reg.add(ACCURACY_ENTITY_ID, unique_id="sextant_position_accuracy", device_id="dev_sys")
-    hass.data["sextant_sensors"][ACCURACY_ENTITY_ID] = types.SimpleNamespace(unique_id="sextant_position_accuracy")
+    devs.add({("pitterpatter", "pitterpatter_system")}, device_id="dev_sys")
+    reg.add(ACCURACY_ENTITY_ID, unique_id="pitterpatter_position_accuracy", device_id="dev_sys")
+    hass.data["pitterpatter_sensors"][ACCURACY_ENTITY_ID] = types.SimpleNamespace(unique_id="pitterpatter_position_accuracy")
     return hass
 
 
@@ -55,11 +55,11 @@ def _entries_of(hass, thing):
 
 
 def test_thing_of_unique_id_recognises_every_kind_and_nothing_else():
-    assert sn.thing_of_unique_id("sextant_room_phone") == "phone"
-    assert sn.thing_of_unique_id("sextant_nearest_room_tile_1") == "tile_1"
-    assert sn.thing_of_unique_id("sextant_spot_a_b") == "a_b"
-    assert sn.thing_of_unique_id("sextant_position_accuracy") is None
-    assert sn.thing_of_unique_id("sextant_room_occupancy_basement_home_theater") is None   # a room, not a thing
+    assert sn.thing_of_unique_id("pitterpatter_room_phone") == "phone"
+    assert sn.thing_of_unique_id("pitterpatter_nearest_room_tile_1") == "tile_1"
+    assert sn.thing_of_unique_id("pitterpatter_spot_a_b") == "a_b"
+    assert sn.thing_of_unique_id("pitterpatter_position_accuracy") is None
+    assert sn.thing_of_unique_id("pitterpatter_room_occupancy_basement_home_theater") is None   # a room, not a thing
     assert sn.thing_of_unique_id(None) is None
 
 
@@ -67,9 +67,9 @@ def test_remove_sensors_for_things_drops_cache_registry_state_and_device(tmp_pat
     hass = _house(tmp_path)
     assert sn.remove_sensors_for_things(hass, ["phone"]) == len(sn.SENSOR_KINDS)
     assert _entries_of(hass, "phone") == []
-    assert not any(k.startswith("sensor.phone_") for k in hass.data["sextant_sensors"])
+    assert not any(k.startswith("sensor.phone_") for k in hass.data["pitterpatter_sensors"])
     assert not any(k.startswith("sensor.phone_") for k in hass.states.states)
-    assert dr.async_get(hass).async_get_device(identifiers={("sextant", "phone")}) is None
+    assert dr.async_get(hass).async_get_device(identifiers={("pitterpatter", "phone")}) is None
     # The other thing and the global diagnostic are untouched.
     assert len(_entries_of(hass, "tile_1")) == len(sn.SENSOR_KINDS)
     assert ACCURACY_ENTITY_ID in er.async_get(hass).entities and "dev_sys" in dr.async_get(hass).devices
@@ -81,17 +81,17 @@ def test_device_stays_while_a_foreign_entity_still_lives_on_it(tmp_path):
     hass = _house(tmp_path)
     er.async_get(hass).add("sensor.phone_battery", platform="bermuda", unique_id="b", device_id="dev_phone")
     sn.remove_sensors_for_things(hass, ["phone"])
-    assert dr.async_get(hass).async_get_device(identifiers={("sextant", "phone")}) is not None
+    assert dr.async_get(hass).async_get_device(identifiers={("pitterpatter", "phone")}) is not None
 
 
 def test_what_an_add_on_has_on_the_things_device_goes_with_it(tmp_path):
     hass = _house(tmp_path)
     reg = er.async_get(hass)
-    reg.add("binary_sensor.phone_sextant_in_use", platform="sextant_people_apple", unique_id="phone_in_use", device_id="dev_phone")
-    reg.add("binary_sensor.tile_1_sextant_in_use", platform="sextant_people_apple", unique_id="tile_1_in_use", device_id="dev_tile_1")
+    reg.add("binary_sensor.phone_pitterpatter_in_use", platform="pitterpatter_people_apple", unique_id="phone_in_use", device_id="dev_phone")
+    reg.add("binary_sensor.tile_1_pitterpatter_in_use", platform="pitterpatter_people_apple", unique_id="tile_1_in_use", device_id="dev_tile_1")
     assert sn.remove_sensors_for_things(hass, ["phone"]) == len(sn.SENSOR_KINDS) + 1
-    assert "binary_sensor.phone_sextant_in_use" not in reg.entities and "dev_phone" not in dr.async_get(hass).devices
-    assert "binary_sensor.tile_1_sextant_in_use" in reg.entities
+    assert "binary_sensor.phone_pitterpatter_in_use" not in reg.entities and "dev_phone" not in dr.async_get(hass).devices
+    assert "binary_sensor.tile_1_pitterpatter_in_use" in reg.entities
 
 
 def test_prune_acts_only_on_a_tracked_set_reported_twice(tmp_path):
@@ -102,7 +102,7 @@ def test_prune_acts_only_on_a_tracked_set_reported_twice(tmp_path):
     # Same set again: tile_1 is an orphan and goes, phone stays.
     assert sn.prune_sensors_for_untracked(hass, {"phone"}) == len(sn.SENSOR_KINDS)
     assert _entries_of(hass, "tile_1") == [] and len(_entries_of(hass, "phone")) == len(sn.SENSOR_KINDS)
-    assert dr.async_get(hass).async_get_device(identifiers={("sextant", "tile_1")}) is None
+    assert dr.async_get(hass).async_get_device(identifiers={("pitterpatter", "tile_1")}) is None
     # Steady state: the same set is a no-op (no registry scan, nothing removed).
     assert sn.prune_sensors_for_untracked(hass, {"phone"}) == 0
 
@@ -126,7 +126,7 @@ def test_prune_finds_orphans_that_only_exist_in_the_registry(tmp_path):
     reg = er.async_get(hass)
     for suffix, _label in sn.SENSOR_KINDS:
         reg.add(f"sensor.tile_9_{suffix}", unique_id=f"{suffix}_tile_9", device_id="dev_tile_9")
-    dr.async_get(hass).add({("sextant", "tile_9")}, device_id="dev_tile_9")
+    dr.async_get(hass).add({("pitterpatter", "tile_9")}, device_id="dev_tile_9")
     sn.prune_sensors_for_untracked(hass, {"phone"})
     assert sn.prune_sensors_for_untracked(hass, {"phone"}) == len(sn.SENSOR_KINDS)
     assert _entries_of(hass, "tile_9") == [] and "dev_tile_9" not in dr.async_get(hass).devices

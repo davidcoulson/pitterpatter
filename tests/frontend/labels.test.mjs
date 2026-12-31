@@ -1,7 +1,7 @@
-// Label placement and proxy peek-through (sextant-map.js). Run: node --test tests/frontend
+// Label placement and proxy peek-through (pitterpatter-map.js). Run: node --test tests/frontend
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { placeLabels, coveredProxies } from "../../custom_components/sextant/frontend/sextant-map.js";
+import { placeLabels, coveredProxies } from "../../custom_components/pitterpatter/frontend/pitterpatter-map.js";
 
 // A label plate 100 wide and 14 high, with 2 of breathing room under it.
 let seq = 0;

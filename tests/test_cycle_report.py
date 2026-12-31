@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from sextant import cycle_log, election_log
+from pitterpatter import cycle_log, election_log
 from test_cycle_run import DOOR, RESTART, _rewritten, dumped, played, recorded, run_recording  # noqa: F401 - dumped, played and recorded are fixtures
 import cycle_report  # isort: skip - tools/ is on the path from test_cycle_run on
 
@@ -19,9 +19,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import cycle_report  # noqa: E402
 
-ROOM, FLOOR, SPOT = (f"sensor.robins_phone_sextant_{kind}" for kind in ("room", "floor", "spot"))
-CAT, ACCURACY = "sensor.tom_sextant_pet_room", "sensor.sextant_position_accuracy"
-HOUSE_ONLY, RUN_ONLY = "switch.hall_sextant_force_occupied", "binary_sensor.den_sextant_occupancy"
+ROOM, FLOOR, SPOT = (f"sensor.robins_phone_pitterpatter_{kind}" for kind in ("room", "floor", "spot"))
+CAT, ACCURACY = "sensor.tom_pitterpatter_pet_room", "sensor.pitterpatter_position_accuracy"
+HOUSE_ONLY, RUN_ONLY = "switch.hall_pitterpatter_force_occupied", "binary_sensor.den_pitterpatter_occupancy"
 
 
 def _report(*args):
@@ -38,7 +38,7 @@ def _json(*args):
 def _pair(folder, states, lines):
     """(recording, run): `states` is what the house publishes, cycle -> entity -> state or (state, attributes); `lines`
     what the run wrote."""
-    header = {"contract": 2, "sextant": "1.2.3", "python": "3.1.4", "numpy": "0.0.1", "shapely": "0.0.2",
+    header = {"contract": 2, "pitterpatter": "1.2.3", "python": "3.1.4", "numpy": "0.0.1", "shapely": "0.0.2",
               "started": 1000.0, "until": 9000.0, "tz": "UTC", "lat": 12.345678, "lon": 98.765432}
     recording = cycle_log.Recording(str(folder / "rec"), header, cycle_log.Scrubber(), until=9000.0, max_mb=10)
     for n in range(5):
@@ -48,7 +48,7 @@ def _pair(folder, states, lines):
         for entity, state in states.get(n, {}).items():
             state, attributes = state if isinstance(state, tuple) else (state, {})
             recording.published({"t": t + 1, "e": entity, "s": state, "a": attributes})
-        recording.published({"t": t + 1, "ev": "sextant_room_changed", "d": {}})
+        recording.published({"t": t + 1, "ev": "pitterpatter_room_changed", "d": {}})
         recording.tick(2 * n + 2, "radar", t + 5, t + 5)
     recording.close()
     recording.flush()
@@ -150,7 +150,7 @@ def test_versions_reads_and_untapped(pair):
     assert out["untapped"] == {"states.get": {"things": 1, "asks": 7}}
     assert out["versions"]["numpy"][0] == "0.0.1" and out["versions"]["numpy"][1] != "0.0.1"
     assert set(out["versions"]) == {"python", "numpy", "shapely"}
-    assert out["sextant"] == "1.2.3" and "numpy: 0.0.1 in the house" in _report(*pair).stdout
+    assert out["pitterpatter"] == "1.2.3" and "numpy: 0.0.1 in the house" in _report(*pair).stdout
 
 
 def test_ids_only_when_asked_and_never_a_value(pair):
@@ -175,7 +175,7 @@ def test_a_run_that_stopped_early_is_compared_as_far_as_it_went(pair):
 def test_a_run_of_another_recording_is_refused(pair):
     recording, run = pair
     with run.open("a") as f:
-        f.write('{"k":"state","i":99,"e":"sensor.x_sextant_room","state":"SECRET"}\n')
+        f.write('{"k":"state","i":99,"e":"sensor.x_pitterpatter_room","state":"SECRET"}\n')
     done = _report(recording, run)
     assert done.returncode == 2 and "not a run of this recording" in done.stderr and "SECRET" not in done.stderr
     assert _report(recording.parent, run).returncode == 2, "a folder that is no recording"
@@ -185,7 +185,7 @@ def test_the_election_log_says_which_rules_the_recording_exercised(pair, tmp_pat
     assert _json(*pair)["rules"] is None
     wrong = _report(*pair, "--kept", tmp_path)
     assert wrong.returncode == 2 and "no election log" in wrong.stderr, "not: no rows"
-    folder = tmp_path / "kept" / ".cache" / "sextant" / election_log.LOG_DIRNAME
+    folder = tmp_path / "kept" / ".cache" / "pitterpatter" / election_log.LOG_DIRNAME
     folder.mkdir(parents=True)
     rows = [{"t": 1.0, "settings": {}},
             {"t": 1.0, "ent": "robins_phone", "estimator": "fused", "zone_locked": True, "closed": ["Den"], "anchor": "den_proxy"},
@@ -260,7 +260,7 @@ def test_an_empty_run_says_that_nothing_was_compared(pair):
 
 def test_a_tracker_with_coordinates_alone_is_where_home_assistant_said_they_are(tmp_path):
     """The run does not know the zones. The house published what Home Assistant made of the same coordinates."""
-    tracker = "device_tracker.robin_sextant"
+    tracker = "device_tracker.robin_pitterpatter"
 
     def lived(latitude, state):
         return state, {"latitude": latitude, "longitude": 2.0, "gps_accuracy": 10}
@@ -315,7 +315,7 @@ def test_the_shares_of_the_lag():
 
 
 def test_removals_booleans_errors_and_the_ones_mostly_wrong(tmp_path):
-    lamp, gone, back = "binary_sensor.hall_sextant_occupancy", "sensor.old_sextant_room", "sensor.kept_sextant_room"
+    lamp, gone, back = "binary_sensor.hall_pitterpatter_occupancy", "sensor.old_pitterpatter_room", "sensor.kept_pitterpatter_room"
     out = _json(*_pair(tmp_path, {0: {lamp: "off", gone: "Den", back: "Den"}, 1: {lamp: "on", gone: None}},
                        [_said(1, lamp, is_on=False), _said(1, gone, state="Den"), _said(1, back, state="Den"),
                         {"k": "error", "i": 1, "where": "cycle", "what": "SECRET"},
@@ -334,7 +334,7 @@ def test_a_share_is_never_rounded_up_to_all():
 
 def test_coordinates_the_house_had_two_states_for_decide_nothing(tmp_path):
     # The engine can say "not_home" itself, whatever zone the coordinates are in.
-    tracker, at = "device_tracker.robin_sextant", {"latitude": 1.0, "longitude": 2.0, "gps_accuracy": 10}
+    tracker, at = "device_tracker.robin_pitterpatter", {"latitude": 1.0, "longitude": 2.0, "gps_accuracy": 10}
     out = _json(*_pair(tmp_path, {0: {tracker: ("not_home", at)}, 1: {tracker: ("Work", at)}},
                        [_said(n, tracker, latitude=1.0, longitude=2.0, location_accuracy=10, location_name=None) for n in (3, 9)] + [END]))
     assert out["entities"]["unplaced"] == {"device_tracker": 4}
@@ -342,7 +342,7 @@ def test_coordinates_the_house_had_two_states_for_decide_nothing(tmp_path):
 
 def test_a_fix_the_run_has_a_tick_before_the_house_is_known_once_the_house_says_it(tmp_path):
     # In the house a cycle takes seconds, and its answer comes in a later tick than the replay's.
-    tracker = "device_tracker.robin_sextant"
+    tracker = "device_tracker.robin_pitterpatter"
     out = _json(*_pair(tmp_path, {0: {tracker: "unknown"}, 2: {tracker: ("not_home", {"latitude": 1.0, "longitude": 2.0, "gps_accuracy": 10})}},
                        [_said(1, tracker, location_name=None),
                         *(_said(n, tracker, latitude=1.0, longitude=2.0, location_accuracy=10, location_name=None) for n in (3, 9)), END]))
@@ -352,7 +352,7 @@ def test_a_fix_the_run_has_a_tick_before_the_house_is_known_once_the_house_says_
 
 @pytest.mark.parametrize("published, unplaced", [(0, 3), (1, 4)], ids=["at once", "once the house says it"])
 def test_a_name_the_house_takes_back_later_counts_as_unplaced_from_then_on(tmp_path, published, unplaced):
-    tracker, at = "device_tracker.robin_sextant", {"latitude": 1.0, "longitude": 2.0, "gps_accuracy": 10}
+    tracker, at = "device_tracker.robin_pitterpatter", {"latitude": 1.0, "longitude": 2.0, "gps_accuracy": 10}
     said = _said(1, tracker, latitude=1.0, longitude=2.0, location_accuracy=10, location_name=None)
     on = {"k": "miss", "i": 9, "n": "zones", "a": []}   # the run goes on to the recording's end
     states = {0: {tracker: "unknown"}, 2: {tracker: ("Work", at)}}
@@ -365,7 +365,7 @@ def test_a_name_the_house_takes_back_later_counts_as_unplaced_from_then_on(tmp_p
 
 
 def test_a_removed_entity_is_no_longer_where_the_fix_had_it(tmp_path):
-    tracker, at = "device_tracker.robin_sextant", {"latitude": 1.0, "longitude": 2.0, "gps_accuracy": 10}
+    tracker, at = "device_tracker.robin_pitterpatter", {"latitude": 1.0, "longitude": 2.0, "gps_accuracy": 10}
     lines = [_said(1, tracker, latitude=1.0, longitude=2.0, location_accuracy=10, location_name=None),
              {"k": "entity", "i": 3, "op": "remove", "e": tracker}, {"k": "miss", "i": 9, "n": "zones", "a": []}, END]
     out = _json(*_pair(tmp_path, {0: {tracker: ("home", at)}, 2: {tracker: ("Work", at)}}, lines))
@@ -386,7 +386,7 @@ def test_the_run_is_read_from_one_file_whatever_takes_its_place_meanwhile(tmp_pa
 
 
 def test_a_tracker_that_says_its_zones_has_a_state_whatever_its_coordinates(tmp_path):
-    tracker = "device_tracker.robin_sextant"
+    tracker = "device_tracker.robin_pitterpatter"
 
     def lived(state):
         return state, {"latitude": 1.0, "longitude": 2.0, "gps_accuracy": 10}

@@ -4,7 +4,7 @@ import { elements } from "./fixtures/fake-dom.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-await import("../../custom_components/sextant/frontend/sextant-health.js");
+await import("../../custom_components/pitterpatter/frontend/pitterpatter-health.js");
 
 const SPEC = {
   z_wait_s: { default: 5, type: "float", min: 0, max: 60, group: "Zebras", label: "Zebra wait (s)", help: "how long a zebra <b>waits</b>" },
@@ -17,7 +17,7 @@ const SPEC = {
 const OLD = Object.fromEntries(Object.entries(SPEC).map(([k, { group, label, help, ...s }]) => [k, s]));
 
 function page(spec, over = {}) {
-  const el = new (elements.get("sextant-health"))();
+  const el = new (elements.get("pitterpatter-health"))();
   const sent = [];
   const hass = { states: {}, config: { unit_system: { length: "m" } }, callWS: async (m) => { sent.push(m); return { tuning: m.settings }; } };
   Object.assign(el, { performUpdate() {}, hass, data: { layout: {}, tuning_spec: spec }, _tuning: {}, _tfilter: "", ...over });
@@ -99,7 +99,7 @@ test("an older server's spec draws every setting under Other, and Apply sends th
     return sent;
   };
   const sent = await sends(SPEC);
-  assert.deepEqual(sent, [{ type: "sextant/tuning/set", settings: { z_wait_s: 7, a_on: false, a_kind: "small" }, reset: true, keep_maps: true, shown: Object.keys(SPEC) }]);
+  assert.deepEqual(sent, [{ type: "pitterpatter/tuning/set", settings: { z_wait_s: 7, a_on: false, a_kind: "small" }, reset: true, keep_maps: true, shown: Object.keys(SPEC) }]);
   assert.deepEqual(await sends(OLD), sent);
 });
 
@@ -119,15 +119,15 @@ test("Restore defaults names the settings the page was drawn with, so that one t
   const asked = el._resetTuning();
   clicks[0]();   // "Restore defaults" in the dialog
   await asked;
-  assert.deepEqual(sent, [{ type: "sextant/tuning/set", reset: true, shown: Object.keys(SPEC) }]);
+  assert.deepEqual(sent, [{ type: "pitterpatter/tuning/set", reset: true, shown: Object.keys(SPEC) }]);
 });
 
-test("Tuning says what comes with Sextant: Wi-Fi, People and Apple Devices, until each has an entry", () => {
-  const link = (repo, name) => `<a href="https://github.com/davidcoulson/sextant-${repo}" target="_blank" rel="noopener">Sextant: ${name}</a>.`;
+test("Tuning says what comes with PitterPatter: Wi-Fi, People and Apple Devices, until each has an entry", () => {
+  const link = (repo, name) => `<a href="https://github.com/davidcoulson/pitterpatter-${repo}" target="_blank" rel="noopener">PitterPatter: ${name}</a>.`;
   const lines = {
-    sextant_wifi: `How much Wi-Fi counts in choosing a phone's floor comes with the add-on ${link("wifi", "Wi-Fi")}`,
-    sextant_people: `The GPS settings for people, and two more for their phones and watches, come with the add-on ${link("people", "People")}`,
-    sextant_people_apple: `The settings under People for a phone together with a watch do nothing without the add-on ${link("people-apple", "Apple Devices")}`,
+    pitterpatter_wifi: `How much Wi-Fi counts in choosing a phone's floor comes with the add-on ${link("wifi", "Wi-Fi")}`,
+    pitterpatter_people: `The GPS settings for people, and two more for their phones and watches, come with the add-on ${link("people", "People")}`,
+    pitterpatter_people_apple: `The settings under People for a phone together with a watch do nothing without the add-on ${link("people-apple", "Apple Devices")}`,
   };
   const says = (addons) => { const { el } = page(SPEC); el.data.addons = addons; return text(el._renderTuning()); };
   for (const addon of Object.keys(lines)) {
@@ -139,11 +139,11 @@ test("Tuning says what comes with Sextant: Wi-Fi, People and Apple Devices, unti
   assert.doesNotMatch(says(undefined), /Wi-Fi<|People<|Apple Devices</, "an older server does not say who is there");
 });
 
-test("Tuning says which settings come with Sextant: Pets, until its own are there", () => {
-  const line = 'The settings for cats and dogs come with the add-on <a href="https://github.com/davidcoulson/sextant-pets" target="_blank" rel="noopener">Sextant: Pets</a>.';
+test("Tuning says which settings come with PitterPatter: Pets, until its own are there", () => {
+  const line = 'The settings for cats and dogs come with the add-on <a href="https://github.com/davidcoulson/pitterpatter-pets" target="_blank" rel="noopener">PitterPatter: Pets</a>.';
   assert.ok(text(page(SPEC).el._renderTuning()).includes(line));
-  assert.doesNotMatch(text(page({ ...SPEC, outside_faint_prox: { ...SPEC.loose, group: "Rooms" } }).el._renderTuning()), /Sextant: Pets/);
+  assert.doesNotMatch(text(page({ ...SPEC, outside_faint_prox: { ...SPEC.loose, group: "Rooms" } }).el._renderTuning()), /PitterPatter: Pets/);
   const { el } = page(SPEC);
   el.data = null;
-  assert.doesNotMatch(text(el._renderTuning()), /Sextant: Pets/, "nothing is known yet");
+  assert.doesNotMatch(text(el._renderTuning()), /PitterPatter: Pets/, "nothing is known yet");
 });

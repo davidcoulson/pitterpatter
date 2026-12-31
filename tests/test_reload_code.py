@@ -1,11 +1,11 @@
-"""sextant.reload_code: dropping the loaded modules makes the next import read the disk."""
+"""pitterpatter.reload_code: dropping the loaded modules makes the next import read the disk."""
 import importlib
 import sys
 import types
 
 import pytest
 
-import sextant
+import pitterpatter
 
 
 def test_forget_code_makes_the_next_import_read_the_disk(tmp_path, monkeypatch):
@@ -25,7 +25,7 @@ def test_forget_code_makes_the_next_import_read_the_disk(tmp_path, monkeypatch):
     (pkg / "sub.py").write_text("VALUE = 2\n")
     importlib.invalidate_caches()
     assert importlib.import_module("reloadme").VALUE == 1  # still the loaded copy
-    sextant._forget_code(hass, "reloadme", "reloadme")
+    pitterpatter._forget_code(hass, "reloadme", "reloadme")
 
     assert importlib.import_module("reloadme").VALUE == 2
     assert hass.data == {"components": {"reloadme_other": hass.data["components"]["reloadme_other"]}, "missing_platforms": {}}
@@ -34,31 +34,31 @@ def test_forget_code_makes_the_next_import_read_the_disk(tmp_path, monkeypatch):
 
 
 def test_setup_clears_only_the_running_versions_marketplace_repair(monkeypatch):
-    monkeypatch.setattr(sextant, "_CODE_VERSION", "2026.11.27.2")
+    monkeypatch.setattr(pitterpatter, "_CODE_VERSION", "2026.11.27.2")
     issue = lambda domain: types.SimpleNamespace(issue_domain=domain)  # noqa: E731
     hass = types.SimpleNamespace(data={"issues": {
-        ("marketplace", "restart_required_1366403240_tags/2026.11.27.2"): issue("sextant"),
-        ("marketplace", "restart_required_1366403240_tags/2026.11.27.3"): issue("sextant"),  # downloaded later
-        ("marketplace", "restart_required_1366403240_tags/2026.11.27.12"): issue("sextant"),
+        ("marketplace", "restart_required_1366403240_tags/2026.11.27.2"): issue("pitterpatter"),
+        ("marketplace", "restart_required_1366403240_tags/2026.11.27.3"): issue("pitterpatter"),  # downloaded later
+        ("marketplace", "restart_required_1366403240_tags/2026.11.27.12"): issue("pitterpatter"),
         ("marketplace", "restart_required_1365808237_tags/2026.11.27.2"): issue("ssh"),
-        ("marketplace", "critical_tags/2026.11.27.2"): issue("sextant"),
-        ("sextant", "restart_required_tags/2026.11.27.2"): issue("sextant"),
+        ("marketplace", "critical_tags/2026.11.27.2"): issue("pitterpatter"),
+        ("pitterpatter", "restart_required_tags/2026.11.27.2"): issue("pitterpatter"),
     }})
-    sextant._clear_marketplace_restart(hass)
+    pitterpatter._clear_marketplace_restart(hass)
     assert ("marketplace", "restart_required_1366403240_tags/2026.11.27.2") not in hass.data["issues"]
     assert len(hass.data["issues"]) == 5
 
 
-def test_a_frontend_only_update_clears_every_sextant_restart_repair(monkeypatch):
+def test_a_frontend_only_update_clears_every_pitterpatter_restart_repair(monkeypatch):
     import asyncio
 
-    from sextant import ws
+    from pitterpatter import ws
 
-    monkeypatch.setattr(sextant, "_CODE_VERSION", "2026.11.27.2")
+    monkeypatch.setattr(pitterpatter, "_CODE_VERSION", "2026.11.27.2")
     issue = lambda domain: types.SimpleNamespace(issue_domain=domain)  # noqa: E731
     issues = {
-        ("marketplace", "restart_required_1366403240_tags/2026.11.27.9"): issue("sextant"),
-        ("marketplace", "restart_required_1366403240_tags/2026.11.27.10"): issue("sextant"),
+        ("marketplace", "restart_required_1366403240_tags/2026.11.27.9"): issue("pitterpatter"),
+        ("marketplace", "restart_required_1366403240_tags/2026.11.27.10"): issue("pitterpatter"),
         ("marketplace", "restart_required_1365808237_tags/2026.11.27.10"): issue("ssh"),
     }
 
@@ -69,19 +69,19 @@ def test_a_frontend_only_update_clears_every_sextant_restart_repair(monkeypatch)
     # The Python on disk differs from the running code: the repairs stay.
     monkeypatch.setattr(ws, "RUNNING_CODE", "old")
     monkeypatch.setattr(ws, "code_signature", lambda: "new")
-    asyncio.run(sextant._clear_restart_if_same_code(hass))
+    asyncio.run(pitterpatter._clear_restart_if_same_code(hass))
     assert len(hass.data["issues"]) == 3
-    # The same Python: only the frontend changed, so Sextant's go and the other integration's stays.
+    # The same Python: only the frontend changed, so PitterPatter's go and the other integration's stays.
     monkeypatch.setattr(ws, "code_signature", lambda: "old")
-    asyncio.run(sextant._clear_restart_if_same_code(hass))
+    asyncio.run(pitterpatter._clear_restart_if_same_code(hass))
     assert list(hass.data["issues"]) == [("marketplace", "restart_required_1365808237_tags/2026.11.27.10")]
 
 
 def test_code_version_is_the_manifests():
     import json
     from pathlib import Path
-    manifest = Path(sextant.__file__).parent / "manifest.json"
-    assert sextant._CODE_VERSION == json.loads(manifest.read_text())["version"]
+    manifest = Path(pitterpatter.__file__).parent / "manifest.json"
+    assert pitterpatter._CODE_VERSION == json.loads(manifest.read_text())["version"]
 
 
 class _Entries:
@@ -95,7 +95,7 @@ class _Entries:
         return self.entries
 
     def async_loaded_entries(self, domain):
-        return [e for e in self.entries if e.state is sextant.ConfigEntryState.LOADED]
+        return [e for e in self.entries if e.state is pitterpatter.ConfigEntryState.LOADED]
 
     async def async_forward_entry_unload(self, entry, platform):
         self.forwarded.append(platform)
@@ -103,36 +103,36 @@ class _Entries:
 
     async def async_unload(self, entry_id):
         for e in self.entries:
-            e.state = sextant.ConfigEntryState.NOT_LOADED
+            e.state = pitterpatter.ConfigEntryState.NOT_LOADED
         return True
 
     async def async_setup(self, entry_id):
         for e in self.entries:
             try:
                 e.running = importlib.import_module("reloadme").setup()
-                e.state = sextant.ConfigEntryState.LOADED
+                e.state = pitterpatter.ConfigEntryState.LOADED
             except Exception:  # noqa: BLE001
-                e.state = sextant.ConfigEntryState.SETUP_ERROR
-        return all(e.state is sextant.ConfigEntryState.LOADED for e in self.entries)
+                e.state = pitterpatter.ConfigEntryState.SETUP_ERROR
+        return all(e.state is pitterpatter.ConfigEntryState.LOADED for e in self.entries)
 
 
 def _stub_loader(hass, monkeypatch):
     """Home Assistant's cached record of the integration: "old" until a reload swaps in the rescan."""
-    hass.data[sextant.DATA_INTEGRATIONS] = {"reloadme": "old-record"}
-    hass.data[sextant.DATA_CUSTOM_COMPONENTS] = {"stale": True}
+    hass.data[pitterpatter.DATA_INTEGRATIONS] = {"reloadme": "old-record"}
+    hass.data[pitterpatter.DATA_CUSTOM_COMPONENTS] = {"stale": True}
     hass.invalidated = []
     hass.found = found = {"reloadme": "new-record"}
 
     async def rescan(h):
-        assert sextant.DATA_CUSTOM_COMPONENTS not in h.data  # the cache is dropped first
+        assert pitterpatter.DATA_CUSTOM_COMPONENTS not in h.data  # the cache is dropped first
         return found
 
-    monkeypatch.setattr(sextant, "async_get_custom_components", rescan)
-    monkeypatch.setattr(sextant, "async_invalidate_translations", lambda h, domains: hass.invalidated.append(domains))
+    monkeypatch.setattr(pitterpatter, "async_get_custom_components", rescan)
+    monkeypatch.setattr(pitterpatter, "async_invalidate_translations", lambda h, domains: hass.invalidated.append(domains))
 
 
 def _reload_fixture(tmp_path, monkeypatch):
-    """A fake integration "reloadme" that stands in for sextant, so the real files are never edited."""
+    """A fake integration "reloadme" that stands in for pitterpatter, so the real files are never edited."""
     import asyncio
 
     pkg = tmp_path / "reloadme"
@@ -141,15 +141,15 @@ def _reload_fixture(tmp_path, monkeypatch):
     (pkg / "sub.py").write_text("VALUE = 1\n")
     monkeypatch.syspath_prepend(str(tmp_path))
     monkeypatch.setattr(sys, "dont_write_bytecode", True)
-    monkeypatch.setattr(sextant, "__name__", "reloadme")
-    monkeypatch.setattr(sextant, "__file__", str(pkg / "__init__.py"))
-    monkeypatch.setattr(sextant, "DOMAIN", "reloadme")
-    monkeypatch.setattr(sextant, "_CODE_VERSION", "old")  # the running action's own version
-    monkeypatch.setattr(sextant, "_import_code", lambda package: importlib.import_module(package))
-    monkeypatch.setattr(sextant.ir, "async_get", lambda hass: types.SimpleNamespace(issues={}), raising=False)
+    monkeypatch.setattr(pitterpatter, "__name__", "reloadme")
+    monkeypatch.setattr(pitterpatter, "__file__", str(pkg / "__init__.py"))
+    monkeypatch.setattr(pitterpatter, "DOMAIN", "reloadme")
+    monkeypatch.setattr(pitterpatter, "_CODE_VERSION", "old")  # the running action's own version
+    monkeypatch.setattr(pitterpatter, "_import_code", lambda package: importlib.import_module(package))
+    monkeypatch.setattr(pitterpatter.ir, "async_get", lambda hass: types.SimpleNamespace(issues={}), raising=False)
     monkeypatch.delitem(sys.modules, "reloadme", raising=False)
     monkeypatch.delitem(sys.modules, "reloadme.sub", raising=False)
-    entry = types.SimpleNamespace(entry_id="x", title="Sextant", state=sextant.ConfigEntryState.NOT_LOADED, running=None)
+    entry = types.SimpleNamespace(entry_id="x", title="PitterPatter", state=pitterpatter.ConfigEntryState.NOT_LOADED, running=None)
 
     async def run(fn, *args):
         return fn(*args)
@@ -164,7 +164,7 @@ def _reload_fixture(tmp_path, monkeypatch):
     _stub_loader(hass, monkeypatch)
 
     def reload():
-        asyncio.run(sextant._reload_code_once(hass))
+        asyncio.run(pitterpatter._reload_code_once(hass))
         importlib.invalidate_caches()
 
     def write(name, text):
@@ -181,7 +181,7 @@ def test_a_syntax_error_unloads_nothing(tmp_path, monkeypatch):
     write("sub.py", "VALUE = (\n")
     with pytest.raises(Exception, match=r"sub\.py line 1.*unchanged"):
         reload()
-    assert entry.state is sextant.ConfigEntryState.LOADED
+    assert entry.state is pitterpatter.ConfigEntryState.LOADED
     assert sys.modules["reloadme"] is old
 
 
@@ -192,14 +192,14 @@ def test_an_import_error_puts_the_previous_code_back(tmp_path, monkeypatch):
     write("sub.py", "VALUE = no_such_name\n")
     with pytest.raises(Exception, match="previous code is running again"):
         reload()
-    assert entry.state is sextant.ConfigEntryState.LOADED
+    assert entry.state is pitterpatter.ConfigEntryState.LOADED
     assert entry.running == 1
     assert sys.modules["reloadme"] is old
     assert hass.config_entries.forwarded == []  # an import error left no entry in SETUP_ERROR
 
     write("sub.py", "VALUE = 3\n")  # the action still works once the code is fixed
     reload()
-    assert entry.state is sextant.ConfigEntryState.LOADED and entry.running == 3
+    assert entry.state is pitterpatter.ConfigEntryState.LOADED and entry.running == 3
 
 
 def test_a_failed_reload_notifies_and_the_next_good_one_clears_it(tmp_path, monkeypatch):
@@ -209,19 +209,19 @@ def test_a_failed_reload_notifies_and_the_next_good_one_clears_it(tmp_path, monk
 
     hass, entry, old, reload, write = _reload_fixture(tmp_path, monkeypatch)
     notes = {}
-    monkeypatch.setattr(sextant, "persistent_notification", types.SimpleNamespace(
+    monkeypatch.setattr(pitterpatter, "persistent_notification", types.SimpleNamespace(
         async_create=lambda hass, message, title, notification_id: notes.__setitem__(notification_id, message),
         async_dismiss=lambda hass, notification_id: notes.pop(notification_id, None)))
     write("sub.py", "VALUE = no_such_name\n")
     with pytest.raises(Exception, match="previous code is running again"):
-        asyncio.run(sextant.reload_code(hass, "ctx-1"))
-    assert "previous code is running again" in notes[sextant.RELOAD_NOTICE]
-    assert "sextant_reloading" not in hass.data
-    error = notes[sextant.RELOAD_NOTICE]
+        asyncio.run(pitterpatter.reload_code(hass, "ctx-1"))
+    assert "previous code is running again" in notes[pitterpatter.RELOAD_NOTICE]
+    assert "pitterpatter_reloading" not in hass.data
+    error = notes[pitterpatter.RELOAD_NOTICE]
 
     write("__init__.py", "from .sub import VALUE\n\n_CODE_VERSION = 'new'\n\n\ndef setup():\n    return VALUE\n")
     write("sub.py", "VALUE = 3\n")
-    asyncio.run(sextant.reload_code(hass, "ctx-2"))
+    asyncio.run(pitterpatter.reload_code(hass, "ctx-2"))
     assert notes == {} and entry.running == 3
     # The rolled-back call reports the old code still running, the fixed one the new code.
     assert hass.events == [
@@ -236,13 +236,13 @@ def test_an_overlapping_call_is_refused_with_an_event(tmp_path, monkeypatch):
     import pytest
 
     hass, entry, old, reload, write = _reload_fixture(tmp_path, monkeypatch)
-    hass.data["sextant_reloading"] = True
-    with pytest.raises(sextant.HomeAssistantError, match="already reloading"):
-        asyncio.run(sextant.reload_code(hass, "ctx"))
-    assert hass.data["sextant_reloading"] is True  # the running call's flag is left alone
+    hass.data["pitterpatter_reloading"] = True
+    with pytest.raises(pitterpatter.HomeAssistantError, match="already reloading"):
+        asyncio.run(pitterpatter.reload_code(hass, "ctx"))
+    assert hass.data["pitterpatter_reloading"] is True  # the running call's flag is left alone
     assert hass.events == [("hot_reload", {"domain": "reloadme", "ok": False, "version": "old",
                                            "previous_version": "old",
-                                           "error": "Sextant is already reloading its code"}, "ctx")]
+                                           "error": "PitterPatter is already reloading its code"}, "ctx")]
 
 
 def test_a_setup_error_puts_the_previous_code_back(tmp_path, monkeypatch):
@@ -253,7 +253,7 @@ def test_a_setup_error_puts_the_previous_code_back(tmp_path, monkeypatch):
     write("sub.py", "VALUE = 2\n")
     with pytest.raises(Exception, match="did not set up.*previous code"):
         reload()
-    assert entry.state is sextant.ConfigEntryState.LOADED
+    assert entry.state is pitterpatter.ConfigEntryState.LOADED
     assert entry.running == 1
     assert sys.modules["reloadme"] is old
 
@@ -266,9 +266,9 @@ def test_a_rollback_starts_the_old_code_from_clean_flags(tmp_path, monkeypatch):
     real_setup = hass.config_entries.async_setup
 
     async def setup(entry_id):
-        seen.append(hass.data.get("sextant_initialized"))
+        seen.append(hass.data.get("pitterpatter_initialized"))
         ok = await real_setup(entry_id)
-        hass.data["sextant_initialized"] = True  # what the real setup sets before it can fail
+        hass.data["pitterpatter_initialized"] = True  # what the real setup sets before it can fail
         return ok
 
     hass.config_entries.async_setup = setup
@@ -277,14 +277,14 @@ def test_a_rollback_starts_the_old_code_from_clean_flags(tmp_path, monkeypatch):
     with pytest.raises(Exception, match="previous code"):
         reload()
     assert seen == [None, None]  # the new setup, then the old one: neither saw a leftover flag
-    assert entry.state is sextant.ConfigEntryState.LOADED and entry.running == 1
+    assert entry.state is pitterpatter.ConfigEntryState.LOADED and entry.running == 1
 
 
 def test_a_rollback_with_nothing_loaded_says_there_is_no_previous_code(tmp_path, monkeypatch):
     import pytest
 
     hass, entry, old, reload, write = _reload_fixture(tmp_path, monkeypatch)
-    entry.state = sextant.ConfigEntryState.NOT_LOADED
+    entry.state = pitterpatter.ConfigEntryState.NOT_LOADED
     write("sub.py", "VALUE = no_such_name\n")
     with pytest.raises(Exception, match="no previous code"):
         reload()
@@ -298,7 +298,7 @@ def test_a_rollback_unloads_the_platforms_of_an_entry_whose_setup_failed(tmp_pat
     write("sub.py", "VALUE = 2\n")
     with pytest.raises(Exception, match="previous code"):
         reload()
-    assert hass.config_entries.forwarded == list(sextant._PLATFORMS)
+    assert hass.config_entries.forwarded == list(pitterpatter._PLATFORMS)
 
 
 def _per_entry(hass, refuse=None, when=lambda: True):
@@ -310,7 +310,7 @@ def _per_entry(hass, refuse=None, when=lambda: True):
     async def unload(entry_id):
         if entry_id == refuse and when():
             return False
-        by_id[entry_id].state = sextant.ConfigEntryState.NOT_LOADED
+        by_id[entry_id].state = pitterpatter.ConfigEntryState.NOT_LOADED
         return True
 
     async def setup(entry_id):
@@ -318,10 +318,10 @@ def _per_entry(hass, refuse=None, when=lambda: True):
         try:
             fn = importlib.import_module("reloadme").setup
             e.running = fn(e) if fn.__code__.co_argcount else fn()  # the old code's takes no entry
-            e.state = sextant.ConfigEntryState.LOADED
+            e.state = pitterpatter.ConfigEntryState.LOADED
         except Exception:  # noqa: BLE001
-            e.state = sextant.ConfigEntryState.SETUP_ERROR
-        return e.state is sextant.ConfigEntryState.LOADED
+            e.state = pitterpatter.ConfigEntryState.SETUP_ERROR
+        return e.state is pitterpatter.ConfigEntryState.LOADED
 
     entries.async_unload = unload
     entries.async_setup = setup
@@ -329,7 +329,7 @@ def _per_entry(hass, refuse=None, when=lambda: True):
 
 def _two_entries(tmp_path, monkeypatch):
     hass, entry, old, reload, write = _reload_fixture(tmp_path, monkeypatch)
-    second = types.SimpleNamespace(entry_id="y", title="Second", state=sextant.ConfigEntryState.LOADED, running=1)
+    second = types.SimpleNamespace(entry_id="y", title="Second", state=pitterpatter.ConfigEntryState.LOADED, running=1)
     hass.config_entries.entries.append(second)
     _per_entry(hass)
     # The new code fails for the second entry only
@@ -344,7 +344,7 @@ def test_a_refused_unload_sets_the_earlier_entries_up_again(tmp_path, monkeypatc
     _per_entry(hass, refuse="y")
     with pytest.raises(Exception, match="Second did not unload"):
         reload()
-    assert entry.state is sextant.ConfigEntryState.LOADED and second.state is sextant.ConfigEntryState.LOADED
+    assert entry.state is pitterpatter.ConfigEntryState.LOADED and second.state is pitterpatter.ConfigEntryState.LOADED
     assert sys.modules["reloadme"] is old
 
 
@@ -362,7 +362,7 @@ def test_an_unload_that_raises_sets_the_earlier_entries_up_again(tmp_path, monke
     hass.config_entries.async_unload = unload
     with pytest.raises(Exception, match="not allowed"):
         reload()
-    assert entry.state is sextant.ConfigEntryState.LOADED
+    assert entry.state is pitterpatter.ConfigEntryState.LOADED
 
 
 def test_an_entry_that_stays_down_is_named(tmp_path, monkeypatch):
@@ -378,7 +378,7 @@ def test_an_entry_that_stays_down_is_named(tmp_path, monkeypatch):
         return await real(entry_id)
 
     hass.config_entries.async_setup = setup
-    with pytest.raises(Exception, match=r"\['Sextant'\] did not set up again either"):
+    with pytest.raises(Exception, match=r"\['PitterPatter'\] did not set up again either"):
         reload()
 
 
@@ -387,23 +387,23 @@ def test_a_rollback_puts_the_config_flow_handler_back(tmp_path, monkeypatch):
 
     hass, entry, old, reload, write = _reload_fixture(tmp_path, monkeypatch)
     old_flow = object()
-    monkeypatch.setitem(sextant.config_entries.HANDLERS, "reloadme", old_flow)
+    monkeypatch.setitem(pitterpatter.config_entries.HANDLERS, "reloadme", old_flow)
     # What importing config_flow does: register the new class
     write("sub.py", "from homeassistant import config_entries\nconfig_entries.HANDLERS['reloadme'] = 'new'\nVALUE = no_such_name\n")
     with pytest.raises(Exception, match="previous code"):
         reload()
-    assert sextant.config_entries.HANDLERS["reloadme"] is old_flow
+    assert pitterpatter.config_entries.HANDLERS["reloadme"] is old_flow
 
 
 def test_a_rollback_removes_a_handler_that_was_not_registered(tmp_path, monkeypatch):
     import pytest
 
     hass, entry, old, reload, write = _reload_fixture(tmp_path, monkeypatch)
-    monkeypatch.delitem(sextant.config_entries.HANDLERS, "reloadme", raising=False)
+    monkeypatch.delitem(pitterpatter.config_entries.HANDLERS, "reloadme", raising=False)
     write("sub.py", "from homeassistant import config_entries\nconfig_entries.HANDLERS['reloadme'] = 'new'\nVALUE = no_such_name\n")
     with pytest.raises(Exception, match="previous code"):
         reload()
-    assert "reloadme" not in sextant.config_entries.HANDLERS
+    assert "reloadme" not in pitterpatter.config_entries.HANDLERS
 
 
 def test_a_refused_unload_in_the_rollback_keeps_the_new_code(tmp_path, monkeypatch):
@@ -416,11 +416,11 @@ def test_a_refused_unload_in_the_rollback_keeps_the_new_code(tmp_path, monkeypat
     with pytest.raises(Exception, match=r"\['Second'\] did not unload") as raised:
         reload()
     assert "did not set up again" not in str(raised.value)
-    assert entry.state is sextant.ConfigEntryState.LOADED  # back, on the new code
+    assert entry.state is pitterpatter.ConfigEntryState.LOADED  # back, on the new code
     new = sys.modules["reloadme"]
     assert new is not old
     with pytest.raises(Exception, match="restart Home Assistant"):
-        reload_again = sextant.reload_code(hass)
+        reload_again = pitterpatter.reload_code(hass)
         import asyncio
         asyncio.run(reload_again)
     assert sys.modules["reloadme"] is new
@@ -455,7 +455,7 @@ def test_a_retrying_entry_is_set_up_again_when_the_new_code_is_kept(tmp_path, mo
     import pytest
 
     hass, entry, second, old, reload, write, _ = _two_entries(tmp_path, monkeypatch)
-    retrying = types.SimpleNamespace(entry_id="z", title="Retrying", state=sextant.ConfigEntryState.LOADED, running=1)
+    retrying = types.SimpleNamespace(entry_id="z", title="Retrying", state=pitterpatter.ConfigEntryState.LOADED, running=1)
     hass.config_entries.entries.append(retrying)
     _per_entry(hass, refuse="y", when=lambda: sys.modules["reloadme"] is not old)
     by_id = {e.entry_id: e for e in hass.config_entries.entries}
@@ -464,7 +464,7 @@ def test_a_retrying_entry_is_set_up_again_when_the_new_code_is_kept(tmp_path, mo
     async def setup(entry_id):
         ok = await real(entry_id)
         if entry_id == "z" and sys.modules["reloadme"] is not old:
-            by_id["z"].state = sextant.ConfigEntryState.SETUP_RETRY  # the new code asks to retry
+            by_id["z"].state = pitterpatter.ConfigEntryState.SETUP_RETRY  # the new code asks to retry
         return ok
 
     hass.config_entries.async_setup = setup
@@ -473,7 +473,7 @@ def test_a_retrying_entry_is_set_up_again_when_the_new_code_is_kept(tmp_path, mo
     with pytest.raises(Exception, match="new code is still running") as raised:
         reload()
     assert "did not set up again" not in str(raised.value)
-    assert retrying.state is sextant.ConfigEntryState.SETUP_RETRY  # unloaded, then set up again
+    assert retrying.state is pitterpatter.ConfigEntryState.SETUP_RETRY  # unloaded, then set up again
 
 
 def test_a_refused_unload_blocks_the_next_reload(tmp_path, monkeypatch):
@@ -490,10 +490,10 @@ def test_a_refused_unload_blocks_the_next_reload(tmp_path, monkeypatch):
         return False
 
     hass.config_entries.async_unload = unload
-    with pytest.raises(Exception, match="Sextant did not unload"):
+    with pytest.raises(Exception, match="PitterPatter did not unload"):
         reload()
     with pytest.raises(Exception, match="restart Home Assistant"):
-        asyncio.run(sextant.reload_code(hass))
+        asyncio.run(pitterpatter.reload_code(hass))
     assert sys.modules.get("reloadme") is old  # nothing was dropped under the half-unloaded entry
 
 
@@ -507,7 +507,7 @@ def test_a_rollback_unloads_a_platform_only_the_new_code_has(tmp_path, monkeypat
     assert "lawn_mower" in hass.config_entries.forwarded
 
 
-ADDON = "sextant_pets_toybox"
+ADDON = "pitterpatter_pets_toybox"
 PACKAGE = f"custom_components.{ADDON}"
 
 
@@ -521,7 +521,7 @@ class _FamilyEntries:
         return [e for e in self.entries if e.domain == domain and (include_disabled or not getattr(e, "disabled_by", None))]
 
     def async_loaded_entries(self, domain):
-        return [e for e in self.async_entries(domain) if e.state is sextant.ConfigEntryState.LOADED]
+        return [e for e in self.async_entries(domain) if e.state is pitterpatter.ConfigEntryState.LOADED]
 
     def _entry(self, entry_id):
         return next(e for e in self.entries if e.entry_id == entry_id)
@@ -529,9 +529,9 @@ class _FamilyEntries:
     async def async_unload(self, entry_id):
         self.calls.append(("unload", entry_id))
         entry = self._entry(entry_id)
-        if entry.state is not sextant.ConfigEntryState.NOT_LOADED:
+        if entry.state is not pitterpatter.ConfigEntryState.NOT_LOADED:
             importlib.import_module(self.packages[entry.domain])   # as Home Assistant does, before it looks at the other states
-        entry.state = sextant.ConfigEntryState.NOT_LOADED
+        entry.state = pitterpatter.ConfigEntryState.NOT_LOADED
         return True
 
     async def async_setup(self, entry_id):
@@ -539,12 +539,12 @@ class _FamilyEntries:
         entry = self._entry(entry_id)
         try:
             entry.running = importlib.import_module(self.packages[entry.domain]).setup()
-            entry.state, entry.reason = sextant.ConfigEntryState.LOADED, None
+            entry.state, entry.reason = pitterpatter.ConfigEntryState.LOADED, None
         except Exception as err:  # noqa: BLE001
             retry = type(err).__name__ == "ConfigEntryNotReady"
-            entry.state = sextant.ConfigEntryState.SETUP_RETRY if retry else sextant.ConfigEntryState.SETUP_ERROR
+            entry.state = pitterpatter.ConfigEntryState.SETUP_RETRY if retry else pitterpatter.ConfigEntryState.SETUP_ERROR
             entry.reason = str(err) or None
-        return entry.state is sextant.ConfigEntryState.LOADED
+        return entry.state is pitterpatter.ConfigEntryState.LOADED
 
     async def async_reload(self, entry_id):
         """Unload what there is, then set up. As in Home Assistant, a package that does not import raises out of the
@@ -592,16 +592,16 @@ def _addon_fixture(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "homeassistant.loader", loader)
     monkeypatch.setattr(sys.modules["homeassistant.const"], "Platform",
                         enum.Enum("Platform", {"SENSOR": "sensor", "SWITCH": "switch"}), raising=False)
-    monkeypatch.setattr(sextant, "_import_code", _REAL_IMPORT_CODE)
+    monkeypatch.setattr(pitterpatter, "_import_code", _REAL_IMPORT_CODE)
     notes = {}
-    monkeypatch.setattr(sextant, "persistent_notification", types.SimpleNamespace(
+    monkeypatch.setattr(pitterpatter, "persistent_notification", types.SimpleNamespace(
         async_create=lambda hass, message, title, notification_id: notes.__setitem__(notification_id, (title, message)),
         async_dismiss=lambda hass, notification_id: notes.pop(notification_id, None)))
 
     entries = hass.config_entries = _FamilyEntries({"reloadme": "reloadme", ADDON: PACKAGE})
     core.domain = "reloadme"
     addon = types.SimpleNamespace(entry_id="toy", title="Toybox", domain=ADDON, running=None,
-                                  state=sextant.ConfigEntryState.NOT_LOADED)
+                                  state=pitterpatter.ConfigEntryState.NOT_LOADED)
     entries.entries += [core, addon]
     asyncio.run(entries.async_setup("toy"))
     entries.calls.clear()
@@ -609,15 +609,15 @@ def _addon_fixture(tmp_path, monkeypatch):
     hass.data.update({
         "components": {"reloadme": object(), ADDON: object(), f"{ADDON}.sensor": object(), f"{ADDON}_two": object()},
         "integrations": {"reloadme": "old-record", ADDON: types.SimpleNamespace(version="1.0.0")},   # Home Assistant's, from its start
-        "sextant": {"api": object()}, "sextant_sensors": {}, ADDON: "its own", f"{ADDON}_x": "its own"})
+        "pitterpatter": {"api": object()}, "pitterpatter_sensors": {}, ADDON: "its own", f"{ADDON}_x": "its own"})
 
     hass.found[ADDON] = types.SimpleNamespace(version="rescanned")
-    del hass.data[sextant.DATA_CUSTOM_COMPONENTS]   # a cache of the whole folder's scan: any reload drops it
+    del hass.data[pitterpatter.DATA_CUSTOM_COMPONENTS]   # a cache of the whole folder's scan: any reload drops it
 
     handlers = {}
-    monkeypatch.setattr(sextant, "async_register_admin_service",
+    monkeypatch.setattr(pitterpatter, "async_register_admin_service",
                         lambda hass, domain, name, handler, **_kw: handlers.__setitem__(name, handler))
-    sextant._register_calibration_services(hass)
+    pitterpatter._register_calibration_services(hass)
 
     def call(**data):
         asyncio.run(handlers["reload_code"](types.SimpleNamespace(data=data, context="ctx")))
@@ -627,13 +627,13 @@ def _addon_fixture(tmp_path, monkeypatch):
                                  module=sys.modules[PACKAGE])
 
 
-_REAL_IMPORT_CODE = sextant._import_code
+_REAL_IMPORT_CODE = pitterpatter._import_code
 
 
 def _core_untouched(house, data):
     """Nothing of the core moved: its entry, its modules, and every hass.data key but the import caches."""
     assert not [c for c in house.entries.calls if c[1] == "x"]
-    assert house.core.state is sextant.ConfigEntryState.LOADED
+    assert house.core.state is pitterpatter.ConfigEntryState.LOADED
     assert sys.modules["reloadme"] is house.core_module
     assert "reloadme" in house.hass.data["components"]
     caches = ("components", "missing_platforms")
@@ -647,7 +647,7 @@ def test_an_integration_named_reloads_only_that_add_on(tmp_path, monkeypatch):
     async def close(hass):
         closed.append(hass)
 
-    monkeypatch.setattr(sextant.cycle_recorder, "async_close", close)
+    monkeypatch.setattr(pitterpatter.cycle_recorder, "async_close", close)
     before = dict(house.hass.data)
     kept = house.hass.data["components"][f"{ADDON}_two"]
     house.write("sub.py", "VALUE = 2\n")
@@ -669,7 +669,7 @@ def test_an_add_on_reload_fires_its_own_domain_and_version(tmp_path, monkeypatch
         house.call(integration=ADDON)
     house.write_version("1.3.0")
     house.write("sub.py", "VALUE = no_such_name\n")
-    with pytest.raises(sextant.HomeAssistantError):
+    with pytest.raises(pitterpatter.HomeAssistantError):
         house.call(integration=ADDON)
     said = [(e, d["domain"], d["ok"], d["previous_version"], d["version"], c) for e, d, c in house.hass.events]
     assert said == [("hot_reload", ADDON, True, "1.0.0", "1.1.0", "ctx"),
@@ -677,27 +677,27 @@ def test_an_add_on_reload_fires_its_own_domain_and_version(tmp_path, monkeypatch
                     ("hot_reload", ADDON, False, "1.2.0", "1.2.0", "ctx")]   # the old code runs, whatever the disk says
 
 
-@pytest.mark.parametrize("name", ["bermuda", "sextant_pet", "../sextant_pets_toybox", ""])
+@pytest.mark.parametrize("name", ["bermuda", "pitterpatter_pet", "../pitterpatter_pets_toybox", ""])
 def test_an_unknown_integration_is_refused_before_anything_is_unloaded(tmp_path, monkeypatch, name):
     house = _addon_fixture(tmp_path, monkeypatch)
     before = dict(house.hass.data)
-    with pytest.raises(sextant.HomeAssistantError) as raised:
+    with pytest.raises(pitterpatter.HomeAssistantError) as raised:
         house.call(integration=name)
-    assert str(raised.value) == f"{name} is not a Sextant integration"
+    assert str(raised.value) == f"{name} is not a PitterPatter integration"
     assert house.entries.calls == [] and sys.modules[PACKAGE] is house.module
     _core_untouched(house, before)
 
 
 def test_no_integration_reloads_the_core_and_leaves_the_add_on(tmp_path, monkeypatch):
     house = _addon_fixture(tmp_path, monkeypatch)
-    monkeypatch.setattr(sextant, "_import_code", lambda package: importlib.import_module(package))   # the stand-in core has no platforms
+    monkeypatch.setattr(pitterpatter, "_import_code", lambda package: importlib.import_module(package))   # the stand-in core has no platforms
     (tmp_path / "reloadme" / "sub.py").write_text("VALUE = 2\n")
     house.call()
     assert house.entries.calls == [("unload", "x"), ("setup", "x")]
     assert house.core.running == 2 and sys.modules["reloadme"] is not house.core_module
     assert sys.modules[PACKAGE] is house.module and f"{ADDON}.sensor" in house.hass.data["components"]
     assert house.hass.data[ADDON] == house.hass.data[f"{ADDON}_x"] == "its own"
-    assert "sextant_sensors" not in house.hass.data
+    assert "pitterpatter_sensors" not in house.hass.data
     assert [(d["domain"], d["ok"]) for _e, d, _c in house.hass.events] == [("reloadme", True)]
 
 
@@ -705,9 +705,9 @@ def test_a_core_reset_keeps_the_add_ons_own_data():
     import asyncio
 
     hass = types.SimpleNamespace(data=dict.fromkeys(
-        ("sextant", "sextant_sensors", "sextant_pet", "sextant_petses", "sextant_reloading", ADDON, f"{ADDON}_x"), 1))
-    asyncio.run(sextant._reset_runtime_state(hass))
-    assert set(hass.data) == {"sextant_reloading", ADDON, f"{ADDON}_x"}
+        ("pitterpatter", "pitterpatter_sensors", "pitterpatter_pet", "pitterpatter_petses", "pitterpatter_reloading", ADDON, f"{ADDON}_x"), 1))
+    asyncio.run(pitterpatter._reset_runtime_state(hass))
+    assert set(hass.data) == {"pitterpatter_reloading", ADDON, f"{ADDON}_x"}
 
 
 @pytest.mark.parametrize("missing", ["package", "entry"])
@@ -719,7 +719,7 @@ def test_an_add_on_that_is_not_there_changes_nothing(tmp_path, monkeypatch, miss
         house.entries.entries.remove(house.addon)
     before = dict(house.hass.data)
     components = dict(house.hass.data["components"])
-    with pytest.raises(sextant.HomeAssistantError, match="not installed" if missing == "package" else "no enabled config entry"):
+    with pytest.raises(pitterpatter.HomeAssistantError, match="not installed" if missing == "package" else "no enabled config entry"):
         house.call(integration=ADDON)
     assert house.entries.calls == [] and sys.modules[PACKAGE] is house.module
     assert house.hass.data["components"] == components
@@ -727,7 +727,7 @@ def test_an_add_on_that_is_not_there_changes_nothing(tmp_path, monkeypatch, miss
 
 
 @pytest.mark.parametrize("name, text, error", [
-    ("sub.py", "VALUE = (\n", r"^sextant_pets_toybox was not reloaded: sub\.py line 1.*unchanged"),
+    ("sub.py", "VALUE = (\n", r"^pitterpatter_pets_toybox was not reloaded: sub\.py line 1.*unchanged"),
     ("sub.py", "VALUE = no_such_name\n", "previous code is running again"),
     ("__init__.py", "def setup():\n    raise RuntimeError\n", "did not set up.*previous code"),
 ])
@@ -736,10 +736,10 @@ def test_a_failed_add_on_reload_puts_its_old_code_back(tmp_path, monkeypatch, na
     before = dict(house.hass.data)
     components = dict(house.hass.data["components"])
     house.write(name, text)
-    with pytest.raises(sextant.HomeAssistantError, match=error):
+    with pytest.raises(pitterpatter.HomeAssistantError, match=error):
         house.call(integration=ADDON)
-    assert house.addon.state is sextant.ConfigEntryState.LOADED and house.addon.running == 1
-    assert sys.modules[PACKAGE] is house.module is sys.modules["custom_components"].sextant_pets_toybox
+    assert house.addon.state is pitterpatter.ConfigEntryState.LOADED and house.addon.running == 1
+    assert sys.modules[PACKAGE] is house.module is sys.modules["custom_components"].pitterpatter_pets_toybox
     assert house.hass.data["components"] == components
     # Only a setup that failed can have forwarded platforms, and only the entity platforms it has files for.
     assert house.entries.forwarded == ([("toy", "sensor")] if name == "__init__.py" else [])
@@ -755,12 +755,12 @@ def test_a_stuck_add_on_blocks_only_itself(tmp_path, monkeypatch):
 
     with monkeypatch.context() as stuck:
         stuck.setattr(house.entries, "async_unload", refuse)
-        with pytest.raises(sextant.HomeAssistantError, match="Toybox did not unload"):
+        with pytest.raises(pitterpatter.HomeAssistantError, match="Toybox did not unload"):
             house.call(integration=ADDON)
-    monkeypatch.setattr(sextant, "_import_code", lambda package: importlib.import_module(package))
+    monkeypatch.setattr(pitterpatter, "_import_code", lambda package: importlib.import_module(package))
     house.call()   # the core still reloads
-    assert house.core.state is sextant.ConfigEntryState.LOADED
-    with pytest.raises(sextant.HomeAssistantError, match="restart Home Assistant"):   # and does not lift the block
+    assert house.core.state is pitterpatter.ConfigEntryState.LOADED
+    with pytest.raises(pitterpatter.HomeAssistantError, match="restart Home Assistant"):   # and does not lift the block
         house.call(integration=ADDON)
     assert sys.modules[PACKAGE] is house.module
 
@@ -768,17 +768,17 @@ def test_a_stuck_add_on_blocks_only_itself(tmp_path, monkeypatch):
 @pytest.mark.parametrize("state", ["SETUP_RETRY", "SETUP_ERROR"])
 def test_an_import_error_does_not_lock_out_an_add_on_that_was_waiting(tmp_path, monkeypatch, state):
     house = _addon_fixture(tmp_path, monkeypatch)
-    house.addon.state = sextant.ConfigEntryState[state]
+    house.addon.state = pitterpatter.ConfigEntryState[state]
     before = dict(house.hass.data)
     house.write("sub.py", "VALUE = no_such_name\n")
-    with pytest.raises(sextant.HomeAssistantError, match="no_such_name") as raised:
+    with pytest.raises(pitterpatter.HomeAssistantError, match="no_such_name") as raised:
         house.call(integration=ADDON)
     assert "restart" not in str(raised.value)
     assert f"{ADDON}_reload_blocked" not in house.hass.data
     _core_untouched(house, before)
     house.write("sub.py", "VALUE = 2\n")
     house.call(integration=ADDON)
-    assert house.addon.state is sextant.ConfigEntryState.LOADED and house.addon.running == 2
+    assert house.addon.state is pitterpatter.ConfigEntryState.LOADED and house.addon.running == 2
 
 
 def test_an_add_on_that_may_be_partly_torn_down_is_blocked(tmp_path, monkeypatch):
@@ -788,7 +788,7 @@ def test_an_add_on_that_may_be_partly_torn_down_is_blocked(tmp_path, monkeypatch
         raise RuntimeError("not allowed")
 
     house.entries.async_unload = fail
-    with pytest.raises(sextant.HomeAssistantError, match="not allowed; restart Home Assistant"):
+    with pytest.raises(pitterpatter.HomeAssistantError, match="not allowed; restart Home Assistant"):
         house.call(integration=ADDON)
     assert house.hass.data[f"{ADDON}_reload_blocked"] is True
 
@@ -806,10 +806,10 @@ def test_an_add_on_mid_operation_or_stuck_is_refused_with_nothing_dropped(tmp_pa
     if disabled:   # Home Assistant unloads an entry the user disables, and that takes a while too
         entry = types.SimpleNamespace(entry_id="off", title="Toybox", domain=ADDON, disabled_by="user")
         house.entries.entries.append(entry)
-    entry.state = sextant.ConfigEntryState[state]
+    entry.state = pitterpatter.ConfigEntryState[state]
     before = dict(house.hass.data)
     components = dict(house.hass.data["components"])
-    with pytest.raises(sextant.HomeAssistantError, match=says):
+    with pytest.raises(pitterpatter.HomeAssistantError, match=says):
         house.call(integration=ADDON)
     assert house.entries.calls == [] and sys.modules[PACKAGE] is house.module
     assert house.hass.data["components"] == components and f"{ADDON}_reload_blocked" not in house.hass.data
@@ -823,7 +823,7 @@ IDLE = ["NOT_LOADED", "SETUP_ERROR", "SETUP_RETRY"]
 def _idle(tmp_path, monkeypatch, state):
     """The add-on installed and enabled, but not running; its modules are the old version's."""
     house = _addon_fixture(tmp_path, monkeypatch)
-    house.addon.state = sextant.ConfigEntryState[state]
+    house.addon.state = pitterpatter.ConfigEntryState[state]
     house.write_version("1.1.0")
     return house
 
@@ -839,7 +839,7 @@ def test_an_add_on_that_was_not_running_starts_on_the_new_code(tmp_path, monkeyp
     before = dict(house.hass.data)
     house.write("sub.py", "VALUE = 2\n")
     house.call(integration=ADDON)
-    assert house.addon.state is sextant.ConfigEntryState.LOADED and house.addon.running == 2
+    assert house.addon.state is pitterpatter.ConfigEntryState.LOADED and house.addon.running == 2
     assert _said(house) == (True, "1.0.0", "1.1.0") and house.notes == {}
     _core_untouched(house, before)
 
@@ -863,7 +863,7 @@ def test_what_a_failed_add_on_setup_left_is_unloaded_before_the_new_code_starts(
         house.root.joinpath("sensor.py").unlink()   # only the failed version's loaded module tells of it
     house.call(integration=ADDON)
     assert house.entries.forwarded == [("toy", "sensor")] and calls_before == [[]]
-    assert house.addon.state is sextant.ConfigEntryState.LOADED
+    assert house.addon.state is pitterpatter.ConfigEntryState.LOADED
 
 
 def test_a_platform_that_never_got_set_up_is_no_failure(tmp_path, monkeypatch):
@@ -876,7 +876,7 @@ def test_a_platform_that_never_got_set_up_is_no_failure(tmp_path, monkeypatch):
 
     house.entries.async_forward_entry_unload = forward
     house.call(integration=ADDON)
-    assert asked == ["sensor"] and house.addon.state is sextant.ConfigEntryState.LOADED
+    assert asked == ["sensor"] and house.addon.state is pitterpatter.ConfigEntryState.LOADED
     assert f"{ADDON}_reload_blocked" not in house.hass.data
 
 
@@ -887,7 +887,7 @@ def test_a_left_over_platform_that_will_not_unload_asks_for_a_restart(tmp_path, 
         return False
 
     house.entries.async_forward_entry_unload = forward
-    with pytest.raises(sextant.HomeAssistantError, match="Toybox.*[Rr]estart Home Assistant"):
+    with pytest.raises(pitterpatter.HomeAssistantError, match="Toybox.*[Rr]estart Home Assistant"):
         house.call(integration=ADDON)
     assert house.hass.data[f"{ADDON}_reload_blocked"] is True
     assert house.entries.calls == []
@@ -897,12 +897,12 @@ def test_a_left_over_platform_that_will_not_unload_asks_for_a_restart(tmp_path, 
 @pytest.mark.parametrize("state", IDLE)
 def test_an_add_on_that_still_waits_is_no_failure(tmp_path, monkeypatch, state):
     house = _idle(tmp_path, monkeypatch, state)
-    house.write("__init__.py", "class ConfigEntryNotReady(Exception):\n    pass\n\n\ndef setup():\n    raise ConfigEntryNotReady('no Sextant yet')\n")
+    house.write("__init__.py", "class ConfigEntryNotReady(Exception):\n    pass\n\n\ndef setup():\n    raise ConfigEntryNotReady('no PitterPatter yet')\n")
     house.call(integration=ADDON)
-    assert house.addon.state is sextant.ConfigEntryState.SETUP_RETRY
+    assert house.addon.state is pitterpatter.ConfigEntryState.SETUP_RETRY
     assert _said(house) == (True, "1.0.0", "1.1.0")
     (_title, note), = house.notes.values()
-    assert "Toybox was still waiting (no Sextant yet)" in note and "tries again by itself" in note
+    assert "Toybox was still waiting (no PitterPatter yet)" in note and "tries again by itself" in note
     assert f"{ADDON}_reload_blocked" not in house.hass.data
 
 
@@ -918,7 +918,7 @@ def test_an_add_on_that_does_not_start_has_nothing_to_go_back_to(tmp_path, monke
     before = dict(house.hass.data)
     old = house.root.joinpath(name).read_text()
     house.write(name, text)
-    with pytest.raises(sextant.HomeAssistantError, match=why) as raised:
+    with pytest.raises(pitterpatter.HomeAssistantError, match=why) as raised:
         house.call(integration=ADDON)
     said = str(raised.value)
     assert said.startswith(f"{ADDON} is not running") and f"with integration: {ADDON}" in said
@@ -933,13 +933,13 @@ def test_an_add_on_that_does_not_start_has_nothing_to_go_back_to(tmp_path, monke
     _core_untouched(house, before)
     house.write(name, old)
     house.call(integration=ADDON)
-    assert house.addon.state is sextant.ConfigEntryState.LOADED and house.notes == {}
+    assert house.addon.state is pitterpatter.ConfigEntryState.LOADED and house.notes == {}
 
 
 def test_a_typo_in_an_add_on_that_was_not_running_does_not_speak_of_running_code(tmp_path, monkeypatch):
     house = _idle(tmp_path, monkeypatch, "SETUP_ERROR")
     house.write("sub.py", "VALUE = (\n")
-    with pytest.raises(sextant.HomeAssistantError, match=f"It was not running. Fix it and .* with integration: {ADDON}$"):
+    with pytest.raises(pitterpatter.HomeAssistantError, match=f"It was not running. Fix it and .* with integration: {ADDON}$"):
         house.call(integration=ADDON)
     assert sys.modules[PACKAGE] is house.module and house.entries.calls == []
 
@@ -948,10 +948,10 @@ def test_a_new_version_that_cannot_migrate_asks_for_a_restart_not_another_call(t
     house = _idle(tmp_path, monkeypatch, "NOT_LOADED")
 
     async def reload(entry_id):
-        house.addon.state = sextant.ConfigEntryState.MIGRATION_ERROR
+        house.addon.state = pitterpatter.ConfigEntryState.MIGRATION_ERROR
 
     house.entries.async_reload = reload
-    with pytest.raises(sextant.HomeAssistantError, match="not running for Toybox.*Fix it and restart Home Assistant") as raised:
+    with pytest.raises(pitterpatter.HomeAssistantError, match="not running for Toybox.*Fix it and restart Home Assistant") as raised:
         house.call(integration=ADDON)
     assert "reload_code" not in str(raised.value)
 
@@ -959,7 +959,7 @@ def test_a_new_version_that_cannot_migrate_asks_for_a_restart_not_another_call(t
 def test_an_entry_home_assistant_would_not_reload_is_named_and_the_others_still_are(tmp_path, monkeypatch):
     house = _idle(tmp_path, monkeypatch, "SETUP_RETRY")
     second = types.SimpleNamespace(entry_id="toy2", title="Second", domain=ADDON, running=None,
-                                   state=sextant.ConfigEntryState.SETUP_RETRY)
+                                   state=pitterpatter.ConfigEntryState.SETUP_RETRY)
     house.entries.entries.append(second)
     real = house.entries.async_reload
 
@@ -969,16 +969,16 @@ def test_an_entry_home_assistant_would_not_reload_is_named_and_the_others_still_
         return await real(entry_id)
 
     house.entries.async_reload = reload
-    with pytest.raises(sextant.HomeAssistantError, match=r"not running for Toybox \(not allowed; see the log\)\."):
+    with pytest.raises(pitterpatter.HomeAssistantError, match=r"not running for Toybox \(not allowed; see the log\)\."):
         house.call(integration=ADDON)
-    assert second.state is sextant.ConfigEntryState.LOADED
+    assert second.state is pitterpatter.ConfigEntryState.LOADED
 
 
 def test_a_waiting_entry_that_will_not_unload_beside_a_running_one(tmp_path, monkeypatch):
     """It began to set up while the running one was unloaded. No new code was read, and nothing is torn down."""
     house = _addon_fixture(tmp_path, monkeypatch)
     second = types.SimpleNamespace(entry_id="toy2", title="Second", domain=ADDON, running=None,
-                                   state=sextant.ConfigEntryState.SETUP_RETRY)
+                                   state=pitterpatter.ConfigEntryState.SETUP_RETRY)
     house.entries.entries.append(second)
     real = house.entries.async_unload
 
@@ -988,31 +988,31 @@ def test_a_waiting_entry_that_will_not_unload_beside_a_running_one(tmp_path, mon
         return await real(entry_id)
 
     house.entries.async_unload = unload
-    with pytest.raises(sextant.HomeAssistantError) as raised:
+    with pytest.raises(pitterpatter.HomeAssistantError) as raised:
         house.call(integration=ADDON)
-    assert str(raised.value) == f"{ADDON} was not reloaded (not allowed). Call sextant.reload_code again with integration: {ADDON}"
-    assert house.addon.state is sextant.ConfigEntryState.LOADED and sys.modules[PACKAGE] is house.module
+    assert str(raised.value) == f"{ADDON} was not reloaded (not allowed). Call pitterpatter.reload_code again with integration: {ADDON}"
+    assert house.addon.state is pitterpatter.ConfigEntryState.LOADED and sys.modules[PACKAGE] is house.module
     assert f"{ADDON}_reload_blocked" not in house.hass.data
 
 
 def test_the_new_codes_import_error_says_which_add_on_to_call_and_where_the_cause_is(tmp_path, monkeypatch, caplog):
     house = _addon_fixture(tmp_path, monkeypatch)
     house.write("sub.py", "VALUE = no_such_name\n")
-    with pytest.raises(sextant.HomeAssistantError) as raised:
+    with pytest.raises(pitterpatter.HomeAssistantError) as raised:
         house.call(integration=ADDON)
     assert str(raised.value) == (
         f"{ADDON}'s new code did not load (name 'no_such_name' is not defined; the log has the cause), so the previous code "
-        f"is running again. Fix it and call sextant.reload_code again with integration: {ADDON}")
+        f"is running again. Fix it and call pitterpatter.reload_code again with integration: {ADDON}")
     assert [r.exc_info[0] for r in caplog.records if r.exc_info] == [NameError]
 
 
 def test_the_cores_import_error_reads_as_before(tmp_path, monkeypatch):
     hass, entry, old, reload, write = _reload_fixture(tmp_path, monkeypatch)
     write("sub.py", "VALUE = no_such_name\n")
-    with pytest.raises(sextant.HomeAssistantError) as raised:
+    with pytest.raises(pitterpatter.HomeAssistantError) as raised:
         reload()
-    assert str(raised.value) == ("Sextant's new code did not load (name 'no_such_name' is not defined), so the previous code is "
-                                 "running again. Fix it and call sextant.reload_code again")
+    assert str(raised.value) == ("PitterPatter's new code did not load (name 'no_such_name' is not defined), so the previous code is "
+                                 "running again. Fix it and call pitterpatter.reload_code again")
 
 
 def test_an_import_in_another_thread_does_not_break_the_walk(monkeypatch):
@@ -1028,30 +1028,30 @@ def test_an_import_in_another_thread_does_not_break_the_walk(monkeypatch):
 
     cache[Name("watched")] = 4
     hass = types.SimpleNamespace(data={"components": cache})
-    sextant._forget_code(hass, "no_such_package", "reloadme")
+    pitterpatter._forget_code(hass, "no_such_package", "reloadme")
     assert set(cache) == {"other", "watched", "added"}
 
 
 def test_an_add_on_waits_for_the_core_but_never_holds_it_up(tmp_path, monkeypatch):
     house = _addon_fixture(tmp_path, monkeypatch)
-    house.hass.data["sextant_reloading"] = True
-    with pytest.raises(sextant.HomeAssistantError, match="Sextant is already reloading"):
+    house.hass.data["pitterpatter_reloading"] = True
+    with pytest.raises(pitterpatter.HomeAssistantError, match="PitterPatter is already reloading"):
         house.call(integration=ADDON)
-    del house.hass.data["sextant_reloading"]
+    del house.hass.data["pitterpatter_reloading"]
     house.hass.data[f"{ADDON}_reloading"] = True
-    with pytest.raises(sextant.HomeAssistantError, match=f"{ADDON} is already reloading"):
+    with pytest.raises(pitterpatter.HomeAssistantError, match=f"{ADDON} is already reloading"):
         house.call(integration=ADDON)
-    monkeypatch.setattr(sextant, "_import_code", lambda package: importlib.import_module(package))
+    monkeypatch.setattr(pitterpatter, "_import_code", lambda package: importlib.import_module(package))
     house.call()   # the recorder's start is a core reload
     assert house.entries.calls == [("unload", "x"), ("setup", "x")]
 
 
-OWED = sextant._RELOAD_OWED
+OWED = pitterpatter._RELOAD_OWED
 
 
 def _core_house(tmp_path, monkeypatch):
     house = _addon_fixture(tmp_path, monkeypatch)
-    monkeypatch.setattr(sextant, "_import_code", lambda package: importlib.import_module(package))
+    monkeypatch.setattr(pitterpatter, "_import_code", lambda package: importlib.import_module(package))
     return house
 
 
@@ -1072,7 +1072,7 @@ def test_a_reload_still_owed_at_the_end_is_scheduled_once(tmp_path, monkeypatch)
     _owe_during(house, "async_setup")
     flags = []
     monkeypatch.setattr(house.entries, "async_schedule_reload",
-                        lambda entry_id: (flags.append("sextant_reloading" in house.hass.data), house.entries.scheduled.append(entry_id)))
+                        lambda entry_id: (flags.append("pitterpatter_reloading" in house.hass.data), house.entries.scheduled.append(entry_id)))
     house.call()
     assert house.hass.events[-1][1]["ok"] is True
     assert house.entries.scheduled == ["x"] and flags == [False]
@@ -1083,21 +1083,21 @@ def test_a_removal_before_the_reset_owes_nothing(tmp_path, monkeypatch):
     house = _core_house(tmp_path, monkeypatch)
     _owe_during(house, "async_unload")
     house.call()
-    assert house.core.state is sextant.ConfigEntryState.LOADED   # by a setup that saw the entry gone
+    assert house.core.state is pitterpatter.ConfigEntryState.LOADED   # by a setup that saw the entry gone
     assert house.entries.scheduled == [] and OWED not in house.hass.data
 
 
 def test_an_owed_reload_survives_a_refused_code_reload(tmp_path, monkeypatch):
     house = _core_house(tmp_path, monkeypatch)
     (tmp_path / "reloadme" / "sub.py").write_text("VALUE = (\n")
-    real = sextant._syntax_error
+    real = pitterpatter._syntax_error
 
     def check(root):
         house.hass.data[OWED] = True
         return real(root)
 
-    monkeypatch.setattr(sextant, "_syntax_error", check)
-    with pytest.raises(sextant.HomeAssistantError, match="The running code is unchanged"):
+    monkeypatch.setattr(pitterpatter, "_syntax_error", check)
+    with pytest.raises(pitterpatter.HomeAssistantError, match="The running code is unchanged"):
         house.call()
     assert house.entries.calls == [] and house.entries.scheduled == ["x"]
     assert OWED not in house.hass.data
@@ -1107,10 +1107,10 @@ def test_a_core_that_is_not_loaded_is_not_reloaded_for_it(tmp_path, monkeypatch)
     house = _core_house(tmp_path, monkeypatch)
     _owe_during(house, "async_setup")
     (tmp_path / "reloadme" / "__init__.py").write_text("def setup():\n    raise RuntimeError\n")
-    monkeypatch.setattr(sextant, "_restore_code", lambda *a: None)   # the old code does not set up again either
-    with pytest.raises(sextant.HomeAssistantError):
+    monkeypatch.setattr(pitterpatter, "_restore_code", lambda *a: None)   # the old code does not set up again either
+    with pytest.raises(pitterpatter.HomeAssistantError):
         house.call()
-    assert house.core.state is sextant.ConfigEntryState.SETUP_ERROR
+    assert house.core.state is pitterpatter.ConfigEntryState.SETUP_ERROR
     assert house.entries.scheduled == [] and OWED not in house.hass.data
 
 
@@ -1124,8 +1124,8 @@ def test_an_add_ons_own_reload_leaves_the_cores_debt_alone(tmp_path, monkeypatch
 def test_the_action_offers_every_integration_of_the_family():
     from pathlib import Path
 
-    from sextant.const import FAMILY
-    text = (Path(sextant.__file__).parent / "services.yaml").read_text()
+    from pitterpatter.const import FAMILY
+    text = (Path(pitterpatter.__file__).parent / "services.yaml").read_text()
     section = text.partition("\nreload_code:")[2].partition("\nrecord_cycles:")[0]
     assert [line.strip()[2:] for line in section.splitlines() if line.strip().startswith("- ")] == list(FAMILY)
 
@@ -1134,7 +1134,7 @@ def test_a_reload_swaps_in_the_rescanned_integration_record(tmp_path, monkeypatc
     hass, entry, old, reload, write = _reload_fixture(tmp_path, monkeypatch)
     write("sub.py", "VALUE = 2\n")
     reload()
-    assert hass.data[sextant.DATA_INTEGRATIONS]["reloadme"] == "new-record"
+    assert hass.data[pitterpatter.DATA_INTEGRATIONS]["reloadme"] == "new-record"
     assert hass.invalidated == [{"reloadme"}]
 
 
@@ -1145,8 +1145,8 @@ def test_a_domain_missing_from_the_rescan_changes_nothing(tmp_path, monkeypatch)
     hass.found.clear()
     with pytest.raises(Exception, match="does not accept the files"):
         reload()
-    assert entry.state is sextant.ConfigEntryState.LOADED and sys.modules["reloadme"] is old
-    assert hass.data[sextant.DATA_INTEGRATIONS]["reloadme"] == "old-record"
+    assert entry.state is pitterpatter.ConfigEntryState.LOADED and sys.modules["reloadme"] is old
+    assert hass.data[pitterpatter.DATA_INTEGRATIONS]["reloadme"] == "old-record"
 
 
 def test_a_rollback_restores_the_old_integration_record(tmp_path, monkeypatch):
@@ -1156,11 +1156,11 @@ def test_a_rollback_restores_the_old_integration_record(tmp_path, monkeypatch):
     write("sub.py", "VALUE = no_such_name\n")
     with pytest.raises(Exception, match="previous code is running again"):
         reload()
-    assert hass.data[sextant.DATA_INTEGRATIONS]["reloadme"] == "old-record"
+    assert hass.data[pitterpatter.DATA_INTEGRATIONS]["reloadme"] == "old-record"
 
 
 def _records(house):
-    return dict(house.hass.data[sextant.DATA_INTEGRATIONS])
+    return dict(house.hass.data[pitterpatter.DATA_INTEGRATIONS])
 
 
 def _watch_scans(house, monkeypatch, during=lambda: None):
@@ -1168,25 +1168,25 @@ def _watch_scans(house, monkeypatch, during=lambda: None):
     scans = []
 
     async def rescan(hass):
-        assert sextant.DATA_CUSTOM_COMPONENTS not in hass.data
+        assert pitterpatter.DATA_CUSTOM_COMPONENTS not in hass.data
         scans.append(1)
         during()
         return house.hass.found
 
-    house.hass.data[sextant.DATA_CUSTOM_COMPONENTS] = {"stale": True}
-    monkeypatch.setattr(sextant, "async_get_custom_components", rescan)
+    house.hass.data[pitterpatter.DATA_CUSTOM_COMPONENTS] = {"stale": True}
+    monkeypatch.setattr(pitterpatter, "async_get_custom_components", rescan)
     return scans
 
 
 @pytest.mark.parametrize("state", ["LOADED", *IDLE])
 def test_an_add_on_reload_swaps_in_its_own_rescanned_record(tmp_path, monkeypatch, state):
     house = _addon_fixture(tmp_path, monkeypatch)
-    house.addon.state = sextant.ConfigEntryState[state]
+    house.addon.state = pitterpatter.ConfigEntryState[state]
     old = _records(house)
     scans = _watch_scans(house, monkeypatch)
     seen = []
-    real = sextant._import_code
-    monkeypatch.setattr(sextant, "_import_code", lambda package: (seen.append((_records(house), list(house.hass.invalidated))), real(package)))
+    real = pitterpatter._import_code
+    monkeypatch.setattr(pitterpatter, "_import_code", lambda package: (seen.append((_records(house), list(house.hass.invalidated))), real(package)))
     house.call(integration=ADDON)
     new = {**old, ADDON: house.hass.found[ADDON]}
     assert scans == [1] and seen == [(new, [{ADDON}])]   # in place before the new code is imported
@@ -1195,7 +1195,7 @@ def test_an_add_on_reload_swaps_in_its_own_rescanned_record(tmp_path, monkeypatc
 
 def test_an_add_on_with_no_record_yet_gets_one(tmp_path, monkeypatch):
     house = _idle(tmp_path, monkeypatch, "SETUP_ERROR")
-    del house.hass.data[sextant.DATA_INTEGRATIONS][ADDON]   # Home Assistant drops the record of one it did not find
+    del house.hass.data[pitterpatter.DATA_INTEGRATIONS][ADDON]   # Home Assistant drops the record of one it did not find
     house.call(integration=ADDON)
     assert _records(house) == {"reloadme": "old-record", ADDON: house.hass.found[ADDON]}
 
@@ -1213,7 +1213,7 @@ def test_a_failed_add_on_reload_puts_its_old_record_back(tmp_path, monkeypatch, 
 
     house.entries.async_setup = setup
     house.write(name, text)
-    with pytest.raises(sextant.HomeAssistantError, match="previous code is running again"):
+    with pytest.raises(pitterpatter.HomeAssistantError, match="previous code is running again"):
         house.call(integration=ADDON)
     assert during[-1] == _records(house) == old   # back before the old code is set up
     assert house.hass.invalidated == [{ADDON}, {ADDON}]
@@ -1227,20 +1227,20 @@ def test_a_refused_add_on_reload_rescans_nothing(tmp_path, monkeypatch, why):
     elif why == "entry":
         house.entries.entries.remove(house.addon)
     else:
-        house.addon.state = sextant.ConfigEntryState[why]
+        house.addon.state = pitterpatter.ConfigEntryState[why]
     old = _records(house)
     scans = _watch_scans(house, monkeypatch)
-    with pytest.raises(sextant.HomeAssistantError):
+    with pytest.raises(pitterpatter.HomeAssistantError):
         house.call(integration=ADDON)
-    assert scans == [] and house.hass.data[sextant.DATA_CUSTOM_COMPONENTS] == {"stale": True}
+    assert scans == [] and house.hass.data[pitterpatter.DATA_CUSTOM_COMPONENTS] == {"stale": True}
     assert _records(house) == old and house.hass.invalidated == []
 
 
 def test_an_add_on_that_gets_busy_during_the_rescan_is_refused_with_nothing_dropped(tmp_path, monkeypatch):
     house = _addon_fixture(tmp_path, monkeypatch)
     old = _records(house)
-    _watch_scans(house, monkeypatch, lambda: setattr(house.addon, "state", sextant.ConfigEntryState.UNLOAD_IN_PROGRESS))
-    with pytest.raises(sextant.HomeAssistantError, match=BUSY):
+    _watch_scans(house, monkeypatch, lambda: setattr(house.addon, "state", pitterpatter.ConfigEntryState.UNLOAD_IN_PROGRESS))
+    with pytest.raises(pitterpatter.HomeAssistantError, match=BUSY):
         house.call(integration=ADDON)
     assert house.entries.calls == [] and sys.modules[PACKAGE] is house.module
     assert _records(house) == old and house.hass.invalidated == []
@@ -1250,10 +1250,10 @@ def test_an_add_on_that_gets_busy_during_the_rescan_is_refused_with_nothing_drop
                                          ("SETUP_ERROR", f"It was not running. Fix it and .* with integration: {ADDON}$")])
 def test_an_add_on_missing_from_the_rescan_changes_nothing(tmp_path, monkeypatch, state, says):
     house = _addon_fixture(tmp_path, monkeypatch)
-    house.addon.state = sextant.ConfigEntryState[state]
+    house.addon.state = pitterpatter.ConfigEntryState[state]
     old = _records(house)
     del house.hass.found[ADDON]
-    with pytest.raises(sextant.HomeAssistantError, match=f"^{ADDON} was not reloaded: Home Assistant does not accept the files on disk.*{says}"):
+    with pytest.raises(pitterpatter.HomeAssistantError, match=f"^{ADDON} was not reloaded: Home Assistant does not accept the files on disk.*{says}"):
         house.call(integration=ADDON)
     assert house.entries.calls == [] and sys.modules[PACKAGE] is house.module
     assert _records(house) == old and house.hass.invalidated == []

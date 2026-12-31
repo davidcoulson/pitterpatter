@@ -9,7 +9,7 @@ const elements = new Map();
 globalThis.customElements = { get: (n) => elements.get(n), define: (n, c) => elements.set(n, c), whenDefined: () => new Promise(() => {}) };
 globalThis.window = Object.assign(globalThis.window ?? {}, { customCards: [], addEventListener() {}, removeEventListener() {} });
 globalThis.document = { createTreeWalker: () => ({}), createComment: () => ({}), createElement: () => stub, addEventListener() {}, removeEventListener() {}, head: stub, body: stub };
-await import("../../custom_components/sextant/frontend/sextant-feedback-card.js");
+await import("../../custom_components/pitterpatter/frontend/pitterpatter-feedback-card.js");
 
 const FOYER = { floor: "Ground", room: "Foyer" }, MORNING = { floor: "Ground", room: "Morning Room" }, OFFICE = { floor: "Second", room: "Office" };
 const none = { floor_right: 0, floor_wrong: 0, room_right: 0, room_wrong: 0 };
@@ -20,12 +20,12 @@ const settle = () => new Promise((done) => setImmediate(done));
 
 /** A card on a page. `calls`: what it asked, each with ok(reply) and no(error). */
 function onPage(config = { things: ["collar"] }) {
-  const card = new (elements.get("sextant-feedback-card"))(), calls = [];
+  const card = new (elements.get("pitterpatter-feedback-card"))(), calls = [];
   card.requestUpdate = () => {};
   card.hass = { user: { is_admin: true }, hassUrl: (u) => u, callWS: (msg) => new Promise((ok, no) => calls.push({ msg, ok, no })) };
   card.setConfig(config);
   const next = async (type, reply, error) => {
-    const i = calls.findIndex((c) => c.msg.type === `sextant/feedback/${type}`);
+    const i = calls.findIndex((c) => c.msg.type === `pitterpatter/feedback/${type}`);
     assert.ok(i >= 0, `the card asked for ${type}`);
     const [call] = calls.splice(i, 1);
     if (error) call.no(error); else call.ok(reply);
@@ -111,7 +111,7 @@ test("an answer that is not kept any more has no Undo", async () => {
   assert.match(drawn(card).all, /not kept any more/);
   card._kept = { id: 8, text: "Primrose: Foyer" };
   card._undo();
-  await next("undo", null, { code: "sextant_error", message: "No" });
+  await next("undo", null, { code: "pitterpatter_error", message: "No" });
   assert.ok(card._kept, "after any other error it can be tried again");
 });
 
@@ -238,14 +238,14 @@ test("the option starts the filter on, and a page can turn it off", async () => 
 });
 
 test("the editor leaves the option out when it is off", () => {
-  const editor = new (elements.get("sextant-feedback-card-editor"))();
+  const editor = new (elements.get("pitterpatter-feedback-card-editor"))();
   editor.setConfig({ type: "x", things: ["a"], disagreeing: true });
   editor._changed({ stopPropagation() {}, detail: { value: { things: ["a"], classes: [], disagreeing: false } } });
   assert.deepEqual(editor._config, { type: "x", things: ["a"] });
 });
 
 test("the editor draws again for its own changes, not for every state in the house", () => {
-  const editor = new (elements.get("sextant-feedback-card-editor"))();
+  const editor = new (elements.get("pitterpatter-feedback-card-editor"))();
   const draws = (...changed) => editor.shouldUpdate(new Map(changed));
   assert.equal(draws(["hass", { states: {} }]), false);
   assert.equal(draws(["hass", undefined]), true, "the first one");
@@ -254,7 +254,7 @@ test("the editor draws again for its own changes, not for every state in the hou
 });
 
 test("the editor opens before there is a layout", () => {
-  const editor = new (elements.get("sextant-feedback-card-editor"))();
+  const editor = new (elements.get("pitterpatter-feedback-card-editor"))();
   editor.hass = { states: {} };
   editor.setConfig({ type: "x" });
   editor._layout = { entities: ["collar"], names: {}, layout: null };
