@@ -236,9 +236,10 @@ test("a layer with a Live switch is drawn and hit in Live only while it is on", 
     const selected = [];
     map.host.onSelect = (hit) => selected.push(hit.kind);
     map._down(ev("pointerdown", 200, 200));
+    assert.equal(map._drag.planClick, null);
+    map._up(ev("pointerup", 200, 200));
     assert.equal(map.selection.kind, "dot", "a tap selects it, as an access point");
     assert.deepEqual(selected, ["dot"]);
-    assert.equal(map._drag.planClick, null);
     assert.equal(map._overlayBlocked({ kind: "dot" }), true);
   });
 });
