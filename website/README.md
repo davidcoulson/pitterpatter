@@ -27,3 +27,6 @@ the repository and that workflow is run.
 
 Material for MkDocs reaches end of life on 5 May 2027. The versions are pinned in `build.py`, so the build keeps
 working; its successor, Zensical, reads `mkdocs.yml` and can be tried once it is past 0.x.
+
+The four pictures under "What it does" (`assets/*.webp`, 800x533) are generated illustrations of an invented
+house (OpenAI image generation, through Codex, 2026-12-31).

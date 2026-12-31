@@ -8,8 +8,8 @@
 <link rel="icon" href="assets/mark-light.svg">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&display=swap">
 <style>
-:root{--paper:#f7f8fb;--sheet:#fff;--ink:#1f2a44;--soft:#59627a;--line:#dde1ea;--coral:#b93a28;--tint:#fdebe7;--on:#fff;--blue:#3b6fb6;--teal:#1d7a6c;--amber:#8a5a00;--glow:#fff0c2;color-scheme:light dark}
-@media (prefers-color-scheme:dark){:root{--paper:#10131b;--sheet:#181c27;--ink:#e8ebf4;--soft:#a3abc2;--line:#2b3142;--coral:#ff8d79;--tint:#38211f;--on:#10131b;--blue:#8db8f5;--teal:#6fcfbe;--amber:#ffc45c;--glow:#3d3216}}
+:root{--paper:#f7f8fb;--sheet:#fff;--ink:#1f2a44;--soft:#59627a;--line:#dde1ea;--coral:#b93a28;--tint:#fdebe7;--on:#fff;--amber:#8a5a00;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--paper:#10131b;--sheet:#181c27;--ink:#e8ebf4;--soft:#a3abc2;--line:#2b3142;--coral:#ff8d79;--tint:#38211f;--on:#10131b;--amber:#ffc45c}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.6 system-ui,Roboto,sans-serif}
 .wrap{max-width:960px;margin:0 auto;padding:0 20px}
@@ -33,12 +33,7 @@ figcaption{font-size:14px;color:var(--soft);margin-top:8px}
 .grid li{background:var(--sheet);border:1px solid var(--line);border-radius:12px;padding:16px}
 .grid p{margin:0;color:var(--soft);font-size:15px}
 .two{grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr))}
-.art{display:block;width:100%;height:auto;margin-bottom:12px;background:var(--paper);border-radius:8px;font:600 11px system-ui,sans-serif;fill:var(--ink)}
-.art .wall{fill:none;stroke:var(--soft);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
-.art .thin{fill:none;stroke:var(--soft);stroke-width:1.5;stroke-linecap:round}
-.art .card{fill:var(--sheet);stroke:var(--line);stroke-width:1.5}
-.art .lit{fill:var(--glow)}.art .coral{fill:var(--coral)}.art .blue{fill:var(--blue)}.art .teal{fill:var(--teal)}.art .amber{fill:var(--amber)}
-.art .on{fill:var(--on)}.art .soft{fill:var(--soft)}
+.art{display:block;width:100%;height:auto;margin-bottom:12px;border-radius:8px}
 .modes{grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));margin-top:16px}
 .modes li{display:flex;gap:12px;align-items:center}
 .modes svg{flex:none;width:44px;height:44px;fill:none;stroke:var(--amber);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -74,10 +69,10 @@ footer{margin-top:64px;border-top:1px solid var(--line);padding:24px 0 40px;font
 
   <h2>What it does</h2>
   <ul class="grid two">
-    <li><svg class="art" viewBox="0 0 240 120" aria-hidden="true"><path class="wall" d="M12 10H228V110H12ZM104 10V44M104 74V110M104 62H158M188 62H228"/><text class="soft" x="22" y="28">Kitchen</text><text class="soft" x="116" y="28">Living room</text><text class="soft" x="116" y="80">Office</text><circle class="coral" cx="58" cy="70" r="10"/><text class="on" x="58" y="74" text-anchor="middle">S</text><circle class="blue" cx="180" cy="40" r="10"/><text class="on" x="180" y="44" text-anchor="middle">R</text><circle class="teal" cx="200" cy="90" r="10"/><text class="on" x="200" y="94" text-anchor="middle">P</text></svg><h3>Where is everyone?</h3><p>A live map, and a room sensor for each person and pet.</p></li>
-    <li><svg class="art" viewBox="0 0 240 120" aria-hidden="true"><rect class="lit" x="12" y="10" width="108" height="100"/><path class="wall" d="M12 10H228V110H12ZM120 10V44M120 74V110"/><path class="thin" d="M66 10V26"/><path class="amber" d="M54 36q2-11 12-11t12 11Z"/><path class="thin" d="M50 42l-6 6M66 43v9M82 42l6 6"/><path class="thin" d="M174 10V26"/><path class="thin" d="M162 36q2-11 12-11t12 11Z"/><circle class="coral" cx="48" cy="82" r="10"/><text class="on" x="48" y="86" text-anchor="middle">S</text><path class="thin" d="M92 90V70l14-4v20"/><ellipse class="soft" cx="88" cy="90" rx="5" ry="4"/><ellipse class="soft" cx="102" cy="86" rx="5" ry="4"/><text class="soft" x="174" y="94" text-anchor="middle">off</text></svg><h3>A home that follows you</h3><p>Lights, music and heating that know which room is in use. <a href="{doc:recipes}">Recipes</a></p></li>
-    <li><svg class="art" viewBox="0 0 240 120" aria-hidden="true"><rect class="card" x="30" y="16" width="180" height="88" rx="10"/><text x="46" y="42" font-size="15">Kitchen</text><circle class="teal" cx="134" cy="37" r="4"/><text class="soft" x="143" y="41">occupied</text><rect class="card" x="44" y="62" width="66" height="28" rx="14"/><circle class="coral" cx="58" cy="76" r="10"/><text class="on" x="58" y="80" text-anchor="middle">S</text><text x="73" y="80">Sam</text><rect class="card" x="118" y="62" width="80" height="28" rx="14"/><circle class="teal" cx="132" cy="76" r="10"/><text class="on" x="132" y="80" text-anchor="middle">P</text><text x="147" y="80">Pepper</text></svg><h3>Rooms that know who is in them</h3><p>Each room gets a sensor that names who is inside. <a href="{doc:occupancy}">How occupancy works</a></p></li>
-    <li><svg class="art" viewBox="0 0 240 120" aria-hidden="true"><path class="wall" d="M40 54L120 10l80 44M52 48V110H188V48"/><rect class="card" x="92" y="56" width="56" height="36" rx="6"/><path class="coral" d="M108 76l12-11 12 11v10h-24Z"/><circle class="blue" cx="70" cy="66" r="4"/><path class="thin" d="M62 62q8-9 16 0M57 57q13-13 26 0"/><circle class="blue" cx="170" cy="66" r="4"/><path class="thin" d="M162 62q8-9 16 0M157 57q13-13 26 0"/><circle class="blue" cx="70" cy="100" r="4"/><path class="thin" d="M62 96q8-9 16 0M57 91q13-13 26 0"/><circle class="blue" cx="170" cy="100" r="4"/><path class="thin" d="M162 96q8-9 16 0M157 91q13-13 26 0"/></svg><h3>Yours and local</h3><p>Positioning runs inside Home Assistant, on inexpensive Bluetooth proxies.</p></li>
+    <li><img class="art" src="assets/where.webp" alt="" width="800" height="533"><h3>Where is everyone?</h3><p>A live map, and a room sensor for each person and pet.</p></li>
+    <li><img class="art" src="assets/follows.webp" alt="" width="800" height="533"><h3>A home that follows you</h3><p>Lights, music and heating that know which room is in use. <a href="{doc:recipes}">Recipes</a></p></li>
+    <li><img class="art" src="assets/knows.webp" alt="" width="800" height="533"><h3>Rooms that know who is in them</h3><p>Each room gets a sensor that names who is inside. <a href="{doc:occupancy}">How occupancy works</a></p></li>
+    <li><img class="art" src="assets/local.webp" alt="" width="800" height="533"><h3>Yours and local</h3><p>Positioning runs inside Home Assistant, on inexpensive Bluetooth proxies.</p></li>
   </ul>
 
   <h2>What's going on in each room</h2>
