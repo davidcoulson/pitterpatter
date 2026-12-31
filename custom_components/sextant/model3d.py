@@ -13,6 +13,11 @@ proxies hearing each other's beacons (the fingerprint reference vectors). How
 strongly the thing itself sends is not known, so each spot is judged after taking
 out the mean difference, up to a factor of 2.5.
 
+That alone cannot tell a weak signal near by from a far one: readings that are all
+alike fit a far corner best, from where every proxy is about as far away. So a spot
+also costs more when most of the proxies that should hear it best are silent. Some
+of them silent say nothing: a tag may lie on its other side.
+
 ``Model(layout, vectors).solve(raw)`` answers ``{floor: (cost, x, y, room)}``, x
 and y in house metres (registration.py): the lower the cost, the better that
 floor's best spot explains the readings. Building one takes long enough, and each
@@ -37,6 +42,10 @@ FAR_M = 6.0              # a reading beyond this weighs less, by the square
 SOFT = 0.5               # ln: misses beyond this count in proportion, not squared
 LEVEL_CLIP = 0.92        # ln: how far a thing's own signal level may be from the usual (2.5 times)
 KERNEL_M, PRIOR = 3.0, 0.5
+# shortcut: from one house of 134 placed proxies (2026-12-31), where 10 to 25 of them and 0.2 or 0.4 did much the same; a third for a small one is a guess.
+NEAREST, NEAREST_SHARE = 25, 3   # how many proxies should hear a spot best: this many, or one in three of a smaller house's
+FEWEST = 5               # with fewer than this, one or two silent ones would be most of them: silence says nothing
+MOST, SILENT = 0.6, 0.2  # the share of them that may be silent for nothing, and the cost a share above it adds
 SPREAD = 0.45            # ln: the usual spread of a proxy's readings
 BANDS_M = (0, 1, 2, 4, 6, 9, 14, 99)
 MIN_BAND_PAIRS, MIN_FLOOR_PAIRS, MIN_SPREAD_PAIRS = 30, 10, 8
@@ -126,7 +135,8 @@ class Model:
                     continue
                 correction, near = (registration._number(proxy.get(k)) or 0.0 for k in ("correction", "near_only_m"))
                 placed[key] = ((*registration.to_house(frame, x, y), elevation + (height if height is not None and 0 <= height <= 10 else PROXY_HEIGHT_M)),
-                               correction if correction > 0 else 1.0, near if near > 0 else math.inf, level)
+                               correction if correction > 0 else 1.0, near if near > 0 else math.inf, level,
+                               proxy.get("solve") is not False and near <= 0)
         self._slabs = sorted(elevations)[1:]
         self.index = {key: n for n, key in enumerate(placed)}   # a proxy placed twice is where it was placed last
         self._at = np.array([p[0] for p in placed.values()]).reshape(-1, 3)
@@ -135,6 +145,8 @@ class Model:
         self._level = np.array([p[3] for p in placed.values()], dtype=int)
         self._expected = {}
         self.learned = self._learn(vectors, len(elevations))
+        # The proxies whose silence counts: used in positioning, at any distance, and known to be listening (it hears beacons).
+        self._counted = np.flatnonzero(np.array([p[4] for p in placed.values()], dtype=bool) & np.isfinite(self.learned[0]).any(axis=0))
         for height in heights:
             for floor in self.floors:
                 self._expect(floor, height)
@@ -209,7 +221,8 @@ class Model:
         return residual, offset, weight
 
     def _expect(self, floor, height):
-        """(what every proxy should read, ln metres to it) from every spot of a floor's grid; worked out once."""
+        """(what every proxy should read, ln metres to it, the proxies that should hear it best) from every spot of a floor's
+        grid; worked out once."""
         key = (floor.level, round(height, 3))
         if key not in self._expected:
             residual, offset, _weight = self.learned
@@ -220,7 +233,12 @@ class Model:
             known = np.isfinite(residual[beacons])
             own = (near @ np.where(known, residual[beacons], 0.0) + PRIOR * offset[:, floor.level]) / (near @ known + PRIOR)
             curve = np.where(slab, np.interp(ln_m, CURVE_LN_M, THROUGH_SLAB), np.interp(ln_m, CURVE_LN_M, SAME_STOREY))
-            self._expected[key] = curve + own, ln_m
+            expected, most = curve + own, min(NEAREST, len(self._counted) // NEAREST_SHARE)
+            if most < FEWEST:
+                nearest = np.empty((len(expected), 0), dtype=int)
+            else:
+                nearest = self._counted[np.argpartition(expected[:, self._counted], most, axis=1)[:, :most]]
+            self._expected[key] = expected, ln_m, nearest
         return self._expected[key]
 
     def solve(self, raw, quality=None, factor=1.0, height=1.0):
@@ -230,9 +248,13 @@ class Model:
         if len(n) < MIN_READINGS:
             return {}
         read, w, at, out = np.log(metres), w * self.learned[2][n], self._at[n], {}
+        silent = np.ones(len(self._at))
+        silent[n] = 0.0
         for floor in self.floors:
-            expected, ln_m = self._expect(floor, height)
-            best = int(_cost(read - expected[:, n], w).argmin())
+            expected, ln_m, nearest = self._expect(floor, height)
+            unheard = SILENT * np.maximum(0.0, silent[nearest].sum(axis=1) / max(1, nearest.shape[1]) - MOST)
+            best = int((_cost(read - expected[:, n], w) + unheard).argmin())
+            unheard = unheard[best]
             fine = floor.grid[best] + _FINE
             fine_m, _slab = self._geometry(np.c_[fine, np.full(len(fine), floor.elevation + height)], at)
             # Close by, only the distance changes: what the slab and the place add is the coarse spot's.
@@ -240,5 +262,5 @@ class Model:
             cost = _cost(read - np.interp(fine_m, CURVE_LN_M, SAME_STOREY) - added, w)
             best = int(cost.argmin())
             x, y = map(float, fine[best])
-            out[floor.name] = (float(cost[best]), x, y, floor.room(x, y))
+            out[floor.name] = (float(cost[best] + unheard), x, y, floor.room(x, y))
         return out
