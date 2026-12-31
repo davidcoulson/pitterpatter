@@ -304,6 +304,14 @@ class PitterPatterDevices extends LitElement {
     return r;
   }
 
+  /** What was last sent to be tracked and has not shown up yet, or null. One at a time: a second would drop its settings. */
+  _waiting() {
+    const p = this._pendingTrack;
+    return p && Date.now() - p.since <= 90000 ? p : null;
+  }
+
+  _stillAdding() { return `Still adding ${this._waiting()?.settings?.name || "the last one"}. Wait for it to show up.`; }
+
   /** A device just sent to Bermuda shows up in the tracked list a few seconds
    *  later, with its slug: apply the settings chosen in the dialog to it then. */
   async _openPendingTrack() {
@@ -531,6 +539,7 @@ class PitterPatterDevices extends LitElement {
     };
     const sent = saveSettings(settings, w.extra, this._optionThing(w), this._isAdmin());
     if (w.new) {
+      if (this._waiting()) { toast(this, this._stillAdding()); return; }
       // Nothing has touched Bermuda yet. Now it does; the settings follow once the device has a slug.
       this._pendingTrack = { value: w.config_value, since: Date.now(), settings: sent, file: w.file };
       const r = await this._track([w.config_value], []);
@@ -774,11 +783,13 @@ class PitterPatterDevices extends LitElement {
 
   async _saveAdd() {
     const w = this._addWizard, plan = this._addPlan(w);
-    if (!w.pick || !plan.label || !plan.thing_class) return;
+    // The list moves under the dialog: what was picked may be gone (an address that rotated, or tracked meanwhile).
+    if (this._waiting() || !this._nearby().some((n) => n.c.config_value === w.pick) || !plan.label || !plan.thing_class) return;
     this._addWizard = { ...w, adding: plan.label };
     // Tracked first; the settings follow once the device has a slug (_openPendingTrack).
     this._pendingTrack = { value: w.pick, since: Date.now(), file: null,
-      settings: { name: plan.name, thing_class: plan.thing_class, ...(plan.owner ? { owner: plan.owner } : {}) } };
+      // The owner even when nobody: a device added again keeps its old settings for a while.
+      settings: { name: plan.name, thing_class: plan.thing_class, owner: plan.owner } };
     if (await this._track([w.pick], [])) return;
     this._pendingTrack = null;
     if (this._addWizard) this._addWizard = { ...this._addWizard, adding: "" };
@@ -835,7 +846,9 @@ class PitterPatterDevices extends LitElement {
     const owners = (none, mine) => uiSelect({ label: w.kind === "person" ? "Who?" : "Belongs to", value: w.who,
       options: [{ value: "", label: none }, ...people.filter(mine).map((p) => ({ value: p.id, label: p.name }))], onChange: (v) => set({ who: v }), style: "width: 100%" });
     const nameField = uiField({ label: "Name", value: w.name, onInput: (v) => set({ name: v }), onChange: (v) => set({ name: v }), style: "width: 100%" });
-    const nearby = this._nearby(), shown = w.all ? nearby : nearby.slice(0, NEARBY_SHOWN);
+    const nearby = this._nearby(), picked = nearby.find((n) => n.c.config_value === w.pick), waiting = this._waiting();
+    const shown = w.all ? nearby : nearby.slice(0, NEARBY_SHOWN);
+    if (picked && !shown.includes(picked)) shown.push(picked);   // the pick stays in sight when others come closer
     return dialog(html`
         <div class="classes kind">${ADD_KINDS.map(([kind, label, icon]) => chip(w.kind === kind, label, icon, () => set({ kind, cls: "", who: "" })))}</div>
         ${w.kind === "person" ? html`${people.length ? owners("Someone not in Home Assistant", (p) => !this._isPetPerson(p.id)) : nothing}
@@ -864,9 +877,10 @@ class PitterPatterDevices extends LitElement {
           ${uiButton({ label: "A phone or watch, by its key", icon: "mdi:cellphone-key", onClick: () => set({ key: true }) })}
           ${uiButton({ label: "AirTag or Find My tag", icon: "mdi:apple", onClick: () => this._openFindMyWizard() })}
           ${uiButton({ label: "Everything heard", kind: "text", onClick: () => { close(); this.dispatchEvent(new CustomEvent("quick-nav", { detail: "bermuda", bubbles: true, composed: true })); } })}
-        </div>`,
+        </div>
+        ${waiting ? html`<p class="small muted" role="status">${this._stillAdding()}</p>` : nothing}`,
       html`${uiButton({ label: "Cancel", kind: "text", onClick: close })}
-        ${uiButton({ label: plan.label ? `Add ${plan.label}` : "Add", kind: "primary", disabled: this._busy || !w.pick || !plan.label || !plan.thing_class, onClick: () => this._saveAdd() })}`);
+        ${uiButton({ label: plan.label ? `Add ${plan.label}` : "Add", kind: "primary", disabled: this._busy || !!waiting || !picked || !plan.label || !plan.thing_class, onClick: () => this._saveAdd() })}`);
   }
 
   _renderFindMyWizard() {

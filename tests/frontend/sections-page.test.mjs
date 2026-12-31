@@ -123,9 +123,10 @@ test("the guided add names, classes and owns what was picked", async () => {
   const sent = [];
   page.hass.callWS = async (m) => (sent.push(m.type), { tracked: {} });
   page._track = async (add) => (sent.push(add.join()), true);
+  page._candidates = [heard("AA", -50)];
   page._addWizard = { kind: "pet", who: "", name: "Rex", cls: "dog", pick: "AA" };
   await page._saveAdd();
-  assert.equal(JSON.stringify(page._pendingTrack.settings), '{"name":"Rex","thing_class":"dog"}');
+  assert.equal(JSON.stringify(page._pendingTrack.settings), '{"name":"Rex","thing_class":"dog","owner":null}', "nobody is said, or an old owner would stay");
   assert.equal(sent.join(), "AA");
   assert.match(said(page._renderAddWizard()), /Adding Rex/);
   page._pendingTrack.since -= 100000;
@@ -134,7 +135,7 @@ test("the guided add names, classes and owns what was picked", async () => {
 });
 
 test("a refused add leaves the dialog as it was", async () => {
-  const page = household({ _addWizard: { kind: "thing", who: "", name: "Keys", cls: "", pick: "AA" } });
+  const page = household({ _candidates: [heard("AA", -50)], _addWizard: { kind: "thing", who: "", name: "Keys", cls: "", pick: "AA" } });
   page._track = async () => false;
   await page._saveAdd();
   assert.equal(page._pendingTrack, null);
@@ -149,4 +150,20 @@ test("a thing's dialog carries its Find My keys or its Tile", () => {
   page._renderKeys({ address: "x", slug: "tile_ab" });
   assert.equal(tiles.join(), "tile_ab");
   assert.equal(page._renderKeys({ address: "x", slug: "rex" }), "");
+});
+
+test("the guided add waits for the one before it, and does not send a pick that is gone", async () => {
+  const sent = [];
+  const page = household({ _candidates: [heard("AA", -50)], _addWizard: { kind: "thing", who: "", name: "Keys", cls: "", pick: "BB" } });
+  page._track = async (add) => (sent.push(add.join()), true);
+  await page._saveAdd();
+  assert.equal(sent.length, 0, "not heard any more");
+  const first = { value: "CC", since: Date.now(), settings: { name: "Olive" } };
+  Object.assign(page, { _pendingTrack: first, _addWizard: { ...page._addWizard, pick: "AA" } });
+  await page._saveAdd();
+  page._startTrack({ config_value: "AA", address: "AA", kind: "mac", name: "" });
+  await page._saveWizard();
+  assert.equal(page._pendingTrack, first, "the first one's settings are still to be applied");
+  assert.equal(sent.length, 0);
+  assert.match(said(page._renderAddWizard()), /Still adding Olive/);
 });
