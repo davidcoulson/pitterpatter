@@ -164,10 +164,41 @@ def _alike(a, b):
     return a == b or (isinstance(a, float) and isinstance(b, float) and a == pytest.approx(b, abs=1e-3))
 
 
+FIT, SAID = ("fit_model", "fit_why"), "extra_state_attributes"
+
+
+def _without_fit(lines, off):
+    """The lines without what they say of the model. One that ``off`` has not was written for that alone, and is left out."""
+    kept, last, written = [], {}, {(line["i"], line["e"]) for line in off}
+    for line in lines:
+        rest = {k: v for k, v in line[SAID].items() if k not in FIT}
+        said = line.get("state"), {k: v for k, v in rest.items() if k not in sextant.NOISY_ATTRIBUTES}
+        if (line["i"], line["e"]) in written:
+            kept.append({**line, SAID: rest})
+        else:
+            assert said == last[line["e"]] and len(rest) < len(line[SAID]), line
+        last[line["e"]] = said
+    return kept
+
+
+def _fits(lines, entity_id="sensor.phone_sextant_location"):
+    """What the sensor said of the model, each time that changed."""
+    said = [{k: v for k, v in line[SAID].items() if k in FIT} for line in lines if line.get("k") == "state" and line["e"] == entity_id]
+    return [fit for i, fit in enumerate(said) if not i or fit != said[i - 1]]
+
+
+def test_the_location_sensor_says_which_model_placed_a_thing_that_is_set_to_3d(evenings):
+    assert _fits(evenings["upstairs"]["lines"]) == [{}], "set to nothing, it says nothing"
+    assert _fits(evenings["upstairs-live"]["lines"])[-2:] == [{"fit_model": "standard", "fit_why": "building"}, {"fit_model": "3d"}]
+    for mode, why in {"off": "off", "broken": "error", "silent": "no_spot"}.items():
+        assert _fits(evenings[f"{mode}-live"]["lines"])[-1] == {"fit_model": "standard", "fit_why": why}
+    assert not any(FIT[0] in line[SAID] for line in evenings["upstairs-live"]["lines"] if line.get("k") == "state" and not line["e"].endswith("_sextant_location"))
+
+
 @pytest.mark.parametrize("mode", ["off", "broken", "silent"])
 def test_a_thing_set_to_a_model_that_has_no_answer_is_published_as_ever(evenings, mode):
     off, live = evenings["off"], evenings[f"{mode}-live"]
-    assert _alike(_published(live["lines"]), _published(off["lines"])) and _alike(live["runtime"], off["runtime"])
+    assert _alike(_without_fit(_published(live["lines"]), _published(off["lines"])), _published(off["lines"])) and _alike(live["runtime"], off["runtime"])
     assert _alike([{k: v for k, v in row.items() if k != "shadow"} for row in live["log"]], off["log"])
     assert not any("shadow" in row for row in live["log"]), "there is no other to hold it against"
     assert live["card"]["phone"]["why"] == {"off": "off", "broken": "error", "silent": "no_spot"}[mode] and "model" not in live["card"]["phone"]

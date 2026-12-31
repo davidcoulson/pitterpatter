@@ -98,6 +98,7 @@ export function chipDetail(states, name, ids, classes) {
   const outside = a.kind === "outside";
   // since: in the room (outside, the spell outside), as the history row counts it; spotSince: at the spot.
   const since = a.since ?? t.since, spotSince = spot && !outside ? a.spot_since ?? t.spot_since : null;
+  const placed = ["ble", "held"].includes(a.source || "ble");   // by its thing, not by the Wi-Fi or GPS
   const tracker = via && String(via).includes(".") ? states[via]?.attributes?.friendly_name || via : null;
   return {
     picture: person ? states[person]?.attributes?.entity_picture || null : null,
@@ -117,6 +118,7 @@ export function chipDetail(states, name, ids, classes) {
     heardAt: heard ? Date.parse(heard) : null,
     activity: activityOf(a),   // a motion collar's resting / moving / zoomies
     shutIn: !!t.shut_in && !outside && t.room === a.room && t.floor === a.floor,   // its thing is held in this room by the closed door
+    fit: (placed && t.fit_model) || null, fitWhy: t.fit_why || null,   // of a thing set to the 3D model: "3d", or "standard" and why
     ...boardPlace(states, slug),
   };
 }
