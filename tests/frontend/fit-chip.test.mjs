@@ -36,6 +36,8 @@ test("the popup is as it was for a thing on the standard model", () => {
 test("a place of the 3D fit model says so", () => {
   const shown = popup({ fit_model: "3d" });
   assert.match(shown, /icon=mdi:test-tube[^>]*><\/ha-icon>3D fit<\/span>/);
+  assert.match(shown, /style=--c: var\(--purple-color, #926bc7\) title=[^>]*><ha-icon icon=mdi:test-tube>/);
+  assert.match(String(SextantWhereCard.styles?.cssText ?? SextantWhereCard.styles), /\.badge\.fit \{ background: var\(--purple-color, #926bc7\);/);   // the card's badge is the same
   assert.match(shown, /<div class="why">Placed by the 3D fit model/);   // written out in the sheet: a phone has no hover
   const hover = popup({ fit_model: "3d" }, false);
   assert.doesNotMatch(hover, /class="why"/);

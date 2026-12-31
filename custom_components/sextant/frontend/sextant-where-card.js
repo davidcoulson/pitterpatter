@@ -468,7 +468,7 @@ class SextantWhereCard extends LitElement {
     .badge.r0 { right: -3px; top: -3px; } .badge.r1 { right: -8px; top: 50%; transform: translateY(-50%); } .badge.r2 { right: -3px; bottom: -3px; }
     .ring.lg .badge.r1, .ring.xl .badge.r1 { right: -12px; }
     .badge.mode { background: var(--purple-color, #926bc7); } /* the room's mode, purple as on the rooms layout */
-    .badge.fit { background: var(--cyan-color, #00bcd4); } /* the 3D fit model's, as its chip in the popup */
+    .badge.fit { background: var(--purple-color, #926bc7); } /* the 3D fit model's, as its chip in the popup */
     .badge ha-icon { display: flex; } /* inline ha-icon sits on the text baseline, off centre */
     .stack { display: flex; flex: none; } .stack .ring + .ring { margin-left: -9px; }
     .fact { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px 1px 6px; border-radius: 999px; font-size: 12px; font-weight: 400;
