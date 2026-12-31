@@ -71,6 +71,7 @@ from .storage import (
     load_fp_gains,
     load_fp_refs,
     load_habits,
+    load_ids,
     load_kpi_baselines,
     load_layout,
     load_runtime,
@@ -10839,6 +10840,7 @@ async def _start_engine(hass):
     # Its own step: a failure above must not leave the saved references unread and overwritable.
     _set_pending_fp_refs(await load_fp_refs(hass))
     _engine.habits = habits_mod.clean(await load_habits(hass))
+    hass.data["sextant_id_tails"] = rooms_mod.tails_from(await load_ids(hass))   # before the platforms: they hand out what is not in it
     global _local_tz
     try:
         from homeassistant.util import dt as dt_util

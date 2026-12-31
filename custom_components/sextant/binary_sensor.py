@@ -23,8 +23,8 @@ from homeassistant.helpers.restore_state import RestoreEntity
 from . import world
 from .assist import expose
 from .rooms import (CLASS_PREFIX, CLASS_SENSORS, HOUSE_ID, class_ids, floor_forms, floor_ids, ids_for, people_aggregate_ids, people_ids,
-                    room_forms, room_keys, settle_tails, spot_ids, spot_keys)
-from .storage import get_layout
+                    room_forms, room_keys, settle_tails, spot_ids, spot_keys, stored_tails)
+from .storage import get_layout, save_ids
 
 PARALLEL_UPDATES = 0  # nothing here is polled
 
@@ -37,26 +37,47 @@ FLOOR_PREFIX = "sextant_floor_occupancy_"
 RESTORE_GRACE_S = 600.0
 
 
-def _tails(hass, prefix, forms):
-    """The unique ids' tails in use (rooms.settle_tails), by the prefix of the sensors that tell them: for as long as
-    Home Assistant runs from here, and over a restart from its registry."""
-    ent_reg = er.async_get(hass)
-    return settle_tails(forms, hass.data.setdefault("sextant_id_tails", {}).setdefault(prefix, {}),
-                        lambda tail: world.registered_as(ent_reg, "binary_sensor", prefix + tail) is not None)
+def _tails(hass, scope, forms):
+    """The unique ids' tails in use (rooms.settle_tails) of the rooms, the spots or the floors. Kept in a file:
+    nothing in Home Assistant's registry says which of two that read the same has which."""
+    tails = hass.data.setdefault("sextant_id_tails", {})
+    given = tails.setdefault(scope, {})
+    before = dict(given)
+    settle_tails(forms, given)
+    if given != before:
+        had = {tail: key for key, tail in before.items()}
+        for key, tail in given.items():
+            if had.get(tail, key) != key:
+                _rekey(hass, scope, had[tail], key)
+        hass.async_create_task(save_ids(hass, stored_tails(tails)))
+    return given
+
+
+def _rekey(hass, scope, old, new):
+    """A name that only changed its spelling: its sensors live on under the new one (Home Assistant refuses a second of the same id)."""
+    moves = {"rooms": [("room_sensors", old, new), ("room_people", old, new), ("room_switches", old, new),
+                       *(("class_sensors", ("room", old, cls), ("room", new, cls)) for cls in CLASS_SENSORS)],
+             "spots": [*(("spot_sensors", (old, kind), (new, kind)) for kind in ("all", "people")),
+                       *(("class_sensors", ("spot", old, cls), ("spot", new, cls)) for cls in CLASS_SENSORS)],
+             "floors": [("aggregate_sensors", (kind, *old), (kind, *new)) for kind in ("floor", "floor_people")]}
+    for name, was, now in moves[scope]:
+        cache = hass.data.get(f"sextant_{name}") or {}
+        if was in cache:
+            cache[now] = cache.pop(was)
 
 
 def placed_ids(hass, layout):
     keys = room_keys(layout)
-    return ids_for(keys, _tails(hass, UNIQUE_PREFIX, room_forms(keys)))
+    return ids_for(keys, _tails(hass, "rooms", room_forms(keys)))
 
 
 def _spot_ids(hass, keys):
-    return spot_ids(keys, _tails(hass, SPOT_PREFIXES[0], room_forms(keys)))
+    return spot_ids(keys, _tails(hass, "spots", room_forms(keys)))
 
 
 def _floor_ids(hass, layout):
     keys = room_keys(layout)
-    return floor_ids(keys, _tails(hass, FLOOR_PREFIX, floor_forms(keys)))
+    return floor_ids(keys, _tails(hass, "floors", floor_forms(keys)))
 
 
 class SextantRoomOccupancy(BinarySensorEntity, RestoreEntity):

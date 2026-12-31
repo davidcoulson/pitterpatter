@@ -442,6 +442,7 @@ def make_hass(config_dir=None):
         return func(*args)
 
     hass.async_add_executor_job = _executor
+    hass.async_create_task = lambda coro: coro.close()      # a test that needs the work done has its own
     # The services made after setup (api.register_service): {(domain, name): handler}. A test with its own replaces it.
     made = {}
     hass.services = types.SimpleNamespace(

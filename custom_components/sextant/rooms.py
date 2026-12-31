@@ -17,6 +17,7 @@ import hashlib
 import math
 import re
 from collections import Counter
+from itertools import chain, count
 
 from homeassistant.util import slugify
 
@@ -85,36 +86,56 @@ def _code(name: str) -> str:
     return hashlib.sha1(name.encode()).hexdigest()[:6]
 
 
-def settle_tails(forms, given=None, known=lambda tail: False) -> dict:
+def settle_tails(forms, given=None) -> dict:
     """{key: the end of its unique ids}, which it keeps for good whatever else comes or goes. ``forms`` gives each key
-    its (plain, coded...) tails: the first to ask has the plain one, any other that reads the same the last coded one.
-    ``given`` holds the tails handed out since the start and is added to; ``known(tail)`` says whether a sensor from
-    before the start has that one (a coded tail names its room; who had the plain one is whoever has no other)."""
+    its (first, plain, coded) tails: what it had before Sextant kept them in a file, for when none are ``given`` yet; what
+    it gets if nothing else has that one; and one of its own. ``given`` holds the tails handed out so far and is brought
+    up to date. A name that only changed its spelling ('Hall' -> 'HALL') takes its tail along."""
     given = {} if given is None else given
-    plain = {f[0] for f in forms.values()}
-    for key, (_plain, *coded) in forms.items():
+    if not forms:       # a plan that could not be read loads as an empty one: forget nothing over it
+        return given
+    first = not given
+    gone = {key: given.pop(key) for key in list(given) if key not in forms}      # not to be had again in the same edit
+    for key in forms:
+        was = next((g for g in gone if list(map(shown_slug, g)) == list(map(shown_slug, key))), None)
+        if key not in given and was is not None:
+            given[key] = gone.pop(was)
+    for key, (old, plain, _coded) in forms.items():
+        tail = old if first else plain
+        if key not in given and tail not in (*given.values(), *gone.values()):
+            given[key] = tail
+    for key, (_old, _plain, coded) in forms.items():
         if key not in given:
-            had = next((t for t in coded if t not in plain and t not in given.values() and known(t)), None)
-            if had:
-                given[key] = had
-    for key, tails in forms.items():
-        if key not in given:
-            given[key] = tails[0] if tails[0] not in given.values() else tails[-1]
+            tails = chain((coded,), (f"{coded}_{n}" for n in count(2)))
+            given[key] = next(t for t in tails if t not in (*given.values(), *gone.values()))
     return given
 
 
-def room_forms(keys) -> dict[tuple[str, str], tuple[str, ...]]:
-    """settle_tails' forms for rooms or spots. The middle one is what two such names on one floor got until 2026.12."""
+def tails_from(stored) -> dict:
+    """{scope: given tails} of what stored_tails made for the file, without what is not of that shape."""
+    return {scope: {tuple(row[:-1]): row[-1] for row in rows if isinstance(row, list) and all(isinstance(r, str) for r in row) and len(row) > 1}
+            for scope, rows in (stored if isinstance(stored, dict) else {}).items() if isinstance(rows, list)}
+
+
+def stored_tails(tails) -> dict:
+    return {scope: [[*key, tail] for key, tail in given.items()] for scope, given in tails.items()}
+
+
+def room_forms(keys) -> dict[tuple[str, str], tuple[str, str, str]]:
+    """settle_tails' forms for rooms or spots."""
+    keys = dict.fromkeys((k["floor"], k["room"]) for k in keys)
+    twins = Counter((floor, slug(room)) for floor, room in keys)
     out = {}
-    for k in keys:
-        floor, room = k["floor"], k["room"]
+    for floor, room in keys:
         plain = f"{slug(floor)}_{slug(room)}"
-        out[(floor, room)] = (plain, f"{plain}_{_code(room)}", f"{plain}_{_code(f'{floor}/{room}')}")
+        out[(floor, room)] = (f"{plain}_{_code(room)}" if twins[(floor, slug(room))] > 1 else plain, plain, f"{plain}_{_code(f'{floor}/{room}')}")
     return out
 
 
-def floor_forms(keys) -> dict[str, tuple[str, ...]]:
-    return {k["floor"]: (slug(k["floor"]), f"{slug(k['floor'])}_{_code(k['floor'])}") for k in keys}
+def floor_forms(keys) -> dict[tuple[str], tuple[str, str, str]]:
+    floors = dict.fromkeys(k["floor"] for k in keys)
+    twins = Counter(map(slug, floors))
+    return {(f,): (f"{slug(f)}_{_code(f)}" if twins[slug(f)] > 1 else slug(f), slug(f), f"{slug(f)}_{_code(f)}") for f in floors}
 
 
 def room_keys(layout) -> list[dict]:
@@ -552,11 +573,11 @@ def floor_ids(keys, tails=None) -> dict[str, dict]:
     Floors whose names read the same each show a few characters of their exact name."""
     tails = settle_tails(floor_forms(keys)) if tails is None else tails
     floors = {k["floor"]: k["floor_id"] for k in reversed(keys)}
-    count = Counter(map(shown_slug, floors))
+    alike = Counter(map(shown_slug, floors))
     out = {}
     for f in dict.fromkeys(k["floor"] for k in keys):
-        shown = f"{shown_slug(f)}_{_code(f)}" if count[shown_slug(f)] > 1 else shown_slug(f)
-        out[f] = {"unique_id": f"sextant_floor_occupancy_{tails[f]}", "entity_id": f"binary_sensor.{shown}_sextant_floor_occupancy",
+        shown = f"{shown_slug(f)}_{_code(f)}" if alike[shown_slug(f)] > 1 else shown_slug(f)
+        out[f] = {"unique_id": f"sextant_floor_occupancy_{tails[(f,)]}", "entity_id": f"binary_sensor.{shown}_sextant_floor_occupancy",
                   "name": f"{f} Sextant Occupancy", "floor_id": floors[f]}
     return out
 
