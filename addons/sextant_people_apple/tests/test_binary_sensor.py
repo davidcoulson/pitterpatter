@@ -94,7 +94,44 @@ def test_after_a_restart_it_is_back_before_the_device_is_heard(house):
     assert [s.is_on for s in house.sensors.values()] == [None, None] and house.sensors[IN_USE_ID].extra_state_attributes == {}
     house.bluetooth.hear(IPAD_AT, IDLE)
     house.tick()
+    assert house.sensors[IN_USE_ID].is_on is None, "Sextant may not ask about it any more"
+    _asks(house)
+    house.tick()
     assert house.sensors[IN_USE_ID].is_on is False, "off counts now: it has been on before"
+
+
+def test_after_a_restart_one_whose_device_comes_later_is_back_then(house):
+    house.kept = [types.SimpleNamespace(unique_id=f"{WATCH}_unlocked")]
+    dr.async_get(house.hass).devices.pop(WATCH)
+    house.bluetooth.hear(WATCH_AT, LOCKED)
+    _up(house)
+    assert house.sensors == {}
+    dr.async_get(house.hass).add({("sextant", WATCH)}, device_id=WATCH)
+    house.tick()
+    assert house.sensors[UNLOCKED_ID].is_on is False, "though its bit is not set"
+
+
+def test_it_is_unknown_once_sextant_no_longer_asks_about_the_thing(house):
+    """Its owner was taken off it, or its class changed: the device it was read from is another's now."""
+    house.bluetooth.hear(IPAD_AT, IN_USE)
+    _up(house)
+    for on in [True] * 15 + [None]:   # a phone that is heard and not placed just then is not asked about either
+        house.bluetooth.hear(IPAD_AT, IN_USE)
+        _pass(house, 60)
+        assert house.sensors[IN_USE_ID].is_on is on
+    _asks(house)
+    house.tick()
+    assert house.sensors[IN_USE_ID].is_on is True
+
+
+def test_one_disabled_while_it_runs_is_not_written(house):
+    house.bluetooth.hear(IPAD_AT, IN_USE)
+    _up(house)
+    sensor = house.sensors[IN_USE_ID]
+    sensor.enabled = False   # Home Assistant took it out, and leaves its hass
+    house.bluetooth.hear(IPAD_AT, IDLE)
+    house.tick()
+    assert len(sensor.written) == 1
 
 
 def test_a_thing_not_named_after_its_tracker_is_read_at_the_one_sextant_gives(house):

@@ -114,7 +114,7 @@ class House:
             assert sensor.entity_id not in self.sensors
             self.sensors[sensor.entity_id] = sensor
             er.async_get(self.hass).add(sensor.entity_id, platform=DOMAIN, unique_id=sensor._attr_unique_id, device_id=sensor.device_entry.id)
-            sensor.hass, sensor.written = self.hass, []
+            sensor.hass, sensor.enabled, sensor.written = self.hass, True, []
             sensor.async_write_ha_state = lambda sensor=sensor: sensor.written.append((sensor.is_on, dict(sensor.extra_state_attributes)))
             sensor.async_write_ha_state()
 

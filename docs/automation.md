@@ -432,12 +432,12 @@ actions:
 
 ## Asking whether a phone is in the right room
 
-People tap the [feedback card](recipes.md#which-model-is-right) mostly when something looks wrong, so its counts lean towards the times the models differ. A question that comes on a timer has no such lean. With `shadow_model` on, the first of these automations asks at most every 30 minutes, and only while the phone is in use and its owner is home. The buttons are the card's answers. *Somewhere else* records that none was right and, on an iPhone, opens the dashboard with the card, where you can say where the phone is.
+People tap the [feedback card](recipes.md#which-model-is-right) mostly when something looks wrong, so its counts lean towards the times the models differ. A question that comes on a timer has no such lean. With `shadow_model` on, the first of these automations asks at most every 30 minutes, and only while the phone is in use and its owner is home. The buttons are the card's answers. *Somewhere else* records that none was right and, on an iPhone, opens the dashboard with the card, where you can say where the phone is. That is an answer of its own, counted with the card's.
 
-- An answer counts for where the phone was when it was asked about. A minute and a half after it was placed there (`valid_for`) the notification goes away and an answer is no longer taken: by then you may be in another room.
+- An answer counts for where the phone was when it was asked about. A minute and a half after it was placed there (`valid_for`) an answer is no longer taken: by then you may be in another room. The notification is cleared then too, if the phone can be reached.
 - *In use* can lag by about two minutes, so now and then a question reaches a phone that was just put down.
 - When there is nothing to ask, because the phone is not placed just then, that try still uses up the half hour.
-- Android shows three buttons at most. *Somewhere else* is therefore never later than the third, and what an Android phone may miss is a third answer.
+- Android shows three buttons at most. *Somewhere else* is therefore never later than the third, and what an Android phone may miss is a third or fourth answer. *Somewhere else* would then count against a model that was right, so for an Android phone add `and where.answers | count < 3` to the condition after `sextant.ask_where`.
 
 Put in your own thing, notify action, person and dashboard. Whether the phone is in use comes from the add-on [Sextant: Apple Devices](https://github.com/davidcoulson/sextant/blob/main/addons/sextant_people_apple/README.md#where-you-see-it).
 
@@ -477,7 +477,7 @@ actions:
           {% set other = {'action': 'SEXTANT_WHERE|' ~ where.question ~ '|none', 'title': 'Somewhere else', 'uri': '/lovelace/sextant'} %}
           {{ ns.buttons[:2] + [other] + ns.buttons[2:] }}
   - delay:
-      seconds: "{{ where.expires_in }}"
+      seconds: "{{ [where.expires - as_timestamp(now()), 0] | max }}"
   - action: notify.mobile_app_robin_phone
     data:
       message: clear_notification

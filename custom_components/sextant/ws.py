@@ -775,10 +775,12 @@ def ask_where(hass, key, valid_for=feedback_mod.VALID_SECS):
     rows = _feedback_rows(hass, [key])
     row = next((r for r in rows if r["speaks"] or not person), None)
     if row is None:   # the card has the phone they left at home, which does not say where they are
-        row = {**rows[0], "thing": None, "fresh": False, "word": _person_says(hass, person)[1]}
+        word = _person_says(hass, person)[1]
+        row = {**rows[0], "thing": None, "fresh": False, "word": "not placed" if word != "away" and any(r["word"] == "not placed" for r in rows) else word}
     now = time.time()
     question = until = None
-    if row["fresh"] and now - row["t"] <= valid_for / 2:   # an older place leaves too little time to answer
+    # An older place leaves too little time to answer, and one from after now is from before the clock was set back.
+    if row["fresh"] and 0 <= now - row["t"] <= valid_for / 2 and feedback_mod.answerable(layout, row["said"]):
         question = kept.ask(row["thing"], key, row["t"], row["said"], valid_for, now, **({"model": row["model"]} if row["model"] else {}))
         until = row["t"] + valid_for
     return {"question": question, "thing": row["thing"], "person": person, "name": row["name"], "word": None if question else row["word"] or "not placed",

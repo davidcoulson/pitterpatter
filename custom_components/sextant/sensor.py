@@ -243,9 +243,11 @@ def remove_sensors_for_things(hass, things, reason="untracked"):
     things = [t for t in things if t]
     if not things:
         return 0
+    from . import _shadow_floor  # noqa: PLC0415 - it imports this module
     ent_reg = er.async_get(hass)
     removed = 0
     for thing in things:
+        _shadow_floor.forget(thing)   # the next one of that name is not asked about by what was said of this one
         removed += sum(_remove_sensor(hass, f"sensor.{thing}_{suffix}", f"{suffix}_{thing}") for suffix, _label in EVERY_KIND)
         # Its Release button (button.py) goes with it, found by unique_id: it may have been renamed. So does what an add-on has on its device.
         device = _sextant_device(hass, dr.async_get(hass), thing)

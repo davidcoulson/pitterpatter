@@ -60,7 +60,8 @@ def score(model, said, truth):
 
 
 def answers(said):
-    """The distinct answers with their labels, as the card has a button for each: answers() of frontend/sextant-feedback.js."""
+    """The distinct answers with their labels, as the card has a button for each: answers() of frontend/sextant-feedback.js.
+    The published one is the first, for the question to name it; the card has the standard model's first, whichever is published."""
     out = []
     for model in (m for m in MODELS if m in said):
         at = said[model]
@@ -187,6 +188,12 @@ class Feedback:
         self.tally, self.witnessed, self.asked = (_tally(of[source]) for source in SOURCES)
 
 
+def answerable(layout, said) -> bool:
+    """Whether every floor in it is still on the plan."""
+    floors = {f["name"] for f in plan(layout)} | {OUTSIDE}
+    return is_said(said) and all(p["floor"] in floors for p in said.values())
+
+
 def refusal(layout, msg, now):
     """Why this answer from the card cannot be kept, or None."""
     said, truth, rooms = msg["said"], msg["truth"], {f["name"]: f["rooms"] for f in plan(layout)}
@@ -194,7 +201,7 @@ def refusal(layout, msg, now):
         return "That was shown too long ago. Look again, then answer"
     if not is_said(said):
         return "There is nothing to answer: no model said where it is"
-    if any(p["floor"] not in rooms and p["floor"] != OUTSIDE for p in said.values()):
+    if not answerable(layout, said):
         return "A floor on the card is not on the plan any more"
     if not (isinstance(truth, dict) and all(truth.get(k, 0) is None or isinstance(truth.get(k, 0), str) for k in ("floor", "room"))):
         return "That is not a place"

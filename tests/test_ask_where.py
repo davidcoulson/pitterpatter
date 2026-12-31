@@ -8,6 +8,7 @@ from homeassistant.exceptions import HomeAssistantError, Unauthorized
 
 import sextant
 from sextant import election_log, feedback, shadow, storage, ws
+from sextant.sensor import remove_sensors_for_things
 from test_feedback import DOG, FOYER, GROUND, LAYOUT, MORNING, NOW, OFFICE, OUTSIDE, _get, _hear, _lay, _says, _tap, house, run  # noqa: F401 - house is a fixture
 
 TABLE = json.loads((Path(__file__).parent / "feedback_answers.json").read_text())
@@ -136,6 +137,32 @@ def test_a_thing_forgotten_since_is_not_answered_about(actions):
     assert [a["thing"] for a in runner.feedback.answers] == ["watch"]
 
 
+def test_a_thing_untracked_since_is_neither_asked_about_nor_answered_about(actions):
+    """Another device may go by its name next."""
+    call, runner, _clock, hass = actions
+    asked = call("ask_where", thing="collar")
+    remove_sensors_for_things(hass, ["collar"])
+    with pytest.raises(HomeAssistantError, match="too long ago"):
+        call("answer_where", question=asked["question"], answer="1")
+    with pytest.raises(HomeAssistantError, match="does not track"):
+        call("ask_where", thing="collar")
+    assert "collar" not in runner.feedback.now
+
+
+def test_no_question_after_the_clock_was_set_back(actions):
+    """Its answer would be refused at once."""
+    call, _runner, clock, _hass = actions
+    clock["t"] = NOW - 150
+    assert (asked := call("ask_where", thing="collar"))["question"] is None and asked["word"] == "not placed"
+
+
+def test_no_question_about_a_floor_that_is_not_on_the_plan_any_more(actions):
+    """Every answer to it would be refused, none too."""
+    call, runner, _clock, _hass = actions
+    _hear(runner, "collar", {**DOG, "raw": {"floor": "Attic", "room": None}})
+    assert (asked := call("ask_where", thing="collar"))["question"] is None and asked["answers"] == [] and runner.feedback.questions == {}
+
+
 def test_a_question_that_expired_is_forgotten(actions):
     call, runner, clock, _hass = actions
     call("ask_where", thing="collar")
@@ -208,6 +235,14 @@ def test_a_person_nothing_speaks_for_is_not_asked_about(actions, tracker, word):
     _says(hass, "device_tracker.david_sextant", tracker)
     asked = call("ask_where", thing="person.david")
     assert (asked["question"], asked["thing"], asked["name"], asked["word"], asked["answers"]) == (None, None, "David", word, [])
+
+
+@pytest.mark.parametrize(("tracker", "word"), [("not_home", "away"), ("home", "not placed")])
+def test_a_person_whose_phone_is_heard_but_not_placed(actions, monkeypatch, tracker, word):
+    call, _runner, _clock, hass = actions
+    monkeypatch.setattr(sextant, "_last_seen", {"phone": {"updated": NOW - 3}})
+    _says(hass, "device_tracker.david_sextant", tracker)
+    assert call("ask_where", thing="person.david")["word"] == word
 
 
 def test_a_person_with_only_gps_is_known_and_not_asked_about(actions):
