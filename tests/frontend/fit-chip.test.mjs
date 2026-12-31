@@ -12,6 +12,7 @@ const cards = {};
 globalThis.customElements.define = (name, cls) => { cards[name] = cls; };
 await import("../../custom_components/sextant/frontend/sextant-where-card.js");
 const SextantWhereCard = cards["sextant-where-card"];
+await import("../../custom_components/sextant/frontend/sextant-occupancy.js");
 const { chipDetail } = await import("../../custom_components/sextant/frontend/sextant-occupancy-data.js");
 
 const text = (t) => Array.isArray(t) ? t.map(text).join("") : t?.strings ? t.strings.map((s, i) => s + (i < t.values.length ? text(t.values[i]) : "")).join("")
@@ -98,6 +99,14 @@ test("the card: the badges stack down the right edge from the top place, the tes
   assert.deepEqual(badges({ fit_model: "3d", via_class: null }, { rooms: { mode: "TV" } }), ["r0 mode mdi:television-play", "r1 fit mdi:test-tube"]);
   assert.deepEqual(badges({}, { rooms: { mode: "TV" } }), ["r0 mdi:cellphone", "r1 mode mdi:television-play"]);
   assert.deepEqual(badges({ fit_model: "3d" }, { rooms: { mode: "TV" } }), ["r0 mdi:cellphone", "r1 mode mdi:television-play", "r2 fit mdi:test-tube"]);
+});
+
+test("the card: a room's mode has the Occupancy page's colour, which is not the test tube's", () => {
+  const css = (cls) => [cls.styles].flat().map((s) => s.cssText).join("");
+  const page = css(cards["sextant-occupancy"]).match(/\.src \.mi \{[^}]*color: ([^;]+);/)[1];
+  assert.equal(page, "var(--accent-color, #ff9800)");
+  assert.ok(css(SextantWhereCard).includes(`.badge.mode { background: ${page}; color: #23272e; }`));   // a dark icon: white on this orange is 2:1
+  assert.ok(css(SextantWhereCard).includes(`.badge.mode { color: color(from ${page} xyz-d65 `));   // black or white by the theme's accent, where the browser can
 });
 
 test("the card: people as tiles and the pets have it too, a small face has no badges", () => {

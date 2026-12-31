@@ -425,8 +425,8 @@ reduce motion keeps it still. Away has no glow.
   into one chip ("3 cats · Ground Floor").
 - `rings`: people's faces four across with the time there; pets on one line.
   Someone away gets their town without the state, on one line that shrinks
-  to fit (hover for the full place); the badge shows driving or walking. With `rooms:` listed, a purple badge under the device badge
-  shows the mode of the room they are in (a chef's hat for Cooking, a
+  to fit (hover for the full place); the badge shows driving or walking. With `rooms:` listed, a badge under the device badge
+  in the theme's accent colour (`--accent-color`, orange by default) shows the mode of the room they are in (a chef's hat for Cooking, a
   controller for Gaming). `mode_in_pill: true` puts the icon in the time
   pill instead.
 - `tiles`, `rings` and `pets` put a test tube on the photo's right edge, at the top or under any badge
