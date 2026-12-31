@@ -69,7 +69,7 @@ saved state until it is heard again.
 
 **What the other floor models say.** Under *Floor*, the focused thing's panel
 names the published model, *Standard (published)*, and has a row for each other model that has something to say
-about it while it is heard: *Tie-breaker* and *Raw 3D* (floor and room, with `shadow_model` on and
+about it while it is heard: *3D fit* and *Raw 3D* (floor and room, with `shadow_model` on and
 the thing's class in `shadow_classes`) and *Barometer* (a floor, for a thing
 with a pressure sensor). A row that differs from the published floor or room is
 amber. The names are those of the
@@ -77,15 +77,15 @@ amber. The names are those of the
 here they are only shown, to everyone who can see the page.
 
 For a thing [set to the 3D model](positioning.md#publishing-the-3d-model-for-a-thing)
-the two change places: *Tie-breaker (published)* under *Floor*, and a *Standard* row
+the two change places: *3D fit (published)* under *Floor*, and a *Standard* row
 and mark. When the 3D model could not fit it, *Standard (published)* is followed by
 the reason.
 
-The tie-breaker has a position too: where PitterPatter would put the thing if the
-tie-breaker were in charge, with the same fingerprint blend, filter and room
+The 3D fit has a position too: where PitterPatter would put the thing if the
+3D fit were in charge, with the same fingerprint blend, filter and room
 rules as the published one. While the thing's panel is open, the map marks it
 with a dashed ring round a small cross, in the thing's colour and labelled
-*Tie-breaker*. A fainter, smaller cross without a ring, labelled *Raw 3D*, is
+*3D fit*. A fainter, smaller cross without a ring, labelled *Raw 3D*, is
 the 3D model's spot of this instant on the floor it picks. Nothing smooths it,
 so it jumps about, and that is why the two rows can differ. The barometer knows
 a floor and no position, so it has no mark. Neither mark can be clicked. When

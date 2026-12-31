@@ -630,7 +630,7 @@ class PitterPatterDevices extends LitElement {
         </div>
         <p class="small muted" ?hidden=${!this.expert}>Positioning for this thing only. Pick geometric if the fingerprint places it worse.</p>
         ${!w.fitModel && (this.data?.layout?.tuning?.shadow_model || "off") === "off" ? nothing : html`<div class="row">
-          ${uiSelect({ label: "Fit model", value: w.fitModel || "standard", options: [{ value: "standard", label: "Standard" }, { value: "3d", label: "3D (the tie-breaker)" }], onChange: (v) => { w.fitModel = v === "standard" ? "" : v; this.requestUpdate(); }, style: "min-width: 280px" })}
+          ${uiSelect({ label: "Fit model", value: w.fitModel || "standard", options: [{ value: "standard", label: "Standard" }, { value: "3d", label: "3D fit" }], onChange: (v) => { w.fitModel = v === "standard" ? "" : v; this.requestUpdate(); }, style: "min-width: 280px" })}
         </div>
         <p class="small muted">Which model's floor and position PitterPatter shows for this thing. The other one runs beside it, to compare on the Live page.</p>`}
         </details>

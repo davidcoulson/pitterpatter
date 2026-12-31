@@ -39,7 +39,7 @@ SENSOR_KINDS = [
 BATTERY_KIND = ("pitterpatter_battery", "PitterPatter Battery")
 # Only for the things that have a shadow floor (shadow.runs_for): the floor of the 3D model alone, and the shadow election's.
 RAW_FLOOR = "pitterpatter_raw_3d_floor"
-SHADOW_KINDS = [(RAW_FLOOR, "PitterPatter Raw 3D Floor"), ("pitterpatter_tie_breaker_floor", "PitterPatter Tie-Breaker Floor")]
+SHADOW_KINDS = [(RAW_FLOOR, "PitterPatter Raw 3D Floor"), ("pitterpatter_tie_breaker_floor", "PitterPatter 3D Fit Floor")]
 # Only for the things with a pressure sensor, while the house has one to hold it against (barometer.entities).
 BAROMETER_KIND = ("pitterpatter_barometer_floor", "PitterPatter Barometer Floor")
 FLOOR_KINDS = (*SHADOW_KINDS, BAROMETER_KIND)

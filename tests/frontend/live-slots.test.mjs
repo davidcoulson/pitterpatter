@@ -473,14 +473,14 @@ const panel = (said, admin = true) => { const el = live({ selected: "phone", adm
 
 test("the other models are under Floor, and the ones that differ from what is published stand out", () => {
   const page = panel({ published: GROUND, shadow: GROUND, raw: UP, barometer: { floor: "Second", room: null } });
-  assert.match(page, /<dt>Floor<\/dt><dd>Ground<br><span class="muted small">Standard \(published\)<\/span><\/dd><dt>Tie-breaker<\/dt><dd class= title=>Ground · Sewing Room<\/dd><dt>Raw 3D<\/dt><dd class=warn title=[^>]+>Second · Landing<\/dd><dt>Barometer<\/dt><dd class=warn title=[^>]+>Second<\/dd><dt>Proxies/);
+  assert.match(page, /<dt>Floor<\/dt><dd>Ground<br><span class="muted small">Standard \(published\)<\/span><\/dd><dt>3D fit<\/dt><dd class= title=>Ground · Sewing Room<\/dd><dt>Raw 3D<\/dt><dd class=warn title=[^>]+>Second · Landing<\/dd><dt>Barometer<\/dt><dd class=warn title=[^>]+>Second<\/dd><dt>Proxies/);
   assert.match(panel({ published: GROUND, raw: UP }, false), /<dt>Raw 3D<\/dt>/, "for whoever sees the page");
 });
 
 test("a thing on the 3D model has the standard one beside it, or the reason that it was published after all", () => {
   const el = live({ selected: "phone" });
   el._models = { ent: "phone", said: { published: GROUND, shadow: UP, raw: GROUND }, model: "3d", at: { shadow: { floor: "Ground", cords: [30, 40] } } };
-  assert.match(flat(el.render()), /<dt>Floor<\/dt><dd>Ground<br><span[^>]*>Tie-breaker \(published\)<\/span><\/dd><dt>Standard<\/dt><dd class=warn/);
+  assert.match(flat(el.render()), /<dt>Floor<\/dt><dd>Ground<br><span[^>]*>3D fit \(published\)<\/span><\/dd><dt>Standard<\/dt><dd class=warn/);
   assert.deepEqual(el._modelMarks().map((m) => m.label), ["Standard"]);
   el._models = { ent: "phone", said: { published: GROUND }, why: "building" };
   assert.match(flat(el.render()), /<dt>Floor<\/dt><dd>Ground<br><span[^>]*>Standard \(published\): [^<]*built/);
@@ -542,12 +542,12 @@ test("the models are read again with every update while a thing is open, and a l
   assert.equal(el._models, null, "none rather than old ones");
 });
 
-test("the open thing's tie-breaker and raw 3D are marks of their own on the map, each on its own floor", (t) => {
+test("the open thing's 3D fit and raw 3D are marks of their own on the map, each on its own floor", (t) => {
   t.mock.method(Date, "now", () => NOW_MS);
   const el = live({ selected: "phone", layout: { thing_colors: { phone: "#123456" } } });
   const at = { raw: { floor: "Ground", cords: [50, 60] }, shadow: { floor: "Ground", cords: [30, 40] } };
   el._models = { ent: "phone", said: { published: GROUND, shadow: GROUND, raw: GROUND }, at };
-  const shadow = { model: "shadow", ent: "phone", cords: [30, 40], color: "#123456", label: "Tie-breaker" };
+  const shadow = { model: "shadow", ent: "phone", cords: [30, 40], color: "#123456", label: "3D fit" };
   const raw = { ...shadow, model: "raw", cords: [50, 60], label: "Raw 3D" };
   assert.deepEqual(el._modelMarks(), [shadow, raw]);
   assert.doesNotMatch(flat(el.render()), /floor.s map/);
@@ -557,10 +557,10 @@ test("the open thing's tie-breaker and raw 3D are marks of their own on the map,
   el._models = { ...el._models, at: { ...at, raw: { floor: "Second", cords: [50, 60] } } };
   assert.deepEqual(el._modelMarks(), [shadow]);
   assert.match(flat(el.render()), /Raw 3D<\/dt>.*?its mark is on that floor's map/);
-  assert.doesNotMatch(flat(el.render()), /Tie-breaker<\/dt>.*?floor.s map.*?Raw 3D/);
+  assert.doesNotMatch(flat(el.render()), /3D fit<\/dt>.*?floor.s map.*?Raw 3D/);
   el._models = { ...el._models, at: { ...at, shadow: { floor: "Second", cords: [30, 40] } } };
   assert.deepEqual(el._modelMarks(), [raw]);
-  assert.match(flat(el.render()), /Tie-breaker<\/dt>.*?its mark is on that floor's map.*?Raw 3D/);
+  assert.match(flat(el.render()), /3D fit<\/dt>.*?its mark is on that floor's map.*?Raw 3D/);
   el._models = { ...el._models, at: null };   // the shadow is off
   assert.deepEqual(el._modelMarks(), []);
   assert.doesNotMatch(flat(el.render()), /floor.s map/);
