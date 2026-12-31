@@ -1,0 +1,45 @@
+# Base settings. build.py writes _build/mkdocs.yml, which inherits this and adds the folders and the sidebar.
+# Set site_url here once the site has an address.
+site_name: PitterPatter
+site_description: See who's in which room, on your own floor plan.
+repo_url: https://github.com/davidcoulson/pitterpatter
+repo_name: davidcoulson/pitterpatter
+theme:
+  name: material
+  logo: site-assets/mark-dark.svg
+  favicon: site-assets/mark-light.svg
+  font: false
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle: {icon: material/weather-night, name: Switch to dark}
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle: {icon: material/weather-sunny, name: Switch to light}
+  features:
+    - navigation.sections
+    - navigation.footer
+    - navigation.top
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+extra:
+  homepage: ../
+extra_css:
+  - site-assets/docs.css
+markdown_extensions:
+  - admonition
+  - tables
+  - pymdownx.superfences
+  - toc:
+      permalink: true
+      # Anchors the way GitHub writes them, so one link works in both places.
+      slugify: !!python/object/apply:pymdownx.slugs.slugify {kwds: {case: lower}}
+plugins:
+  - search
+validation:
+  anchors: warn

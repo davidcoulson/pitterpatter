@@ -1,0 +1,7 @@
+/* PitterPatter "Footsteps": ink #1f2a44, coral #e2604c (darkened for text), Fredoka headings. */
+@import url("https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&display=swap");
+[data-md-color-scheme="default"] { --md-primary-fg-color: #1f2a44; --md-accent-fg-color: #b93a28; --md-typeset-a-color: #b93a28; }
+[data-md-color-scheme="slate"] { --md-primary-fg-color: #181c27; --md-accent-fg-color: #ff8d79; --md-typeset-a-color: #ff8d79; --md-default-bg-color: #10131b; }
+.md-typeset h1, .md-typeset h2, .md-typeset h3, .md-header__title { font-family: Fredoka, system-ui, sans-serif; font-weight: 600; }
+.md-typeset h1 { color: var(--md-default-fg-color); }
+.md-typeset img[src$=".svg"] { background: #fff; border-radius: 6px; }
