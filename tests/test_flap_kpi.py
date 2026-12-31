@@ -94,6 +94,9 @@ def test_summary_rolls_up_by_kind():
 def test_report_prints_without_error(capsys):
     per = {"sensor.phone_pitterpatter_room": kpi.compute_metrics(_rows((0, "A"), (60, "B"), (120, "A")), 1)}
     base = {"entities": {"sensor.phone_sextant_zone": {"changes_per_hour": 5.0, "flip_ratio": 0.9}},      # saved under the name of its day
+            "summary": {}}
+    assert kpi._baseline_entry({**base["entities"], "sensor.phone_pitterpatter_room": "exact"}, "sensor.phone_pitterpatter_room") == "exact"
+    base = {"entities": {"sensor.phone_sextant_zone": {"changes_per_hour": 5.0, "flip_ratio": 0.9}},
             "summary": {"sextant_zone": {"changes_per_thing_hour": 5.0, "flip_ratio": 0.9}}}
     kpi.print_report(per, kpi.summarise(per), base)
     out = capsys.readouterr().out

@@ -282,10 +282,11 @@ def test_an_entity_the_new_add_on_has_already_made_is_not_doubled(house):
 
 def test_logs_from_before_they_were_kept_in_the_cache_move_too(tmp_path):
     """The last full Sextant release still wrote them into the configuration folder itself."""
-    for name in ("sextant_election_log", "sextant_watch_log", "sextant_maps"):
+    for name in ("sextant_election_log", "sextant_watch_log", "sextant_maps", "sextant_backup_log"):
         (tmp_path / name).mkdir()
         (tmp_path / name / "file").write_text(name)
     from_sextant.copy_files(str(tmp_path), {})
+    assert (tmp_path / "sextant_backup_log" / "file").exists()        # not one of Sextant's: the user's own
     assert (tmp_path / ".cache" / "pitterpatter" / "pitterpatter_election_log" / "file").read_text() == "sextant_election_log"
     assert (tmp_path / ".cache" / "pitterpatter" / "pitterpatter_watch_log" / "file").exists()
     assert not (tmp_path / "sextant_election_log").exists() and (tmp_path / "sextant_maps" / "file").exists()       # the plans are copied, not moved
@@ -305,6 +306,8 @@ def test_a_log_folder_that_cannot_be_moved_does_not_stop_the_take_over(tmp_path,
     monkeypatch.setattr(from_sextant.Path, "rename", other_disk)
     from_sextant.copy_files(str(tmp_path), {})
     assert (old / "sextant_election_log").is_dir() and (tmp_path / ".cache" / "pitterpatter" / "pitterpatter_person_log").is_dir()
+    monkeypatch.setattr(from_sextant.Path, "iterdir", lambda self: (_ for _ in ()).throw(PermissionError(13, "no")))
+    from_sextant.copy_files(str(tmp_path), {})                        # a folder that cannot be listed: the same
 
 
 def test_the_logs_move_to_their_new_folder(tmp_path):

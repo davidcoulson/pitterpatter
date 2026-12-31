@@ -231,6 +231,8 @@ def _fmt(value, width, suffix=""):
 
 def _baseline_entry(base_entities, eid):
     """The baseline's row for this sensor, whatever it was called then: BPS, Sextant (zones, then rooms), PitterPatter."""
+    if eid in base_entities:
+        return base_entities[eid]
     seen = {eid}
     for a, b in (("_pitterpatter_room", "_pitterpatter_zone"), ("_pitterpatter_", "_bps_"), ("_pitterpatter_", "_sextant_")):
         for c in list(seen):

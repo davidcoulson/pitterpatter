@@ -22,6 +22,7 @@ _LOGGER = logging.getLogger(__name__)
 
 OLD = "sextant"
 OLD_LOG_ROOT = ".cache/sextant"
+LOG_KINDS = ("election", "person", "collar", "cycle", "watch")   # <config>/sextant_<kind>_log, before the cache
 # Besides every store in .storage: the folders under the configuration folder.
 FOLDERS = ("sextant_maps", "www/sextant_maps", "www/sextant_icons", ".storage/sextant_history")
 # What a saved value may start with that names one of those, or the old web paths.
@@ -95,7 +96,12 @@ def copy_files(config_dir: str, ids: dict) -> list[dict]:
     # The logs are moved: they are large, the old install does not need them, and a move within the disk costs nothing.
     # Also from the configuration folder itself, where Sextant kept them before they went into the cache.
     old_logs, new_logs = root / OLD_LOG_ROOT, root / LOG_ROOT
-    for old in (*(sorted(old_logs.iterdir()) if old_logs.is_dir() else ()), *sorted(p for p in root.glob(f"{OLD}_*_log") if p.is_dir())):
+    try:
+        cached = sorted(old_logs.iterdir()) if old_logs.is_dir() else []
+    except OSError as err:
+        _LOGGER.warning("%s cannot be read, so its logs stay there: %s", old_logs, err)
+        cached = []
+    for old in (*cached, *(root / f"{OLD}_{kind}_log" for kind in LOG_KINDS if (root / f"{OLD}_{kind}_log").is_dir())):
         new = new_logs / (DOMAIN + old.name[len(OLD):] if old.name.startswith(OLD) else old.name)
         try:
             if not new.exists():
