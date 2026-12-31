@@ -85,14 +85,36 @@ def _code(name: str) -> str:
     return hashlib.sha1(name.encode()).hexdigest()[:6]
 
 
-def _apart(keys, slug_of) -> dict[tuple[str, str], str]:
-    """(floor, room) -> the room's slug. Two different names that slug the same ("Guest Room", "Guest-Room") on
-    one floor would be one sensor: each then carries a few characters of its exact name - both of them, so
-    neither depends on which was drawn first. (Deleting one of such a pair still lets the other drop its
-    suffix; the platform migrates the registry entry when that happens.)"""
-    pairs = {(k["floor"], k["room"]): slug_of(k["room"]) for k in keys}
-    count = Counter((floor, s) for (floor, _room), s in pairs.items())
-    return {(floor, room): f"{s}_{_code(room)}" if count[(floor, s)] > 1 else s for (floor, room), s in pairs.items()}
+def settle_tails(forms, given=None, known=lambda tail: False) -> dict:
+    """{key: the end of its unique ids}, which it keeps for good whatever else comes or goes. ``forms`` gives each key
+    its (plain, coded...) tails: the first to ask has the plain one, any other that reads the same the last coded one.
+    ``given`` holds the tails handed out since the start and is added to; ``known(tail)`` says whether a sensor from
+    before the start has that one (a coded tail names its room; who had the plain one is whoever has no other)."""
+    given = {} if given is None else given
+    plain = {f[0] for f in forms.values()}
+    for key, (_plain, *coded) in forms.items():
+        if key not in given:
+            had = next((t for t in coded if t not in plain and t not in given.values() and known(t)), None)
+            if had:
+                given[key] = had
+    for key, tails in forms.items():
+        if key not in given:
+            given[key] = tails[0] if tails[0] not in given.values() else tails[-1]
+    return given
+
+
+def room_forms(keys) -> dict[tuple[str, str], tuple[str, ...]]:
+    """settle_tails' forms for rooms or spots. The middle one is what two such names on one floor got until 2026.12."""
+    out = {}
+    for k in keys:
+        floor, room = k["floor"], k["room"]
+        plain = f"{slug(floor)}_{slug(room)}"
+        out[(floor, room)] = (plain, f"{plain}_{_code(room)}", f"{plain}_{_code(f'{floor}/{room}')}")
+    return out
+
+
+def floor_forms(keys) -> dict[str, tuple[str, ...]]:
+    return {k["floor"]: (slug(k["floor"]), f"{slug(k['floor'])}_{_code(k['floor'])}") for k in keys}
 
 
 def room_keys(layout) -> list[dict]:
@@ -147,11 +169,11 @@ def spot_keys(layout) -> list[dict]:
     return out
 
 
-def spot_ids(keys, floors_apart=True) -> dict:
+def spot_ids(keys, tails=None) -> dict:
     """(floor, spot) -> {"all": ids, "people": ids} of its two sensors, ids_for's named for a spot:
     binary_sensor.peninsula_sextant_spot_occupancy and ..._sextant_spot_people_occupancy."""
     out = {}
-    for key, ids in ids_for(keys, floors_apart).items():
+    for key, ids in ids_for(keys, tails).items():
         tail = ids["unique_id"][len("sextant_room_occupancy_"):]
         head = ids["entity_id"][:-len("_sextant_occupancy")]
         name = ids["name"][:-len(" Sextant Occupancy")]
@@ -363,51 +385,34 @@ def door_closed(state):
     return False if state in ("on", "open", "unlocked") else None
 
 
-def ids_for(keys, floors_apart=True) -> dict[tuple[str, str], dict]:
+def ids_for(keys, tails=None) -> dict[tuple[str, str], dict]:
     """(floor, room) -> {slug, unique_id, entity_id, name}.
 
     The entity id is the room's name alone - ``binary_sensor.kitchen_sextant_occupancy``
     - unless two floors have a room of that name, when both get the floor in
     front. The unique id always carries the floor, so a room renamed on one
-    floor does not take over another's history. Floors that slug the same
-    ("Первый этаж", "Второй этаж") also carry a few characters of their exact
-    name where two of their rooms would share an id; ``floors_apart`` False
-    gives the unique ids from before that (`carried_ids`).
+    floor does not take over another's history; ``tails`` (settle_tails) are
+    the ones in use.
     """
-    tails = {key: f"{slug(key[0])}_{s}" for key, s in _apart(keys, slug).items()}
-    shown = _apart(keys, shown_slug)
-    tail_count, room_count = Counter(tails.values()), Counter(shown.values())
+    tails = settle_tails(room_forms(keys)) if tails is None else tails
+    pairs = {(k["floor"], k["room"]): shown_slug(k["room"]) for k in keys}
+    # Two different names that read the same ("Guest Room", "Guest-Room") on
+    # one floor: each shows a few characters of its exact name - both of
+    # them, so neither depends on which was drawn first.
+    twins = Counter((floor, s) for (floor, _room), s in pairs.items())
+    shown = {(floor, room): f"{s}_{_code(room)}" if twins[(floor, s)] > 1 else s for (floor, room), s in pairs.items()}
+    room_count = Counter(shown.values())
     shared = {key for key, s in shown.items() if room_count[s] > 1}
-    shown = {key: f"{shown_slug(key[0])}_{s}" if key in shared else s for key, s in shown.items()}
-    shown_count = Counter(shown.values())
     out = {}
-    for key, tail in tails.items():
+    for key in pairs:
         floor, room = key
-        if floors_apart and tail_count[tail] > 1:
-            tail = f"{tail}_{_code(floor)}"
-        head = f"{shown[key]}_{_code(floor)}" if shown_count[shown[key]] > 1 else shown[key]
+        head = f"{shown_slug(floor)}_{shown[key]}" if key in shared else shown[key]
         out[key] = {
             "slug": head,
-            "unique_id": f"sextant_room_occupancy_{tail}",
+            "unique_id": f"sextant_room_occupancy_{tails[key]}",
             "entity_id": f"binary_sensor.{head}_sextant_occupancy",
             "name": f"{room} ({floor}) Sextant Occupancy" if key in shared else f"{room} Sextant Occupancy",
         }
-    return out
-
-
-def carried_ids(layout) -> dict[str, str]:
-    """Unique id before -> now, for the sensors two rooms used to share an id for. Home Assistant made only the
-    first room's and refused the second, so the first keeps them."""
-    out = {}
-    was, now = ([*ids_for(room_keys(layout), apart).values()] for apart in (False, True))
-    was_spots, now_spots = ([*spot_ids(spot_keys(layout), apart).values()] for apart in (False, True))
-    pairs = [(make(a), make(b)) for a, b in zip(was, now) for make in (dict, people_ids, switch_ids)]
-    pairs += [(a[kind], b[kind]) for a, b in zip(was_spots, now_spots) for kind in a]
-    places = [*zip(was, now), *((a["all"], b["all"]) for a, b in zip(was_spots, now_spots))]
-    pairs += [(class_ids(a, cls), class_ids(b, cls)) for a, b in places for cls in CLASS_SENSORS]
-    for a, b in pairs:
-        if a["unique_id"] != b["unique_id"]:
-            out.setdefault(a["unique_id"], b["unique_id"])
     return out
 
 
@@ -542,20 +547,17 @@ HOUSE_ID = {"unique_id": "sextant_house_occupancy", "entity_id": "binary_sensor.
             "name": "Sextant House Occupancy"}
 
 
-def floor_ids(keys) -> dict[str, dict]:
+def floor_ids(keys, tails=None) -> dict[str, dict]:
     """floor name -> {unique_id, entity_id, name} of its occupancy sensor.
-    Floors whose names slug the same each carry a few characters of their exact name."""
-    names = {k["floor"] for k in keys}
-    count, shown_count = Counter(map(slug, names)), Counter(map(shown_slug, names))
+    Floors whose names read the same each show a few characters of their exact name."""
+    tails = settle_tails(floor_forms(keys)) if tails is None else tails
+    floors = {k["floor"]: k["floor_id"] for k in reversed(keys)}
+    count = Counter(map(shown_slug, floors))
     out = {}
-    for k in keys:
-        f = k["floor"]
-        if f in out:
-            continue
-        s = f"{slug(f)}_{_code(f)}" if count[slug(f)] > 1 else slug(f)
-        shown = f"{shown_slug(f)}_{_code(f)}" if shown_count[shown_slug(f)] > 1 else shown_slug(f)
-        out[f] = {"unique_id": f"sextant_floor_occupancy_{s}", "entity_id": f"binary_sensor.{shown}_sextant_floor_occupancy",
-                  "name": f"{f} Sextant Occupancy", "floor_id": k["floor_id"]}
+    for f in dict.fromkeys(k["floor"] for k in keys):
+        shown = f"{shown_slug(f)}_{_code(f)}" if count[shown_slug(f)] > 1 else shown_slug(f)
+        out[f] = {"unique_id": f"sextant_floor_occupancy_{tails[f]}", "entity_id": f"binary_sensor.{shown}_sextant_floor_occupancy",
+                  "name": f"{f} Sextant Occupancy", "floor_id": floors[f]}
     return out
 
 

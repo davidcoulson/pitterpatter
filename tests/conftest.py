@@ -136,7 +136,10 @@ class FakeEntityRegistry:
         # Taken by an entry, or by a state without one: Home Assistant refuses either.
         if new_entity_id and new_entity_id != entity_id and (new_entity_id in self.entities or new_entity_id in self.states):
             raise ValueError("Entity with this ID is already registered")
-        entry = self.entities.pop(entity_id)
+        entry = self.entities[entity_id]
+        if new_unique_id and self.async_get_entity_id(entry.domain, entry.platform, new_unique_id) not in (None, entity_id):
+            raise ValueError("Unique id is already in use")
+        del self.entities[entity_id]
         if new_unique_id:
             entry.unique_id = new_unique_id
         if new_entity_id:
@@ -191,7 +194,7 @@ class FakeDeviceRegistry:
     def async_update_device(self, device_id, **changes):
         device = self.devices.get(device_id)
         for key, value in changes.items():
-            setattr(device, key.removeprefix("new_"), value)     # new_identifiers
+            setattr(device, key, value)
         return device
 
 

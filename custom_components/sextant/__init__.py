@@ -10726,7 +10726,7 @@ def _forget_setup(hass) -> None:
     hass.data.pop("sextant_initialized", None)
     hass.data.pop("sextant_sensors", None)
     hass.data.pop("sextant_add_entities", None)
-    for key in ("sextant_spot_sensors", "sextant_spot_keys", "sextant_class_sensors", "sextant_room_sensors", "sextant_room_people", "sextant_aggregate_sensors", "sextant_room_switches", "sextant_switch_add", "sextant_buttons", "sextant_button_add", "sextant_room_add", "sextant_room_keys", "sextant_room_unlinked",
+    for key in ("sextant_id_tails", "sextant_spot_sensors", "sextant_spot_keys", "sextant_class_sensors", "sextant_room_sensors", "sextant_room_people", "sextant_aggregate_sensors", "sextant_room_switches", "sextant_switch_add", "sextant_buttons", "sextant_button_add", "sextant_room_add", "sextant_room_keys", "sextant_room_unlinked",
                 # Kept, the person trackers were never added again after an options reload (2026-11-29).
                 "sextant_trackers", "sextant_tracker_add"):
         hass.data.pop(key, None)

@@ -13,8 +13,8 @@ from homeassistant.helpers.restore_state import RestoreEntity
 
 from . import world
 from .assist import expose
-from .binary_sensor import UNIQUE_PREFIX, _follow_ids, carry_ids
-from .rooms import ids_for, room_keys, switch_ids
+from .binary_sensor import UNIQUE_PREFIX, _follow_ids, _sweep, placed_ids
+from .rooms import switch_ids
 from .storage import get_layout
 
 PARALLEL_UPDATES = 0  # nothing here is polled
@@ -80,23 +80,18 @@ def ensure_room_switches(hass, layout):
     cache, add = hass.data.get("sextant_room_switches"), hass.data.get("sextant_switch_add")
     if cache is None or add is None:
         return
-    wanted = {key: (switch_ids(ids), ids) for key, ids in ids_for(room_keys(layout)).items()}
-    new = []
-    ent_reg = er.async_get(hass)
-    for key, (ids, room_ids) in wanted.items():
-        have = cache.get(key)
-        if have is not None:
-            _follow_ids(ent_reg, have, ids)     # a room gained a namesake: its switch follows, as its sensors do
-        if key not in cache:
-            cache[key] = SextantForceOccupied(key, ids, room_ids)
-            new.append(cache[key])
+    wanted = {key: (switch_ids(ids), ids) for key, ids in placed_ids(hass, layout).items()}
     for key in [k for k in cache if k not in wanted]:
         del cache[key]
-    uids = {ids["unique_id"] for ids, _r in wanted.values()}
-    for entry in list(ent_reg.entities.values()):
-        if (entry.platform == "sextant" and isinstance(entry.unique_id, str)
-                and entry.unique_id.startswith(SWITCH_PREFIX) and entry.unique_id not in uids):
-            ent_reg.async_remove(entry.entity_id)
+    ent_reg = er.async_get(hass)
+    _sweep(ent_reg, SWITCH_PREFIX, {ids["unique_id"] for ids, _r in wanted.values()}, "switch")
+    new = []
+    for key, (ids, room_ids) in wanted.items():
+        if key in cache:
+            _follow_ids(ent_reg, cache[key], ids)     # a room gained a namesake: its switch follows, as its sensors do
+        else:
+            cache[key] = SextantForceOccupied(key, ids, room_ids)
+            new.append(cache[key])
     if new:
         add(new, update_before_add=False)
 
@@ -106,7 +101,5 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
     hass.data.setdefault("sextant_room_switches", {})
     hass.data["sextant_switch_add"] = async_add_entities
     layout = get_layout(hass)
-    layout = layout if isinstance(layout, dict) else {}
-    carry_ids(hass, layout)
-    ensure_room_switches(hass, layout)
+    ensure_room_switches(hass, layout if isinstance(layout, dict) else {})
     return True

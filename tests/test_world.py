@@ -940,16 +940,20 @@ def test_whether_an_id_is_taken_is_read_through_the_door(monkeypatch):
     def follows(entities):
         room = types.SimpleNamespace(entity_id="binary_sensor.hall", wanted_id="binary_sensor.hall", _attr_unique_id="u_hall", _attr_name="Hall")
         _registries(monkeypatch, {e: _entry(e, "sextant") for e in entities})
-        binary_sensor._follow_ids(sextant.er.async_get(None), room, {"entity_id": "binary_sensor.hall_ground", "unique_id": "u_hall", "name": "Hall (Ground)"})
+        registry = sextant.er.async_get(None)
+        registry.async_get_entity_id = lambda domain, platform, unique_id: {"u_hall": "binary_sensor.hall"}.get(unique_id)
+        registry.async_update_entity = lambda entity_id, **changes: None
+        binary_sensor._follow_ids(registry, room, {"entity_id": "binary_sensor.hall_ground", "unique_id": "u_hall", "name": "Hall (Ground)"})
         return room.entity_id
     taken, free = ["binary_sensor.hall_ground"], []
     assert (follows(taken), follows(free)) == ("binary_sensor.hall", "binary_sensor.hall_ground")
     sink = Sink()
     world.record(sink)
     assert (follows(taken), follows(free)) == ("binary_sensor.hall", "binary_sensor.hall_ground")
+    mine = ("registry.entity_id", ("binary_sensor", "u_hall"), "binary_sensor.hall")
     asked = ("registry.has", ("binary_sensor.hall_ground",))
-    assert [call[2:] for call in sink.calls] == [(*asked, True), (*asked, False)]
-    world.replay(Source({"registry.has": True}))
+    assert [call[2:] for call in sink.calls] == [mine, (*asked, True), mine, (*asked, False)]
+    world.replay(Source({"registry.has": True, "registry.entity_id": "binary_sensor.hall"}))
     assert follows(free) == "binary_sensor.hall"
-    world.replay(Source({}))
+    world.replay(Source({"registry.entity_id": "binary_sensor.hall"}))
     assert follows(taken) == "binary_sensor.hall_ground"
