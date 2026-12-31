@@ -10727,7 +10727,7 @@ async def async_setup(hass, config):
                     # restarts, so after reload_code that URL would not change and a service worker keeps the old panel.
                     module_url=f"/pitterpatter/v/{_CODE_VERSION}/pitterpatter-panel.js",
                     sidebar_title="PitterPatter",
-                    sidebar_icon="pitterpatter:paw",
+                    sidebar_icon="pitterpatter:mark",
                     require_admin=False,
                     embed_iframe=False,
                 )
