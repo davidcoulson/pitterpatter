@@ -468,6 +468,10 @@ class SextantWhereCard extends LitElement {
     .badge.r0 { right: -3px; top: -3px; } .badge.r1 { right: -8px; top: 50%; transform: translateY(-50%); } .badge.r2 { right: -3px; bottom: -3px; }
     .ring.lg .badge.r1, .ring.xl .badge.r1 { right: -12px; }
     .badge.mode { background: ${unsafeCSS(MODE_COLOR)}; color: #23272e; } /* the room's mode, as on the Occupancy page; white is 2:1 on its orange */
+    /* A theme's accent may be dark: white on one below 0.18 luminance (y), else black, whichever contrasts more. */
+    @supports (color: color(from red xyz-d65 x y z)) {
+      .badge.mode { color: color(from ${unsafeCSS(MODE_COLOR)} xyz-d65 clamp(0, (.179 - y) * 1000, .9505) clamp(0, (.179 - y) * 1000, 1) clamp(0, (.179 - y) * 1000, 1.089)); }
+    }
     .badge.fit { background: var(--purple-color, #926bc7); } /* the 3D fit model's, as its chip in the popup */
     .badge ha-icon { display: flex; } /* inline ha-icon sits on the text baseline, off centre */
     .stack { display: flex; flex: none; } .stack .ring + .ring { margin-left: -9px; }

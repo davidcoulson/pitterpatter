@@ -106,6 +106,7 @@ test("the card: a room's mode has the Occupancy page's colour, which is not the 
   const page = css(cards["sextant-occupancy"]).match(/\.src \.mi \{[^}]*color: ([^;]+);/)[1];
   assert.equal(page, "var(--accent-color, #ff9800)");
   assert.ok(css(SextantWhereCard).includes(`.badge.mode { background: ${page}; color: #23272e; }`));   // a dark icon: white on this orange is 2:1
+  assert.ok(css(SextantWhereCard).includes(`.badge.mode { color: color(from ${page} xyz-d65 `));   // black or white by the theme's accent, where the browser can
 });
 
 test("the card: people as tiles and the pets have it too, a small face has no badges", () => {
