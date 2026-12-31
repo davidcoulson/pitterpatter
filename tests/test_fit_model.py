@@ -7,7 +7,7 @@ import pytest
 
 import sextant
 from conftest import make_hass
-from sextant import engine_state, feedback, shadow
+from sextant import engine_state, feedback, fingerprint, shadow
 from test_shadow import HOUSE, LAYOUT, UP, _placed, clock  # noqa: F401 - the clock is a fixture
 
 ON = {**HOUSE, "thing_classes": {"x": "cat"}, "thing_fit_models": {"x": "3d"}, "tuning": {"shadow_model": "3d", "shadow_classes": ["cat"]}}
@@ -38,7 +38,7 @@ def _live(running, layout=ON, answer="ask", step=10.0, fp=None, **scores):
     if answer == "ask":
         answer = question and question()
     hass, data = make_hass(), [{"entity": "x", "data": layout}]
-    solved = {f: {"fix": (100.0, 100.0), "conf": conf, "scale": 100.0, "bounds": None, "weighted": [], "fp": fp, "fp_spec": {"matched": fp},
+    solved = {f: {"fix": (100.0, 100.0), "conf": conf, "scale": 100.0, "bounds": None, "weighted": [], "fp": fp, "fp_spec": {"matched": fp, "weight": 0.5},
                   "zone_polys": sextant._floor_zone_polygons(hass, data, "x", f)} for f, conf in scores.items()}
     case = sextant._FloorCase(state, hass, "x", layout, [{"name": f, "nearest_m": 3.0} for f in scores], solved, None, incumbent)
     runner.fit(case, answer)
@@ -74,8 +74,37 @@ def test_a_thing_on_standard_is_untouched_by_the_setting_of_another(running):
 
 def test_the_match_is_blended_into_the_models_spot_as_the_tie_breaker_does(running, monkeypatch):
     monkeypatch.setattr(sextant, "_fuse_fingerprint", lambda spec, fix, conf: ((fix[0] + spec["match"]["add"], fix[1]), conf, None))
-    _case, fix = _live(running, fp={"add": 7.0}, Up=0.9)
+    _case, fix = _live(running, fp={"add": 7.0, "conf": 0.9}, Up=0.9)
     assert fix == (UP["Up"][1] * 100 + 7.0, UP["Up"][2] * 100)
+
+
+def _match(conf, ratio=1.0):
+    return {"x": 0.0, "y": 0.0, "conf": conf, "score": 1.0, "refs": [], "ratio": ratio}
+
+
+def _pulled(conf, ratio=1.0, weight=0.5, **tuning):
+    """How far of the way from the model's spot to the match the blended one is."""
+    m = _match(conf, ratio)
+    solved = {"fp": m, "conf": 0.5, "fp_spec": {"mode": "fused", "weight": weight, "floor_weight": 0.5, "matched": m}}
+    x, y = shadow._fix(solved, {"ok": True, "theta": 0.0, "tx": 0.0, "ty": 0.0, "scale": 1.0}, (0.1, 1.0, 1.0, None), {"tuning": tuning})
+    assert x == pytest.approx(y)
+    return pytest.approx(1 - x)
+
+
+@pytest.mark.parametrize(("conf", "share"), [(0.52, 0.0), (0.6, 0.0), (0.675, 0.375), (0.75, 0.75), (0.83, 0.75)])
+def test_a_match_pulls_the_models_spot_as_far_as_it_is_good(conf, share):
+    assert _pulled(conf) == share
+
+
+def test_the_matchs_pull_keeps_to_the_blends_own_rules():
+    assert _pulled(0.9, weight=0.9) == 1.0, "never past the match"
+    assert _pulled(0.9, weight=0.0) == 0.0
+    assert _pulled(0.9, ratio=1.2) == 0.75 * fingerprint.trust(1.2), "one of another scale is trusted less"
+
+
+def test_the_matchs_pull_can_be_set_and_turned_off():
+    assert _pulled(0.52, fingerprint_3d_conf=0.0) == 0.5 and _pulled(0.9, fingerprint_3d_conf=0.0) == 0.5, "0: as in the standard blend"
+    assert _pulled(0.52, fingerprint_3d_conf=0.5) == 0.75
 
 
 BROKEN = {"F": (math.nan, 1.0, 1.0, None), "Up": (math.nan, 1.0, 1.0, None)}
@@ -484,7 +513,7 @@ def test_a_thing_released_while_the_model_was_asked_is_not_given_up_on(running):
 
 def test_a_spot_that_is_no_place_is_none_even_where_the_match_alone_places(running, monkeypatch):
     monkeypatch.setattr(sextant, "_fuse_fingerprint", lambda *_a: ((5.0, 5.0), 0.5, None))
-    case, fix = _live(running, answer={"F": (0.1, math.nan, 1.0, None), "Up": (0.5, 1.0, 1.0, None)}, fp={"add": 0}, F=0.5, Up=0.48)
+    case, fix = _live(running, answer={"F": (0.1, math.nan, 1.0, None), "Up": (0.5, 1.0, 1.0, None)}, fp={"add": 0, "conf": 0.9}, F=0.5, Up=0.48)
     assert "F" not in case.fixes and "F" not in case.answer
 
 

@@ -45,6 +45,9 @@ MODELS = {"3d": model3d.Model}
 # by e: twice the usual gap between the best floor's cost and the next one's, both measured in one house over 42 hours.
 TIE_RATIO = 0.8
 COST_SCALE = 0.078
+# The 3D spot is nearer than a poor fingerprint match and further off than a good one, so the match's share of the blend goes from none
+# at MATCH_RAMP below ``fingerprint_3d_conf`` to MATCH_PULL times the standard blend's there. Both are from the replay on a robot's own track.
+MATCH_RAMP, MATCH_PULL = 0.15, 1.5
 ASK_SECS = 300.0        # apart this long before it asks, once until they agree again
 GAP_SECS = 60.0         # a thing not placed for this long beyond the update interval starts its five minutes again
 RELEARN_SECS = 3600.0
@@ -99,15 +102,19 @@ def lean(scores, answer):
     return {f: s * math.exp(-(answer[f][0] - lowest) / COST_SCALE) for f, s in scores.items()}
 
 
-def _fix(solved, frame, spot):
-    """The model's ``spot`` (cost, x, y, room) on the floor's plan, blended with the fingerprint match as the floor's own fix
-    is; None without a spot or a frame."""
+def _fix(solved, frame, spot, layout):
+    """The model's ``spot`` (cost, x, y, room) on the floor's plan, blended with the fingerprint match, the more the better
+    that is; None without a spot or a frame."""
     fix = spot and registration.from_house(frame, spot[1], spot[2])
     if not fix or not _core()._finite_xy(fix):
         return None
     if solved["fp"] is None:
         return fix
-    return _core()._fuse_fingerprint({**solved["fp_spec"], "match": solved["fp_spec"]["matched"]}, fix, solved["conf"])[0]
+    spec = solved["fp_spec"]
+    match, weight, full = spec["matched"], spec["weight"], _core()._tuning(layout, "fingerprint_3d_conf")
+    if full:
+        weight = min(1.0, weight * MATCH_PULL * min(1.0, max(0.0, 1.0 - (full - match["conf"]) / MATCH_RAMP)))
+    return _core()._fuse_fingerprint({**spec, "match": match, "weight": weight}, fix, solved["conf"])[0]
 
 
 def solve_beside(solve, jobs, question):
@@ -452,7 +459,7 @@ class Shadow:
             if not all(math.isfinite(a[0]) for a in answer.values()):
                 raise ValueError("the model's cost of a floor is no number")
             frames = c.state.shadow[c.entity].frames
-            fixes = {f: _fix(solved, frames.get(f), answer.get(f)) for f, solved in c.solved.items()}
+            fixes = {f: _fix(solved, frames.get(f), answer.get(f), c.layout) for f, solved in c.solved.items()}
             c.fixes = {f: fix for f, fix in fixes.items() if fix}
             # A floor it cannot place the thing on is one it says nothing of: the scores are left alone when that one is in the running.
             c.answer = {f: a for f, a in answer.items() if f in c.fixes or f not in c.solved} if c.fixes else None
@@ -557,7 +564,7 @@ class Shadow:
             setattr(beside, table, getattr(c.state, table))
         solved = c.solved[floor]
         scale, polys = solved["scale"], solved["zone_polys"]
-        fix = not own.leads and _fix(solved, own.frames.get(floor), own.answer.get(floor))
+        fix = not own.leads and _fix(solved, own.frames.get(floor), own.answer.get(floor), layout)
         own.spotted = own.spotted or bool(fix)
         fix = fix or solved["fix"]
         anchor = core._elect_anchor(beside, entity, floor, core._floor_receivers(layout, floor), layout, now=now)

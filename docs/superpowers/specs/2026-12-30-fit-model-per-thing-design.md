@@ -18,7 +18,8 @@ other settings, and by `sextant/thing/tune` (`fit_model`: `standard`, `3d` or nu
 One live pipeline, with two inputs of another origin:
 
 1. The floor election runs on the leaned scores (`shadow.lean`), as the tie-breaker's does.
-2. The fix is the 3D model's spot on the elected floor, blended with the fingerprint match as the tie-breaker's is. A thing on a
+2. The fix is the 3D model's spot on the elected floor, blended with the fingerprint match as the tie-breaker's is (both by how
+   sure the match is since 2026-12-31: `fingerprint_3d_conf`). A thing on a
    proxy is still placed on the proxy.
 
 The model is not asked about a proxy with *Use in positioning* off, which the shadow of a thing on standard goes on reading as
