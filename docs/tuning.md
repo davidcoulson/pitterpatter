@@ -10,7 +10,7 @@ The knobs are folded by group, each heading saying how many you have changed; th
 
 The room election holds a move to a room on the same floor that is not next door (a *far move*) to `far_move_margin` and `far_move_secs` (0.3 and 45 s against 0.15 and 20 s for a move next door), so a jump has to persist before it is published.
 
-Every [tuning key](#tuning-reference) is on the Tuning page with a plain label, its meaning and default written under the field and the key underneath, grouped by estimator, solver, rooms, spots, near-field anchor and floors, and applies on the next cycle without a restart. A key set away from its default is marked *changed* with a *reset* link that puts it back (press **Apply** to store that); a filter box at the top narrows the list by key, label or meaning. Metre keys show the default in feet as well when Home Assistant is set to US units, but the value itself is always metres. Apply stores only the values that differ from their defaults. Position history retention (one hour to seven days) and **Clear history** live here too.
+Every [tuning key](#tuning-reference) is on the Tuning page with a plain label, its meaning and default written under the field and the key underneath. Settings you have changed are listed first, under **Changed**; the maps per class are shown there but set only with `pitterpatter.set_tuning`. The rest are grouped by estimator, solver, rooms, spots, near-field anchor, floors, people, occupancy, mmWave, calibration and history. A change applies on the next cycle without a restart. A key set away from its default is marked *changed* with a *reset* link that puts it back (press **Apply** to store that); a filter box at the top narrows the list by key, label or meaning. Metre keys show the default in feet as well when Home Assistant is set to US units, but the value itself is always metres. Apply stores only the values that differ from their defaults. Position history retention (one hour to seven days) and **Clear history** live here too.
 
 To see what another room setting would have done before you apply it, use **Try a room setting** from the add-on [PitterPatter: Lab](https://github.com/davidcoulson/pitterpatter-lab).
 
@@ -49,7 +49,7 @@ distances in metres.
 | `motion_hold_release_m` | 4 | the still hold also ends when the fix sits this far (m) from where the collar last said moving, for `motion_hold_release_secs`: a cat's soft walk can stay under the collar's shake threshold. 0 = off |
 | `motion_hold_release_secs` | 20 | how long the fix must stay that far before the hold ends |
 | `far_move_margin` | 0.3 | the lead a room that is not next door needs (the larger of this and `zone_switch_margin`) |
-| `habit_margin_gain` | 0.1 | how far a thing's usual room at this hour (weekday or weekend, learned over weeks) eases the lead a challenger room needs: at most this much, and only for a close call. 0 turns it off |
+| `habit_margin_gain` | 0.1 | how far a thing's usual room at this hour (weekday or weekend, learned over weeks) lowers or raises the lead a challenger room needs: at most this much, and only for a close call. 0 turns it off |
 | `sensor_gone_secs` | 21600 | raise a repair for a room's input or door sensor that has been unavailable this long |
 | `sensor_stuck_secs` | 86400 | raise a repair for a room's binary-sensor input that has read on this long, since it holds the room occupied |
 | `far_move_secs` | 45 | held that long before a far move; 0 = no longer than any move |

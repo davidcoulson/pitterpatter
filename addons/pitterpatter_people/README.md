@@ -174,7 +174,7 @@ It keeps last night's answer through the day and starts again at 22:00.
 | `sleep_end_hour` | 6 | And ends at this one (it may wrap past midnight). Range 0 to 24 |
 
 These can be changed on the Tuning page or with the `pitterpatter.set_tuning` action
-(the two sleep hours show there under their setting names). The other settings
+(the two sleep hours are there as *Slept In: night starts* and *night ends*). The other settings
 named above are [PitterPatter's
 own](https://github.com/davidcoulson/pitterpatter/blob/main/docs/tuning.md#tuning-reference).
 
