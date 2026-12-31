@@ -20,7 +20,7 @@ test("said() reads every shape Home Assistant throws", () => {
   assert.equal(said({ code: "timeout" }), "timeout");
   assert.equal(said({ error: "Response error: 500", body: { message: "no" } }), "no");
   assert.equal(said(new Error("x")), "x");
-  assert.equal(said("y"), "y");
+  for (const text of ["y", "3", "constructor"]) assert.equal(said(text), text);
   for (const odd of [{}, null, undefined]) assert.equal(said(odd), "an unknown error");
   assert.ok(connectionLost(3) && connectionLost(dropped));
   assert.ok(!connectionLost({ code: "unknown_error" }) && !connectionLost(new Error("x")));

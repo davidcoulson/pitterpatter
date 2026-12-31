@@ -405,7 +405,7 @@ const WS_ERRORS = { 1: "Home Assistant could not be reached", 2: "Home Assistant
 export function said(err) {
   try {
     const e = err?.error ?? err;
-    if (WS_ERRORS[e]) return WS_ERRORS[e];
+    if (typeof e === "number" && WS_ERRORS[e]) return WS_ERRORS[e];
     return String(e?.message || err?.body?.message || (typeof e === "object" ? e?.code : e) || "an unknown error");
   } catch { return "an error that cannot be shown"; }
 }
