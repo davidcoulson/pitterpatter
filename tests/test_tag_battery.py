@@ -1,4 +1,5 @@
 """A tag's battery level from its adverts (sextant.tag_battery) and its sensor."""
+import os
 import sys
 
 import pytest
@@ -116,7 +117,7 @@ def test_a_collar_is_heard_from_every_receiver_not_only_the_one_ha_keeps(monkeyp
     monkeypatch.setitem(sys.modules, "homeassistant.components.bluetooth", bluetooth)
     monkeypatch.setattr(comps, "bluetooth", bluetooth, raising=False)
     written = []
-    hass = NS(loop=NS(call_later=lambda *a: None), config=NS(path=lambda d: d),
+    hass = NS(loop=NS(call_later=lambda *a: None), config=NS(path=lambda *d: os.path.join(*d)),
               async_add_executor_job=lambda f, *a: written.append(a[1]))
     devices = {leela.lower(): {"slug": "leela"}}
     tb.watch(devices)

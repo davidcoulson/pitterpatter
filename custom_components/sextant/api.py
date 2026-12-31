@@ -23,6 +23,7 @@ from homeassistant.helpers.service import async_register_admin_service
 
 from . import activity, calibration, election_log, history, person_log, runtime, tuning_page, wifi, world
 from .const import (
+    LOG_ROOT,
     ADDON_COMMANDS, ADDON_NAMES, ADDON_RADAR, ADDON_SECTIONS, ADDON_SERVICES, DOMAIN, FAMILY, GROUP_TAPS, HANDED_OVER, PLACED_FIELDS,
     SHARED_SECTIONS)
 from .storage import LAYOUT_LOCK, get_layout, get_layout_for_edit, get_layout_version, load_truth, save_layout
@@ -487,7 +488,7 @@ class SextantApi:
                     pairs.append((tx, rx, true_m, [v * core._close_range_correction(k, v, layout, fade) for v in ranges]))
             return pairs
 
-        log = person_log.rows(hass.config.path(person_log.LOG_DIRNAME), since)
+        log = person_log.rows(hass.config.path(LOG_ROOT, person_log.LOG_DIRNAME), since)
         return {"selftest": selftest, "unplaced": unplaced, "ignored": ws._ignored_scanner_rows(hass, layout), "pins": pins,
                 "tracks": {ent: history._PointView(w, 0, len(w.t)) for ent, w in wins.items()},
                 "pairs": await hass.async_add_executor_job(measured),

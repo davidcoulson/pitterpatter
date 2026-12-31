@@ -130,7 +130,7 @@ def _state(entity_id, state="on", **attributes):
 
 
 def _folders(tmp_path):
-    root = tmp_path / "sextant_cycle_log"
+    root = tmp_path / ".cache" / "sextant" / "sextant_cycle_log"
     return sorted(root.iterdir()) if root.exists() else []
 
 
@@ -553,7 +553,7 @@ def test_a_restart_inside_the_window_starts_a_new_recording(tmp_path, monkeypatc
         assert world.mode == "record"
         await hass.bus.fire_and_wait("homeassistant_stop")
         assert world.mode == "off" and hass._store_backing[_WINDOW]["max_mb"] == 100   # the window stays
-        assert _ticks(tmp_path / "sextant_cycle_log" / "rec1")[:2] == ["start", "start.layout"]
+        assert _ticks(tmp_path / ".cache" / "sextant" / "sextant_cycle_log" / "rec1")[:2] == ["start", "start.layout"]
 
         hass, entry = _house(tmp_path, running=False)   # and up again
         await sextant.async_setup(hass, {})
@@ -614,7 +614,8 @@ def test_nothing_opens_without_a_window_or_in_a_replay(tmp_path):
 
 def test_a_recording_that_cannot_open_says_so_and_setup_goes_on(tmp_path, notes, caplog):
     async def scenario():
-        (tmp_path / "sextant_cycle_log").write_text("in the way")
+        (tmp_path / ".cache" / "sextant").mkdir(parents=True)
+        (tmp_path / ".cache" / "sextant" / "sextant_cycle_log").write_text("in the way")
         hass = await _open(tmp_path)   # must not raise
         assert world.mode == "off" and hass.bus.listeners == [] and not hass._store_backing[_WINDOW]
         assert len(notes) == 1 and len([r for r in caplog.records if r.levelname == "ERROR"]) == 1

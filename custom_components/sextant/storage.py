@@ -13,7 +13,7 @@ the single owner of that data and imports only ``world`` and ``const`` from the
 package (so both ``__init__`` and ``calibration`` can import it without a cycle).
 """
 from . import world
-from .const import DOMAIN
+from .const import DOMAIN, LOG_ROOT
 import asyncio
 import sys
 import copy
@@ -113,6 +113,35 @@ async def migrate_maps_out_of_www(hass) -> int:
     if moved:
         _LOGGER.info("Moved %d floor-plan image(s) from www/sextant_maps to sextant_maps (no longer public)", moved)
     return moved
+
+
+_LOG_FOLDERS = ("sextant_election_log", "sextant_person_log", "sextant_collar_log", "sextant_cycle_log")
+
+
+async def migrate_logs_into_cache(hass) -> None:
+    """Move the log folders from the config folder into config/<LOG_ROOT>, which backups skip.
+
+    Runs every setup (a backup restore can bring an old folder back). A folder already
+    in the new place wins: the old one is then left for the user to delete.
+    """
+    def _move() -> list[str]:
+        root = hass.config.path(LOG_ROOT)
+        moved = []
+        for name in _LOG_FOLDERS:
+            old, new = hass.config.path(name), os.path.join(root, name)
+            if os.path.isdir(old) and not os.path.exists(new):
+                os.makedirs(root, exist_ok=True)
+                shutil.move(old, new)   # a rename on the same disk
+                moved.append(name)
+        return moved
+
+    try:
+        moved = await hass.async_add_executor_job(_move)
+    except Exception as e:
+        _LOGGER.warning("Could not move Sextant's logs into %s: %s", LOG_ROOT, e)
+        return
+    if moved:
+        _LOGGER.info("Moved %s into config/%s, which Home Assistant's backups leave out", ", ".join(moved), LOG_ROOT)
 
 
 def _legacy_layout_path(hass) -> Path:

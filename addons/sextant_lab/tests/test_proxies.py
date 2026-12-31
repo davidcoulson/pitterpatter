@@ -71,7 +71,7 @@ def test_the_advice_is_what_the_core_said(hass, tmp_path, sampled):
         samples = {f"{t}|{r}": [math.dist(PLACES[t], PLACES[r]) / 100 * 1.2] * 10 for t in PLACES for r in PLACES if t != r}
         api._registered(hass, "window")[object()] = lambda: samples
     now = time.time()
-    _log(hass, tmp_path / person_log.LOG_DIRNAME, [{"t": now - s, "p": "ann", "place": [p, "F"]}
+    _log(hass, tmp_path / ".cache" / "sextant" / person_log.LOG_DIRNAME, [{"t": now - s, "p": "ann", "place": [p, "F"]}
                                                    for s, p in ((900, "Hall"), (600, "Far"), (550, "Hall"), (10, "Hall"))])
     out = mine(hass, "sextant/advice")
     assert json.loads(json.dumps(out)) == CORE["advice"]["sampled" if sampled else "not sampled"]
@@ -99,7 +99,7 @@ def test_the_core_hands_out_no_line_of_settings_and_no_identity(hass, tmp_path):
     """The election log's settings lines hold the whole layout, with the things' ids."""
     now = time.time()
     _log(hass, Path(election_log.get(hass).dirpath), [{"settings": LAYOUT, "t": now}, {"fp": {"phone": IRK}, "t": now}, {"t": now, "ent": "phone"}])
-    _log(hass, tmp_path / person_log.LOG_DIRNAME, [{"t": now, "p": "ann", "place": ["Hall", "F"], "x": 1.0, "why": IRK}])
+    _log(hass, tmp_path / ".cache" / "sextant" / person_log.LOG_DIRNAME, [{"t": now, "p": "ann", "place": ["Hall", "F"], "x": 1.0, "why": IRK}])
     core = api.get(hass)
     assert [row["ent"] for row in core.log_rows(now - 60)] == ["phone"]
     found = asyncio.run(core.placement_evidence())

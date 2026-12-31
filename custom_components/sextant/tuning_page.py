@@ -119,7 +119,7 @@ PAGE = {
         "stale_after_secs": ("Ghost after (s)", "a thing unheard this long is drawn faded on Live, with how long ago it was heard"),
         "away_after_secs": ("Away after (s)", "unheard this long, the Live list stops waiting for a thing and calls it away; between ghost and this it is shown where it was last seen"),
         "restore_state_secs": ("Resume after a restart within (s)", "a restart shorter than this resumes the elections; longer starts cold (raise before a host reboot)"),
-        "election_log_hours": ("Election log (hours)", "keep every floor election on disk for this long (config/sextant_election_log, ~6 MB an hour for twenty things, gzipped to about a sixth once the hour is over) for tools/replay_floors.py; 0 = off"),
+        "election_log_hours": ("Election log (hours)", "keep every floor election on disk for this long (config/.cache/sextant/sextant_election_log, ~6 MB an hour for twenty things, gzipped to about a sixth once the hour is over) for tools/replay_floors.py; 0 = off"),
     },
 }
 

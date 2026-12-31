@@ -1,5 +1,5 @@
 """A record of why each person reads where they do, one JSON line per person
-per cycle, in hourly files under config/sextant_person_log, dropped once older
+per cycle, in hourly files under config/.cache/sextant/sextant_person_log, dropped once older
 than the ``person_log_hours`` tuning (default 48; 0 = off). Each line carries
 the result (source, presence, state, home/away, Wi-Fi word before and after
 the confirm hold, GPS zone and the source it was read from (``gps_src``),
