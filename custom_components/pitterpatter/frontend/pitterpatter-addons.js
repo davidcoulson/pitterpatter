@@ -18,9 +18,11 @@
 // have made the global without them, so:
 //   const tabs = ((globalThis.pitterpatterAddons ||= { interface: 1, pictures: [], tabs: [] }).tabs ||= []);
 // A tab is { id, label, icon, admin, setup, floors, load }, every one of them required:
-//   id      your own, or the id of one of the panel's tabs to take its place; "setup" is the Setup button's, and refused
-//   label, icon  the tab's text, and its icon ("mdi:...")
-//   admin, setup, floors  true or false: only administrators see it; it is behind Setup; it has the floor picker
+//   id      your own, or the id of one of the panel's pages to take its place; "setup", "settings", "tools" and "extras"
+//           are refused
+//   label, icon  the page's title, and its icon ("mdi:...")
+//   admin, setup, floors  true or false: only administrators see it; it is listed under Expert tools (else in Settings);
+//           it has the floor picker
 //   load({ lit, ui, map })  define the tab's element and answer its tag name, or a promise of it. Asked once, when the tab
 //     is first opened (again only after a failure). lit, ui and map are the panel's own lit.js, pitterpatter-ui.js and
 //     pitterpatter-map.js: use them rather than import a second copy.
@@ -199,11 +201,13 @@ const text = (v) => typeof v === "string" && v !== "";
 // A registered tab is someone else's object, and a field of it may be a getter: each is read once, here, into a plain
 // frozen copy, which is all the panel uses. One copy per registered object, so the panel knows a tab it has opened.
 const described = new WeakMap();
+// The panel's own pages of rows, which no add-on may take the place of ("setup" was the old Setup button's).
+const OWN_PAGES = ["setup", "settings", "tools", "extras"];
 const describe = (t) => {
   try {
     if (described.has(t)) return described.get(t);
     const d = Object.freeze({ id: t.id, label: t.label, icon: t.icon, admin: t.admin, setup: t.setup, floors: t.floors, load: t.load });
-    if (!(text(d.id) && d.id !== "setup" && text(d.label) && text(d.icon) && typeof d.load === "function"
+    if (!(text(d.id) && !OWN_PAGES.includes(d.id) && text(d.label) && text(d.icon) && typeof d.load === "function"
       && [d.admin, d.setup, d.floors].every((v) => typeof v === "boolean"))) return null;
     described.set(t, d);
     return d;

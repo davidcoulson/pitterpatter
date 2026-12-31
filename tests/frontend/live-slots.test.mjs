@@ -627,7 +627,8 @@ const oldSetting = (value) => { globalThis.localStorage = { getItem: (k) => (k =
 test("a non-admin's Live is simple until they switch Expert on", async () => {
   const { el, sent } = expertPanel({ admin: false });
   assert.equal(liveExpert(el), false);
-  assert.match(flat(el.render()), /aria-label="Expert mode"/);
+  assert.match(flat(el._renderSettings()), /> Expert<\/label>/);
+  assert.doesNotMatch(flat(el.render()), /Expert ×/);
   el._setExpert(true);
   assert.equal(liveExpert(el), true);
   assert.match(flat(el.render()), /Expert ×/);
@@ -685,14 +686,9 @@ test("Expert off leaves no expert page to come back to", async () => {
   for (const act of [(el) => el._setExpert(false), (el) => el._loadExpert()]) {
     const { el } = expertPanel();
     el._awaited = "tuning";   // remembered from last time
-    el._lastSetup = "tuning";
     await act(el);
     assert.equal(el._awaited, null);
   }
-  const { el } = expertPanel();
-  el._lastSetup = "tuning";
-  el._setExpert(false);
-  assert.equal(el._lastSetup, null);
 });
 
 test("losing administrator access disarms a half-placed pin", () => {

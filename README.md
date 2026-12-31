@@ -15,7 +15,7 @@ spot: the sofa, the bed, the dog basket.
 <!-- SCREENSHOT TO REPLACE: hero image. See "Shot list" in the PR description.
      A cropped Live page: one floor, a few people and pets, one pet's card open,
      with fewer overlapping labels than the current image. -->
-![The Live page: the floor plan with everyone and everything on it, a list grouped by person with pets on their own, and the dog's card open showing its room, spot and the last few hours](img/screenshots/pitterpatter-live.png)
+![The map: the floor plan with everyone and everything on it, a list grouped by person with pets on their own, and the dog's card open showing its room, spot and the last few hours](img/screenshots/pitterpatter-live.png)
 
 ## What you can do with it
 
@@ -41,7 +41,7 @@ spot: the sofa, the bed, the dog basket.
   home?" with Home Assistant's voice assistant.
   ([Voice setup](docs/voice.md#voice-assist))
 
-<!-- SCREENSHOT TO ADD: the Occupancy page, every room at a glance with
+<!-- SCREENSHOT TO ADD: the Rooms list, every room at a glance with
      who is in it. See "Shot list" in the PR description. -->
 
 ## How it works
@@ -108,16 +108,17 @@ On Home Assistant 2026.9 or 2026.10, install it through HACS →
 PitterPatter adds its own page to the Home Assistant sidebar, in your theme
 and units:
 
-- **[Live](docs/live.md)**: everything on the plan, with each thing's room,
-  spot, floor and history.
-- **Occupancy**: every room at a glance, with who is in it.
-- **[Edit](docs/edit.md)**: draw rooms and spots, place proxies and sensors.
-- **[Things](docs/things.md)**: choose what to track, give things names,
-  colours and owners.
-- **Setup**: [Bermuda](docs/bermuda.md) and [Proxies](docs/proxies.md).
-  For administrators, the **Expert** button in the header adds
-  [Tuning](docs/tuning.md). Some
-  [add-ons](#add-ons) add pages of their own.
+- **[The map](docs/live.md)**: everything on the plan, with each thing's room,
+  spot, floor and history. The list beside it (under it on a phone) goes by
+  thing or by **Rooms**: every room at a glance, with who is in it.
+- **[Household](docs/things.md)**, from **+** or Settings: choose what to track,
+  give things names, colours and owners.
+- **Settings** (the gear): [Edit floor plan](docs/edit.md) (draw rooms and
+  spots, place proxies and sensors), [Proxies](docs/proxies.md),
+  [Find My and Tiles](docs/bermuda.md), how the map looks, clearing history,
+  the [add-ons](#add-ons), and the **Expert** switch.
+- **Expert tools**: [Tuning](docs/tuning.md), with Expert on, and the pages
+  some [add-ons](#add-ons) add.
 
 <!-- SCREENSHOTS TO ADD: a small strip of Edit (drawing a room), Things
      (giving a tag an owner) and Advice. See "Shot list" in the PR description. -->

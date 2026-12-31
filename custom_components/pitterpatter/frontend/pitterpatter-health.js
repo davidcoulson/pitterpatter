@@ -4,8 +4,8 @@
  *
  * section="proxies":     every placed proxy grouped by floor and room, with
  *                        a health count per group.
- * section="tuning":      live tuning, and forgetting history.
- * section="advice":      one line saying which add-on has it.
+ * section="tuning":      live tuning.
+ * section="history":     forgetting recorded positions (Privacy and data).
  */
 import { LitElement, html, css, nothing } from "./lit.js";
 import * as lit from "./lit.js";
@@ -158,13 +158,9 @@ class PitterPatterHealth extends LitElement {
       : html`<p class="small muted">${what} come with the add-on <a href="https://github.com/davidcoulson/pitterpatter-lab" target="_blank" rel="noopener">PitterPatter: Lab</a>.</p>`;
     switch (this.section) {
       case "tuning":
-        return html`<div class="page">${withLab("The stability figures, accuracy and trying a setting")}<div class="cols">${this._renderTuning()}
-          <details class="fold"><summary>History</summary><div class="cols">${this._renderHistory()}</div></details></div></div>`;
-      case "advice":   // PitterPatter: Lab's tab takes this page's place
-        return html`<div class="page"><div class="cols"><section class="card wide">
-          <h3>Advice</h3>
-          <p class="small muted">Where a proxy would help, the stability figures, trying a room setting, checking the pins, and the proxy self-test and report come with the add-on <a href="https://github.com/davidcoulson/pitterpatter-lab" target="_blank" rel="noopener">PitterPatter: Lab</a>.</p>
-        </section></div></div>`;
+        return html`<div class="page">${withLab("The stability figures, accuracy and trying a setting")}<div class="cols">${this._renderTuning()}</div></div>`;
+      case "history":   // the panel's Privacy and data
+        return html`<div class="page"><div class="cols">${this._renderHistory()}</div></div>`;
       default: {
         const lab = tabs().some((t) => t.id === "lab"), more = slot("proxySections");
         return html`<div class="page"><div class="cols">${this._renderReceivers()}${this._renderProblem()}
@@ -370,7 +366,7 @@ class PitterPatterHealth extends LitElement {
     const ents = this.data?.entities || [];
     return html`<section class="card">
       <h3>Position history</h3>
-      <p class="small muted">The scrubber on the Live page replays these; this is only where they can be forgotten.</p>
+      <p class="small muted">The scrubber on the map replays these; this is only where they can be forgotten.</p>
       <div class="row">
         ${uiSelect({ label: "Thing", value: this._histEnt || "", options: [{ value: "", label: "every thing" }, ...ents.map((e) => ({ value: e, label: thingName(this.data, e) }))], onChange: (v) => { this._histEnt = v; }, style: "min-width: 220px" })}
         ${uiButton({ label: "Clear history", kind: "danger", onClick: () => this._clearHistory(this._histEnt || null) })}
@@ -380,7 +376,7 @@ class PitterPatterHealth extends LitElement {
 
   static styles = [sharedStyles, widgetStyles, css`
     :host { display: block; overflow: auto; }
-    .cols { grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); }
+    .cols { grid-template-columns: repeat(auto-fit, minmax(min(460px, 100%), 1fr)); }
     .card.wide, details.fold { grid-column: 1 / -1; }
     details.fold > summary, details.tgroup > summary { cursor: pointer; padding: 8px 4px; }
     details.fold > .cols { margin-top: 8px; }

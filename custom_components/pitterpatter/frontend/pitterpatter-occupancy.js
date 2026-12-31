@@ -1,4 +1,4 @@
-/** Occupancy tab: floors stacked like the house, a row per room with who is in it and why it is on,
+/** The list grouped by room (Live's "Rooms"): floors stacked like the house, a row per room with who is in it and why it is on,
  *  the empty rooms on one line. Tapping a person, pet, room or floor opens its last 24 hours. Read only. */
 import { LitElement, html, css, unsafeCSS, nothing, repeat } from "./lit.js";
 import { sharedStyles, classIcon } from "./pitterpatter-ui.js";
@@ -28,6 +28,9 @@ class PitterPatterOccupancy extends LitElement {
 
   static styles = [sharedStyles, detailStyles, css`
     :host { display: block; overflow-y: auto; padding: 16px; max-width: 900px; margin: 0 auto; }
+    /* In the map's list: the list scrolls, and a floor is not a card of its own. */
+    :host([compact]) { overflow: visible; padding: 0; }
+    :host([compact]) .floor { border-width: 0; border-radius: 0; padding: 4px 0; margin: 0 0 8px; }
     .floor { background: var(--card-background-color); border: 1px solid var(--divider-color); border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; }
     .fh { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
     .fh .fname { flex: 1; font-size: 15px; font-weight: 600; text-align: start; }
@@ -55,8 +58,8 @@ class PitterPatterOccupancy extends LitElement {
     .since { display: none; }
     /* Wide: one line per room, with when it last turned on or off. */
     @media (min-width: 601px) {
-      .row { grid-template-columns: 190px minmax(0, 1fr) auto auto; grid-template-areas: "n w t i"; align-items: center; }
-      .since { display: block; grid-area: t; font-size: 12px; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
+      :host(:not([compact])) .row { grid-template-columns: 190px minmax(0, 1fr) auto auto; grid-template-areas: "n w t i"; align-items: center; }
+      :host(:not([compact])) .since { display: block; grid-area: t; font-size: 12px; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
     }
     .quiet { font-size: 12px; color: var(--secondary-text-color); padding: 8px 4px 2px; border-top: 1px solid var(--divider-color); }
     .fh + .quiet { border-top: 0; }

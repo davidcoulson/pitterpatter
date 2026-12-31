@@ -9,7 +9,7 @@
   Bermuda is enough. For everything PitterPatter does, install
   [davidcoulson/bermuda](https://github.com/davidcoulson/bermuda) (the
   fork's latest release): it adds the device-management API behind the
-  Things and Bermuda pages, proxy-to-proxy ranging for fingerprint fusion
+  Household and Find My and Tiles pages, proxy-to-proxy ranging for fingerprint fusion
   and calibration (the add-on below), RSSI history for the median estimator, per-scanner RSSI
   offsets so calibration can be written into Bermuda, and Tile tracking
   across address rotations. PitterPatter detects what the installed Bermuda
@@ -49,11 +49,11 @@ wrong room.
    repositories**, add it as an Integration, download it and restart.
 2. **Settings → Devices & Services → Add Integration → PitterPatter**. Bermuda
    must already be set up.
-3. Open **PitterPatter** in the sidebar. On the **Edit** page add a floor from a
+3. Open **PitterPatter** in the sidebar. In **Settings** (the gear) → **Edit floor plan**, add a floor from a
    floor-plan image, set its scale by measuring a known distance, place the
    proxies (picked from the list Bermuda reports), draw the rooms, Save.
-4. On **Things**, pick what to track from everything Bermuda hears.
-   Positions appear on **Live** within a cycle.
+4. Press **+** on the map (or **Settings → Household**) and pick what to track from everything Bermuda hears.
+   Positions appear on the map within a cycle.
 
 The integration's options (⋮ on its card) hold the sidebar toggle and the
 positioning interval (15 s by default, 1 to 300).
@@ -76,21 +76,22 @@ card itself.
 
 ### Who can see and change what
 
-Every Home Assistant user gets PitterPatter in the sidebar with two pages,
-**Live** and **Occupancy**: the plan, where every tracked thing and person
-is, and which rooms are occupied. The map card shows the plan and the
-positions on it to anyone who can open the dashboard it is on.
+Every Home Assistant user gets PitterPatter in the sidebar: the map, where
+every tracked thing and person is, with the list by thing or by room. The map
+card shows the plan and the positions on it to anyone who can open the
+dashboard it is on.
 
-Changing anything needs an administrator. The Edit, Things, Bermuda,
-Proxies and Tuning pages, the add-ons' pages, the pin buttons on Live and
-every `pitterpatter.*` service are for administrators only, and Home Assistant
-refuses them for anyone else. The one exception is a room's
+Changing anything needs an administrator. The floor plan editor, Household,
+Find My and Tiles, Proxies, Tuning, Privacy and data, the add-ons' pages, the
+pin buttons on the map and every `pitterpatter.*` service are for
+administrators only, and Home Assistant refuses them for anyone else. The one
+exception is a room's
 [force occupied switch](occupancy.md), an ordinary Home Assistant switch
-that any user can turn on and off. On the Live
-page, where things have been (**Trails**, the heat map and history) is for
+that any user can turn on and off. On the map,
+where things have been (**Trails**, the heat map and history) is for
 administrators too.
 
-Any user can switch on **Expert** in the header to see more of how a
+Any user can switch on **Expert** in Settings to see more of how a
 position was worked out. For someone who is not an administrator it only
 adds read-outs and map layers, never a control that changes anything.
 

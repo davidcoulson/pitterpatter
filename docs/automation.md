@@ -54,7 +54,7 @@ no tracked thing accounts for.
 
 ## People
 
-Give things an owner on the Things page and each person gets three sensors
+Give things an owner on the Household page and each person gets three sensors
 of the same shape — `sensor.<person>_pitterpatter_person_location`, `_room` and
 `_floor` — placed by whichever of their things speaks for them (`via`), and a
 `device_tracker.<person>_pitterpatter`.

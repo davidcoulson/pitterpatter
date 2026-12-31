@@ -1,0 +1,77 @@
+// The panel as one screen: what Settings lists for whom, and the way back from each page.
+// Run: node --test tests/frontend/*.test.mjs
+import { elements } from "./fixtures/fake-dom.js";
+import { test, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+
+const root = "../../custom_components/pitterpatter/frontend/";
+globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
+await import(root + "pitterpatter-panel.js");
+const text = (t) => (Array.isArray(t) ? t.map(text).join("") : t?.strings ? t.strings.map((s, i) => s + (i < t.values.length ? text(t.values[i]) : "")).join("") : typeof t === "string" || typeof t === "number" ? String(t) : "");
+
+beforeEach(() => { delete globalThis.pitterpatterAddons; });
+
+function panel({ admin = true, addons = [] } = {}) {
+  const el = new (elements.get("pitterpatter-panel"))();
+  Object.assign(el, { performUpdate() {}, requestUpdate() {}, hass: { user: { is_admin: admin }, states: {}, callWS: async () => ({}) }, _data: { layout: { floor: [] }, addons, app_version: "1" } });
+  return el;
+}
+const rows = (page) => [...text(page).matchAll(/<span class="navtext"><span>([^<]*)<\/span>/g)].map((m) => m[1]);
+const lab = { id: "lab", label: "Lab", icon: "mdi:flask", admin: true, setup: true, floors: false, load: () => "x-lab" };
+
+test("Settings lists an administrator's pages, and a non-admin's two", () => {
+  assert.deepEqual(rows(panel()._renderSettings()), ["Household", "Edit floor plan", "Proxies", "Find My and Tiles", "Map look", "Privacy and data", "Extras", "About"]);
+  assert.deepEqual(rows(panel({ admin: false })._renderSettings()), ["Map look", "About"]);
+  for (const admin of [true, false]) assert.match(text(panel({ admin })._renderSettings()), /> Expert<\/label>/, "anyone can switch Expert on");
+});
+
+test("Expert tools has Tuning only in Expert, and an add-on's tabs either way", () => {
+  const el = panel();
+  assert.ok(!rows(el._renderSettings()).includes("Expert tools"));
+  el._expert = true;
+  assert.deepEqual(rows(el._renderTools()), ["Tuning"]);
+  globalThis.pitterpatterAddons = { interface: 1, pictures: [], tabs: [lab] };
+  el._expert = false;
+  assert.ok(rows(el._renderSettings()).includes("Expert tools"));
+  assert.deepEqual(rows(el._renderTools()), ["Lab"]);
+});
+
+test("Back goes the way the page was reached, and by the page that lists it after a reload", async () => {
+  const el = panel();
+  for (const mode of ["settings", "edit", "proxies", "edit"]) await el._setMode(mode);
+  assert.deepEqual([el._mode, el._trail], ["edit", ["live", "settings"]]);
+  await el._back();
+  assert.equal(el._mode, "settings");
+  await el._back();
+  assert.deepEqual([el._mode, el._trail], ["live", []]);
+  for (const [remembered, parent] of [["proxies", "settings"], ["tuning", "tools"], ["settings", "live"]]) {
+    const again = panel();
+    again._expert = true;
+    again._mode = remembered;
+    await again._back();
+    assert.equal(again._mode, parent, remembered);
+  }
+});
+
+test("Expert off takes Tuning away from the way back too", () => {
+  const el = panel();
+  el._expert = true;
+  for (const mode of ["settings", "tools", "tuning"]) el._setMode(mode);
+  el._setExpert(false);
+  assert.equal(el._mode, "settings");
+  assert.ok(!el._trail.includes("tuning"));
+});
+
+test("Extras says which add-ons are installed", () => {
+  const page = text(panel({ addons: ["pitterpatter_lab"] })._renderExtras());
+  assert.equal(rows(panel()._renderExtras()).length, 9);
+  assert.equal([...page.matchAll(/>installed<\/span>/g)].length, 1);
+});
+
+test("a remembered Occupancy page opens the map's list by room", (t) => {
+  const kept = globalThis.localStorage, store = { "pitterpatter.mode": "occupancy" };
+  t.after(() => { globalThis.localStorage = kept; });
+  globalThis.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem() {} };
+  assert.equal(panel()._mode, "live");
+  assert.equal(new (elements.get("pitterpatter-live"))()._group, "rooms");
+});

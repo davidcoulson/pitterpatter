@@ -54,7 +54,7 @@ thing, because a watch reads weak and a Tile reads hot. It is published
 per fix as `fp.gain`. A match whose scale still disagrees with the thing
 counts for less (`fp.trust`, zero at a factor of three). A floor with only
 one or two proxies can compete on its fingerprint. Any thing can opt out
-from its dialog on the Things page: **Positioning** is the estimator for
+from its dialog on the Household page: **Positioning** is the estimator for
 that thing alone, so a tag the fingerprint makes worse can be geometric
 only. The references are sampled from the proxies' own beacons, and a proxy
 set up to forward those only during a calibration run (it follows
@@ -142,7 +142,7 @@ proximity weight - over them (see [Tuning](tuning.md)). Logs from before the
 cycle speed-up also carry `cross` per floor, the fix that floor would have
 had with the other floors' proxies helping; it placed nothing and is no
 longer worked out. `tools/replay_cross_floor.py` still reads those logs.
-A truth pin's comparison on the Things page still shows that fit.
+A truth pin's comparison on the Household page still shows that fit.
 `tools/receiver_report.py` reads the election log and lists, per proxy,
 how often it was in the elected floor's fix and how far its ranges sat
 from that fix (a steady bias means a misplaced or miscalibrated
@@ -289,7 +289,7 @@ lives inside Bermuda's distances and is not faded.
 
 PitterPatter counts the time each thing spends in each room, by weekday or weekend and hour of the day, from the rooms it is confident about, and forgets with a half-life of three weeks. A thing on the line between two rooms then switches a little more easily into the room it is usually in at that hour and a little less easily out of it (`habit_margin_gain`, 0.1: at most that much on the lead a challenger needs). It never overrides clear evidence, needs about 20 minutes in an hour slot before it says anything, and is kept in `.storage/pitterpatter_habits`. Set `habit_margin_gain` to 0 to turn it off; delete that file to start over.
 
-The pull is set per class: in a thing's dialog on the Things page, "Routine pull for every <class>" (0 to 0.3). Blank uses `habit_margin_gain`, except pets, which default to none because a tag on a dog or cat has no routine to lean on. Every thing still learns its own history either way.
+The pull is set per class: in a thing's dialog on the Household page, "Routine pull for every <class>" (0 to 0.3). Blank uses `habit_margin_gain`, except pets, which default to none because a tag on a dog or cat has no routine to lean on. Every thing still learns its own history either way.
 
 The same history can weigh the floor election too (`habit_floor_weight`, 0 = off by default). Each floor's score is multiplied by the share of this hour the thing is usually on that floor, raised to the weight, and a floor it is never on at that hour still counts as 5%. At 0.25 a dog asleep upstairs at 03:00 nine nights in ten has its upstairs score multiplied by about 0.97 and the ground floor's by about 0.56, which holds it upstairs through the readings that dip, while a plain walk downstairs still wins. It is set per class in a thing's dialog ("Floor routine for every <class>", 0 to 1; blank uses `habit_floor_weight`), so it can be tried on the dogs first. It is skipped while the thing's charging sensor says it is charging, and for a watch whose advert says it is off a wrist: either sits where it was put, not where its owner usually is. The election log shows each floor's factor as `habit`. It only applies at an hour when one floor has at least `habit_floor_min_share` (0.7) of the thing's time: a cat that roams the house in the afternoon has no floor to be held to then. Replayed over 40 hours of the election log at weight 0.2, a gate of 0.6 to 0.75 kept a dog's nights upstairs right and halved the extra cat moves the prior missed without it; 0.8 lost the nights.
 
@@ -338,11 +338,11 @@ The two change places: now the *standard* model runs beside it, so the Live page
 
 When the 3D model has nothing to say, the thing is fitted the standard way for that update, never left without a position, and the thing's panel says why: the model is off, does not run for the thing's class, is not built yet (for the first updates after a start), failed on this thing (until a restart), or had no spot on that floor (one that is not lined up with the others).
 
-The popup of a person, a pet or a thing (the Occupancy page, the Where card, the room chips) has a chip for it: *3D fit* while the 3D model chooses the floor of the device that speaks for them, *Standard fit* while it is set to 3D and was placed the standard way, with the reason. While the proxy the thing sits on or a radar gives its spot, or a dog's faint signal says it is outside, the chip stays and its text says so. The Where card puts a test tube on the photo whenever the chip reads *3D fit*. There is neither for anything on *Standard*.
+The popup of a person, a pet or a thing (the Rooms list, the Where card, the room chips) has a chip for it: *3D fit* while the 3D model chooses the floor of the device that speaks for them, *Standard fit* while it is set to 3D and was placed the standard way, with the reason. While the proxy the thing sits on or a radar gives its spot, or a dog's faint signal says it is outside, the chip stays and its text says so. The Where card puts a test tube on the photo whenever the chip reads *3D fit*. There is neither for anything on *Standard*.
 
 ## The barometer floor
 
-A phone has a barometer, and one floor up the air presses about 35 Pa less. Give a thing its pressure sensor (Things → the thing → *Pressure sensor*; the Home Assistant app on a phone has one to switch on) and the house one indoor pressure sensor that never moves (`pressure_reference`, on the Tuning page under Floors), and the thing gets `sensor.<device>_pitterpatter_barometer_floor`: the floor its air pressure says. It is there to check PitterPatter with; it changes no floor, room or position, and works with `shadow_model` off. hPa, inHg, psi and the like are converted.
+A phone has a barometer, and one floor up the air presses about 35 Pa less. Give a thing its pressure sensor (Household → the thing → *Pressure sensor*; the Home Assistant app on a phone has one to switch on) and the house one indoor pressure sensor that never moves (`pressure_reference`, on the Tuning page under Floors), and the thing gets `sensor.<device>_pitterpatter_barometer_floor`: the floor its air pressure says. It is there to check PitterPatter with; it changes no floor, room or position, and works with `shadow_model` off. hPa, inHg, psi and the like are converted.
 
 The floor is the one whose height (its *elevation*, at 11.8 Pa a metre) the difference of the two sensors is within 10 Pa of, for 30 seconds. On the stairs, while the thing is outside, or with either reading over three minutes old, it is `unknown`, and after such a silence the 30 seconds start again.
 

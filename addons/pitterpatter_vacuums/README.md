@@ -34,7 +34,7 @@ sensors stay PitterPatter's own.
 ## Line a vacuum up
 
 Roborock vacuums do not advertise over Bluetooth, but each knows exactly where
-it is on its own map. Open **Things** in PitterPatter and find the **Robot vacuums**
+it is on its own map. Open **Settings → Household** in PitterPatter and find the **Robot vacuums**
 card at the bottom of the page, which lines that map up with one of your
 floors. The floor needs a scale, set on the Edit page. Lining up is for Home
 Assistant administrators. To set a vacuum up:
@@ -104,7 +104,7 @@ or reports a different map, PitterPatter keeps the last good position.
 
 ## Settings
 
-In PitterPatter, under **Setup**, tick **Expert mode**, then open **Tuning → Robots and mmWave**:
+In PitterPatter's **Settings**, switch on **Expert**, then open **Expert tools → Tuning → Robots and mmWave**:
 
 | Setting | Default | What it does |
 |---|---|---|

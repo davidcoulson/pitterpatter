@@ -21,7 +21,7 @@ There are no entities of its own.
 - PitterPatter @MIN_PITTERPATTER@ or later, installed and set up. If it is missing or too
   old, PitterPatter: Pets waits and Repairs says what to do.
 - Home Assistant 2026.10.0 or later.
-- Each pet's class set to cat or dog on PitterPatter's Things page.
+- Each pet's class set to cat or dog on PitterPatter's Household page.
 
 ## Install
 
