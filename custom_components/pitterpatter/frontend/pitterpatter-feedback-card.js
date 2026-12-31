@@ -13,6 +13,7 @@ import { LitElement, html, css, nothing, repeat } from "./lit.js";
 import { answers, answerMessage, noneMessage, placeText, tallyLine, ago, shownGroups, emptyText, deviceName, who } from "./pitterpatter-feedback.js";
 import { forwardHaContext, loadHaEditors } from "./pitterpatter-ha-editors.js";
 import { sortFloors } from "./pitterpatter-floors.js";
+import { said } from "./pitterpatter-addons.js";
 
 const EVERY_MS = 5000;
 const list = (v) => (Array.isArray(v) ? v : v ? [v] : []).map(String);
@@ -70,7 +71,7 @@ class PitterPatterFeedbackCard extends LitElement {
       this._offline = false;
       if (this._picking && !data.rows.some((r) => r.thing === this._picking.row.thing)) this._picking = null;
     } catch (e) {
-      if (asked === this._asked) { this._offline = e?.message || String(e); this.requestUpdate(); }
+      if (asked === this._asked) { this._offline = said(e); this.requestUpdate(); }
     } finally {
       if (this._loading === asked) this._loading = null;
     }
@@ -90,7 +91,7 @@ class PitterPatterFeedbackCard extends LitElement {
       this._load();
     } catch (e) {
       if (config !== this._config) return;
-      this._error = e?.message || String(e);
+      this._error = said(e);
       if (e?.code === "not_kept") this._kept = null;   // taken back, or answered again, on another page
     } finally {
       this._busy = false;

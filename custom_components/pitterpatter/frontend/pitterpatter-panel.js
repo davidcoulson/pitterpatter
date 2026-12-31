@@ -258,7 +258,7 @@ class PitterPatterPanel extends LitElement {
         for (const [ent, updated] of Object.entries(payload.seen || {})) this._heard[ent] = { ...(this._heard[ent] || this._data?.last_seen?.[ent]), updated };
         this._now = Date.now() / 1000;
       },
-      (e) => { this._subError = e?.message || String(e); this._error = `live updates: ${this._subError}`; },
+      (e) => { this._subError = said(e); this._error = `live updates: ${this._subError}`; },
     );
   }
 
@@ -1356,7 +1356,7 @@ class PitterPatterLive extends LitElement {
       this._heat = { ent, hours, keptSecs: r.config?.max_age || null, byFloor: heatCells(points, Math.min(now, r.to || now)) };
     } catch (e) {
       this._heat = null;
-      toast(this, `history: ${e?.message || e}`);
+      toast(this, `history: ${said(e)}`);
     }
   }
 
@@ -1658,7 +1658,7 @@ class PitterPatterLive extends LitElement {
       const info = await this.hass.callWS({ type: "pitterpatter/proxy/info", proxy: rx.entity_id });
       if (this._proxy?.slug === rx.entity_id) this._proxy = { ...info, slug: rx.entity_id };
     } catch (e) {
-      this._proxy = { slug: rx.entity_id, error: e?.message || String(e) };
+      this._proxy = { slug: rx.entity_id, error: said(e) };
     }
   }
 
@@ -2064,7 +2064,7 @@ class PitterPatterLive extends LitElement {
       this._history = { ent, from: r.from, to: r.to, points };
       this._scrub = r.to;
     } catch (e) {
-      toast(this, `history: ${e?.message || e}`);
+      toast(this, `history: ${said(e)}`);
     }
   }
 

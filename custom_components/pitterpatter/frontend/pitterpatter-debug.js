@@ -5,6 +5,7 @@
  * No lit here, so node can test it.
  */
 import { VERSION } from "./pitterpatter-version.js";
+import { said } from "./pitterpatter-addons.js";
 
 export const REPO_URL = "https://github.com/davidcoulson/pitterpatter";
 const KEEP = 10;
@@ -35,7 +36,7 @@ if (!window.__pitterpatterErrorsListening) {
     const stack = typeof e.reason?.stack === "string" ? e.reason.stack : "";
     // Chrome's first line is the message, Firefox's is a frame: take the first frame of ours.
     const frame = stack.split("\n").find((l) => ours(l) && /:\d+/.test(l));
-    if (frame) keep(e.reason?.message ?? e.reason, frame.trim().replace(/^at /, ""));
+    if (frame) keep(said(e.reason), frame.trim().replace(/^at /, ""));
   });
 }
 

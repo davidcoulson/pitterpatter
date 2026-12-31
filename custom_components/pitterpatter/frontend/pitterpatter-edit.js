@@ -949,7 +949,7 @@ class PitterPatterEdit extends LitElement {
     const partners = this._biasPartners(f);
     const other = partners.some((o) => o.name === v.other) ? v.other : partners[0]?.name;
     if (!other) { this._map?.setBiasMap(null); return; }
-    const r = await this.hass.callWS({ type: "pitterpatter/floor_bias_map", floor: f.name, other }).catch((e) => { toast(this, `bias map: ${e?.message || e}`); return null; });
+    const r = await this.hass.callWS({ type: "pitterpatter/floor_bias_map", floor: f.name, other }).catch((e) => { toast(this, `bias map: ${said(e)}`); return null; });
     if (!this._biasView?.on || this._floorObj()?.name !== f.name) return;
     this._biasView = { ...this._biasView, other, result: r };
     this._map?.setBiasMap(r ? { size: r.cell_px, cells: r.cells } : null);
@@ -1131,7 +1131,7 @@ class PitterPatterEdit extends LitElement {
       this.dispatchEvent(new CustomEvent("floor-changed", { detail: name }));
     } catch (e) {
       draft.floor.pop();
-      toast(this, `Add floor failed: ${e.message || e}`, 6000);
+      toast(this, `Add floor failed: ${said(e)}`, 6000);
     } finally {
       this._busy = false;
     }

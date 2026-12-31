@@ -13,7 +13,7 @@ import * as ui from "./pitterpatter-ui.js";
 import { Sections, thingDraft, optionRows, saveSettings, personRows, hasPersonRow } from "./pitterpatter-settings.js";
 import "./pitterpatter-option-battery.js";
 import "./pitterpatter-option-pressure.js";
-import { slot } from "./pitterpatter-addons.js";
+import { slot, said } from "./pitterpatter-addons.js";
 import { pointInPolygon, thingColor } from "./pitterpatter-map.js";
 import { PET_CLASSES } from "./pitterpatter-groups.js";
 
@@ -218,7 +218,7 @@ class PitterPatterDevices extends LitElement {
    * per distinct message every 30 s (a batch of calls shares one backend). */
   _quietWS() {
     return (msg) => this.hass.callWS(msg).catch((e) => {
-      const text = e?.message || String(e);
+      const text = said(e);
       const now = Date.now();
       if (this._lastWsErr?.text !== text || now - this._lastWsErr.at > 30000) {
         this._lastWsErr = { text, at: now };
@@ -357,7 +357,7 @@ class PitterPatterDevices extends LitElement {
       const body = await resp.json().catch(() => ({}));
       return body.icon_url || body.value || body.path || `/local/pitterpatter_icons/${entity}-icon.png`;
     } catch (e) {
-      toast(this, `icon upload failed: ${e.message || e}`, 6000);
+      toast(this, `icon upload failed: ${said(e)}`, 6000);
       return null;
     }
   }
