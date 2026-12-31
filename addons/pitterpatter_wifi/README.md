@@ -69,7 +69,7 @@ idle for 90 s.
 ## Whose phone is whose
 
 PitterPatter matches phones and watches to people by itself. The **People** card on
-the Things page shows the result in the row *Wi-Fi keeps them home* (pets have
+the Household page shows the result in the row *Wi-Fi keeps them home* (pets have
 none, and the row is absent while there is no tracker to choose from).
 
 - While a person is placed by Bluetooth, each Wi-Fi tracker is scored by whether

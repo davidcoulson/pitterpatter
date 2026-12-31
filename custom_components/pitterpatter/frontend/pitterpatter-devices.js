@@ -42,6 +42,7 @@ class PitterPatterDevices extends LitElement {
     positions: { attribute: false },
     section: { type: String },
     openThing: { attribute: false },
+    openAdd: { attribute: false },   // the map's "+": open "Add a thing" at once
     _tracked: { state: true },
     _candidates: { state: true },
     _tiles: { state: true },
@@ -167,6 +168,10 @@ class PitterPatterDevices extends LitElement {
     // silently replaced this one, so everything below had never run.
     if (this._wizard?.crop) this._drawCropper();
     this._dialogFocus();
+    if (this.openAdd && !this._addOpened) {
+      this._addOpened = true;
+      this._addWizard = { kind: null, irk: "", error: null };
+    }
     // Wait for the Bermuda fetch as well as the layout. The six calls behind
     // _refresh are still in flight when this page mounts, so a request that
     // arrived with the page used to be answered with no address at all - and
@@ -632,7 +637,7 @@ class PitterPatterDevices extends LitElement {
         ${!w.fitModel && (this.data?.layout?.tuning?.shadow_model || "off") === "off" ? nothing : html`<div class="row">
           ${uiSelect({ label: "Fit model", value: w.fitModel || "standard", options: [{ value: "standard", label: "Standard" }, { value: "3d", label: "3D fit" }], onChange: (v) => { w.fitModel = v === "standard" ? "" : v; this.requestUpdate(); }, style: "min-width: 280px" })}
         </div>
-        <p class="small muted">Which model's floor and position PitterPatter shows for this thing. The other one runs beside it, to compare on the Live page.</p>`}
+        <p class="small muted">Which model's floor and position PitterPatter shows for this thing. The other one runs beside it, to compare on the map.</p>`}
         </details>
         <div class="row end">
           ${uiButton({ label: "Cancel", kind: "text", onClick: () => { this._wizard = null; } })}
@@ -697,9 +702,9 @@ class PitterPatterDevices extends LitElement {
       ["irk", "mdi:cellphone-key", "A phone or watch",
        "A modern phone changes its Bluetooth address every few minutes. Only its Identity Resolving Key can follow it, and only the phone can give you that key."],
       ["findmy", "mdi:apple", "An AirTag or FindMy tag",
-       "It rotates its address on a schedule fixed when it was paired, so Bermuda needs the pairing keys from the Mac it was paired on."],
+       "It rotates its address on a schedule fixed when it was paired, so it takes the pairing keys from the Mac it was paired on."],
       ["tile", "mdi:tag", "A Tile",
-       "Tiles rotate too. Bermuda follows one across rotations once you tell it which Tile is which, on the Bermuda page."],
+       "Tiles rotate too. One is followed across rotations once you say which Tile is which, on the Find My and Tiles page."],
       ["plain", "mdi:bluetooth", "Anything else",
        "An iBeacon, a fitness band, a tag with a fixed address: nothing to paste. Once a couple of proxies hear it, it is in the list below - press Track there."],
     ];
@@ -745,7 +750,7 @@ class PitterPatterDevices extends LitElement {
         ${w.kind === "findmy" ? html`
           <p class="small">An AirTag needs its keys from the Mac it was paired with. The next step walks you through it.</p>` : nothing}
         ${w.kind === "tile" ? html`
-          <p class="small">Tiles are set up on the Bermuda page, which lists the ones it hears.</p>` : nothing}
+          <p class="small">Tiles are set up on the Find My and Tiles page, which lists the ones it hears.</p>` : nothing}
         ${w.kind === "plain" ? html`
           <p class="small">Bring it near a couple of proxies, then find it in <b>Heard, not tracked</b> below and press <b>Track…</b>. Not there? Turn on <b>Show all</b>.</p>` : nothing}
         <div class="row end">
@@ -753,7 +758,7 @@ class PitterPatterDevices extends LitElement {
           ${uiButton({ label: "Close", kind: "text", onClick: close })}
           ${w.kind === "irk" ? uiButton({ label: this._busy === "irk" ? "Adding…" : "Add the phone", kind: "primary", disabled: this._busy === "irk" || !(w.irk || "").trim(), onClick: () => this._addIrk() }) : nothing}
           ${w.kind === "findmy" ? uiButton({ label: "Open the FindMy walkthrough", kind: "primary", onClick: () => { close(); this._openFindMyWizard(); } }) : nothing}
-          ${w.kind === "tile" ? uiButton({ label: "Go to the Bermuda page", kind: "primary", onClick: () => { close(); this.dispatchEvent(new CustomEvent("quick-nav", { detail: "bermuda", bubbles: true, composed: true })); } }) : nothing}
+          ${w.kind === "tile" ? uiButton({ label: "Go to Find My and Tiles", kind: "primary", onClick: () => { close(); this.dispatchEvent(new CustomEvent("quick-nav", { detail: "bermuda", bubbles: true, composed: true })); } }) : nothing}
         </div>
       </div>
     </div>`;
@@ -768,7 +773,7 @@ class PitterPatterDevices extends LitElement {
         <ol class="steps">
           <li><b>Export the keys.</b> An AirTag or FindMy tag changes its address every 15 minutes on a schedule seeded when it was paired, so Bermuda needs the pairing keys rather than an address. Where they come from depends on your Mac: macOS 14 and earlier still keeps them on disk, and <code>tools/findmy_export.py</code> reads them; macOS 15 and later does not, so they have to come out of iCloud first. <a href=${FINDMY_GUIDE} target="_blank" rel="noopener">The walkthrough</a> has the commands for both, and what to expect from AirPods and a Siri Remote.</li>
           <li><b>Paste them here</b>, one or several, in any order. Each needs ${FINDMY_KEYS.map((k, i) => html`${i ? ", " : ""}<code>${k}</code>`)}; a name and model come along when the export had them.</li>
-          <li><b>Name and add.</b> Each accessory becomes a <code>findmy_…</code> device in Bermuda; track it from the Things page once it has been seen.</li>
+          <li><b>Name and add.</b> Each accessory becomes a <code>findmy_…</code> device in Bermuda; track it from the Household page once it has been seen.</li>
         </ol>
         <textarea placeholder='{"master_key": "...", "skn": "...", "sks": "...", "paired_at": "...", "name": "Keys"}' .value=${w.text} @input=${(e) => this._parseFindMy(e.target.value)}></textarea>
         ${w.errors.length ? html`<ul class="errors">${w.errors.map((e) => html`<li>${e}</li>`)}</ul>` : nothing}
@@ -1019,14 +1024,14 @@ class PitterPatterDevices extends LitElement {
     const t = this._tiles;
     if (!t) return html`<div class="muted">Loading…</div>`;
     const bindings = Object.entries(t.bindings || {});
-    if (!bindings.length) return html`<div class="muted">No Tiles configured. Track one from the Things page; Tiles show as <span class="pill">Tile</span>.</div>`;
+    if (!bindings.length) return html`<div class="muted">No Tiles configured. Track one from the Household page; Tiles show as <span class="pill">Tile</span>.</div>`;
     // Live, unbound Tile addresses with where they are, for the adopt pickers.
     const index = this._placedIndex();
     const liveTiles = (this._candidates || []).filter((c) => c.kind === "tile" && (c.last_seen_age ?? 1e9) <= 60)
       .map((c) => { const w = this._heardWhere(c, index); return { address: c.address, where: w ? `${w.room || w.floor} · ${w.proxy} (${w.rssi} dBm)` : c.area_name || "unplaced proxies only" }; })
       .sort((a, b) => a.where.localeCompare(b.where));
     return html`
-      <p class="small muted">Click a Tile's name to call it "Kitchen keys"; the map and the Things page use that name. Bermuda follows each Tile across its address rotations by RSSI pattern and remembers where it last was, so it finds it again after a restart; that works while the Tile is not sitting among other Tiles. A Tile marked <span class="pill warn">not heard</span> has rotated away unseen: pick the live address that is where the Tile is and Adopt. On Private ID Tiles the ID readable over Bluetooth rotates too, so it cannot name a tag; probing stays off unless "Tile identity probes" is on above.</p>
+      <p class="small muted">Click a Tile's name to call it "Kitchen keys"; the map and the Household page use that name. Bermuda follows each Tile across its address rotations by RSSI pattern and remembers where it last was, so it finds it again after a restart; that works while the Tile is not sitting among other Tiles. A Tile marked <span class="pill warn">not heard</span> has rotated away unseen: pick the live address that is where the Tile is and Adopt. On Private ID Tiles the ID readable over Bluetooth rotates too, so it cannot name a tag; probing stays off unless "Tile identity probes" is on above.</p>
       <div class="wrap"><table class="compact p-4 stack">
         <tr><th>Tile</th><th>Bound address</th><th>This Tile is…</th><th>History</th></tr>
         ${bindings.map(([id, sources]) => { const lost = t.bound_age?.[id] == null || t.bound_age[id] > 300; return html`<tr>

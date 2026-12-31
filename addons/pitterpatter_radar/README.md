@@ -26,7 +26,7 @@ sensors in the meantime.
 ## What it adds
 
 The **mmWave** tool, the map layers and a room's mmWave settings on PitterPatter's **Edit** page, the mmWave settings on
-**Setup → Tuning → Robots and mmWave** (in **Expert mode**), and `sensor.pitterpatter_untracked_people`. Sensors you placed while PitterPatter did
+**Settings → Expert tools → Tuning → Robots and mmWave** (in **Expert mode**), and `sensor.pitterpatter_untracked_people`. Sensors you placed while PitterPatter did
 this itself stay where they are, the settings keep their values, and the sensor keeps its entity id, its history and
 your changes to it.
 
@@ -162,7 +162,7 @@ tracks, and nothing to a room that already has a person's track.
 
 ## Settings
 
-In PitterPatter, under **Setup**, tick **Expert mode**, then open **Tuning → Robots and mmWave**:
+In PitterPatter's **Settings**, switch on **Expert**, then open **Expert tools → Tuning → Robots and mmWave**:
 
 | Setting | Default | What it does |
 |---|---|---|

@@ -66,7 +66,7 @@ The `sources` attribute says why the room is on: `bluetooth`, `radar`,
 | **A tracked person's thing** (phone, watch) | On while the thing that speaks for its owner is placed in the room. Lists the person under `people`. | While the thing is `here` (heard in the last 2 minutes, `stale_after_secs`) or `quiet` (heard in the last 15 minutes, `away_after_secs`). | Whether the person is really with it. A watch left on the bedside table while its owner's phone is in the Kitchen does not count: only the one thing speaking for each person counts. |
 | **A pet's tag** (class cat, dog or paw) | On the room sensor, listed under `pets`. Not on the people sensor. | The same as a person's thing. | Anything about people. |
 | **Other tracked things** (keys, a wallet, a suitcase) | Listed under `things`, but they do not turn the room on. | n/a | n/a |
-| **A thing nobody owns** (a guest's phone) | Counts by its class: a phone, watch, person, child or pet class turns the room on. A thing's own **Gives the owner's location** setting on the [Things page](things.md) wins over its class. | The same as a person's thing. | Who it belongs to. |
+| **A thing nobody owns** (a guest's phone) | Counts by its class: a phone, watch, person, child or pet class turns the room on. A thing's own **Gives the owner's location** setting on the [Household page](things.md) wins over its class. | The same as a person's thing. | Who it belongs to. |
 | **mmWave radar that tracks** (LD2450 type, such as an Everything Presence or an Apollo R PRO-1), placed on the plan; needs the add-on [PitterPatter: Radar](https://github.com/davidcoulson/pitterpatter-radar) | On while a track is in the room, whether or not the person carries anything. A new target must be seen for 2 seconds (`mmwave_verify_s`) before it counts, so a reflection does not. Counts as a person on the people sensor, unless a pet's tag (class cat, dog or paw) is on the track; a track the tag leaves while it is held stays the pet's. | `mmwave_hold_s` (10 s) after the radar loses everyone, or the room's own **Stays occupied for**. | A person from a pet. Someone lying very still can drop out of view. It sees through drywall, so targets outside the radar's own room are dropped. |
 | **Presence sensor** (an LD2412, or any occupancy, presence or motion binary sensor), set as the room's **Presence sensor**; needs the add-on PitterPatter: Radar | On while it reads `on`. Counts as one person (`radar: 1`) whoever is there, even beside a pet's track, since it cannot tell the pet from someone sitting still. | The same hold as the tracking radar. | Where in the room, or how many. It counts with or without an mmWave radar on the plan. |
 | **Motion sensor**, listed under **Other sensors** | On while it reads `on`. Counts as a person on the people sensor. | Only as long as the sensor itself stays `on`, plus the room's clear-after hold. | Someone sitting still. A pet. |
@@ -299,7 +299,7 @@ every room would go off and back on. Instead:
   who is where.
 - [PitterPatter: Radar](https://github.com/davidcoulson/pitterpatter-radar): placing mmWave radars and presence
   sensors.
-- [Live](live.md#occupancy-tab): the Occupancy tab, which shows every room
+- [Live](live.md#rooms): the map's Rooms list, which shows every room
   and why it is on. Tap a person, pet, room or floor there for its last 24
   hours: who was where, when and for how long.
 - [Tuning](tuning.md): changing the defaults.

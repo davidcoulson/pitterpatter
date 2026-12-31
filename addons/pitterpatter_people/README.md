@@ -8,7 +8,7 @@ pets and things are, in Home Assistant.
   `pitterpatter_first_arrived`, `pitterpatter_everyone_left` and
   `pitterpatter_person_room_changed`, for your automations.
 - **GPS:** a person whom Bluetooth and Wi-Fi have lost is placed by the GPS
-  trackers picked for them on the Things page, and their phone is asked where it
+  trackers picked for them on the Household page, and their phone is asked where it
   is when they go quiet.
 - **Slept In:** a sensor for each person and pet, with the room they spent most
   of the night in.
@@ -39,7 +39,7 @@ already has. The Slept In sensors move over with their names and history.
 
 ## GPS
 
-On the Things page, the **People** card lists each owner and their **GPS
+On the Household page, the **People** card lists each owner and their **GPS
 sources** in order. Add the Companion app, Life360 or any `device_tracker` with
 coordinates (PitterPatter's own `_pitterpatter` trackers are not offered). The first one
 that is neither broken nor stale is used once PitterPatter has lost the person (no

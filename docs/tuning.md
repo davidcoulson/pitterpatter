@@ -4,9 +4,9 @@
 
 ![The Tuning page: every setting grouped by what it affects](../img/screenshots/pitterpatter-tuning.png)
 
-The Tuning page is part of **Expert mode**: switch on **Expert** in the header to show it. The setting is kept for your Home Assistant user. Anyone can switch it on, but the Tuning page and every control that changes something stay with administrators. Expert mode also shows the diagnostics under Proxies, the signal-link, range-circle and fingerprint layers and the Confidence and In the solve read-outs and the estimator slider on Live, a floor's election bias, a proxy's Correction ×, a spot's Entry share, and a thing's routine pull, ref trim and positioning. With it off those stay at whatever they were set to and keep working; only the controls are hidden.
+The Tuning page is part of **Expert mode**: switch on **Expert** in Settings (the gear), and Tuning is under **Expert tools** there. The setting is kept for your Home Assistant user. Anyone can switch it on, but the Tuning page and every control that changes something stay with administrators. Expert mode also shows the diagnostics under Proxies, the signal-link, range-circle and fingerprint layers and the Confidence and In the solve read-outs and the estimator slider on Live, a floor's election bias, a proxy's Correction ×, a spot's Entry share, and a thing's routine pull, ref trim and positioning. With it off those stay at whatever they were set to and keep working; only the controls are hidden.
 
-The knobs are folded by group, each heading saying how many you have changed; the filter opens whatever it matches. Clearing the position history is under **History** at the bottom. The stability figures and accuracy are on the Lab page of the add-on [PitterPatter: Lab](https://github.com/davidcoulson/pitterpatter-lab).
+The knobs are folded by group, each heading saying how many you have changed; the filter opens whatever it matches. Clearing the position history is under **Settings → Privacy and data**. The stability figures and accuracy are on the Lab page of the add-on [PitterPatter: Lab](https://github.com/davidcoulson/pitterpatter-lab).
 
 The room election holds a move to a room on the same floor that is not next door (a *far move*) to `far_move_margin` and `far_move_secs` (0.3 and 45 s against 0.15 and 20 s for a move next door), so a jump has to persist before it is published.
 
@@ -79,7 +79,7 @@ distances in metres.
 | `floor_collar_still_secs` | 120 | a thing whose motion collar has said still, without a break, this long keeps its floor against a lead under the margin, as a shut door does; a lead over the margin still wins after the dwell. A cat seldom changes floor without its collar moving: Pepper on an upstairs cat bed was put on the floor below twice in an hour by a lead of 0.03, the collar still throughout. One shake starts the wait again; a collar not heard for a minute does not hold. The cost: a pet put on the wrong floor while it moved is held there against a small lead too, until its collar moves again or the right floor leads by the margin. 0 = off |
 | `floor_tenure_full_secs` | 600 | tenure counted up to this |
 | `floor_proximity_weight` | 0.5 | how much proximity scales a floor's score (0 = fit only) |
-| `habit_floor_weight` | 0 | how much the floor a thing is usually on at this hour counts in its floor election: each floor's score times its share of the hour (at least 0.05) to this power. Per class on the Things page; skipped while charging and for a watch off a wrist; `pitterpatter.pause_habits` pauses it. 0 = off |
+| `habit_floor_weight` | 0 | how much the floor a thing is usually on at this hour counts in its floor election: each floor's score times its share of the hour (at least 0.05) to this power. Per class on the Household page; skipped while charging and for a watch off a wrist; `pitterpatter.pause_habits` pauses it. 0 = off |
 | `habit_floor_min_share` | 0.7 | `habit_floor_weight` applies only at an hour when one floor has at least this share of the thing's time; 0 = always |
 | `floor_proximity_blend` | `gated` | how that weight combines a floor's fit with its proximity: `gated` (fit × ((1 − w) + w × proximity): a poor fit caps the floor) or `geometric` (fit^(1 − w) × proximity^w: the nearest proxies can carry a floor whose fit is poor). Try `geometric` at weight 0.7 with `floor_switch_margin` 0.10 when a still thing next to an open foyer or landing keeps reading the floor below |
 | `shadow_model` | `off` | a second floor election beside the published one, to find out which of the two is right more often; nothing published changes, except for a thing whose *Fit model* you [set to 3D](positioning.md#publishing-the-3d-model-for-a-thing); the things of `shadow_classes` get two more floor sensors. `3d` leans a near-tie towards the floor whose best spot explains every proxy's reading best. Where the two differ for five minutes PitterPatter asks: see [the shadow floor](positioning.md#the-shadow-floor). `off` = nothing runs |
@@ -107,7 +107,7 @@ distances in metres.
 | `person_log_hours` | 48 | keep a per-person line every cycle (result and inputs, among them the GPS fix's distance from home `gps_m`, its accuracy and age, and the phones' Wi-Fi networks) in `config/pitterpatter_person_log` for this many hours, to find out why a location or arrival was wrong, and for the room use on the Advice page of [PitterPatter: Lab](https://github.com/davidcoulson/pitterpatter-lab); 0 = off |
 | `fingerprint_marks_scope` | `class` | whose location pins place a thing: `own`, `class` (also things of its class) or `all` |
 | `shadow_classes` | `cat`, `dog`, `phone`, `watch`, `robot` | the classes of the things `shadow_model` runs for. Any other thing has no shadow, cannot be fitted by the 3D model, has no sensors for one and is not asked about |
-| `pressure_reference` | empty | an indoor air pressure sensor that never moves. A thing with a pressure sensor of its own (Things → the thing → *Pressure sensor*) is held against it and gets a sensor with the floor that says: see [the barometer floor](positioning.md#the-barometer-floor). Works with `shadow_model` off |
+| `pressure_reference` | empty | an indoor air pressure sensor that never moves. A thing with a pressure sensor of its own (Household → the thing → *Pressure sensor*) is held against it and gets a sensor with the floor that says: see [the barometer floor](positioning.md#the-barometer-floor). Works with `shadow_model` off |
 | `history_hours` | 6 | hours of position history kept (scrubber, timeline, Activity), 1 to 168 |
 | `stale_after_secs` | 120 | unheard this long, a thing is drawn as a ghost on Live (display only) |
 | `nearest_proxy_secs` | 120 | another proxy takes over a thing's nearest-proxy sensor only after it has been the closest (by 20% whenever the one shown is heard too) for this long without a break, or once the one shown has not been heard for this long; changes that sensor only, not rooms or positions. 0 turns the hold off; the 20% stays |
@@ -118,7 +118,7 @@ Settings an add-on brings are listed in its README: [PitterPatter: Pets](https:/
 Two more live at the top level of the layout: `position_timeout` (seconds
 before an unheard thing leaves the map, 300) and `thing_height` (the
 default carry height in metres, 1.0; per-thing heights come from the
-Things page).
+Household page).
 
 ## Recording cycles
 

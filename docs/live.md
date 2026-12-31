@@ -4,7 +4,7 @@
 
 Until the plan has a floor, Live shows a short welcome card instead of a
 map: what PitterPatter needs (a floor image, the proxies placed on it, and
-Bermuda tracking some devices), an **Open Edit** button for an
+Bermuda tracking some devices), a **Draw the floor plan** button for an
 administrator, and links to [Edit](edit.md) and
 [positioning](positioning.md).
 
@@ -24,7 +24,7 @@ MACs - the Bluetooth one Bermuda tracks, the one it talks on (Wi-Fi, or
 Ethernet on a wired proxy), and the chip's own where it publishes it. Whatever it publishes is what the card shows. A
 thing's card has, with **Expert** on, a **Confidence** disclosure with the
 floor odds, spot shares, estimator telemetry, trust and speed. **Edit** (administrators) opens the
-thing's dialog on the Things page - name, class, colour, photo, height -
+thing's dialog on the Household page - name, class, colour, photo, height -
 without hunting for it in the list. A **blend slider** (administrators, with
 **Expert** on) from geometric to fingerprint sets how this thing's position is estimated (the two ends
 are drawn on the map when the fingerprint switch is on), and **It's
@@ -177,7 +177,7 @@ Assistant ([automation](automation.md#services)).
 With more than eight things, a **Find a thing** box above the list narrows
 it by name or room.
 
-When things have owners (**Belongs to** on the Things page), each person
+When things have owners (**Belongs to** on the Household page), each person
 gets a heading in the list - their picture, their name, and under it where
 their own location sensor puts them - and a click on the heading folds the
 group away. One thing is enough for a section; only a pet - a person
@@ -190,7 +190,7 @@ next under **Pets**, and the rest follow under **Everything else**.
 For an administrator, selecting a thing opens a row of buttons inside its row in the list:
 **It's here** (a location pin, with the floor's spots to zoom to),
 **Activity** (where it has spent its time; again to hide it), **History** (scrub it),
-and **Edit**, which opens the thing on the Things page.
+and **Edit**, which opens the thing on the Household page.
 
 ## Location pins
 
@@ -330,9 +330,10 @@ Floors are placed through their anchors (Edit → Anchor), the same registration
 
 Drag to pan, scroll, pinch or use **+**/**−** to zoom (past the map's last tile level the photo is enlarged), and the house button brings the view back to the house.
 
-## Occupancy tab
+## Rooms
 
-A read-only page beside Live: floors stacked top to bottom, and on each floor a row per room with something going on (alphabetical), then one line naming the empty ones ("Empty: Pepper's Room"; "Nobody:" when the whole floor is empty). A row shows the room's name, its mode if it has one ("Sleep"), the people and pets in it as chips, and icons for why the room is on (Bluetooth, media playing, radar, door held; hover for the name; see [How occupancy works](occupancy.md)). The row's left edge says what kind of on it is: solid for people, faint for pets only, orange (with a tinted row) for a room in a mode. On a wider screen each room fits one line, with the time it last turned on or off; on a phone the chips sit under the name. It reads the room sensors, so it follows them live.
+The list beside the map (under it on a phone) goes by thing (**Who**) or by
+**Rooms**, and the browser remembers which. Rooms is read-only: floors stacked top to bottom, and on each floor a row per room with something going on (alphabetical), then one line naming the empty ones ("Empty: Pepper's Room"; "Nobody:" when the whole floor is empty). A row shows the room's name, its mode if it has one ("Sleep"), the people and pets in it as chips, and icons for why the room is on (Bluetooth, media playing, radar, door held; hover for the name; see [How occupancy works](occupancy.md)). The row's left edge says what kind of on it is: solid for people, faint for pets only, orange (with a tinted row) for a room in a mode. The chips sit under the room's name. It reads the room sensors, so it follows them live.
 
 A person's chip shows their first name (the full name is in the details), and a chip names the spot when the person or pet is in one ("Pepper · Cafe"). A chip's icon is grey while a locked iPhone is what tracks the person: a locked phone is heard less and is less sure than one in use (needs the add-on [PitterPatter: Apple Devices](https://github.com/davidcoulson/pitterpatter-people-apple)). With a mouse, hover a chip for a short summary: the room and spot, the floor, and icons for how long they have been in the room (a spot's own time is in brackets after it, "Robin's Room · Bedside Table (8m)"), when they were last heard (and by Bluetooth, Wi-Fi or GPS), how sure PitterPatter is of the room (crosshairs: Confident in green from 70%, Likely in amber from 40%, else Unsure in red; hover it for the percentages) and what tracks them. On a phone, tap the chip: the same summary heads its history, with the percentages written out.
 

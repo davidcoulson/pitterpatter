@@ -108,7 +108,7 @@ pytest tests
 - `tools/brand/` builds the logo from the same compass rose the sidebar uses.
 - The panel is plain Lit modules under `custom_components/pitterpatter/frontend/`
   with no build step. The backend registers the panel module with the
-  manifest version in its URL, so a Live or Occupancy page loaded before an
+  manifest version in its URL, so a Live or Rooms list loaded before an
   update reloads itself the next time it is in view, once per version. Edit
   does too when it comes back into view with nothing in hand (no unsaved draft,
   tool or placement waiting, redo, half-filled form or open question). Other pages may hold a draft, so they offer a

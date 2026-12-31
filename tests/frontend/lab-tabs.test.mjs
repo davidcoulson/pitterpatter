@@ -1,5 +1,5 @@
-// What the panel does for PitterPatter: Lab: a tab gets the map code, "show-spots" opens the editor, and Advice is one line
-// until the add-on's tab takes its place.
+// What the panel does for PitterPatter: Lab: a tab gets the map code, "show-spots" opens the editor, and its tabs are
+// listed under Expert tools.
 // Run: node --test tests/frontend/*.test.mjs
 import { elements } from "./fixtures/fake-dom.js";
 import { test, beforeEach } from "node:test";
@@ -45,17 +45,6 @@ test("show-spots opens the editor on that floor with the spots, from each of Lab
 
 const text = (t) => (Array.isArray(t) ? t.map(text).join("") : t?.strings ? t.strings.map((s, i) => s + (i < t.values.length ? text(t.values[i]) : "")).join("") : typeof t === "string" ? t : "");
 
-test("without PitterPatter: Lab the Advice page says which add-on it comes with, and asks the server for nothing", () => {
-  const el = new (elements.get("pitterpatter-health"))();
-  const asked = [];
-  Object.assign(el, { performUpdate() {}, section: "advice", hass: { user: { is_admin: true }, callWS: async (m) => { asked.push(m.type); return {}; } }, data: {} });
-  el.updated(new Map());
-  const page = text(el.render());
-  assert.match(page, /come with the add-on <a href="https:\/\/github\.com\/davidcoulson\/pitterpatter-lab"[^>]*>PitterPatter: Lab<\/a>/);
-  assert.doesNotMatch(page, /button/);
-  assert.deepEqual(asked, []);
-});
-
 test("Tuning and the Proxies fold say what comes with PitterPatter: Lab, only while its tab is not there", () => {
   const el = new (elements.get("pitterpatter-health"))();
   Object.assign(el, { performUpdate() {}, expert: true, hass: { user: { is_admin: true }, states: {} }, data: {} });
@@ -69,14 +58,13 @@ test("Tuning and the Proxies fold say what comes with PitterPatter: Lab, only wh
   for (const section of ["tuning", "proxies"]) assert.doesNotMatch(page(section), /PitterPatter: Lab/, section);
 });
 
-test("Advice keeps its place among the tabs, and the add-on's takes it", () => {
+test("Advice and Lab are listed under Expert tools, only once the add-on has registered them", () => {
   const el = new (elements.get("pitterpatter-panel"))();
-  Object.assign(el, { requestUpdate() {}, performUpdate() {}, hass: { user: { is_admin: true }, states: {} } });
-  const ids = () => el._tabs().modes.map(([id]) => id);
-  const before = ids();
-  assert.ok(before.includes("advice"));
+  Object.assign(el, { requestUpdate() {}, performUpdate() {}, hass: { user: { is_admin: true }, states: {} }, _data: { layout: { floor: [] } } });
+  const tools = () => el._listed().tools.map(([id]) => id);
+  assert.deepEqual(tools(), []);
   globalThis.pitterpatterAddons = { interface: 1, pictures: [], tabs: [{ ...lab, id: "advice", label: "Advice" }, lab] };
-  assert.deepEqual(ids(), [...before, "lab"]);
-  Object.assign(el, { _mode: "advice", _data: { layout: { floor: [] } } });
+  assert.deepEqual(tools(), ["advice", "lab"]);
+  el._mode = "advice";
   assert.match(el._renderMode().strings[0], /<pitterpatter-addon-tab/);
 });

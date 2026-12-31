@@ -76,7 +76,7 @@ The settings named here are
   or Mac's say **In use** or **Locked**.
 - While the phone and the watch place you together, both have a combined-shapes
   badge on the Live page and your `with` attribute names the watch.
-- On the Occupancy tab, a person's chip has a grey icon while a locked iPhone is
+- In the map's Rooms list, a person's chip has a grey icon while a locked iPhone is
   what tracks them.
 - On `sensor.<person>_pitterpatter_person_location`:
 

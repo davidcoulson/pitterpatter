@@ -122,7 +122,7 @@ wholly into another room moves to that room. A selected spot can be limited to t
 takes — pick phone, watch and keys on a bedside table, cat on a cat bed —
 and nothing else will be placed there; pick none and it takes anything.
 Person also takes a man, a woman or a child, and anything that stands for
-a person (their phone or watch, set on the Things page); Pet also takes the dog or the
+a person (their phone or watch, set on the Household page); Pet also takes the dog or the
 cat, and Bag also takes a backpack, a purse or luggage — shown outlined in
 the picker so the spot's reach is visible.
 Undo holds fifty steps. **Adjust rooms** squares

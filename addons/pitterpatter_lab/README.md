@@ -40,7 +40,7 @@ and let it record for a while.
    to fill in.
 4. Refresh the browser.
 
-It adds two pages to PitterPatter, **Lab** and **Advice**, behind Setup and for
+It adds two pages to PitterPatter, **Lab** and **Advice**, under Settings → Expert tools and for
 administrators only.
 
 ## The Lab page
@@ -277,7 +277,7 @@ websocket commands, for administrators: `pitterpatter/kpi`,
 
 ## While it is not loaded
 
-The Advice page only says where Advice comes from, and the Lab page is not
+The Lab and Advice pages are not
 there, and the websocket commands above answer with the error `pitterpatter_error`. Positions, rooms
 and PitterPatter's sensors are not affected, including
 `sensor.pitterpatter_position_accuracy`.

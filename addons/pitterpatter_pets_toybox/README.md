@@ -15,7 +15,7 @@ follows around the house, in Home Assistant:
 - PitterPatter @MIN_PITTERPATTER@ or later, installed and set up. If it is missing or too
   old, Toybox waits and Repairs says what to do.
 - Home Assistant 2026.10.0 or later.
-- Each cat's class set to cat on PitterPatter's Things page, and its person under
+- Each cat's class set to cat on PitterPatter's Household page, and its person under
   **Belongs to**: the cat board takes the cat's name and photo from it.
 - For new points on the cat board,
   [PitterPatter: Pets](https://github.com/davidcoulson/pitterpatter-pets) and a motion

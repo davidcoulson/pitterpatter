@@ -211,7 +211,7 @@ actions:
 
 Needs a watch or tag of yours that leaves the house with you. While a phone
 that gives your location is heard at home, you are home, whatever GPS says. So
-on **Things**, open the phone and set **Gives the owner's location** to **No**;
+on **Settings → Household**, open the phone and set **Gives the owner's location** to **No**;
 on a tag, set it to **Yes** (a watch does it already). Your own room sensors
 then follow the watch or tag alone. With
 [PitterPatter: Wi-Fi](https://github.com/davidcoulson/pitterpatter-wifi), also remove the phone, and anything else of yours that
@@ -650,7 +650,7 @@ badge_icon: >
 badge_color: grey
 ```
 
-The mode icons match the Occupancy page's.
+The mode icons match the Rooms list's.
 
 Behind Strimmer: the room sensor named in `entity` is forwarded because
 the card names it. The chip also reads each occupant's `person.<name>` for
