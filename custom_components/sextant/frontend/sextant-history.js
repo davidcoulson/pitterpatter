@@ -5,7 +5,7 @@ import { sharedStyles, fmtAge, fmtLen, fmtDistance, classIcon, THING_CLASSES, th
 import { chipDetail, WHERE_SOURCE, WHERE_ICON, trackedPeople, staysFromHistory, subjectHistory, joinRepeats, modeStays, modeEntityOf,
   awayPlace, clockAt, confidenceLevel, firstName, SHORT_VISIT_SECS, roomTime, hourModes, modeIcon, personTime, awaySpans, emptySpells, partOfDay, thingGroups, ownName, occupancySensorOf, spotInRoom, heardNow } from "./sextant-occupancy-data.js";
 import { thingColor, SextantMap } from "./sextant-map.js";
-import { FIT_3D, whyNot3d } from "./sextant-feedback.js";
+import { fitSays } from "./sextant-feedback.js";
 
 export const HISTORY_HOURS = 24;
 
@@ -78,8 +78,7 @@ export function details(hass, d, pet = false, full = false, name = null, icon = 
   const shown = d.settled ?? d.conf;
   const level = shown == null ? null : confidenceLevel(Math.round(shown * 100) / 100);   // the word agrees with the rounded figure
   const why = d.conf == null ? "" : d.settled == null || pct(d.settled) === pct(d.conf) ? `Confidence ${pct(d.conf)}` : `Confidence ${pct(d.settled)} over the stay, ${pct(d.conf)} this moment`;
-  const fit = d.fit === "3d" ? FIT_3D
-    : d.fit ? `Set to the 3D fit model, but placed by the standard one: ${whyNot3d(d.fitWhy)}` : null;
+  const fit = fitSays(d);
   const fact = (icon, text, colour, title = text) => text ? html`<span class="fact" style=${`--c: ${colour}`} title=${title}><ha-icon icon=${icon}></ha-icon>${text}</span>` : nothing;
   const place = html`
         <div class="place">${onRoom && floor && room === d.room ? html`<button class="room" aria-label=${`${room}: history`} @click=${() => onRoom(d.room, d.floor)}>${room}</button>` : room}${d.spot && !d.outside ? html`<span class="muted"> · ${spotInRoom(d.spot, d.room, who)}${d.spotSince ? ` (${fmtAge((Date.now() - d.spotSince) / 1000)})` : ""}</span>` : nothing}</div>

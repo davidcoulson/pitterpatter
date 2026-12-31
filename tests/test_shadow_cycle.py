@@ -50,7 +50,7 @@ def _live(tmp_path, mode):
 @pytest.fixture(scope="module")
 def evenings(tmp_path_factory):
     folder = tmp_path_factory.mktemp("shadow")
-    return {mode: _live(folder, mode) for mode in ("off", "3d", "upstairs", "enabled", "broken", "silent", "barometer", "upstairs-live", "broken-live", "silent-live", "off-live", "anchored-live", "pet-live", "faint-live", "narrow", "narrow-live")}
+    return {mode: _live(folder, mode) for mode in ("off", "3d", "upstairs", "enabled", "broken", "silent", "barometer", "upstairs-live", "broken-live", "silent-live", "off-live", "anchored-live", "radar-live", "pet-live", "faint-live", "narrow", "narrow-live")}
 
 
 def _published(lines):
@@ -164,7 +164,7 @@ def _alike(a, b):
     return a == b or (isinstance(a, float) and isinstance(b, float) and a == pytest.approx(b, abs=1e-3))
 
 
-FIT, SAID = ("fit_model", "fit_why"), "extra_state_attributes"
+FIT, SAID = ("fit_model", "fit_why", "fit_spot"), "extra_state_attributes"
 
 
 def _without_fit(lines, off):
@@ -196,15 +196,38 @@ def test_the_location_sensor_says_which_model_placed_a_thing_that_is_set_to_3d(e
     assert all(e.endswith(("_sextant_location", "_sextant_person_location", "_sextant_pet_location")) for e in said)
 
 
-def test_a_place_that_is_the_proxys_it_sits_on_is_neither_models(evenings):
-    assert _fits(evenings["anchored-live"]["lines"]) == [{}]
+def test_a_cat_beside_a_proxy_is_on_the_floor_the_3d_model_chose_and_its_spot_is_the_proxys(evenings):
+    """2026-12-30: a still cat set to 3D, on the proxy by the couch, had no word of the model."""
+    for sensor in ("sensor.cat_sextant_location", "sensor.felix_sextant_pet_location"):
+        assert _fits(evenings["anchored-live"]["lines"], sensor)[-1] == {"fit_model": "3d", "fit_spot": "proxy"}
+    row = [row for row in evenings["anchored-live"]["log"] if row["ent"] == "cat"][-1]
+    assert row["model"] == "3d" and row["anchor"], "as the log had it"
 
 
-def test_a_pet_that_is_outside_by_its_faint_signal_is_not_put_there_by_a_model(evenings):
+def test_a_place_a_radar_gives_is_on_the_floor_the_3d_model_chose(evenings):
+    assert _fits(evenings["radar-live"]["lines"])[-1] == {"fit_model": "3d", "fit_spot": "radar"}
+
+
+def test_a_pet_that_is_outside_by_its_faint_signal_says_so_beside_the_model(evenings):
     lines = [line for line in evenings["faint-live"]["lines"] if line.get("k") == "state" and line["e"] == "sensor.cat_sextant_location"]
     assert {"fit_model": "3d"} in _fits(evenings["upstairs-live"]["lines"], "sensor.cat_sextant_location")
     outside = [line for line in lines if line.get("state") == "Outside"]
-    assert outside and not any(FIT[0] in line[SAID] for line in outside)
+    assert outside and all(line[SAID].get("fit_spot") == "faint" for line in outside), "though a proxy anchors it"
+    assert any(line[SAID].get(FIT[0]) == "3d" for line in outside)
+
+
+def test_the_faint_signal_that_put_a_dog_outside_is_remembered_until_it_is_back_or_far():
+    state = types.SimpleNamespace(outside_state={})
+    said = lambda now, dist, faint, margin=2.0: (sextant._outside_election(state, "dog", dist, margin, 10, now, faint), bool(state.outside_state["dog"].get("faint")))   # noqa: E731
+    said(0, 0.0, "out")
+    assert said(10, 0.0, "out") == said(20, 0.0, "between") == (True, True)
+    assert said(30, 0.0, "in") == (True, True), "on the way back in it is still what said Outside"
+    assert said(50, 0.0, "in")[0] is False
+    said(60, 5.0, "in")
+    assert said(70, 5.0, "in") == said(71, 0.0, "in") == (True, False), "the distance did"
+    state.outside_state.clear()
+    said(0, 5.0, "out", 0)
+    assert said(10, 5.0, "out", 0) == (True, True), "no distance rule"
 
 
 def test_a_persons_location_sensor_says_the_model_of_the_thing_that_speaks_for_them(evenings):
@@ -358,7 +381,7 @@ if __name__ == "__main__":   # test_shadow_cycle.py <folder> <mode>: the evening
         layout["tuning"].update(election_log_hours=24.0, **({} if mode in ("off", "barometer") else {"shadow_model": "3d"}))
         if live:   # every thing is set to the 3D model
             layout["thing_fit_models"] = dict.fromkeys(("cat", "phone", *layout.get("thing_classes", {})), "3d")
-        if mode == "pet":
+        if mode in ("pet", "anchored"):
             layout["thing_owners"]["cat"], layout["thing_classes"]["cat"] = "person.felix", "cat"
         if mode == "barometer":
             layout["tuning"]["pressure_reference"], layout["thing_pressure_entity"] = "sensor.house", {"phone": "sensor.phone"}
@@ -383,13 +406,15 @@ if __name__ == "__main__":   # test_shadow_cycle.py <folder> <mode>: the evening
             return sorted(ranked(*a), key=lambda c: (c["name"] == "F") == (len(asked) > 10))
 
         sextant.extract_candidate_floors = _ranked
-    if mode == "anchored":
+    if mode in ("anchored", "radar", "faint"):   # a radar and a faint signal say more than the proxy
         sextant._elect_anchor = lambda *_a, **_kw: {"slug": "p", "x": 300.0, "y": 200.0}
+    if mode == "radar":
+        sextant.hooks.adjusted_fix = lambda *_a, **_kw: {"cords": (300.0, 200.0), "by": "r", "conf": 0.9}
     if mode == "faint":
         sextant._ground_floor = lambda *_a: True
         pets = sextant._pets
         sextant._pets = lambda engine: types.SimpleNamespace(**{name: getattr(pets(engine), name) for name in api.PET_CALLS} | {"outside": lambda *_a: "out"})
-    if mode in ("upstairs", "narrow", "enabled", "broken", "silent", "anchored", "pet"):
+    if mode in ("upstairs", "narrow", "enabled", "broken", "silent", "anchored", "radar", "pet"):
         shadow.MODELS["3d"] = lambda *_a, **_kw: _Upstairs(mode)
     if mode == "barometer":   # a phone upstairs, whatever Sextant says
         barometer._reading = lambda _hass, entity_id: (100000.0 + (40 - 11.8 * 3 if entity_id == "sensor.phone" else 0), sextant.time.time())
