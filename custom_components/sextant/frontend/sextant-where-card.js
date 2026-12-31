@@ -470,7 +470,7 @@ class SextantWhereCard extends LitElement {
     .badge.mode { background: ${unsafeCSS(MODE_COLOR)}; color: #23272e; } /* the room's mode, as on the Occupancy page; white is 2:1 on its orange */
     /* A theme's accent may be dark: white on one below 0.18 luminance (y), else black, whichever contrasts more. */
     @supports (color: color(from red xyz-d65 x y z)) {
-      .badge.mode { color: color(from ${unsafeCSS(MODE_COLOR)} xyz-d65 clamp(0, (.179 - y) * 1000, .9505) clamp(0, (.179 - y) * 1000, 1) clamp(0, (.179 - y) * 1000, 1.089)); }
+      .badge.mode { color: color(from ${unsafeCSS(MODE_COLOR)} xyz-d65 clamp(0, (.179 - y) * 1e6, .9505) clamp(0, (.179 - y) * 1e6, 1) clamp(0, (.179 - y) * 1e6, 1.089)); }
     }
     .badge.fit { background: var(--purple-color, #926bc7); } /* the 3D fit model's, as its chip in the popup */
     .badge ha-icon { display: flex; } /* inline ha-icon sits on the text baseline, off centre */
