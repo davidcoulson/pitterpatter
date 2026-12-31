@@ -270,6 +270,43 @@ def test_an_entity_whose_unique_id_has_no_old_name_in_it_moves_too(house):
         "binary_sensor.robin_watch_pitterpatter_unlocked", "pitterpatter_people_apple", "private_ble_robin_watch_unlocked", "new apple")
 
 
+def test_an_entity_the_new_add_on_has_already_made_is_not_doubled(house):
+    """Two entries of one unique id under one platform: Home Assistant would lose track of one."""
+    new = _entry("pitterpatter_people_apple", "new apple", State.SETUP_IN_PROGRESS)
+    house.hass.config_entries.entries += [_entry("sextant_people_apple", "old apple", State.NOT_LOADED), new]
+    old = house.add("binary_sensor.robin_watch_sextant_unlocked", "private_ble_robin_watch_unlocked", platform="sextant_people_apple", entry_id="old apple")
+    house.add("binary_sensor.robin_watch_pitterpatter_unlocked", "private_ble_robin_watch_unlocked", platform="pitterpatter_people_apple", entry_id="new apple")
+    house.run(new, "pitterpatter_people_apple", files=False)
+    assert (old.entity_id, old.platform) == ("binary_sensor.robin_watch_sextant_unlocked", "sextant_people_apple")      # left as it was
+
+
+def test_logs_from_before_they_were_kept_in_the_cache_move_too(tmp_path):
+    """The last full Sextant release still wrote them into the configuration folder itself."""
+    for name in ("sextant_election_log", "sextant_watch_log", "sextant_maps"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "file").write_text(name)
+    from_sextant.copy_files(str(tmp_path), {})
+    assert (tmp_path / ".cache" / "pitterpatter" / "pitterpatter_election_log" / "file").read_text() == "sextant_election_log"
+    assert (tmp_path / ".cache" / "pitterpatter" / "pitterpatter_watch_log" / "file").exists()
+    assert not (tmp_path / "sextant_election_log").exists() and (tmp_path / "sextant_maps" / "file").exists()       # the plans are copied, not moved
+
+
+def test_a_log_folder_that_cannot_be_moved_does_not_stop_the_take_over(tmp_path, monkeypatch):
+    old = tmp_path / ".cache" / "sextant"
+    for name in ("sextant_election_log", "sextant_person_log"):
+        (old / name).mkdir(parents=True)
+    real = from_sextant.Path.rename
+
+    def other_disk(self, target):
+        if self.name == "sextant_election_log":
+            raise OSError(18, "Invalid cross-device link")
+        return real(self, target)
+
+    monkeypatch.setattr(from_sextant.Path, "rename", other_disk)
+    from_sextant.copy_files(str(tmp_path), {})
+    assert (old / "sextant_election_log").is_dir() and (tmp_path / ".cache" / "pitterpatter" / "pitterpatter_person_log").is_dir()
+
+
 def test_the_logs_move_to_their_new_folder(tmp_path):
     """Moved, not copied: they are large, and nothing of the old install needs them."""
     old = tmp_path / ".cache" / "sextant"

@@ -93,14 +93,20 @@ def copy_files(config_dir: str, ids: dict) -> list[dict]:
                 raise
             part.rename(new)
     # The logs are moved: they are large, the old install does not need them, and a move within the disk costs nothing.
+    # Also from the configuration folder itself, where Sextant kept them before they went into the cache.
     old_logs, new_logs = root / OLD_LOG_ROOT, root / LOG_ROOT
-    for old in sorted(old_logs.iterdir()) if old_logs.is_dir() else ():
+    for old in (*(sorted(old_logs.iterdir()) if old_logs.is_dir() else ()), *sorted(p for p in root.glob(f"{OLD}_*_log") if p.is_dir())):
         new = new_logs / (DOMAIN + old.name[len(OLD):] if old.name.startswith(OLD) else old.name)
-        if not new.exists():
-            new_logs.mkdir(parents=True, exist_ok=True)
-            old.rename(new)
-    if old_logs.is_dir() and not any(old_logs.iterdir()):
-        old_logs.rmdir()
+        try:
+            if not new.exists():
+                new_logs.mkdir(parents=True, exist_ok=True)
+                old.rename(new)
+        except OSError as err:   # another disk, or something in the way: logs are not worth stopping for
+            _LOGGER.warning("%s stays where it is, it could not be moved to %s: %s", old, new, err)
+    try:
+        old_logs.rmdir()   # only when empty
+    except OSError:
+        pass
     return stores
 
 
@@ -111,8 +117,13 @@ def move_registry(hass, old, new, domain: str) -> None:
     # The entities first: a device that changes its entry takes the old entry's entities on it out of the registry.
     for entry in list(er.async_entries_for_config_entry(ent_reg, old.entry_id)):
         entity_id = entry.entity_id
+        named = renamed(entry.unique_id)
+        if ent_reg.async_get_entity_id(entry.domain, domain, named):
+            # Two of one unique id under one platform, and Home Assistant loses track of one. This one goes with its entry.
+            _LOGGER.warning("%s is not taken over: %s has an entity of that unique id already", entity_id, domain)
+            continue
         # A unique id without the old name in it stays: Home Assistant refuses a "new" one the entity has already.
-        unique_id = {"new_unique_id": named} if (named := renamed(entry.unique_id)) != entry.unique_id else {}
+        unique_id = {"new_unique_id": named} if named != entry.unique_id else {}
         ent_reg.async_update_entity_platform(entity_id, domain, new_config_entry_id=new.entry_id, **unique_id)
         if entry.disabled_by is er.RegistryEntryDisabler.CONFIG_ENTRY:   # the old entry was set aside (set_aside_addons)
             ent_reg.async_update_entity(entity_id, disabled_by=None)

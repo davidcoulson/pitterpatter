@@ -230,9 +230,9 @@ def _fmt(value, width, suffix=""):
 
 
 def _baseline_entry(base_entities, eid):
-    """The baseline's row for this sensor, across the bps -> pitterpatter rename."""
+    """The baseline's row for this sensor, whatever it was called then: BPS, Sextant (zones, then rooms), PitterPatter."""
     seen = {eid}
-    for a, b in (("_pitterpatter_room", "_pitterpatter_zone"), ("_pitterpatter_", "_bps_")):
+    for a, b in (("_pitterpatter_room", "_pitterpatter_zone"), ("_pitterpatter_", "_bps_"), ("_pitterpatter_", "_sextant_")):
         for c in list(seen):
             seen.add(c.replace(a, b)); seen.add(c.replace(b, a))
     for candidate in seen:
