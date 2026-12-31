@@ -98,7 +98,11 @@ def test_setup_and_unload_round_trip(tmp_path, monkeypatch):
 
     monkeypatch.setattr(pitterpatter.panel_custom, "async_register_panel", register_panel)
     loaded = []   # what every page of the frontend loads
-    monkeypatch.setattr(pitterpatter, "add_extra_js_url", lambda _hass, url: loaded.append(url))
+    def add_url(_hass, url):
+        assert "PitterPatterFrontendView" in {v.__class__.__name__ for v in hass.http.views}, "a page would get a 404"
+        loaded.append(url)
+
+    monkeypatch.setattr(pitterpatter, "add_extra_js_url", add_url)
     monkeypatch.setattr(pitterpatter, "remove_extra_js_url", lambda _hass, url: loaded.remove(url))
     # A layout saved before start must be what the loop sees after it.
     hass.data["pitterpatter"] = {}

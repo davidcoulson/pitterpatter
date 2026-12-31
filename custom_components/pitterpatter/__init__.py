@@ -10647,7 +10647,8 @@ async def async_setup(hass, config):
         _LOGGER.info("Initializing PitterPatter...")
 
         if "pitterpatter_views_registered" not in hass.data:
-            hass.http.register_view(PitterPatterFrontendView())
+            if "pitterpatter_frontend_view" not in hass.data:   # _load_page_modules may have been first
+                hass.http.register_view(PitterPatterFrontendView())
             hass.http.register_view(PitterPatterMapImageView())
             hass.http.register_view(PitterPatterSaveAPIText())
             hass.http.register_view(PitterPatterUploadThingIconAPI())
@@ -10965,6 +10966,10 @@ async def _check_addon(hass, addon: str, started: bool = False) -> None:
 def _load_page_modules(hass, entry) -> None:
     """Have the frontend load the sidebar's icon set and the feedback card with every page, as the add-ons do theirs:
     a dashboard then needs no resource for the card, in YAML either. An open page has them from its next load on."""
+    # The route first: at a start the other views wait for Home Assistant, and a browser keeps a module's 404.
+    if not {"pitterpatter_views_registered", "pitterpatter_frontend_view"} & hass.data.keys():
+        hass.http.register_view(PitterPatterFrontendView())
+        hass.data["pitterpatter_frontend_view"] = True
     for name in ("pitterpatter-icons.js", "pitterpatter-feedback-card.js"):
         module = f"/pitterpatter/v/{_CODE_VERSION}/{name}"
         add_extra_js_url(hass, module)

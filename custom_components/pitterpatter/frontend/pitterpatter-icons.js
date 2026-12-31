@@ -14,7 +14,7 @@ const SHOE = "M0-80c28 0 40 28 37 54-2 20-8 36-13 45-12 7-36 7-48 0-6-11-12-27-1
   + "M-23 34c13-6 33-6 46 0 2 26-6 44-23 44s-25-18-23-44z";
 
 export const PAW_ICON = { path: PAW, viewBox: "-66 -72 133 133" };
-export const MARK_VIEWBOX = "12 12 232 232";
+export const MARK_VIEWBOX = "16.5 16.25 231.25 231.25";
 export const markShapes = (ink, paw = ink) =>
   `<path fill="${ink}" transform="translate(70 172) rotate(-18)" d="${SHOE}"/><path fill="${paw}" transform="translate(172 88) rotate(18) scale(1.02)" d="${PAW}"/>`;
 
