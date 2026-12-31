@@ -106,6 +106,9 @@ test("with the map hidden the phone's floor picker goes: it chooses only the map
   assert.match(bar(), /floor-tabs/);
   el._noMap = true;
   assert.doesNotMatch(bar(), /floorbar/);
+  el._property = true;
+  assert.match(bar(), /floor-tabs/, "the way back from Property");
+  el._property = false;
   el._expert = true;                       // the cycle stamp stays, the picker is hidden by the bar's class
   assert.match(bar(), /floorbar narrow-only nomap/);
   el._expert = false;

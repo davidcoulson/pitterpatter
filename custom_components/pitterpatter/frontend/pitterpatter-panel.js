@@ -520,7 +520,7 @@ class PitterPatterPanel extends LitElement {
   /** The phone's bar under the header. The picker chooses the map's floor and the lists cover every floor, so
    * with the map hidden only the Expert stamp stays. */
   _renderFloorBar(mode, floors) {
-    const noMap = mode === "live" && this._noMap;
+    const noMap = mode === "live" && this._noMap && !this._property;   // Property has no Live map to be hidden
     if (!this._tabs().floors.has(mode) || (noMap && !this._expert)) return nothing;
     return html`<div class="floorbar narrow-only ${noMap ? "nomap" : ""}">${this._renderFloorAndStamp(floors)}</div>`;
   }
