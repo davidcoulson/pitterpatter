@@ -765,13 +765,19 @@ export class PitterPatterMap {
   setSuggestions(list) { this.suggestions = list || []; this.invalidate(); }
   setOptions(opts) { Object.assign(this.options, opts); this.invalidate(); }
   /** Whether a press places a corner freely: Alt held, or corner snapping
-   * switched off (the editor's snap mode, options.cornerSnap). */
+   * switched off (options.cornerSnap). */
   _free(e) { return !!e?.altKey || this.options.cornerSnap === false; }
   /** A press that is moving something: the editor holds its auto-save until it ends. */
   get dragging() { return !!this._drag; }
   setMode(mode) { this.mode = mode; if (mode !== "edit") { this.draft = null; this.tool = "select"; } this.invalidate(); }
   setTool(tool) { this.tool = tool; this.draft = tool === "select" ? null : this.draft; this.invalidate(); }
   setSelection(sel) { this.selection = sel; this.invalidate(); }
+  /** A locked kind cannot be dragged. zone: "others" holds every room but the selected one. */
+  _locked(kind, index) {
+    const lock = this.locks[kind];
+    return lock === "others" ? !(this.selection?.kind === kind && this.selection.index === index) : !!lock;
+  }
+
   setLocks(locks) { Object.assign(this.locks, locks || {}); if (this.selection && this.selection.kind !== "zone" && this.locks[this.selection.kind]) this.selection = null; this.invalidate(); }   // a locked room stays selected, for its settings
   finishDraft() {
     const pts = this.draft;
@@ -1323,7 +1329,7 @@ export class PitterPatterMap {
     if (this.mode === "edit") {
       // Vertices and edge midpoints of the selected polygon first.
       const sel = this.selection;
-      if (sel && (sel.kind === "zone" || sel.kind === "subzone") && !this.locks[sel.kind]) {
+      if (sel && (sel.kind === "zone" || sel.kind === "subzone") && !this._locked(sel.kind, sel.index)) {
         const list = sel.kind === "zone" ? f.zones : f.subzones;
         const item = list[sel.index];
         if (item) {
@@ -1342,8 +1348,7 @@ export class PitterPatterMap {
     }
     const subs = this.options.subzones && !(edit && this.locks.subzone) ? f.subzones || [] : [];
     for (let i = subs.length - 1; i >= 0; i--) if ((subs[i].cords || []).length >= 3 && !(subs[i].off && !edit) && pointInPolygon(m, subs[i].cords)) return { kind: "subzone", index: i, id: subs[i].entity_id };
-    const locked = edit && this.locks.zone ? { locked: true } : {};
-    for (let i = (f.zones || []).length - 1; i >= 0; i--) if ((f.zones[i].cords || []).length >= 3 && pointInPolygon(m, f.zones[i].cords)) return { kind: "zone", index: i, id: f.zones[i].entity_id, ...locked };
+    for (let i = (f.zones || []).length - 1; i >= 0; i--) if ((f.zones[i].cords || []).length >= 3 && pointInPolygon(m, f.zones[i].cords)) return { kind: "zone", index: i, id: f.zones[i].entity_id, ...(edit && this._locked("zone", i) ? { locked: true } : {}) };
     return null;
   }
 
@@ -1599,7 +1604,7 @@ export class PitterPatterMap {
         this._label(ctx, item.off ? `${item.entity_id} (off)` : item.entity_id, c.x, c.y, kind === "subzone" ? 11 : 13, kind === "subzone" ? 0.75 : 0.9,
           icon ? mdiPath(icon, () => this.invalidate()) : null, LABEL_PRIO.place);
       }
-      if (this.mode === "edit" && selected && !this.locks[kind]) {
+      if (this.mode === "edit" && selected && !this._locked(kind, this.selection.index)) {
         for (let v = 0; v < pts.length; v++) this._handle(ctx, pts[v], VERTEX_SIZE / k, "#ffffff", ctx.strokeStyle);
         for (let v = 0; v < pts.length; v++) {
           const a = pts[v], b = pts[(v + 1) % pts.length];

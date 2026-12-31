@@ -25,7 +25,7 @@ const NEW_PIN = "\u0000new";
 // The editor's own tools: [id, label under the icon, icon, tooltip, order]. Registered ones (mmWave 85,
 // add-ons 100 unless they say) take their places by order.
 const TOOLS = [
-  ["select", "Select", "mdi:cursor-default-outline", "Select and drag proxies, rooms and vertices. A dragged proxy snaps onto a nearby wall on the side you are dragging from; hold Alt to place it freely. A room dragged whole takes its spots along (hold Shift to take everything inside it) and snaps back home near where it started. Esc cancels a drag, Ctrl/Cmd+Z undoes, Ctrl/Cmd+Shift+Z redoes, Delete removes the selection", 10],
+  ["select", "Select", "mdi:cursor-default-outline", "Select and drag proxies, rooms and vertices. A dragged proxy snaps onto a nearby wall on the side you are dragging from; hold Alt to place it freely. A room dragged whole takes its spots along (hold Shift to take everything inside it) and snaps back home near where it started. Esc cancels a drag, Ctrl/Cmd+Z undoes, Ctrl/Cmd+Shift+Z redoes, Delete removes the selection. A room is dragged once it is selected", 10],
   ["receiver", "Proxy", "mdi:access-point-plus", "Place a proxy: pick one Bermuda knows, then click the map", 20],
   ["zone", "Room", "mdi:vector-polygon", "Draw a room: click corners, close on the first one", 30],
   ["subzone", "Spot", "mdi:vector-rectangle", "Draw a spot (a couch, a desk, a bedside table) inside a room", 40],
@@ -35,32 +35,16 @@ const TOOLS = [
   ["pin", "Anchor", "mdi:crosshairs-gps", "Anchor a point that lines up through the house - an outside corner, a stair post. The same name on another floor says how the floors stack. It lands on a room corner when one is near; hold Alt to place it freely", 80],
   ["remark", "Note", "mdi:note-text-outline", "Leave a note on the plan - where a proxy is going, what to check, what a room is really called. Notes are for people; nothing about positioning reads them", 95],
 ];
-// The tools always in the toolbar; the rest sit under More: Scale is set once, the others are for now and then.
-const BASIC_TOOLS = ["select", "zone", "receiver", "subzone"];
-// Layers that can be locked against selection and dragging, so a finished
-// room layout is not nudged while proxies are being moved (and vice versa).
-// A locked room can still be selected, for its settings; its shape stays put.
-const LOCKS = [
-  ["zone", "Rooms", "mdi:floor-plan"],
-  ["subzone", "Spots", "mdi:vector-rectangle"],
-  ["receiver", "Proxies", "mdi:access-point"],
-  ["pin", "Anchors", "mdi:crosshairs-gps"],
-];
+// The tools always in the toolbar; the rest sit under More. No-go and Anchor are Expert's (_hidden), and Scale
+// joins the toolbar while the floor has none.
+const BASIC_TOOLS = ["select", "receiver", "zone", "subzone", "remark"];
 // The kinds of thing the editor handles itself; any other is a layer's (pitterpatter-addons.js).
 const CORE_KINDS = ["receiver", "zone", "subzone", "pin", "remark"];
 const UNDO_DEPTH = 50;
-// What snaps while you draw and drag: corners square up and land on each
-// other, proxies land on walls. Alt always places freely, whatever the mode.
-const SNAP_MODES = [
-  ["all", "Snap: all", "mdi:magnet", "Corners snap square and onto each other, proxies snap onto walls. Alt places freely"],
-  ["corners", "Snap: corners", "mdi:vector-square", "Corners snap square and onto each other; proxies go where you drop them"],
-  ["walls", "Snap: walls", "mdi:wall", "Proxies snap onto walls; corners go where you put them"],
-  ["off", "Snap: off", "mdi:magnet-off", "Nothing snaps: everything goes exactly where you put it"],
-];
 // Auto-save waits this long after the last change before it writes the plan.
 const AUTOSAVE_DELAY_MS = 2500;
 
-const CHANGED_ELSEWHERE = "The floor plan was changed somewhere else since this page loaded it: another tab or person, or a proxy moved from the Health page.\n\nSaving writes your copy of every floor over that change. The plan as it is now is kept under History.\n\nSave anyway?";
+const CHANGED_ELSEWHERE = "The floor plan was changed somewhere else since this page loaded it: another tab or person, or a proxy moved from the Health page.\n\nSaving writes your copy of every floor over that change. The plan as it is now is kept under History (with Expert on).\n\nSave anyway?";
 
 function uid(prefix) { return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`; }
 
@@ -77,6 +61,7 @@ function layoutKey(layout) {
 
 class PitterPatterEdit extends LitElement {
   static properties = {
+    start: { attribute: false },   // the tool to open with (the first-run checklist)
     expert: { type: Boolean },
     _focus: { state: true },
     hass: { attribute: false },
@@ -90,7 +75,6 @@ class PitterPatterEdit extends LitElement {
     _nextPin: { state: true },   // the Pin tool's next name: one waiting on another floor, or NEW_PIN
     _selection: { state: true },
     _placing: { state: true },
-    _wizard: { state: true },
     _list: { state: true },      // phone view: the floor's rooms as a list, the map only a locator    // the room setup wizard: {zone, step}, or null for the plain form
     _proxyFilter: { state: true },
     _proxyShow: { state: true },
@@ -98,12 +82,10 @@ class PitterPatterEdit extends LitElement {
     _proposal: { state: true },
     _biasView: { state: true },
     _busy: { state: true },
-    _locks: { state: true },
     _undo: { state: true },
     _redo: { state: true },
     _history: { state: true },     // the kept copies of the plan, once asked for
     _alignment: { state: true },
-    _snapMode: { state: true },       // SNAP_MODES key, kept in localStorage
     _autosave: { state: true },       // save a moment after each change, kept in localStorage
   };
 
@@ -119,9 +101,8 @@ class PitterPatterEdit extends LitElement {
     this._proxyShow = "unplaced"; // proxy picker: unplaced = not placed and heard in the last 15 min; all
     this._made = new Map();  // tool id -> {reg, tool}: what each registered tool's create() answered
     this._tap = null;        // a tool waiting for the next tap on the plan
-    let snap = "all", autosave = false;
-    try { snap = localStorage.getItem("pitterpatter.edit.snap") || "all"; autosave = localStorage.getItem("pitterpatter.edit.autosave") === "on"; } catch { /* ignore */ }
-    this._snapMode = SNAP_MODES.some(([k]) => k === snap) ? snap : "all";
+    let autosave = true;
+    try { autosave = localStorage.getItem("pitterpatter.edit.autosave") !== "off"; } catch { /* ignore */ }
     this._autosave = autosave;
     this._editedAt = 0;     // when the draft last changed (performance.now), for auto-save's pause
     this._autosaveHeld = null;  // the draft auto-save declined (a shape would break), so it asks once
@@ -129,9 +110,6 @@ class PitterPatterEdit extends LitElement {
     this._proposal = null;
     this._busy = false;
     this._tick = 0;
-    // Rooms start locked: once a floor plan is drawn it rarely changes, and a
-    // slip while moving a proxy must not move a wall.
-    this._locks = { zone: true, subzone: false, receiver: false, pin: false };
     this._undo = [];
     this._redo = [];
     this._alignment = null; // how the floors stack, graded by the backend against this draft
@@ -224,16 +202,10 @@ class PitterPatterEdit extends LitElement {
       this._redoAction();
     } else if ((key === "Delete" || key === "Backspace") && !mod && !this._listing) {
       if (drawing) this._map.undoDraftPoint();
-      else if (this._selection && !this._locks[this._selection.kind]) this._deleteSelection();
+      else if (this._selection) this._deleteSelection();
       else handled = false;
     } else handled = false;
     if (handled) e.preventDefault();
-  }
-
-  _setLock(kind, locked) {
-    this._locks = { ...this._locks, [kind]: locked };
-    this._map?.setLocks(this._locks);
-    if (this._selection?.kind === kind && locked && kind !== "zone") this._selection = null;   // a locked room stays selected, for its settings
   }
 
   firstUpdated() { this._setup(true); }
@@ -263,7 +235,7 @@ class PitterPatterEdit extends LitElement {
       <h4>${f ? f.name : "No floor yet"} <span class="muted small">${rooms.length} room${rooms.length === 1 ? "" : "s"}</span></h4>
       ${rooms.map(({ z, index }) => html`<button class="roomrow" @click=${() => this._pick({ kind: "zone", index })}>
         <span class="grow">${z.entity_id}<span class="muted small">${about(z) ? html`<br>${about(z)}` : nothing}</span></span><ha-icon icon="mdi:chevron-right"></ha-icon></button>`)}
-      <div class="muted small">Tap a room for its settings and the wizard. Drawing and moving shapes is under Map, and easier on a computer.</div>
+      <div class="muted small">Tap a room for its settings and sensors. Drawing and moving shapes is under Map, and easier on a computer.</div>
     </div>`;
   }
 
@@ -303,8 +275,8 @@ class PitterPatterEdit extends LitElement {
     this._map.isAdmin = this.hass?.user?.is_admin === true;
     this._map.focusZone = this._focus || null;   // a rebuilt map keeps the room it was showing
     this._map.setOptions({ labels: true, subzones: true, receivers: true, trails: false });
-    this._applySnap();
-    this._map.setLocks(this._locks);
+    // A room is moved only once selected, so placing a proxy cannot drag a wall.
+    this._map.setLocks({ zone: "others" });
     this._autosaveTimer = setInterval(() => this._autosaveTick(), 1000);
     this._syncDraft(first);
     // A rebuilt map starts blank: give it what updated() would only push on a
@@ -345,7 +317,7 @@ class PitterPatterEdit extends LitElement {
   /** Nothing in hand that a reload would lose: no unsaved draft, no tool or placement
    * waiting for a click, nothing to redo, no Add-a-floor form half filled, no question open. */
   get atRest() {
-    return !this.unsaved && this._tool === "select" && !this._wizard && !this._measure && !this._placing
+    return !this.unsaved && this._tool === "select" && !this._measure && !this._placing
       && !this._proposal && !this._busy && !this._redo?.length
       && !document.querySelector('[role="alertdialog"]')
       && ![...this._made.values()].some(({ reg, tool }) => answered(reg, "placing", () => tool?.placing?.(), false))
@@ -388,6 +360,8 @@ class PitterPatterEdit extends LitElement {
     if (changed.has("expert") && !this.expert && this._biasView) { this._biasView = null; this._map.setBiasMap(null); }
     if (changed.has("floor") || changed.has("data")) this._loadBiasView();
     if (changed.has("spots") || changed.has("floor")) this._map.setSuggestions((this.spots || []).filter((s) => s.floor === this.floor).map((s) => ({ x: s.x, y: s.y, label: s.label || `add a proxy here · ${s.room}` })));
+    if (changed.has("expert") && !this.expert && this._tool === "nogo") this._setTool("select");
+    if (changed.has("start") && this.start) { this._list = false; this._setTool(this.start); }
     if (changed.has("_tool")) { this._map.setTool(mapTool(this._tool)); }
   }
 
@@ -565,8 +539,20 @@ class PitterPatterEdit extends LitElement {
   _admin() { return this.hass?.user?.is_admin === true; }
 
   /** The toolbar's tools: the editor's own and the registered ones. */
+  /** A second floor wants anchoring to the others: two anchors by a name another floor has. */
+  _needsAnchors() {
+    const f = this._floorObj(), floors = this._draft?.floor || [];
+    if (!f || floors.length < 2) return false;
+    const others = new Set(floors.filter((x) => x !== f).flatMap((x) => (x.pins || []).map((p) => p.name)));
+    return (f.pins || []).filter((p) => others.has(p.name)).length < 2;
+  }
+
+  _hidden(id) { return !this.expert && (id === "nogo" || (id === "pin" && this._tool !== "pin" && !this._needsAnchors())); }
+
+  _basic() { return this._floorObj() && !(this._floorObj().scale > 0) ? [...BASIC_TOOLS, "measure"] : BASIC_TOOLS; }
+
   _toolRows() {
-    return toolRows(TOOLS.map(([id, label, icon, tip, order]) => ({ id, label, icon, tip, order })), slot("tools"), { admin: this._admin(), basic: BASIC_TOOLS });
+    return toolRows(TOOLS.filter(([id]) => !this._hidden(id)).map(([id, label, icon, tip, order]) => ({ id, label, icon, tip, order })), slot("tools"), { admin: this._admin(), basic: this._basic() });
   }
 
   /** The registered tools this user has; none may take one of the editor's own ids. */
@@ -682,7 +668,6 @@ class PitterPatterEdit extends LitElement {
     this._measure = null;
     if (tool !== "receiver") this._placing = null;
     if (tool !== "select" && mapTool(tool) === "select") this._map.setTool("select");
-    if (tool === "pin" && this._locks.pin) this._setLock("pin", false);   // you are placing pins: they must be reachable
   }
 
   _onCanvasClick(e) {
@@ -757,7 +742,6 @@ class PitterPatterEdit extends LitElement {
       f.zones = f.zones || [];
       const name = freeName(tool === "nogo" ? "No-go" : "Room", f.zones);
       f.zones.push({ zone_id: uid("zone"), entity_id: name, poly: true, cords: pts, type: "zone", ...(tool === "nogo" ? { no_go: true } : {}) });
-      if (this._locks.zone) this._setLock("zone", false);   // you just drew one: you are editing rooms
       this._selection = { kind: "zone", index: f.zones.length - 1 };
     } else if (tool === "subzone" || tool === "circle") {
       f.subzones = f.subzones || [];
@@ -769,7 +753,6 @@ class PitterPatterEdit extends LitElement {
       const parent = probes.map((q) => rooms.find((z) => this._inside(q, z.cords))).find(Boolean);
       f.subzones.push({ sub_zone_id: uid("subzone"), entity_id: freeName("Spot", f.subzones), parent: parent?.zone_id || null, poly: true,
         color: `hsl(${Math.floor(Math.random() * 360)}, 70%, 45%)`, cords: pts, type: "subzone" });
-      if (this._locks.subzone) this._setLock("subzone", false);   // you just drew one: you are editing spots
       this._selection = { kind: "subzone", index: f.subzones.length - 1 };
     }
     this._dirty = true;
@@ -840,32 +823,25 @@ class PitterPatterEdit extends LitElement {
   }
 
   /** This room's occupancy sensor: its own timing, other sensors that say someone is here, and a door that holds it. */
-  _renderOccupancyOptions(item, part) {
-    const wizard = this._wizard?.zone === item ? this._wizard : null;
-    // Outside the wizard the card shows the heading with the Wizard button; every field waits under More options.
-    if (!wizard && part === "head") return html`<div class="row" style="margin-top: 8px; align-items: center">
-        <span class="muted small">Occupancy sensor</span><span class="grow"></span>${uiButton({ label: "Wizard", icon: "mdi:wizard-hat", onClick: () => { this._wizard = { zone: item, step: 0 }; } })}</div>`;
-    if (!!wizard !== (part === "head")) return nothing;
-    const steps = wizard ? [ROOM_STEPS[wizard.step]] : ROOM_STEPS;
-    const go = (step) => { this._wizard = step == null ? null : { zone: item, step }; };
-    return html`${wizard ? html`<div class="row" style="margin-top: 8px; align-items: center">
-        <span class="muted small">Occupancy sensor · step ${wizard.step + 1} of ${ROOM_STEPS.length}: <b>${steps[0].title}</b></span><span class="grow"></span>
-      </div>` : nothing}
-      ${steps.map((step) => this._renderRoomStep(item, step, !!wizard))}
-      ${wizard ? html`<div class="row">
-          ${uiButton({ label: "Back", disabled: wizard.step === 0, onClick: () => go(wizard.step - 1) })}<span class="grow"></span>
-          ${uiButton({ label: "Show all", kind: "text", onClick: () => { go(null); this.updateComplete.then(() => { const d = this.renderRoot.querySelector("details.more.room"); if (d) d.open = true; }); } })}
-          ${wizard.step < ROOM_STEPS.length - 1 ? uiButton({ label: "Next", kind: "primary", onClick: () => go(wizard.step + 1) })
-            : uiButton({ label: "Done", kind: "primary", onClick: () => { go(null); toast(this, "Room set up. Save to keep it"); } })}
-        </div>` : html`
-        ${uiSwitch({ label: "Has an outside door (someone whose phone goes quiet here has gone out)", checked: !!item.exit, onChange: (v) => this._edit("exit", v || undefined) })}
-        ${item.exit ? uiField({ label: "Outside door contact (entity id; with one, they have gone out only if an outside door opened)", value: item.exit_door ?? "",
-          placeholder: "binary_sensor.front_door", onChange: (v) => this._edit("exit_door", v.trim() || undefined), style: "width: 100%" }) : nothing}
-        <div class="muted small">Blank timings use the Tuning page's. The wizard explains each setting and offers the sensors in the room's area.</div>`}`;
+  _renderOccupancyOptions(item) {
+    return html`${uiSwitch({ label: "Has an outside door (someone whose phone goes quiet here has gone out)", checked: !!item.exit, onChange: (v) => this._edit("exit", v || undefined) })}
+      ${item.exit ? uiField({ label: "Outside door contact (entity id; with one, they have gone out only if an outside door opened)", value: item.exit_door ?? "",
+        placeholder: "binary_sensor.front_door", onChange: (v) => this._edit("exit_door", v.trim() || undefined), style: "width: 100%" }) : nothing}`;
   }
 
-  /** One group of a room's occupancy fields (ROOM_STEPS); in the wizard, with what it is for and the area's sensors to click. */
-  _renderRoomStep(item, step, guided) {
+  /** The room's sensors, one group per ROOM_STEPS. Timings, and the mode unless one is set, are Expert's. */
+  _renderSensors(item) {
+    const steps = ROOM_STEPS.map((s) => ({ ...s, fields: s.fields.filter((f) => this.expert || !f.num) }))
+      .filter((s) => s.fields.length && (this.expert || s.key !== "mode" || item.mode_entity));
+    return html`<details class="more sensors"><summary>Sensors in this room</summary>
+      ${item.area_id ? nothing : html`<div class="muted small">Link the room to its Home Assistant area (above) and its sensors are offered here.</div>`}
+      ${steps.map((step) => this._renderRoomStep(item, step))}
+      ${this.expert ? html`<div class="muted small">Blank timings use the Tuning page's.</div>` : nothing}
+    </details>`;
+  }
+
+  /** One group of a room's occupancy fields, with what it is for and the area's sensors to click. */
+  _renderRoomStep(item, step) {
     const tuning = this.data?.layout?.tuning || {};
     const spec = this.data?.tuning_spec || {};
     const usual = (key) => { const v = tuning[key] ?? spec[key]?.default; return v == null ? "" : v < 0 ? "as usual" : String(v); };
@@ -880,15 +856,16 @@ class PitterPatterEdit extends LitElement {
     // Every other fitting entity, drawn only while open: Home Assistant can have thousands of states.
     const elsewhere = () => suggestions(step.key, Object.values(this.hass?.states || {}).filter((s) => !/_pitterpatter_/.test(s.entity_id) && this.hass?.entities?.[s.entity_id]?.platform !== "pitterpatter"))
       .filter((o) => !offers.some((a) => a.value === o.value)).slice(0, 300);
-    return html`
-      ${guided ? html`<div class="muted small">${step.help}</div>` : nothing}
+    return html`<div class="sensorstep">
+      <h5>${step.title}</h5>
+      <div class="muted small">${step.help}</div>
       ${offers.length ? html`<div class="chips">${offers.map(chip)}</div>`
-        : guided && step.pick ? html`<div class="muted small">${item.area_id ? "Nothing of this kind in the room's area: type an entity id, or leave it blank." : "Link the room to its Home Assistant area (above) and its sensors are offered here."}</div>` : nothing}
+        : step.pick && item.area_id ? html`<div class="muted small">Nothing of this kind in the room's area: type an entity id, or leave it blank.</div>` : nothing}
       ${step.pick ? html`<details class="more" @toggle=${(e) => { this._elsewhere = { ...this._elsewhere, [step.key]: e.target.open }; this.requestUpdate(); }}>
         <summary>Pick from the other sensors</summary>
         ${this._elsewhere?.[step.key] ? html`<div class="chips">${elsewhere().map(chip)}</div>` : nothing}</details>` : nothing}
       ${step.fields.some((f) => f.num) ? html`<div class="row">${step.fields.filter((f) => f.num).map(field)}</div>` : nothing}
-      ${step.fields.filter((f) => !f.num).map(field)}`;
+      ${step.fields.filter((f) => !f.num).map(field)}</div>`;
   }
 
   /** Rooms named exactly like an area (whatever the case) are linked to it; linked rooms are left alone. */
@@ -906,20 +883,7 @@ class PitterPatterEdit extends LitElement {
     toast(this, `Linked ${todo.length} room${todo.length === 1 ? "" : "s"} to the area of the same name. Save to keep it`);
   }
 
-  // --- snap mode and auto-save -------------------------------------------------
-
-  /** Tell the map what snaps (SNAP_MODES): walls for proxies, corners for shapes and anchors. */
-  _applySnap() {
-    const m = this._snapMode;
-    this._map?.setOptions({ wallSnap: m === "all" || m === "walls", cornerSnap: m === "all" || m === "corners" });
-  }
-
-  _cycleSnap() {
-    const i = SNAP_MODES.findIndex(([k]) => k === this._snapMode);
-    this._snapMode = SNAP_MODES[(i + 1) % SNAP_MODES.length][0];
-    try { localStorage.setItem("pitterpatter.edit.snap", this._snapMode); } catch { /* ignore */ }
-    this._applySnap();
-  }
+  // --- auto-save -------------------------------------------------
 
   _setAutosave(on) {
     this._autosave = !!on;
@@ -1134,8 +1098,9 @@ class PitterPatterEdit extends LitElement {
     try {
       const resp = await this.hass.fetchWithAuth("/api/pitterpatter/save_text", { method: "POST", body: form });
       if (!resp.ok) throw new Error(await resp.text());
-      toast(this, `Floor ${name} added`);
+      toast(this, `Floor ${name} added. Next, its scale: click two points a known distance apart`, 6000);
       this._dirty = false;
+      this._setTool("measure");
       this.dispatchEvent(new CustomEvent("layout-changed"));
       this.dispatchEvent(new CustomEvent("floor-changed", { detail: name }));
     } catch (e) {
@@ -1176,7 +1141,7 @@ class PitterPatterEdit extends LitElement {
     // bedside tables that went out as one point each. (Auto-save checked
     // already and holds off rather than asking: see _autosaveTick.)
     const lost = auto ? [] : lostShapes(this.data?.layout, draft);
-    if (lost.length && !(await confirmAsync(`This save would break ${lost.length === 1 ? "a shape" : `${lost.length} shapes`}:\n\n${lost.join("\n")}\n\nSave anyway? The plan as it is now is kept under History.`))) return null;
+    if (lost.length && !(await confirmAsync(`This save would break ${lost.length === 1 ? "a shape" : `${lost.length} shapes`}:\n\n${lost.join("\n")}\n\nSave anyway? The plan as it is now is kept under History (with Expert on).`))) return null;
     this._busy = true;
     const sent = layoutKey(draft);
     // A save sends every floor whole, so it would undo whatever another tab,
@@ -1204,7 +1169,7 @@ class PitterPatterEdit extends LitElement {
       const n = r.confined?.length || 0;
       toast(this, n ? `Floor plan saved; ${n === 1 ? `${r.confined[0]} was` : `${n} spots were`} fitted inside ${n === 1 ? "its room" : "their rooms"}` : auto ? "Saved" : "Floor plan saved", auto && !n ? 1200 : undefined);
       // The server's own check, in case a shape went wrong on the way in.
-      if (r.lost?.length) toast(this, `Saved, but ${r.lost.length === 1 ? "a shape was" : `${r.lost.length} shapes were`} lost: ${r.lost[0]}${r.lost.length > 1 ? " …" : ""}. Restore the earlier copy from History if that was not meant.`, 10000);
+      if (r.lost?.length) toast(this, `Saved, but ${r.lost.length === 1 ? "a shape was" : `${r.lost.length} shapes were`} lost: ${r.lost[0]}${r.lost.length > 1 ? " …" : ""}. Switch Expert on to restore the earlier copy from History if that was not meant.`, 10000);
       this._history = null;   // stale now: a copy was just added
       // Anything changed while the save was on its way is still unsaved, and
       // the reload that follows must not replace it (updated() keeps a dirty
@@ -1302,7 +1267,6 @@ class PitterPatterEdit extends LitElement {
     const listing = this._listing;
     const rooms = (f?.zones || []).filter((z) => !z.no_go && z.cords?.length >= 3);
     const focused = rooms.find((z) => z.zone_id === this._focus);
-    const locked = LOCKS.filter(([kind]) => this._locks[kind]).map(([, label]) => label);
     this.toggleAttribute("list", listing);
     const scanners = Object.entries(this.data?.scanners || {}).sort((a, b) => (a[1].name || "").localeCompare(b[1].name || ""));
     const placedAddr = new Set((this._draft?.floor || []).flatMap((fl) => (fl.receivers || []).map((r) => r.address)));
@@ -1325,7 +1289,7 @@ class PitterPatterEdit extends LitElement {
           <button title="Zoom out" aria-label="Zoom out" @click=${() => this._map.zoomBy(1 / 1.3)}><ha-icon icon="mdi:minus"></ha-icon></button>
         </div>
         <div class="toolbar">
-          ${[...BASIC_TOOLS.map((id) => tools.find((t) => t.id === id)), ...tools.filter((t) => t.basic && !BASIC_TOOLS.includes(t.id)), ...tools.filter((t) => t.id === this._tool && !t.basic)]
+          ${[...this._basic().map((id) => tools.find((t) => t.id === id)), ...tools.filter((t) => t.basic && !this._basic().includes(t.id)), ...tools.filter((t) => t.id === this._tool && !t.basic)]
             .map(({ id, label, icon, tip }) => html`<button class="tool ${this._tool === id ? "active" : ""}" title=${`${label}: ${tip.split(". ")[0]}`} aria-label=${label} aria-pressed=${this._tool === id} @click=${() => this._setTool(id)}><ha-icon icon=${icon}></ha-icon><span>${label}</span></button>`)}
           ${uiMenu({ label: "More tools", icon: "mdi:dots-horizontal", items: tools.filter((t) => !t.basic)
             .map(({ id, label, icon, tip }) => ({ label, icon, title: tip, onClick: () => this._setTool(id) })) })}
@@ -1334,11 +1298,6 @@ class PitterPatterEdit extends LitElement {
             items: [{ label: "Whole floor", icon: "mdi:floor-plan", onClick: () => this._setFocus(null) }, { divider: true },
               ...rooms.map((z) => ({ label: z.entity_id, icon: z.zone_id === this._focus ? "mdi:radiobox-marked" : "mdi:radiobox-blank", onClick: () => this._setFocus(z.zone_id) }))] }) : nothing}
           ${focused ? html`<button class="tool active chip" title="Back to the whole floor" @click=${() => this._setFocus(null)}><ha-icon icon="mdi:close"></ha-icon><span>${focused.entity_id}</span></button>` : nothing}
-          ${uiMenu({ label: `Layers: lock one to select what is under it${locked.length ? `. Locked: ${locked.join(", ")}` : ""}`, icon: locked.length ? "mdi:lock" : "mdi:lock-open-variant-outline",
-            items: LOCKS.map(([kind, label]) => ({ label: `${label}: ${this._locks[kind] ? "locked" : "can be edited"}`, icon: this._locks[kind] ? "mdi:lock" : "mdi:lock-open-variant-outline",
-              title: this._locks[kind] ? `${label} are locked: click to allow ${kind === "zone" ? "moving and reshaping" : "selecting and moving"} them` : `${label} can be moved: click to lock them`, onClick: () => this._setLock(kind, !this._locks[kind]) })) })}
-          <span class="sep"></span>
-          ${(([, label, icon, tip]) => html`<button class="tool ${this._snapMode === "off" ? "" : "active"}" aria-label=${label} title=${`${label}: ${tip}. Click for the next mode`} @click=${() => this._cycleSnap()}><ha-icon icon=${icon}></ha-icon><span>${label.replace("Snap: ", "")}</span></button>`)(SNAP_MODES.find(([k]) => k === this._snapMode) || SNAP_MODES[0])}
           <span class="sep"></span>
           <button class="tool" aria-label="Undo" title="Undo the last change (${this._undo.length} step${this._undo.length === 1 ? "" : "s"}) - Ctrl/Cmd+Z" ?disabled=${!this._undo.length && !this._map?.draft?.length} @click=${() => this._undoAction()}><ha-icon icon="mdi:undo"></ha-icon><span>Undo</span></button>
           <button class="tool" aria-label="Redo" title="Redo what was undone (${this._redo.length} step${this._redo.length === 1 ? "" : "s"}) - Ctrl/Cmd+Shift+Z or Ctrl+Y" ?disabled=${!this._redo.length || !!this._map?.draft?.length} @click=${() => this._redoAction()}><ha-icon icon="mdi:redo"></ha-icon><span>Redo</span></button>
@@ -1362,7 +1321,7 @@ class PitterPatterEdit extends LitElement {
               .map(([addr, s]) => html`<option value=${addr} ?selected=${addr === this._placing} ?disabled=${placedAddr.has(addr)}>${s.name || s.slug}${placedAddr.has(addr) ? " (placed)" : ""}${s.area ? ` · ${s.area}` : ""}</option>`)}
           </select></div>` : nothing}
         ${this._view(reg, "renderPicker", () => chosen?.renderPicker?.()) || nothing}
-        ${this._tool === "select" && !sel ? html`<div class="hint passive">Click a proxy, room or spot to edit it; drag it to move it.${locked.length ? ` Locked: ${locked.join(", ")} (the padlock in the toolbar).` : ""}${this._locks.zone ? " A locked room still opens its settings." : ""}</div>` : nothing}
+        ${this._tool === "select" && !sel ? html`<div class="hint passive">Click a proxy, room or spot to edit it; drag it to move it (a room, once it is selected).</div>` : nothing}
         ${this._tool === "remark" ? html`<div class="hint">Click where the note goes, then type it in the side panel.</div>` : nothing}
         ${this._tool === "measure" ? html`<div class="hint">
           ${this._measure?.b ? html`${uiField({ label: `Distance between the two points (${lenUnit(this.hass)})`, type: "number", step: 0.01, min: 0.1, onChange: (v) => { this._metres = v; }, style: "width: 240px" })} ${uiButton({ label: "Set scale", kind: "primary", onClick: () => this._applyMeasure(this._metres) })}`
@@ -1391,31 +1350,33 @@ class PitterPatterEdit extends LitElement {
               : html`<p class="small muted">The mmWave tool and a room's mmWave settings come with the add-on <a href="https://github.com/davidcoulson/pitterpatter-radar" target="_blank" rel="noopener">PitterPatter: Radar</a>.</p>`}
             ${absent(this.data, "pitterpatter_wifi")
               ? html`<p class="small muted">Placing Wi-Fi access points, and seeing them on the plan, comes with the add-on <a href="https://github.com/davidcoulson/pitterpatter-wifi" target="_blank" rel="noopener">PitterPatter: Wi-Fi</a>.</p>` : nothing}
-            <details class="more"><summary>More options</summary>
-            <div class="row small muted">Level: storey number, 0 = ground, -1 = basement; orders the floor picker top-down. Elevation: this floor's finished floor above the ground floor's, so ceiling height plus the floor structure; blank assumes 3 m a storey. Bias: election prior, 1.2 = a 20 % head start every cycle.</div>
+            ${!this.expert && !Object.keys(this.hass?.floors || {}).length ? nothing : html`<details class="more"><summary>More options</summary>
+            ${!this.expert ? nothing : html`<div class="row small muted">Level: storey number, 0 = ground, -1 = basement; orders the floor picker top-down. Elevation: this floor's finished floor above the ground floor's, so ceiling height plus the floor structure; blank assumes 3 m a storey. Bias: election prior, 1.2 = a 20 % head start every cycle.</div>`}
             <div class="row">
+              ${!this.expert ? nothing : html`
               ${/* Measuring two points gives a float with a dozen decimals; a
                     hundredth of a pixel per metre is already far finer than any
                     measurement behind it, so show and store it rounded. */ ""}
               ${uiField({ label: "Scale (px per m)", type: "number", step: 0.01, value: f.scale == null ? "" : Math.round(f.scale * 100) / 100, onChange: (v) => { this._snapshot(); f.scale = Number(v) || null; this._dirty = true; this.requestUpdate(); }, style: "width: 150px" })}
               ${uiField({ label: "Level", type: "number", step: 1, value: f.level ?? "", placeholder: "0", onChange: (v) => { this._snapshot(); if (v === "" || v == null) delete f.level; else f.level = Math.round(Number(v)); this._dirty = true; this.requestUpdate(); }, style: "width: 90px" })}
               ${uiField({ label: `Elevation (${lenUnit(this.hass)})`, type: "number", step: 0.05, value: toDisplayLen(f.elevation, this.hass), placeholder: String(toDisplayLen((f.level || 0) * 3, this.hass)), onChange: (v) => { this._snapshot(); const m = fromDisplayLen(v, this.hass); if (m == null || isNaN(m)) delete f.elevation; else f.elevation = m; this._dirty = true; this._refreshAlignment(); this.requestUpdate(); }, style: "width: 130px" })}
-              ${!this.expert ? nothing : uiField({ label: "Election bias", type: "number", step: 0.05, min: 0.25, max: 4, value: f.bias ?? "", placeholder: "1", onChange: (v) => { this._snapshot(); if (v === "" || v == null) delete f.bias; else f.bias = Number(v); this._dirty = true; this.requestUpdate(); }, style: "width: 120px" })}
+              ${uiField({ label: "Election bias", type: "number", step: 0.05, min: 0.25, max: 4, value: f.bias ?? "", placeholder: "1", onChange: (v) => { this._snapshot(); if (v === "" || v == null) delete f.bias; else f.bias = Number(v); this._dirty = true; this.requestUpdate(); }, style: "width: 120px" })}`}
               ${Object.keys(this.hass?.floors || {}).length ? uiSelect({ label: "Home Assistant floor", value: f.floor_id || "", options: [{ value: "", label: "not linked" }, ...Object.values(this.hass.floors).map((x) => ({ value: x.floor_id, label: x.name }))], onChange: (v) => { this._snapshot(); if (v) f.floor_id = v; else delete f.floor_id; this._dirty = true; this.requestUpdate(); }, style: "width: 170px" }) : nothing}
+              ${!this.expert ? nothing : html`
               ${/* Rooms on this floor with no mode of their own take this one (Party, Holidays). */ ""}
               ${uiField({ label: "Floor mode from (entity id)", value: f.mode_entity || "", placeholder: "input_select.first_floor_mode", onChange: (v) => { this._snapshot(); const t = String(v ?? "").trim(); if (t) f.mode_entity = t; else delete f.mode_entity; this._dirty = true; this.requestUpdate(); }, style: "width: 240px" })}
-              ${uiField({ label: "Label while an on/off entity is on", value: f.mode_label || "", placeholder: "Party", onChange: (v) => { this._snapshot(); const t = String(v ?? "").trim(); if (t) f.mode_label = t; else delete f.mode_label; this._dirty = true; this.requestUpdate(); }, style: "width: 200px" })}
+              ${uiField({ label: "Label while an on/off entity is on", value: f.mode_label || "", placeholder: "Party", onChange: (v) => { this._snapshot(); const t = String(v ?? "").trim(); if (t) f.mode_label = t; else delete f.mode_label; this._dirty = true; this.requestUpdate(); }, style: "width: 200px" })}`}
             </div>
-            </details>
+            </details>`}
           </div>` : html`<div class="card muted">No floor yet. Add one under Floor setup.</div>`}
         ${this._proposal ? html`<div class="card">
           <h4>Proposed ${this._proposal.target}</h4>
           <ul class="plain small">${(this._proposal.report || this._proposal.changes || []).slice(0, 12).map((c) => html`<li>${typeof c === "string" ? c : `${c.name || c.zone || ""}: ${c.change || c.note || JSON.stringify(c)}`}</li>`)}</ul>
           <div class="row">${uiButton({ label: "Accept", kind: "primary", onClick: () => this._acceptProposal() })}${uiButton({ label: "Reject", kind: "text", onClick: () => { this._proposal = null; } })}</div>
         </div>` : nothing}
-        <details class="more setup" ?open=${!f || this._tool === "pin" || sel?.kind === "pin" || (this.expert && !!this._biasView?.on)}><summary>Floor setup: alignment, add a floor, history</summary>
+        <details class="more setup" ?open=${!f || this._tool === "pin" || sel?.kind === "pin" || (this.expert && !!this._biasView?.on)}><summary>Floor setup: ${this.expert ? "alignment, add a floor, history" : "add a floor"}</summary>
         ${f && this.expert ? this._renderBiasView(f) : nothing}
-        ${f ? this._renderAlignment(f) : nothing}
+        ${f && (this.expert || this._needsAnchors() || this._tool === "pin" || sel?.kind === "pin") ? this._renderAlignment(f) : nothing}
         <div class="card">
           <h4>Add a floor</h4>
           <form @submit=${(e) => { e.preventDefault(); const fd = new FormData(e.target); this._addFloor(fd.get("name"), fd.get("file")); }}>
@@ -1424,7 +1385,7 @@ class PitterPatterEdit extends LitElement {
             <div class="row">${uiButton({ label: "Add floor", kind: "primary", disabled: this._busy, onClick: (e) => e.target.closest("form").requestSubmit() })}<span class="muted small">Pick one of your Home Assistant floors, or type a name. The image is stored as the floor's map.</span></div>
           </form>
         </div>
-        ${this._renderHistory()}
+        ${this.expert ? this._renderHistory() : nothing}
         </details>
         ${(this.data?.scanner_diagnostics?.unplaced_scanners || []).length ? html`<div class="card small"><h4>Proxies reporting, not placed</h4>${this.data.scanner_diagnostics.unplaced_scanners.map((s) => proxyName(this.data, s)).join(", ")}</div>` : nothing}
         </div>
@@ -1570,12 +1531,12 @@ class PitterPatterEdit extends LitElement {
         <div class="muted small">Calibration skips it: it is left out of the fit and its correction is never overwritten. For a radio whose distances are the wrong shape rather than the wrong scale - a tablet or a phone, which read long up close and far too short across a room - where no single multiplier fits.</div>
         </details>
         <div class="muted small">${item.unmatched ? "Bermuda does not report this proxy right now." : "Linked."} x ${fmtNum(item.cords?.x, 0)}, y ${fmtNum(item.cords?.y, 0)}</div>` : nothing}
-      ${sel.kind === "zone" && !item.no_go ? this._renderOccupancyOptions(item, "head") : nothing}
+      ${sel.kind === "zone" && !item.no_go ? this._renderSensors(item) : nothing}
       ${sel.kind === "zone" ? html`<details class="more room"><summary>More options</summary>
-      ${sel.kind === "zone" && !this._listing ? uiSwitch({ label: "No-go area (things can never be here)", checked: !!item.no_go, onChange: (v) => this._edit("no_go", v) }) : nothing}
+      ${sel.kind === "zone" && !this._listing && (this.expert || item.no_go) ? uiSwitch({ label: "No-go area (things can never be here)", checked: !!item.no_go, onChange: (v) => this._edit("no_go", v) }) : nothing}
       ${sel.kind === "zone" && !item.no_go ? html`<div class="row">${uiColour({ host: this, value: item.color || null, auto: "Automatic (from the name)", autoSwatch: `hsl(${thingHue(item.entity_id || "")}, 60%, 55%)`, custom: this._customColourFor === item, onCustom: (on) => { this._customColourFor = on ? item : null; this.requestUpdate(); }, onChange: (v) => this._edit("color", v || undefined) })}</div>` : nothing}
       ${item.no_go ? nothing : html`<div class="muted small">A thing in a room linked to an area reports the area's id (<code>area_id</code> on its room and location sensors), so an automation can act on the area itself.</div>`}
-      ${sel.kind === "zone" && !item.no_go ? this._renderOccupancyOptions(item, "rest") : nothing}
+      ${sel.kind === "zone" && !item.no_go ? this._renderOccupancyOptions(item) : nothing}
       ${sel.kind === "zone" && !item.no_go ? this._renderRoomOptions(item) : nothing}
       </details>` : nothing}
       ${sel.kind === "subzone" ? html`
@@ -1589,10 +1550,9 @@ class PitterPatterEdit extends LitElement {
           <div class="muted small">A ringed group goes together: pick Person or Pet and its kinds count too, shown without the grey background. Person also takes a person's phone and watch.</div>
         </div>
         ${uiSwitch({ label: "On (off: ignored everywhere, kept for next time - a Christmas tree in January)", checked: !item.off, onChange: (v) => this._edit("off", v ? undefined : true) })}
-        ${this._locks.subzone ? nothing : this._renderSpotSize(item, f)}
+        ${this._renderSpotSize(item, f)}
         <details class="more"><summary>More options</summary>${this._renderSpotEvidence(item, f)}</details>` : nothing}
-      ${this._locks[sel.kind] && !this._listing ? html`<div class="muted small">Rooms are locked: settings can be changed here, the shape cannot be moved or deleted. Unlock rooms with the padlock in the toolbar.</div>` : nothing}
-      <div class="row" ?hidden=${this._listing || this._locks[sel.kind]}><span class="muted small">${(item.cords?.length ?? 1)} point(s)</span><span class="grow"></span>${sel.kind === "zone" || sel.kind === "subzone" ? uiButton({ label: "Square up", icon: "mdi:vector-square", onClick: () => this._squareUp(), title: "Make every edge that is nearly horizontal, vertical or 45° exactly that. Other angles stay as drawn" }) : nothing}${uiButton({ label: "Delete", kind: "danger", onClick: () => this._deleteSelection() })}</div>
+      <div class="row" ?hidden=${this._listing}><span class="muted small">${(item.cords?.length ?? 1)} point(s)</span><span class="grow"></span>${sel.kind === "zone" || sel.kind === "subzone" ? uiButton({ label: "Square up", icon: "mdi:vector-square", onClick: () => this._squareUp(), title: "Make every edge that is nearly horizontal, vertical or 45° exactly that. Other angles stay as drawn" }) : nothing}${uiButton({ label: "Delete", kind: "danger", onClick: () => this._deleteSelection() })}</div>
     </div>`;
   }
 
@@ -1708,6 +1668,8 @@ class PitterPatterEdit extends LitElement {
     .hint select { max-width: 100%; }
     .hint input[type="search"] { width: 200px; max-width: 100%; padding: 4px 6px; font: inherit; }
     details.more { margin-top: 6px; }
+    .sensorstep { padding: 8px 0; border-top: 1px solid var(--divider-color); }
+    .sensorstep h5 { margin: 0 0 2px; font-size: 13px; }
     details.more.setup > summary { padding: 6px 12px; }
     .hint.passive { pointer-events: none; }   /* nothing to click in it, and what is under it must stay reachable */
     /* On a phone a toolbar menu opens from the toolbar's left edge: from its own button it ran off the screen. */

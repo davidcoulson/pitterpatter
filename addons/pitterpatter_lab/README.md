@@ -109,7 +109,7 @@ twice as well as the drawn one. That is
 usually a proxy placed in the wrong room or on the wrong side of one. **Move it
 there** draws it at that spot. Check first, because a proxy behind a thick wall
 or in a metal box can read far away while it is drawn right. The plan it
-replaces is kept under **History** on the Edit page.
+replaces is kept under **History** on the Edit page (with Expert on).
 
 A floor has figures once PitterPatter: Calibration has sampled it. Keep its **Auto
 calibration** on to cover the whole house.

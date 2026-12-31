@@ -2,10 +2,12 @@
 
 # Live
 
-Until the plan has a floor, Live shows a short welcome card instead of a
-map: what PitterPatter needs (a floor image, the proxies placed on it, and
-Bermuda tracking some devices), a **Draw the floor plan** button for an
-administrator, and links to [Edit](edit.md) and
+Until a floor has a scale and a proxy placed on it, Live shows a checklist
+instead of the map: Bluetooth listening, floor plan, scale, rooms, proxies and
+somebody to track. An administrator's tap on a step opens the page that does
+it; everyone else can read it. Once that visit has set a floor up, the
+checklist stays until a person or thing is added. **Show the map** skips it
+when there is a floor plan. See [Edit](edit.md) and
 [positioning](positioning.md).
 
 The floor plan with every tracked thing drawn as an avatar in its own colour, the

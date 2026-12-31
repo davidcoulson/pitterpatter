@@ -46,7 +46,7 @@ const addonLayer = { id: "cams", list: "cameras", kind: "camera", radius: () => 
 
 test("the toolbar order is today's", () => {
   assert.deepEqual(rows().map((t) => t.id), ["select", "receiver", "zone", "subzone", "circle", "nogo", "measure", "pin", "ap", "remark"]);
-  assert.deepEqual(rows().filter((t) => t.basic).map((t) => t.id), ["select", "receiver", "zone", "subzone"]);
+  assert.deepEqual(rows().filter((t) => t.basic).map((t) => t.id), ["select", "receiver", "zone", "subzone", "remark"]);
   assert.deepEqual(rows().filter((t) => t.id === "ap").map((t) => [t.label, t.icon]), [["Wi-Fi", "mdi:wifi"]]);
   register("tools", { id: "cams", create: () => ({}) });
   assert.equal(rows().at(-1).id, "cams", "an add-on's tool with no order comes last");
@@ -400,4 +400,29 @@ test("Leave on a floor switch throws the unsaved draft away; a save on its way k
   const later = (dirty) => async (el) => { await new Promise((r) => setTimeout(r)); el._dirty = dirty; };
   assert.equal((await leaving(later(false)))._draft.floor[0].zones.length, 1, "saved: the draft is the stored plan");
   assert.equal((await leaving(later(true)))._draft.floor[0].zones.length, 0, "the save failed: thrown away after all");
+});
+
+test("the toolbar is short: No-go and Anchor are Expert's, Scale is up front until the floor has one", () => {
+  const el = editor({ name: "F", scale: null });
+  const ids = (rows) => rows.filter((t) => t.basic).map((t) => t.id);
+  assert.deepEqual(ids(el._toolRows()), ["select", "receiver", "zone", "subzone", "measure", "remark"]);
+  el._floorObj().scale = 100;
+  assert.deepEqual(ids(el._toolRows()), ["select", "receiver", "zone", "subzone", "remark"]);
+  assert.ok(el._toolRows().every((t) => !["nogo", "pin"].includes(t.id)));
+  el.expert = true;
+  assert.equal(el._toolRows().filter((t) => ["nogo", "pin"].includes(t.id)).length, 2);
+});
+
+test("a second floor is offered Anchor until two of its anchors match another floor's", () => {
+  const a = { name: "A", pins: [{ name: "Anchor 1" }, { name: "Anchor 2" }] }, b = { name: "B", pins: [] };
+  const el = editor(b);
+  el._draft.floor.push(a);
+  const offered = () => el._toolRows().some((t) => t.id === "pin");
+  assert.ok(offered());
+  b.pins = [{ name: "Anchor 1" }, { name: "Anchor 2" }];
+  assert.ok(!offered());
+});
+
+test("auto-save is on unless it was turned off", () => {
+  assert.equal(new PitterPatterEdit()._autosave, true);
 });

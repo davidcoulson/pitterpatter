@@ -31,6 +31,7 @@ import { panelTabs, allowed, shown, tabTag, said, slot, guarded, answered, drawn
 import { otherModels, fittedBy } from "./pitterpatter-feedback.js";
 import "./pitterpatter-addon-box.js";
 import { statusOf } from "./pitterpatter-status.js";
+import { setupSteps } from "./pitterpatter-setup.js";
 import { debugInfo, reportUrl, copyText } from "./pitterpatter-debug.js";
 
 // What this page is running: the version of the files it was loaded from
@@ -128,6 +129,7 @@ class PitterPatterPanel extends LitElement {
     _property: { state: true },   // Live shows the Property view (every floor on a map) instead of one floor
     _show: { state: true },       // the status page's "Show it on the map", until Live has taken it
     _error: { state: true },
+    _skipSetup: { state: true },   // "Show the map" on the first-run checklist, until the page is left
   };
 
   constructor() {
@@ -315,7 +317,7 @@ class PitterPatterPanel extends LitElement {
   }
 
   async _setMode(target) {
-    const { mode: wanted, thing, add, look, show } = typeof target === "string" ? { mode: target } : (target || {});
+    const { mode: wanted, thing, add, look, show, tool, floor } = typeof target === "string" ? { mode: target } : (target || {});
     const mode = shown(wanted, this._modes());
     if (this._mode === "edit" && mode !== "edit" && !(await this._mayLeaveEdit(`Leave the floor plan`))) return;
     this._awaited = null;
@@ -330,7 +332,9 @@ class PitterPatterPanel extends LitElement {
     this._openAdd = mode === "things" && !!add;
     this._openLook = mode === "live" && !!look;
     this._show = mode === "live" ? show || null : null;
-    if (look || show) this._property = false;
+    if (look || show) { this._property = false; this._skipSetup = true; }
+    this._editTool = mode === "edit" ? tool || null : null;
+    if (mode === "edit" && floor) this._floor = floor;
     if (this._show?.floor && (this._data?.layout?.floor || []).some((f) => f.name === this._show.floor)) this._floor = this._show.floor;
     if (mode === "status") this._load();   // how long a proxy has been quiet is as of the last read
     if (mode !== "edit") this._spots = NO_SPOTS;
@@ -515,7 +519,7 @@ class PitterPatterPanel extends LitElement {
    * which copy renders - see .wide-only/.narrow-only). */
   _renderFloorAndStamp(floors) {
     return html`
-      ${floors.length && this._tabs().floors.has(this._mode) ? html`
+      ${floors.length && this._tabs().floors.has(this._mode) && !this._setup() ? html`
         <div class="floor-tabs" role="tablist" aria-label="Floor">
           ${sortFloors(floors, true).map((f) => {
             const on = f.name === this._floor && !(this._mode === "live" && this._property);
@@ -610,18 +614,41 @@ class PitterPatterPanel extends LitElement {
     }
   }
 
-  /** Live with nothing to draw: say what PitterPatter needs and where to start. */
-  _renderFirstRun() {
-    return html`<div class="page"><div class="card firstrun">
-      <h4>Welcome to PitterPatter: there is no floor plan yet</h4>
-      <div class="muted">PitterPatter needs a floor image (drawn in the floor plan editor), your Bluetooth proxies placed on it, and some devices to follow.
-        Add the floor and the proxies first; things appear on the map once they are heard.</div>
-      <div class="row" style="margin-top:10px">
-        ${this._isAdmin() ? uiButton({ label: "Draw the floor plan", kind: "primary", icon: "mdi:pencil-outline", onClick: () => this._setMode("edit") }) : html`<span class="muted small">Ask an administrator to set it up.</span>`}
-        <a href="https://github.com/davidcoulson/pitterpatter/blob/main/docs/edit.md" target="_blank" rel="noopener">Setting up the plan</a>
-        <a href="https://github.com/davidcoulson/pitterpatter/blob/main/docs/positioning.md" target="_blank" rel="noopener">How positioning works</a>
+  /** The first-run checklist, when it takes the map's place: nothing can show on the map yet. */
+  _setup() {
+    if ((this._mode && this._mode !== "live") || !this._data || this._skipSetup || this._property) return null;
+    const setup = setupSteps(this._data, this.hass);
+    // A set-up installation goes to its map. One that was set up during this visit still has someone to add.
+    if (setup.mapped && (setup.someone || !this._inSetup)) return null;
+    this._inSetup = true;
+    return setup;
+  }
+
+  _renderFirstRun({ steps }) {
+    const admin = this._isAdmin(), next = admin && steps.find((s) => !s.done && s.go);
+    const mapped = !!this._data.layout?.floor?.length;
+    return html`<div class="page menu firstrun">
+      <div class="card"><h3>Let's find your household</h3>
+        <div class="muted">${steps.length} steps. Stop any time and carry on later.</div></div>
+      <div class="card">${steps.map((s, i) => {
+        const body = html`<span class="num ${s.done ? "done" : s === next ? "now" : ""}" role="img" aria-label=${s.done ? "Done" : `Step ${i + 1}`}>${s.done ? "✓" : i + 1}</span>
+          <span class="navtext"><span>${s.title}</span><span class="muted small">${s.hint}${s.link ? html` · <a href=${s.link[1]} target="_blank" rel="noopener">${s.link[0]}</a>` : nothing}</span></span>`;
+        return admin && s.go
+          ? html`<button class="navrow" @click=${() => this._setMode(s.go)}>${body}<ha-icon class="go" icon="mdi:chevron-right"></ha-icon></button>`
+          : html`<div class="navrow">${body}</div>`;
+      })}</div>
+      <div class="card">
+        <div class="row">
+          ${next ? uiButton({ label: next.title, kind: "primary", onClick: () => this._setMode(next.go) }) : nothing}
+          ${mapped ? uiButton({ label: "Show the map", kind: "text", onClick: () => { this._skipSetup = true; } }) : nothing}
+          ${admin ? nothing : html`<span class="muted small">Ask an administrator to set it up.</span>`}
+        </div>
+        <div class="row small">
+          <a href="https://github.com/davidcoulson/pitterpatter/blob/main/docs/getting-started.md" target="_blank" rel="noopener">Getting started</a>
+          <a href="https://github.com/davidcoulson/pitterpatter/blob/main/docs/positioning.md" target="_blank" rel="noopener">How positioning works</a>
+        </div>
       </div>
-    </div></div>`;
+    </div>`;
   }
 
   _renderMode() {
@@ -643,7 +670,7 @@ class PitterPatterPanel extends LitElement {
       case "extras":
         return this._renderExtras();
       case "edit":
-        return html`<pitterpatter-edit .expert=${this._expert} .hass=${this.hass} .data=${this._data} .floor=${this._floor} .narrow=${this.narrow} .spots=${this._spots || NO_SPOTS}
+        return html`<pitterpatter-edit .expert=${this._expert} .hass=${this.hass} .data=${this._data} .floor=${this._floor} .narrow=${this.narrow} .spots=${this._spots || NO_SPOTS} .start=${this._editTool}
                                   @layout-changed=${() => this._onLayoutChanged()} @floor-changed=${(e) => { this._floor = e.detail; }}></pitterpatter-edit>`;
       case "things":
       case "bermuda":
@@ -662,7 +689,9 @@ class PitterPatterPanel extends LitElement {
           return html`<pitterpatter-property .hass=${this.hass} .data=${this._data} .positions=${this._positions}
                                         @layout-changed=${() => this._onLayoutChanged()}></pitterpatter-property>`;
         }
-        if (!(this._data?.layout?.floor || []).length) return this._renderFirstRun();
+        if (!this._data) return nothing;   // the error banner says why
+        const setup = this._setup();
+        if (setup) return this._renderFirstRun(setup);
         return html`<pitterpatter-live .expert=${this._expert} .look=${this._openLook} @look-opened=${() => { this._openLook = false; }} .show=${this._show} @map-shown=${() => { this._show = null; }} .hass=${this.hass} .data=${this._data} .positions=${this._positions} .floor=${this._floor}
                                   @layout-changed=${() => this._onLayoutChanged()} @floor-changed=${(e) => { this._floor = e.detail; }}
                                   @quick-nav=${(e) => this._setMode(e.detail)}></pitterpatter-live>`;
@@ -683,6 +712,10 @@ class PitterPatterPanel extends LitElement {
     .menu { display: block; }
     .menu .card { max-width: 560px; margin: 0 auto 12px; }
     .menu h3 { margin: 0 0 4px; }
+    .firstrun .num { display: grid; place-items: center; flex: none; box-sizing: border-box; width: 24px; height: 24px; border: 2px solid var(--divider-color); border-radius: 50%; font-size: 12px; }
+    .firstrun .num.now { border-color: var(--primary-color); color: var(--primary-color); font-weight: 700; }
+    .firstrun .num.done { border-color: var(--success-color, #43a047); background: var(--success-color, #43a047); color: #000; }
+    .firstrun a { color: var(--primary-color); }
     .navrow { display: flex; align-items: center; gap: 12px; width: 100%; box-sizing: border-box; min-height: 52px; padding: 8px 4px; border: 0; border-top: 1px solid var(--divider-color); background: transparent; color: inherit; font: inherit; text-align: start; text-decoration: none; cursor: pointer; }
     .navrow:first-child, h3 + .navrow { border-top: 0; }
     div.navrow { cursor: default; }

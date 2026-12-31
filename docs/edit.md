@@ -2,7 +2,7 @@
 
 # Edit
 
-![The Edit page: rooms, spots, proxies, alignment anchors and an mmWave sensor's field of view on the plan, with padlocks per layer and undo](../img/screenshots/pitterpatter-edit.png)
+![The Edit page: rooms, spots, proxies, alignment anchors and an mmWave sensor's field of view on the plan](../img/screenshots/pitterpatter-edit.png)
 
 A room can be linked to a **Home Assistant area** (and a floor to a Home
 Assistant floor): pick it on the selected room, or press **Link rooms to
@@ -19,18 +19,28 @@ target:
   area_id: "{{ state_attr('sensor.alex_pitterpatter_person_location', 'area_id') }}"
 ```
 
-**The toolbar** shows the four tools used every day: Select, Room, Proxy
-and Spot. Round spot, No-go, Scale, Anchor, mmWave (with the add-on **PitterPatter: Radar**), Wi-Fi (with the add-on **PitterPatter: Wi-Fi**) and Note are under **More
-tools** (the **⋯** button); the one in use shows in the toolbar until you
-go back to Select. A selected item's card shows its main fields, and the
-rest are under **More options**. A new room offers this floor's Home
-Assistant areas first, and takes the name of the one you pick.
+**The toolbar** shows the tools used every day: Select, Proxy, Room, Spot
+and Note, and Scale while the floor has none. Round spot, Scale, mmWave
+(with the add-on **PitterPatter: Radar**) and Wi-Fi (with the add-on
+**PitterPatter: Wi-Fi**) are under **More tools** (the **⋯** button); the one
+in use shows in the toolbar until you go back to Select. A selected item's
+card shows its main fields, and the rest are under **More options**. A new
+room offers this floor's Home Assistant areas first, and takes the name of
+the one you pick.
+
+**Expert** (the switch in Settings) adds the **No-go** and **Anchor** tools,
+a floor's level, elevation, scale in px/m, election bias and mode label, a
+room's mode and timings, and **History**. **Anchor** also shows without it
+while a house with two or more floor plans has a floor with fewer than two
+anchors matching another floor's.
 
 What you select opens at the top of the side panel. The set-once parts -
-floor alignment, floor bias, adding a floor and the save history - are folded
+adding a floor, and with them alignment and the save history - are folded
 under **Floor setup**, which opens by itself while the Anchor tool is in
-use. The padlock in the toolbar is the **Layers** menu: lock rooms, spots,
-proxies or anchors to reach what is underneath them.
+use.
+
+A room is moved or reshaped only once it is selected: the first press picks
+it, so placing a proxy cannot drag a wall by accident.
 
 **One room at a time:** the focus button next to it lists the floor's rooms.
 Pick one and the map zooms to that room and fades the rest of the floor, so
@@ -52,7 +62,8 @@ access points and notes. Anchors never move, because they are how the floors
 line up. A dashed outline marks where the room started, and dropping it close
 to that outline snaps it exactly home.
 
-Changes live in the page until **Save**. Switching floor, leaving the Edit
+Changes live in the page until they are saved, by **Save** or by auto-save a
+couple of seconds later. With changes still unsaved, switching floor, leaving the Edit
 page, or reloading asks first, so a draft is not lost by accident;
 **Discard** throws it away on purpose.
 
@@ -72,10 +83,7 @@ drag, edge midpoints add a vertex, right-click removes one. An edge within
 corner - the preview turns orange when it does - so right angles and cut
 corners come out clean without aiming; a corner between two such edges
 lands where they cross. Hold Alt to place a corner freely; a wall at any
-other angle is never close enough to snap. The **Snap** button in the
-toolbar cycles what snaps at all: everything, corners only, walls only
-(proxies onto walls) or nothing, for a plan whose walls really do run at
-odd angles; the choice is remembered. **Square up** on a selected
+other angle is never close enough to snap. **Square up** on a selected
 room or spot does the same to a shape drawn before. A selected spot also
 takes its real size: measure the furniture, type the width (across the
 plan) and depth (up the plan) in inches or centimetres, pick the corner to
@@ -111,10 +119,7 @@ leans against a neighbouring floor's, at the same place in the house: grey
 where the two are even, green where a thing leans to the other floor, red
 where it leans to this one. The Basement and the Second Floor are compared
 with the floor nearest in level; a floor between two picks either. It
-shows the saved layout. Padlocks lock rooms, spots and
-proxies against selection so you cannot drag a wall while placing a proxy;
-rooms start locked. A locked room can still be clicked to see and change
-its settings; only its shape is held. A spot belongs to one room: the room under its first
+shows the saved layout. A spot belongs to one room: the room under its first
 corner (or under its middle, if that corner is outside every room; a round
 spot goes by its centre). Save
 trims any part that pokes through that room's walls, and a spot dragged
@@ -127,10 +132,11 @@ cat, and Bag also takes a backpack, a purse or luggage — shown outlined in
 the picker so the spot's reach is visible.
 Undo holds fifty steps. **Adjust rooms** squares
 near-rectangles, snaps neighbours to shared walls and removes overlaps
-with a live preview. Nothing is written until Save, unless **Auto** next
-to Discard is on: then the plan is written a couple of seconds after each
+with a live preview. **Auto** next to Discard is on unless you turn it off
+(the choice is remembered in the browser): the plan is written a couple of seconds after each
 change, once nothing is mid-drag or mid-draw. Every write, by hand or
-automatic, keeps a copy of the plan it replaces under History, and a
+automatic, keeps a copy of the plan it replaces under History (shown with
+Expert on), and a
 change that would break a shape (a spot squashed to a line, say) is never
 written quietly: auto-save says so and waits for Save, which asks.
 A save sends every floor whole, so before each one the editor checks the
@@ -232,8 +238,6 @@ line, so a wrong corner shows as a long red line rather than a number. Move
 the anchor to its ring's corner, or to whatever point really is straight above
 - or delete it, which is usually the better answer: an anchor does not have to
 exist on every floor, it only links the floors that carry it.
-Anchors sit on corners, where proxies and walls also are, so they have their
-own lock under the padlock menu in the toolbar: lock them to reach a proxy underneath one.
 With fewer than five shared anchors nothing can be set aside with any
 confidence, which is one more reason to place more than two.
 

@@ -127,6 +127,7 @@ async function visit({ live, card, things, edit, proxies }) {
   // The editor: every tool chosen, its item selected, a click, a rename, the delete question, gone again.
   const floor = floorFor(addons.slot("layers"));
   edit._draft = { floor: [floor] };
+  edit.expert = true;   // No-go and Anchor are Expert's
   edit._floorObj = () => floor;
   edit._startTools(true);
   edit._updateTools();
