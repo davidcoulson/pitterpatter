@@ -1,7 +1,7 @@
 """Test bootstrap: stub the Home Assistant runtime so the real `sextant` package
 imports without a full HA install.
 
-The Sextant backend pulls in a handful of `homeassistant.*` modules (plus aiofiles,
+The Sextant backend pulls in a handful of `homeassistant.*` modules (plus
 aiohttp, voluptuous, watchdog) purely for type/registration plumbing that the
 unit tests never exercise. We install lightweight fakes for those in
 `sys.modules` BEFORE anything imports `sextant`, then let the genuinely numeric
@@ -11,7 +11,6 @@ geometry maths under test run against the actual libraries.
 import functools
 import inspect
 import json
-import os
 import sys
 import types
 from collections import namedtuple
@@ -63,40 +62,6 @@ class _FakePressureConverter:
     @classmethod
     def convert(cls, value, from_unit, to_unit):
         return value * cls._PA[from_unit] / cls._PA[to_unit]
-
-
-# --- Functional-enough aiofiles / aiohttp.web fakes -------------------------- #
-# The save/read handlers do real file I/O and build aiohttp responses; back
-# those with a tiny synchronous-under-the-hood async shim so tests can exercise
-# the actual handler flow (e.g. the write-after-validate ordering, audit #2).
-class _AsyncFile:
-    def __init__(self, path, mode):
-        self._f = open(path, mode)
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *exc):
-        self._f.close()
-
-    async def read(self):
-        return self._f.read()
-
-    async def write(self, data):
-        return self._f.write(data)
-
-
-def _aiofiles_open(path, mode="r", *a, **k):
-    return _AsyncFile(path, mode)
-
-
-async def _aiofiles_makedirs(path, *a, exist_ok=False, **k):
-    # Real directories: setup creates www/sextant_maps and www/sextant_icons.
-    os.makedirs(path, exist_ok=exist_ok)
-
-
-async def _aiofiles_remove(path):
-    os.remove(path)
 
 
 # --- Fake homeassistant.helpers.storage.Store -------------------------------
@@ -230,9 +195,6 @@ class FakeDeviceRegistry:
 
 
 def _install_homeassistant_stubs():
-    aiofiles_mod = _module("aiofiles", open=_aiofiles_open)
-    # `import aiofiles.os` reads `.os` off the parent; attach it explicitly.
-    aiofiles_mod.os = _module("aiofiles.os", makedirs=_aiofiles_makedirs, remove=_aiofiles_remove)
     _module("homeassistant.helpers.storage", Store=_FakeStore)
     _module("aiohttp", web=types.SimpleNamespace(
         Response=_Response, json_response=_json_response, FileResponse=object,
@@ -409,13 +371,6 @@ def _install_homeassistant_stubs():
         def __init__(self):
             self.hass = None
             self.unique_id = None
-
-        async def async_set_unique_id(self, uid):
-            self.unique_id = uid
-
-        def _abort_if_unique_id_configured(self):
-            if self.unique_id in getattr(self.hass, "configured_unique_ids", ()):
-                raise _AbortFlow("already_configured")
 
         def async_create_entry(self, title, data):
             return {"type": "create_entry", "title": title, "data": data}

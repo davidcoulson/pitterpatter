@@ -17,6 +17,8 @@ from .binary_sensor import UNIQUE_PREFIX
 from .rooms import ids_for, room_keys, switch_ids
 from .storage import get_layout
 
+PARALLEL_UPDATES = 0  # nothing here is polled
+
 _LOGGER = logging.getLogger(__name__)
 SWITCH_PREFIX = "sextant_room_force_"
 

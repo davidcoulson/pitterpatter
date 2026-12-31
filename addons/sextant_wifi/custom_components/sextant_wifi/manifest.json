@@ -2,6 +2,7 @@
   "domain": "sextant_wifi",
   "name": "Sextant: Wi-Fi",
   "after_dependencies": ["sextant", "unifi"],
+  "categories": ["presence_location.network_presence"],
   "codeowners": ["@davidcoulson"],
   "config_flow": true,
   "dependencies": ["frontend", "http"],

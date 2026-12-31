@@ -13,6 +13,8 @@ from .const import ACCURACY_ENTITY_ID, FIT_ATTRIBUTES, GLOBAL_ENTITY_IDS, HABIT_
 from . import barometer, bermuda_source, robots, shadow, world
 from .storage import get_layout
 
+PARALLEL_UPDATES = 0  # nothing here is polled
+
 _LOGGER = logging.getLogger(__name__)
 # Never swept from the registry: the core's own global sensors, and the two it once made that are Pets Toybox's to take over.
 _KEPT_ENTITY_IDS = GLOBAL_ENTITY_IDS | TOYBOX_ENTITY_IDS

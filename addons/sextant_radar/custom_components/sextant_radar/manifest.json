@@ -2,6 +2,7 @@
   "domain": "sextant_radar",
   "name": "Sextant: Radar",
   "after_dependencies": ["sextant"],
+  "categories": ["presence_location", "sensors.motion_presence"],
   "codeowners": ["@davidcoulson"],
   "config_flow": true,
   "dependencies": ["frontend", "http"],
@@ -9,7 +10,7 @@
   "integration_type": "service",
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/davidcoulson/sextant/issues",
-  "requirements": ["shapely>=2.0.2"],
+  "requirements": ["shapely==2.2.0"],
   "single_config_entry": true,
   "version": "0.0.0"
 }

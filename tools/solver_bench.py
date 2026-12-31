@@ -37,7 +37,7 @@ import numpy as np
 from scipy.optimize import least_squares
 
 # Load solver_numpy by PATH rather than as `sextant.solver_numpy`: importing the
-# package would execute sextant/__init__.py, which pulls in aiofiles and the whole
+# package would execute sextant/__init__.py, which pulls in the whole
 # Home Assistant runtime. The solver module itself only needs numpy.
 import importlib.util  # noqa: E402
 

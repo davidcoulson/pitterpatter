@@ -2,6 +2,7 @@
     "domain": "sextant",
     "name": "Sextant",
     "after_dependencies": ["bermuda", "bluetooth", "lovelace", "recorder"],
+    "categories": ["presence_location"],
     "codeowners": ["@davidcoulson", "@maxi1134"],
     "config_flow": true,
     "dependencies": ["http", "panel_custom", "websocket_api"],
@@ -9,6 +10,7 @@
     "integration_type": "device",
     "iot_class": "calculated",
     "issue_tracker": "https://github.com/davidcoulson/sextant/issues",
-    "requirements": ["aiofiles>=23.1.0", "numpy>=1.26.4", "shapely>=2.0.2"],
+    "requirements": ["numpy>=1.26.4", "shapely==2.2.0"],
+    "single_config_entry": true,
     "version": "2026.12.2.7"
 }

@@ -26,6 +26,8 @@ from .rooms import (CLASS_PREFIX, CLASS_SENSORS, HOUSE_ID, class_ids, floor_ids,
                     room_keys, spot_ids, spot_keys)
 from .storage import get_layout
 
+PARALLEL_UPDATES = 0  # nothing here is polled
+
 _LOGGER = logging.getLogger(__name__)
 
 UNIQUE_PREFIX = "sextant_room_occupancy_"

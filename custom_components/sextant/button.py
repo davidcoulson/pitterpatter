@@ -8,6 +8,8 @@ from homeassistant.core import callback
 from homeassistant.exceptions import Unauthorized
 from homeassistant.helpers.entity import DeviceInfo
 
+PARALLEL_UPDATES = 0  # nothing here is polled
+
 RELEASE_PREFIX = "sextant_release_"
 
 

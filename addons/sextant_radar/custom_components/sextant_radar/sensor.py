@@ -6,6 +6,8 @@ from homeassistant.helpers import device_registry as dr
 from . import _parent_entries, engine
 from .const import CORE_DEVICE, DOMAIN, ENTITY_ID, UNIQUE_ID
 
+PARALLEL_UPDATES = 0  # nothing here is polled
+
 
 async def async_setup_entry(hass, entry, async_add_entities) -> None:
     """Make the sensor. entry.runtime_data says how it ended; left alone, it failed (__init__.py)."""

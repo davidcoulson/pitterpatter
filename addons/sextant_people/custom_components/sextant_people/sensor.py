@@ -8,6 +8,8 @@ from homeassistant.helpers.restore_state import RestoreEntity
 from . import _parent_entries, engine, handover, link
 from .const import DOMAIN, PARENT, SLEEP, sleep_entity_id
 
+PARALLEL_UPDATES = 0  # nothing here is polled
+
 _ATTRIBUTES = ("night", "floor", "tonight", "minutes")
 
 

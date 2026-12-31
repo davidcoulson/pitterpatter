@@ -2,6 +2,7 @@
   "domain": "sextant_pets_toybox",
   "name": "Sextant: Pets Toybox",
   "after_dependencies": ["sextant"],
+  "categories": ["pets"],
   "codeowners": ["@davidcoulson"],
   "config_flow": true,
   "dependencies": ["frontend", "http"],
