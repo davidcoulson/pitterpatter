@@ -167,7 +167,7 @@ register("layers", {
   list: "radars", kind: "radar", radius: () => RADAR_SIZE * 1.3, itemId: (r) => r.radar_id,
 });
 register("layers", {
-  id: "radar_targets", order: 30, place: "live", modes: ["live"], draw: drawTargets,
+  id: "radar_targets", order: 30, place: "live", modes: ["live"], expert: true, draw: drawTargets,
   live: ({ positions, floor }) => (positions?.radar_targets || []).filter((t) => t.floor === floor),
 });
 register("layers", { id: "radar_live", order: 31, place: "live", modes: ["edit"], draw: drawLive });

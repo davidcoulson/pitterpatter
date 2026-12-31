@@ -247,7 +247,7 @@ function create({ lit: { html, nothing }, ui, host }) {
 }
 
 register("liveOverlays", {
-  id: "wifi_heat", order: 10, admin: true, create,
+  id: "wifi_heat", order: 10, admin: true, expert: true, create,
   toggle: { option: "wifi_heat", label: "Signal", icon: "mdi:wifi-strength-3",
     tip: "The Wi-Fi signal map: how strong the signal is in each square metre, or which access point clients are on there, measured from the proxies and the people's phones and watches" },
 });

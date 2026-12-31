@@ -131,7 +131,7 @@ export function define({ lit, ui }) {
       const rows = Object.entries(a?.things || {}).sort((x, y) => y[1].mean_m - x[1].mean_m);
       return html`<section class="card wide">
         <h3>Accuracy <span class="muted small">against your location pins</span></h3>
-        <p class="small muted">Every pin (Live page, "It's actually here…") re-solved under the settings in force now: how far each thing lands from where you said it was, and how often it gets the room right.</p>
+        <p class="small muted">Every pin (Live page, "That's wrong") re-solved under the settings in force now: how far each thing lands from where you said it was, and how often it gets the room right.</p>
         <div class="row">${uiButton({ label: this._busy === "accuracy" ? "Evaluating…" : "Evaluate pins", kind: "primary", disabled: this._busy === "accuracy", onClick: () => this._runAccuracy() })}
           ${a ? html`<span class="pill">${(a.marks || []).length} pin${(a.marks || []).length === 1 ? "" : "s"}</span>` : nothing}</div>
         ${rows.length ? html`<div class="wrap"><table>

@@ -132,7 +132,7 @@ With its tracks, a placed sensor does four things:
   the pins you place yourself, as fingerprint references and in the
   accuracy score, marked as coming from the sensor.
 - **Counts people without a device.** A target no thing claims - a guest, or
-  someone whose phone is in another room - shows on Live as a dashed
+  someone whose phone is in another room - shows on Live, with **Expert** on, as a dashed
   marker with a question mark, and in `sensor.pitterpatter_untracked_people`
   (the count, with the rooms as an attribute). One the sensor has lost
   stays, fainter and marked held, until its hold runs out. A robot vacuum

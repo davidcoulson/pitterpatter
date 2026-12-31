@@ -22,7 +22,7 @@ import * as ui from "./pitterpatter-ui.js";
 import { LitElement, html, css, nothing } from "./lit.js";
 import { distanceColour, PitterPatterMap, thingColor, thingHue, staleness, shortAge, heatCells, pointInPolygon, polygonCentroid } from "./pitterpatter-map.js";
 import * as map from "./pitterpatter-map.js";   // whole, for the add-ons' tabs
-import { sharedStyles, widgetStyles, fmtAge, fmtNum, toast, confirmAsync, ensureHaComponents, uiSelect, uiSwitch, uiButton, callWS, sortFloors, thingName, proxyName, fmtLen, fmtSpeed, classIcon, pronounsFor, uiIconButton, uiSegmented, uiMenu, savedExpert, isImperial, mapOverlayStyles, renderScaleBar, signalLegend, mapUrlFor, retryWait, loadLayout, subscribePositions } from "./pitterpatter-ui.js";
+import { sharedStyles, widgetStyles, fmtAge, fmtNum, toast, confirmAsync, ensureHaComponents, uiSelect, uiSwitch, uiButton, callWS, sortFloors, thingName, proxyName, fmtLen, fmtSpeed, classIcon, pronounsFor, uiIconButton, uiSegmented, savedExpert, isImperial, mapOverlayStyles, renderScaleBar, signalLegend, mapUrlFor, retryWait, loadLayout, subscribePositions } from "./pitterpatter-ui.js";
 import { personGroups, petBattery, PET_CLASSES } from "./pitterpatter-groups.js";
 import { batteryLevel, BATTERY_LOW, BATTERY_CRITICAL } from "./pitterpatter-live-battery.js";
 import { spotInRoom, askStrimmer } from "./pitterpatter-occupancy-data.js";
@@ -453,7 +453,7 @@ class PitterPatterPanel extends LitElement {
             title="The whole property on a street or aerial map: every floor, and everything outdoors"
             @click=${() => { this._property = true; }}><ha-icon icon="mdi:map-outline" style="--mdc-icon-size:16px"></ha-icon>Property</button>` : nothing}
         </div>` : nothing}
-      ${this._renderStamp()}
+      ${this._expert ? this._renderStamp() : nothing}
     `;
   }
 
@@ -688,6 +688,8 @@ class PitterPatterPanel extends LitElement {
 
 /** What an ownPlaces registration has to say (pitterpatter-addons.js). */
 const OWN_WORDS = ["icon", "label", "tip", "prompt", "title", "marking", "where", "ring", "place"];
+/** The map's measuring switches, and what they are in the simple view whatever is saved. */
+const EXPERT_OFF = { grid: "off", links: false, all_links: false, circles: false, fingerprint: false };
 
 class PitterPatterLive extends LitElement {
   static properties = {
@@ -722,9 +724,8 @@ class PitterPatterLive extends LitElement {
   constructor() {
     super();
     this._selected = null;
-    // The quick-pin wizard (phones): null, or {step, ent, result}. "who" lists
-    // the things to pin, "where" is the full-screen map with the ring, "done"
-    // the pin's evaluation. See _startPin.
+    // "That's wrong" on a phone: null, or {step, ent, result}. "where" is the
+    // full-screen map with the ring, "done" the pin's evaluation. See _startPin.
     this._pin = null;
     this._links = null;
     this._marking = false;  // waiting for the click that says where the thing really is
@@ -785,7 +786,7 @@ class PitterPatterLive extends LitElement {
       // A rebuilt map starts blank: replay what updated() only pushes on a
       // change - areas, the selection's marks and heatmap, and the overlays -
       // or at its next update, as the other models' marks.
-      this._map.setOptions({ ...this._options, focus: this._selected });
+      this._map.setOptions({ ...this._shown(), focus: this._selected });
       this._map.setAreas(this.hass?.areas);
       this._pushMarks();
       this._map.setModelMarks(this._modelMarks());
@@ -814,6 +815,7 @@ class PitterPatterLive extends LitElement {
       onFloorReady: () => { if (this._pin?.step === "where") requestAnimationFrame(() => this._pinZoom()); },
     });
     this._map.isAdmin = this._isAdmin();
+    this._map.expert = !!this.expert;
     this._linksTimer = setInterval(() => { if (this._selected) this._loadLinks(); }, 10000);
     this._pushFloor();
     this._pushThings();
@@ -836,9 +838,8 @@ class PitterPatterLive extends LitElement {
     this._pushLayers();
     if (ent) {
       this._mapOpen = true; // a phone: the map opens under this thing's details
-      // The quick actions open inside the selected row, so keep that row in
-      // view - no further: tapping a visible row moves nothing, picking a
-      // thing on the map brings its row into the list's view.
+      // Keep the selected row in view - no further: tapping a visible row moves
+      // nothing, picking a thing on the map brings its row into the list's view.
       this.updateComplete.then(() => this.renderRoot.querySelector(".list li.selected")?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
     }
     this._map?.setOptions({ focus: ent });
@@ -879,30 +880,27 @@ class PitterPatterLive extends LitElement {
     if (r && ent === this._selected && this._isAdmin()) { this._marks = r.marks || []; this._pushMarks(); }
   }
 
-  /**
-   * The things you do to a selected thing, one tap away at the top of its
-   * card instead of a scroll down: mark where it really is, where it has
-   * been, scrub its history, edit it.
-   */
+  /** The selected thing's two questions, for administrators: where it has been, and that it is not where PitterPatter says. */
   _renderQuick(sel) {
     if (!this._isAdmin()) return nothing;   // every one of these is refused to anyone else
-    const ent = sel.ent, h = this._history, name = this._label(ent), pn = this._pn(ent);
-    const heatOn = this._heat?.ent === ent && this._heatHours > 0;
-    const btn = (icon, label, title, on, onClick) => html`<button class="qa ${on ? "on" : ""}" title=${title} aria-label=${title} aria-pressed=${on} @click=${onClick}>
-      <ha-icon icon=${icon}></ha-icon><span>${label}</span></button>`;
+    const ent = sel.ent, name = this._label(ent), pn = this._pn(ent), st = this._state(sel);
+    const been = this._history?.ent === ent || this._heatHours > 0;
     const own = this._ownPlace(ent);
-    // On a phone, this button opens the quick-pin wizard at its map step
-    // instead of arming a tap on a half-height map further down the page.
+    // On a phone, saying where it is opens the full-screen map with the ring
+    // instead of arming a tap on a half-height map further up the page.
     const mark = () => { if (this._narrow()) this._startPin(ent); else this._marking = !this._marking; };
+    const btn = (icon, label, title, on, onClick) => html`<button class="qa ${on ? "on" : ""}" title=${title} aria-pressed=${on} @click=${onClick}>
+      <ha-icon icon=${icon}></ha-icon><span>${label}</span></button>`;
     return html`<div class="quick">
+      ${btn("mdi:history", `Where has ${name} been?`, `Where ${name} has spent ${pn.poss} time, and a replay of it`, been,
+        () => { if (this._history) this._loadHistory(null); this._loadHeat(ent, been ? 0 : (this._lastHeatHours || 6)); })}
       ${own
-        ? btn(own.words.icon, own.words.label, own.words.tip, this._marking, mark)
-        : btn("mdi:map-marker-check", "Here", `Tap where ${name} really is`, this._marking, mark)}
-      ${btn("mdi:fire", "Activity", `Where ${name} ${pn.has} spent ${pn.poss} time`, heatOn, () => this._loadHeat(ent, heatOn ? 0 : (this._lastHeatHours || 6)))}
-      ${this._isAdmin() ? btn("mdi:history", "History", `Scrub ${name}'s history`, h?.ent === ent, () => this._loadHistory(h?.ent === ent ? null : ent)) : nothing}
-      ${this._isAdmin() ? btn("mdi:pencil-outline", "Edit", "Edit this thing", false, () => this._goto({ mode: "things", thing: ent })) : nothing}
+        ? btn(own.words.icon, own.words.label, this._marking ? own.words.marking : own.words.title, this._marking, mark)
+        : btn("mdi:map-marker-check", "That's wrong", st.ghost ? `Tap where ${name} really is. Not heard for ${fmtAge(st.age)}: there is nothing recent to re-solve` : `Tap where ${name} really is`, this._marking, mark)}
+      ${st.away && !own ? btn("mdi:delete-outline", "Forget", `Forget ${name}: remove ${pn.poss} last sighting, history and - if nothing tracks ${pn.obj} any more - settings`, false, () => this._forget(ent)) : nothing}
     </div>
-    ${this._marking ? this._renderMarkingPrompt(ent) : nothing}`;
+    ${this._marking ? this._renderMarkingPrompt(ent) : nothing}
+    ${been ? this._renderHeat(sel) : nothing}`;
   }
 
   _renderMarkingPrompt(ent) {
@@ -916,16 +914,12 @@ class PitterPatterLive extends LitElement {
           ${uiButton({ label: "Cancel", kind: "text", onClick: () => { this._marking = false; } })}</div>`;
   }
 
-  // --- Quick pin (phones) ------------------------------------------------------
+  // --- "That's wrong" on a phone ----------------------------------------------
   //
-  // Placing a location pin on a phone used to mean: find the thing in the
-  // list, scroll past the half-height map to its card, tap an unlabelled
-  // icon, scroll back up, pinch, and tap with a finger over the very point.
-  // The wizard does it in two taps and a drag: pick the thing (the ones in
-  // your own room first - you are standing next to the one you mean), then
-  // drag the plan under a fixed ring on a full-screen map and press one
-  // button. The finger never covers the point. Same backend calls as the
-  // desktop flow; this is only a different way to arrive at x, y.
+  // Tapping the very point with a finger over it, on a half-height map, was
+  // hopeless: instead the plan is dragged under a fixed ring on a full-screen
+  // map and one button is pressed. Same backend calls as the desktop flow;
+  // this is only a different way to arrive at x, y.
 
   /** The stacked-layout breakpoint (see the media query in the styles). */
   _narrow() { return typeof window !== "undefined" && !!window.matchMedia?.("(max-width: 720px)").matches; }
@@ -942,12 +936,11 @@ class PitterPatterLive extends LitElement {
     return { room, floor: floor && floor !== "unknown" ? floor : null };
   }
 
-  /** Open the wizard: at the map with `ent` already chosen, else at the list. */
-  _startPin(ent = null) {
+  /** Open the full-screen map for `ent`. */
+  _startPin(ent) {
     if (!this._isAdmin()) return;
     this._marking = false;
     this._proxy = null;
-    if (!ent) { this._pin = { step: "who" }; return; }
     this._select(ent);
     this._pin = { step: "where", ent };
     const p = this._allRows().find((r) => r.ent === ent), me = this._myPlace();
@@ -1095,7 +1088,7 @@ class PitterPatterLive extends LitElement {
     this._pin = { step: "done", ent, result: r, room: at.room, spot: at.spot };
   }
 
-  /** Undo from the done step: forget the pin just placed and go back to the list. */
+  /** Undo from the done step: forget the pin just placed and go back to the map. */
   async _pinUndo() {
     const pin = this._pin, id = pin?.result?.mark?.id;
     // No "are you sure?": the tap on Undo is the confirmation, and a blocking
@@ -1108,40 +1101,7 @@ class PitterPatterLive extends LitElement {
       this.dispatchEvent(new CustomEvent("layout-changed"));
       toast(this, `Pin ${id} forgotten`);
     }
-    if (this._pin === pin) this._pin = { step: "who" };   // unless the wizard moved on meanwhile
-  }
-
-  _renderPinWho() {
-    const me = this._myPlace();
-    const rows = this._allRows();
-    const pick = (ent) => () => this._startPin(ent);
-    const near = me ? rows.filter((p) => !this._state(p).ghost && p.zone === me.room && (!me.floor || !p.floor || p.floor === me.floor)) : [];
-    const nearSet = new Set(near.map((p) => p.ent));
-    const rest = rows.filter((p) => !nearSet.has(p.ent));
-    const live = rest.filter((p) => !this._state(p).ghost), quiet = rest.filter((p) => this._state(p).ghost);
-    const row = (p, big) => {
-      const st = this._state(p), pn = this._pn(p.ent);
-      const where = st.away ? "away" : [p.zone, p.sub_zone && p.sub_zone !== "unknown" ? p.sub_zone : null].filter(Boolean).join(" · ") || "somewhere";
-      const when = st.away ? "" : st.age ? ` · ${shortAge(st.age)} ago` : "";
-      return html`<li><button class="pinrow ${big ? "big" : ""} ${st.ghost ? "ghost" : ""}" @click=${pick(p.ent)}
-          title=${st.ghost ? `Not heard for ${fmtAge(st.age)}: the pin would have nothing recent to re-solve` : `Pin where ${this._label(p.ent)} really ${pn.is}`}>
-        ${this._avatar(p.ent)}
-        <span class="pintext"><span class="name">${this._label(p.ent)}</span><span class="muted small">${st.ghost ? "" : "PitterPatter: "}${where}${when}</span></span>
-        <ha-icon icon="mdi:chevron-right"></ha-icon></button></li>`;
-    };
-    return html`<div class="pinsheet" role="dialog" aria-label="Quick pin: who">
-      <div class="pinhead">
-        <button class="iconbtn round" title="Close" aria-label="Close" @click=${() => this._endPin()}><ha-icon icon="mdi:close"></ha-icon></button>
-        <div><div class="muted small">Quick pin · 1 of 2</div><h3>${me ? "Who's with you?" : "Who?"}</h3></div>
-      </div>
-      <div class="pinbody">
-        ${me ? html`<div class="pinsection accent">In the ${me.room} with you</div>
-          <ul class="plain">${near.length ? near.map((p) => row(p, true)) : html`<li class="muted small pad">Nothing else is placed in the ${me.room} right now.</li>`}</ul>
-          <div class="pinsection">Everyone else</div>` : nothing}
-        <ul class="plain">${live.map((p) => row(p, false))}${quiet.map((p) => row(p, false))}</ul>
-        ${rows.length ? nothing : html`<p class="muted small pad">No things yet.</p>`}
-      </div>
-    </div>`;
+    if (this._pin === pin) this._startPin(pin.ent);   // unless the wizard moved on meanwhile
   }
 
   /** The chips and the ring over the full-screen stage. */
@@ -1166,15 +1126,15 @@ class PitterPatterLive extends LitElement {
     return html`
       <div class="pintop">
         <div class="pinbar top">
-          <button class="iconbtn round" title="Back" aria-label="Back to the list" @click=${() => { this._pin = { step: "who" }; }}><ha-icon icon="mdi:arrow-left"></ha-icon></button>
-          <div class="grow"><div class="muted small">Quick pin · 2 of 2 · ${this.floor}</div><h3>${own ? own.where : `Where is ${name} really?`}</h3></div>
+          <button class="iconbtn round" title="Cancel" aria-label="Cancel" @click=${() => this._endPin()}><ha-icon icon="mdi:arrow-left"></ha-icon></button>
+          <div class="grow"><div class="muted small">That's wrong · ${this.floor}</div><h3>${own ? own.where : `Where is ${name} really?`}</h3></div>
         </div>
         <div class="pinchips">${rooms.map((r) => chip(r, !focus.spot && focus.room === r, go({ room: r })))}${chip("Whole floor", !focus.spot && !focus.room, go({}))}</div>
         ${spots.length ? html`<div class="pinchips spots">${spots.map((s) => chip(s, focus.spot === s, go({ spot: s, room: focus.room }), "spot"))}</div>` : nothing}
       </div>
       <div class="pinring" aria-hidden="true"><span class="n"></span><span class="s"></span><span class="w"></span><span class="e"></span><span class="dot"></span></div>
       <div class="pinhint">Drag the plan until the ring is on ${own ? own.ring : pn.obj}</div>
-      <div class="pinunder">${under}</div>
+      <div class="pinunder" .textContent=${under}></div>   <!-- _pinViewChanged writes it while the plan is dragged -->
       <div class="pinbar bottom">
         <button class="pinplace" ?disabled=${!!pin.busy} @click=${() => this._pinPlace()}><ha-icon icon=${own ? own.icon : "mdi:map-marker-check"}></ha-icon>${own ? own.place : `Pin ${name} here`}</button>
       </div>`;
@@ -1190,7 +1150,7 @@ class PitterPatterLive extends LitElement {
         <div><div class="muted small">Pin ${t.mark.id} · from ${t.mark.samples} cycle${t.mark.samples === 1 ? "" : "s"}${t.mark.span_secs != null ? ` (${t.mark.span_secs} s)` : ""}</div><h3>${name} · ${where}</h3></div>
       </div>
       <div class="pinbody">
-        ${rows.length ? html`
+        ${!this.expert ? html`<p class="muted small pad">Recorded, thank you.</p>` : rows.length ? html`
           <p class="muted small pad">The last few minutes re-solved under each setting. Error is the mean distance from the pin; Room is how often the fix landed in the pin's room.</p>
           <table class="small pintable"><tr><th>Estimator</th><th class="num">Gain</th><th class="num">Error</th><th class="num">Room</th></tr>
             ${rows.map((r, i) => html`<tr class=${i === 0 ? "best" : ""}><td>${r.estimator}${r.estimator === "fused" ? ` ${Math.round(r.weight * 100)}%` : ""}</td><td class="num">×${fmtNum(r.gain, 1)}</td><td class="num">${fmtLen(r.mean_m, this.hass)}</td><td class="num">${Math.round(r.room_ok * 100)}%</td></tr>`)}
@@ -1199,9 +1159,8 @@ class PitterPatterLive extends LitElement {
         : html`<p class="muted small pad">Nothing could be re-solved for this pin: ${name} ${pn.has} not been heard from in the last few minutes. The pin is kept as a fingerprint reference.</p>`}
       </div>
       <div class="pinbar bottom stack">
-        ${best ? html`<button class="pinplace" @click=${async () => { await this._applyRow(ent, best); this._endPin(); }}><ha-icon icon="mdi:check-all"></ha-icon>Apply best fit to ${name}</button>` : nothing}
+        ${best && this.expert ? html`<button class="pinplace" @click=${async () => { await this._applyRow(ent, best); this._endPin(); }}><ha-icon icon="mdi:check-all"></ha-icon>Apply best fit to ${name}</button>` : nothing}
         <div class="pinpair">
-          <button class="pinsecondary" @click=${() => { this._pin = { step: "who" }; }}>Pin another</button>
           <button class="pinsecondary" @click=${() => this._pinUndo()}>Undo pin</button>
           <button class="pinsecondary" @click=${() => this._endPin()}>Done</button>
         </div>
@@ -1237,12 +1196,17 @@ class PitterPatterLive extends LitElement {
   }
 
   _renderHeat(sel) {
-    if (!this._isAdmin()) return nothing;
-    const h = this._heat?.ent === sel.ent ? this._heat : null;
+    const ent = sel.ent, replay = this._history?.ent === ent;
+    const h = this._heat?.ent === ent ? this._heat : null;
     const here = h?.byFloor[this.floor];
     const elsewhere = h ? Object.entries(h.byFloor).filter(([f]) => f !== this.floor).map(([f, v]) => `${f} ${shortSpan(v.total)}`) : [];
+    const pick = async (v) => {
+      if (v !== "replay") { if (this._history) this._loadHistory(null); this._loadHeat(ent, Number(v)); return; }
+      await this._loadHistory(ent);
+      if (this._history?.ent === ent) this._loadHeat(ent, 0);
+    };
     return html`<div class="row heat">
-      ${uiSegmented({ label: "Location heatmap", value: this._heatHours || 0, options: [{ value: 0, label: "Off" }, { value: 6, label: "6h", title: "Where it has been in the last 6 hours" }, { value: 24, label: "24h", title: "The last 24 hours" }, { value: 168, label: "7d", title: "The last 7 days" }], onChange: (v) => this._loadHeat(sel.ent, Number(v)) })}
+      ${uiSegmented({ label: "Show", value: replay ? "replay" : this._heatHours, options: [{ value: 6, label: "6h", title: "Where it has been in the last 6 hours" }, { value: 24, label: "24h", title: "The last 24 hours" }, { value: 168, label: "7d", title: "The last 7 days" }, { value: "replay", label: "Replay", title: "Drag through the history and watch it move on the plan" }], onChange: pick })}
       ${h ? html`<span class="muted small">${here ? html`${shortSpan(here.total)} on this floor, longest ${shortSpan(here.max)} in one place (red)` : "Not on this floor"}${elsewhere.length ? html` · ${elsewhere.join(", ")}` : nothing}${h.keptSecs && h.hours * 3600 > h.keptSecs + 60 ? html` · history only goes back ${shortSpan(h.keptSecs)}` : nothing}</span>` : nothing}
     </div>`;
   }
@@ -1260,7 +1224,7 @@ class PitterPatterLive extends LitElement {
   }
 
   _pushMarks() {
-    const mine = this._selected ? this._marks.filter((m) => m.floor === this.floor) : [];
+    const mine = this.expert && this._selected ? this._marks.filter((m) => m.floor === this.floor) : [];
     this._map?.setMarks(mine.map((m) => ({ x: m.x, y: m.y, label: this._options.links ? `mark ${m.id}` : "" })));
   }
 
@@ -1361,12 +1325,13 @@ class PitterPatterLive extends LitElement {
     this._map.setModelMarks(this._modelMarks());   // each time, as the rows: they go when the thing is not heard any more, which no property tells
     if (changed.has("hass") && changed.get("hass")?.areas !== this.hass?.areas) this._map.setAreas(this.hass?.areas);
     if (changed.has("hass") && this._map.isAdmin !== this._isAdmin()) { this._map.isAdmin = this._isAdmin(); this._pushLayers(); this._map.invalidate(); }
-    if (changed.has("floor") || changed.has("_marks") || changed.has("_options")) this._pushMarks();
+    if (changed.has("expert")) { this._map.expert = !!this.expert; this._pushLayers(); }
+    if (["floor", "_marks", "_options", "expert"].some((k) => changed.has(k))) this._pushMarks();
     if (["_selected", "floor", "_pin"].some((k) => changed.has(k))) this._pushFocusRoom();
     if (changed.has("floor") || changed.has("_heat") || changed.has("data")) this._pushHeat();
-    if (changed.has("_options")) this._map.setOptions(this._options);
+    if (changed.has("_options") || changed.has("expert")) this._map.setOptions(this._shown());
     if (changed.has("data")) this._map.setOptions({ staleAfter: this._staleAfter() });
-    if (["_options", "floor", "data", "hass"].some((k) => changed.has(k))) this._syncOverlays();
+    if (["_options", "expert", "floor", "data", "hass"].some((k) => changed.has(k))) this._syncOverlays();
     // A radar's push between two cycles carries the last cycle's rows: nothing new to read.
     if (this._selected && (changed.has("data") || (changed.has("positions") && changed.get("positions")?.positions !== this.positions?.positions))) this._loadModels(this._selected);
     // A stay grows every cycle; re-read the timeline once a minute while a thing is focused.
@@ -1380,7 +1345,7 @@ class PitterPatterLive extends LitElement {
     if (f) for (const r of f.receivers || []) r.label = proxyName(this.data, r.address || r.entity_id);
     this._map.setFloor(f, mapUrlFor(this.floor, this.data?.maps, f?.map_sha));
     this._map.setOffline(this.positions?.offline_receivers || this.data?.offline_receivers || []);
-    this._map.setOptions({ ...this._options, focus: this._selected });
+    this._map.setOptions({ ...this._shown(), focus: this._selected });
   }
 
   _icon(ent) {
@@ -1394,7 +1359,7 @@ class PitterPatterLive extends LitElement {
   /** Where the 3D fit (or the standard model, for a thing on the 3D one) and the raw 3D model have the open thing, each while its floor is the one shown and the map shows now. */
   _modelMarks() {
     const m = this._models, sel = this.positions?.positions?.find((p) => p.ent === this._selected);
-    if (!m?.at || !sel || m.ent !== sel.ent || this._state(sel).ghost || (this._history && this._scrub != null)) return [];
+    if (!this.expert || !m?.at || !sel || m.ent !== sel.ent || this._state(sel).ghost || (this._history && this._scrub != null)) return [];
     return otherModels(m.said, m.model).filter(({ model }) => m.at[model]?.floor === this.floor)
       .map(({ model, label }) => ({ model, ent: sel.ent, cords: m.at[model].cords, color: this.data?.layout?.thing_colors?.[sel.ent] || null, label }));
   }
@@ -1434,6 +1399,13 @@ class PitterPatterLive extends LitElement {
 
   _label(ent) { return thingName(this.data, ent); }
 
+  /** The map's switches as they apply now: the measuring ones only in Expert. */
+  _shown() {
+    if (this.expert) return this._options;
+    if (this._simple?.of !== this._options) this._simple = { of: this._options, shown: { ...this._options, ...EXPERT_OFF } };   // one object, so the 2.5D view does not redraw for nothing
+    return this._simple.shown;
+  }
+
   /** The overlays whose switch is on, for this user. */
   _overlayRegs() { return this._slot("liveOverlays").filter((r) => this._options[r.toggle.option]); }
 
@@ -1449,7 +1421,7 @@ class PitterPatterLive extends LitElement {
     }
     const fresh = wanted.filter((r) => !this._overlays.has(r));
     for (const r of fresh) this._overlays.set(r, answered(r, "create", () => r.create(this._overlayContext()), null));
-    for (const r of wanted) answered(r, "update", () => this._overlays.get(r)?.update?.({ data: this.data, name: this.floor, floor: this._floorObj(), options: this._options }));
+    for (const r of wanted) answered(r, "update", () => this._overlays.get(r)?.update?.({ data: this.data, name: this.floor, floor: this._floorObj(), options: this._shown() }));
     this._map.setOverlays(wanted.map((reg) => ({ reg, made: this._overlays.get(reg) })).filter((o) => o.made));
     if (fresh.length) this.requestUpdate();   // the legends were drawn before these were made
   }
@@ -1458,7 +1430,7 @@ class PitterPatterLive extends LitElement {
     const page = this;
     return { lit, ui, host: {
       get hass() { return page.hass; },
-      get options() { return page._options; },
+      get options() { return page._shown(); },
       setOption: (key, value) => page._setOption(key, value),
       callWS: (message) => callWS(page, page.hass, message),
       refresh: () => page.requestUpdate(),
@@ -1485,7 +1457,7 @@ class PitterPatterLive extends LitElement {
   async _openProxy(index) {
     const f = (this.data?.layout?.floor || []).find((x) => x.name === this.floor);
     const rx = (f?.receivers || [])[index];
-    if (!rx?.entity_id) return;
+    if (!rx?.entity_id || !this.expert) return;   // the card is diagnosis: Expert's
     this._proxy = { slug: rx.entity_id, loading: true };
     try {
       // Straight to hass: the helper turns a failure into null, which would
@@ -1700,7 +1672,8 @@ class PitterPatterLive extends LitElement {
       const st = this.hass?.states?.[g.person], pic = st?.attributes?.entity_picture;
       const where = (this.hass?.states?.[`sensor.${g.person.slice(7)}_pitterpatter_person_location`] || this.hass?.states?.[`sensor.${g.person.slice(7)}_pitterpatter_pet_location`])?.state;
       const avatar = html`<span class="gavatar">${pic ? html`<img src=${pic} alt="">` : g.name.slice(0, 2).toUpperCase()}</span>`;
-      return html`${header(g.person, g.name, { avatar, where: where && where !== "unknown" ? where : "",
+      const worn = Object.values(this.hass?.states?.[`sensor.${g.person.slice(7)}_pitterpatter_person_location`]?.attributes?.watches || {}).includes(true);
+      return html`${header(g.person, g.name, { avatar, where: [where !== "unknown" && where, worn && "watch on wrist"].filter(Boolean).join(" · "),
         away: g.list.every((p) => this._state(p).away) })}
         ${folded.has(g.person) ? nothing : g.list.map((p) => this._renderRow(p))}`;
     })}
@@ -1716,9 +1689,9 @@ class PitterPatterLive extends LitElement {
             <li class="${p.ent === this._selected ? "selected" : ""} ${st.ghost ? "ghost" : ""} ${st.away ? "away" : ""}" title=${st.ghost ? lastSeen : ""} @click=${() => { this._select(p.ent === this._selected ? null : p.ent); if (p.floor && p.floor !== this.floor) this.dispatchEvent(new CustomEvent("floor-changed", { detail: p.floor })); }}>
               ${(() => {
                 // A locked watch places nobody, even while a held place still names it as via.
-                const locked = this._watchLocked(p.ent), use = this._phoneInUse(p.ent);
-                const who = locked ? null : this._speaksFor(p.ent);
-                const pair = locked ? null : this._pair(p.ent);
+                const locked = this._watchLocked(p.ent), use = this.expert ? this._phoneInUse(p.ent) : null;
+                const who = locked || !this.expert ? null : this._speaksFor(p.ent);
+                const pair = locked || !this.expert ? null : this._pair(p.ent);
                 // Four states, one badge: away (long gone), waiting (heard,
                 // but not lately), a watch that says it is locked (off a wrist,
                 // so it places nobody), or the thing its owner is read from. A
@@ -1753,7 +1726,6 @@ class PitterPatterLive extends LitElement {
                   here ? html` · ${here[0]}` : nothing}</span>`;
               })()}
               ${p.sub_zone && p.sub_zone !== "unknown" ? html`<span class="spot muted small">${p.sub_zone}</span>` : nothing}
-              ${p.ent === this._selected && this._isAdmin() ? html`<div class="quickin" @click=${(e) => e.stopPropagation()}>${this._renderQuick(p)}</div>` : nothing}
             </li>`;
   }
 
@@ -1804,6 +1776,7 @@ class PitterPatterLive extends LitElement {
     const slug = (this.data?.layout?.thing_owners || {})[ent]?.split(".")[1];
     const attrs = slug && this.hass?.states?.[`sensor.${slug}_pitterpatter_person_location`]?.attributes;
     const worn = attrs?.watches?.[ent], use = attrs?.phones?.[ent];
+    if (!this.expert) return typeof worn === "boolean" ? html`<dt>Watch</dt><dd>${worn ? "On wrist" : "Not on wrist"}</dd>` : nothing;
     if (typeof attrs?.screens?.[ent] === "boolean") return html`<dt>Screen</dt><dd title="By the device's own advert">${attrs.screens[ent] ? "In use" : "Locked"}</dd>`;
     if (typeof use === "boolean") return html`<dt>Phone</dt><dd title="By the iPhone's own advert">${use ? "In use" : "Locked"}</dd>`;
     if (typeof worn !== "boolean") return nothing;
@@ -1907,6 +1880,7 @@ class PitterPatterLive extends LitElement {
     const shown = find ? rows.filter((p) => `${this._label(p.ent)} ${p.ent} ${p.zone || ""}`.toLowerCase().includes(find)) : rows;
     const sel = rows.find((p) => p.ent === this._selected);
     const own = sel && this._ownPlace(sel.ent);
+    const shownOptions = this._shown();
     const h = this._history;
     const pinning = this._pin?.step === "where";
     // The 2.5D picture (pitterpatter-stack) takes the place of the flat map; it
@@ -1925,7 +1899,7 @@ class PitterPatterLive extends LitElement {
         ["subzones", "Spots", "Draw the spots (a couch, a desk, a bedside table)", "mdi:sofa-outline"],
       ]),
       ["receivers", "Proxies", "Draw the proxies. Whichever one you point at is named; Labels names the rooms and things", "mdi:access-point"],
-      ...slot("layers").filter((l) => l.toggle && (!l.admin || this._isAdmin()) && (!Array.isArray(l.modes) || l.modes.includes("live")))
+      ...this._slot("layers").filter((l) => l.toggle && (!Array.isArray(l.modes) || l.modes.includes("live")))
         .map(({ toggle: t }) => [t.option, t.label, t.tip, t.icon]),
       ...(deep ? [] : [
         ...this._slot("liveOverlays").map(({ toggle: t }) => [t.option, t.label, t.tip, t.icon]),
@@ -1934,41 +1908,23 @@ class PitterPatterLive extends LitElement {
         ["circles", "Range circles", "The distance each proxy measured, as a circle: the fix is where they meet", "mdi:radar"],
         ["fingerprint", "Fingerprint fix", "Where the fingerprint estimator alone would put each thing (dashed), next to the published fix", "mdi:fingerprint"],
       ]),
-    ];
-    // The map's own switches, as the pressed buttons the Edit tools and a
-    // thing's quick actions use: an icon with its word under it.
-    // The switches used daily stay as buttons; the rest are one menu away.
-    const MAIN_LAYERS = ["labels", "receivers", "trails"];
-    const EXPERT_LAYERS = ["links", "all_links", "circles", "fingerprint"];
-    // An expert layer left switched on stays listed, so it can be switched off.
-    const layerShown = (k) => this.expert || !EXPERT_LAYERS.includes(k) || !!this._options[k];
+    ].filter(([k]) => this.expert || !(k in EXPERT_OFF));
+    // Everything about how the map looks is in one sheet; the toolbar has the
+    // way there, and flat or with depth.
     const optBtn = ([k, label, tip, icon]) => html`<button class="qa opt ${this._options[k] ? "on" : ""}" title=${`${label}: ${tip}`}
       aria-label=${label} aria-pressed=${!!this._options[k]} @click=${() => this._setOption(k, !this._options[k])}>
       <ha-icon icon=${icon}></ha-icon><span>${label}</span></button>`;
-    // Flat or with depth, first in the toolbar: it decides what the rest means.
     const deepBtn = html`<button class="qa opt ${this._options.view === "3d" ? "on" : ""}" aria-pressed=${this._options.view === "3d"}
-      title=${this._options.view === "3d" ? "2.5D: the floor drawn with depth, the walls standing up and the things on stems. Drag to move, shift-drag to turn and tilt. Click for the flat map" : "2.5D: draw the floor with depth, the walls standing up and the things standing on it. Click for it"}
-      aria-label="2.5D" @click=${() => this._setOption("view", this._options.view === "3d" ? "2d" : "3d")}>
-      <ha-icon icon="mdi:cube-outline"></ha-icon><span>2.5D</span></button>`;
+      title=${this._options.view === "3d" ? "3D: the floor drawn with depth, the walls standing up and the things on stems. Drag to move, shift-drag to turn and tilt. Click for the flat map" : "3D: draw the floor with depth, the walls standing up and the things standing on it. Click for it"}
+      aria-label="3D" @click=${() => this._setOption("view", this._options.view === "3d" ? "2d" : "3d")}><b>3D</b></button>`;
     // With every floor shown, how far apart they sit: one button that steps
-    // Apart -> Exploded -> Real, as the grid button does.
+    // Apart -> Exploded -> Real.
     const SPREADS = [["apart", "Apart", "a little apart, so what is under a slab shows"], ["exploded", "Exploded", "well apart"], ["real", "Real", "at their real elevations"]];
     const si = Math.max(0, SPREADS.findIndex(([v]) => v === this._options.spread));
     const [, spreadName] = SPREADS[si], [nextSpread, nextSpreadName, nextSpreadTip] = SPREADS[(si + 1) % SPREADS.length];
     const spreadBtn = deep && this._options.all_floors ? html`<button class="qa opt" title=${`Floors: ${spreadName}. Click for ${nextSpreadName}: the floors ${nextSpreadTip}`} aria-label=${`Floors: ${spreadName}`}
-      @click=${() => this._setOption("spread", nextSpread)}><ha-icon icon="mdi:arrow-expand-vertical"></ha-icon><b class="unit">${spreadName[0]}</b></button>` : nothing;
+      @click=${() => this._setOption("spread", nextSpread)}><ha-icon icon="mdi:arrow-expand-vertical"></ha-icon><span>${spreadName}</span></button>` : nothing;
     const gridPicker = uiSelect({ label: "Grid", value: this._options.grid, options: [{ value: "off", label: "No grid" }, { value: "m", label: "Metres" }, { value: "ft", label: "Feet" }], onChange: (v) => this._setOption("grid", v), style: "min-width: 120px" });
-    // The grid as one button that steps No grid -> Metres -> Feet, so it sits in
-    // the icon toolbar with everything else instead of a dropdown in the middle
-    // of it. The narrow sheet keeps the dropdown, where there is room for words.
-    const GRID = [["off", "No grid"], ["m", "Metres"], ["ft", "Feet"]];
-    const gi = Math.max(0, GRID.findIndex(([v]) => v === this._options.grid));
-    const [, gridName] = GRID[gi];
-    const [nextGrid, nextName] = GRID[(gi + 1) % GRID.length];
-    const gridBtn = html`<button class="qa opt ${this._options.grid && this._options.grid !== "off" ? "on" : ""}"
-      title=${`Grid: ${gridName}. Click for ${nextName}`} aria-label=${`Grid: ${gridName}`}
-      @click=${() => this._setOption("grid", nextGrid)}>
-      <ha-icon icon=${this._options.grid && this._options.grid !== "off" ? "mdi:grid" : "mdi:grid-off"}></ha-icon>${this._options.grid && this._options.grid !== "off" ? html`<b class="unit">${this._options.grid}</b>` : nothing}</button>`;
     // Fit, in and out, as their own small cluster in the bottom corner - out of
     // the way of the switches, and where every map puts them.
     const zoom = html`<div class="zoom ${this._history ? "lifted" : ""}" role="group" aria-label="Zoom">
@@ -1978,31 +1934,28 @@ class PitterPatterLive extends LitElement {
     </div>`;
     return html`
       <div class="stage ${this._mapOpen || pinning ? "" : "collapsed"}"><canvas class=${deep ? "hidden" : ""}></canvas>
-        ${deep ? html`<pitterpatter-stack .hass=${this.hass} .data=${this.data} .positions=${this.positions} .floor=${this.floor} .options=${this._options} .focus=${this._selected} .staleAfter=${this._staleAfter()}
+        ${deep ? html`<pitterpatter-stack .hass=${this.hass} .data=${this.data} .positions=${this.positions} .floor=${this.floor} .options=${shownOptions} .focus=${this._selected} .staleAfter=${this._staleAfter()}
                                      @thing-selected=${(e) => { this._proxy = null; this._select(e.detail); }}></pitterpatter-stack>` : nothing}
-        ${pinning ? this._renderPinWhere() : this._renderProxyCard()}
+        ${pinning ? this._renderPinWhere() : this.expert ? this._renderProxyCard() : nothing}
         <div class="overlay" role="toolbar" aria-label="Map">
-          <span class="wide-only">${deepBtn}</span>
-          <span class="sep wide-only"></span>
-          <div class="chips wide-only">${switches.filter(([k]) => MAIN_LAYERS.includes(k)).map(optBtn)}${uiMenu({ label: "More layers", icon: "mdi:layers-outline",
-            items: switches.filter(([k]) => !MAIN_LAYERS.includes(k) && layerShown(k)).map(([k, label, tip]) => ({ label, title: tip, icon: this._options[k] ? "mdi:checkbox-marked-outline" : "mdi:checkbox-blank-outline", onClick: () => this._setOption(k, !this._options[k]) })) })}</div>
-          ${deep ? spreadBtn : html`<span class="sep wide-only"></span><span class="wide-only">${gridBtn}</span>`}
-          <button class="iconbtn narrow-only" title="Map options" aria-label="Map options" @click=${() => { this._optionsOpen = !this._optionsOpen; }}><ha-icon icon="mdi:tune-variant"></ha-icon></button>
+          ${deepBtn}
+          <button class="qa opt" title="Map look: what the map shows" aria-label="Map look" aria-haspopup="dialog" aria-expanded=${this._optionsOpen}
+            @click=${() => { this._optionsOpen = !this._optionsOpen; }}><ha-icon icon="mdi:tune-variant"></ha-icon></button>
           <button class="iconbtn narrow-only" title="Hide the map" aria-label="Hide the map" @click=${() => { this._mapOpen = false; }}><ha-icon icon="mdi:map-minus"></ha-icon></button>
         </div>
         ${deep ? nothing : zoom}
         ${pinning || deep ? nothing : this._renderOverlays()}
         ${pinning || deep ? nothing : html`<div class="mapcorner ${this._history ? "lifted" : ""} ${sel ? "besidecard" : ""}">
-          ${(sel && this._options.links !== false && sel.radii?.length && sel.floor === this.floor) || this._options.all_links ? signalLegend(isImperial(this.hass), this._slot("layers").some((l) => l.id === "wifi_link")) : nothing}
-          ${renderScaleBar(this._floorObj()?.scale, this._map?.view?.k, isImperial(this.hass),
-            this._isAdmin() ? () => this._goto("edit") : null, "No scale on this floor. Set it in Edit with the Scale tool")}
+          ${(sel && shownOptions.links !== false && sel.radii?.length && sel.floor === this.floor) || shownOptions.all_links ? signalLegend(isImperial(this.hass), this._slot("layers").some((l) => l.id === "wifi_link")) : nothing}
+          ${this.expert || (this._isAdmin() && !(this._floorObj()?.scale > 0)) ? renderScaleBar(this._floorObj()?.scale, this._map?.view?.k, isImperial(this.hass),
+            this._isAdmin() ? () => this._goto("edit") : null, "No scale on this floor. Set it in Edit with the Scale tool") : nothing}
         </div>`}
         ${this._optionsOpen ? html`
           <div class="opts-backdrop" @click=${() => { this._optionsOpen = false; }}></div>
-          <div class="opts-sheet">
-            <h3>Map options</h3>
-            <div class="chips optgrid">${deepBtn}${switches.filter(([k]) => MAIN_LAYERS.includes(k) || layerShown(k)).map(optBtn)}${spreadBtn}</div>
-            ${deep ? nothing : gridPicker}
+          <div class="opts-sheet" role="dialog" aria-label="Map look">
+            <h3>Map look</h3>
+            <div class="chips optgrid">${switches.map(optBtn)}${spreadBtn}</div>
+            ${deep || !this.expert ? nothing : gridPicker}
             ${uiButton({ label: "Done", kind: "primary", onClick: () => { this._optionsOpen = false; } })}
           </div>` : nothing}
         ${h ? html`
@@ -2037,29 +1990,18 @@ class PitterPatterLive extends LitElement {
                  @keydown=${(e) => this._gripKey(e)} @dblclick=${() => this._setDetailHeight(null)}><span></span></div>
             <h4>${this._label(sel.ent)}<span class="grow"></span>
               <span class="iconbar">
-                ${/* Three states in the first slot. Away: nothing is here to
-                      correct and it may never be, so Forget. Quiet (not heard
-                      for a while, but not gone): there is nothing recent to
-                      re-solve, so the slot shows why, greyed. Live: "here". */ ""}
-                ${!this._isAdmin() ? nothing : own
-                  ? uiIconButton({ icon: own.words.icon, active: this._marking, title: this._marking ? own.words.marking : own.words.title, onClick: () => { this._marking = !this._marking; } })
-                  : this._state(sel).away
-                  ? uiIconButton({ icon: "mdi:delete-outline", title: `Forget ${this._label(sel.ent)}: remove ${this._pn(sel.ent).poss} last sighting, history and - if nothing tracks ${this._pn(sel.ent).obj} any more - settings`, onClick: () => this._forget(sel.ent) })
-                  : this._state(sel).ghost
-                    ? uiIconButton({ icon: "mdi:timer-sand", disabled: true, title: `Not heard for ${fmtAge(this._state(sel).age)}: nothing recent to correct. "${this._label(sel.ent)} is actually here…" comes back once ${this._pn(sel.ent).subj} ${this._pn(sel.ent).is} heard again`, onClick: () => {} })
-                    : uiIconButton({ icon: "mdi:map-marker-check", active: this._marking, title: this._marking ? `Marking where ${this._label(sel.ent)} really is - tap the plan` : `${this._label(sel.ent)} is actually here… Tell PitterPatter where ${this._pn(sel.ent).subj} really ${this._pn(sel.ent).is}; the last few minutes are re-solved under every setting to show which fits best`, onClick: () => { this._marking = !this._marking; } })}
                 ${this._isAdmin() ? uiIconButton({ icon: "mdi:pencil-outline", title: `Edit ${this._label(sel.ent)}: name, class, icon, owner`, onClick: () => this._goto({ mode: "things", thing: sel.ent }) }) : nothing}
-                ${this._isAdmin() ? uiIconButton({ icon: "mdi:history", title: `Scrub history: replay where ${this._label(sel.ent)} has been on the plan`, disabled: h?.ent === sel.ent, onClick: () => this._loadHistory(sel.ent) }) : nothing}
                 <button class="iconbtn" title="Close" aria-label="Close" @click=${() => this._select(null)}><ha-icon icon="mdi:close"></ha-icon></button>
               </span></h4>
+            ${this._renderQuick(sel)}
             <dl>
               <dt>Room</dt><dd>${sel.zone} ${sel.zone_locked ? html`<ha-icon icon="mdi:lock" title="stationary lock: still for a while, so the room holds"></ha-icon>` : nothing}${sel.shut_in ? html`<ha-icon icon="mdi:door-closed-lock" title=${`shut in: the door closed with ${this._label(sel.ent)} inside, so the room and floor hold until it opens`}></ha-icon>` : nothing}
-                ${this._isAdmin() && !own ? uiIconButton({ icon: "mdi:lock-open-variant-outline", title: `Release ${this._label(sel.ent)}: let go of the room and floor ${this._pn(sel.ent).subj} ${this._pn(sel.ent).is} held in (a room lock, or a door PitterPatter never saw open), so the next update places ${this._pn(sel.ent).obj} afresh`, onClick: () => this._release(sel.ent) }) : nothing}</dd>
+                ${this.expert && this._isAdmin() && !own ? uiIconButton({ icon: "mdi:lock-open-variant-outline", title: `Release ${this._label(sel.ent)}: let go of the room and floor ${this._pn(sel.ent).subj} ${this._pn(sel.ent).is} held in (a room lock, or a door PitterPatter never saw open), so the next update places ${this._pn(sel.ent).obj} afresh`, onClick: () => this._release(sel.ent) }) : nothing}</dd>
               <dt>Spot</dt><dd>${sel.sub_zone && sel.sub_zone !== "unknown" ? sel.sub_zone : "—"}</dd>
-              <dt>Floor</dt><dd>${sel.floor}${this._models?.ent === sel.ent && !this._state(sel).ghost && fittedBy(this._models) ? html`<br><span class="muted small">${fittedBy(this._models)}</span>` : nothing}</dd>
-              ${this._models?.ent === sel.ent && !this._state(sel).ghost ? otherModels(this._models.said, this._models.model).map((m) => html`<dt>${m.label}</dt><dd class=${m.differs ? "warn" : ""} title=${m.differs ? "Not where PitterPatter shows it" : ""}>${m.text}${this._models.at?.[m.model] && this._models.at[m.model].floor !== this.floor ? html`<br><span class="muted small">its mark is on that floor's map</span>` : nothing}</dd>`) : nothing}
+              <dt>Floor</dt><dd>${sel.floor}${this.expert && this._models?.ent === sel.ent && !this._state(sel).ghost && fittedBy(this._models) ? html`<br><span class="muted small">${fittedBy(this._models)}</span>` : nothing}</dd>
+              ${this.expert && this._models?.ent === sel.ent && !this._state(sel).ghost ? otherModels(this._models.said, this._models.model).map((m) => html`<dt>${m.label}</dt><dd class=${m.differs ? "warn" : ""} title=${m.differs ? "Not where PitterPatter shows it" : ""}>${m.text}${this._models.at?.[m.model] && this._models.at[m.model].floor !== this.floor ? html`<br><span class="muted small">its mark is on that floor's map</span>` : nothing}</dd>`) : nothing}
               ${this._liveDetails(sel)}
-              ${own ? nothing : html`<dt>Proxies</dt><dd>${sel.radii?.length ?? 0} in the solve${sel.anchor ? html`<br><span class="pill ok" title=${`one proxy reads ${this._label(sel.ent)} within arm's reach and no other comes close: placed on that proxy`}>anchored to ${proxyName(this.data, sel.anchor)}</span>` : nothing}${sel.radar ? html`<br><span class="pill ok" title=${`an mmWave sensor sees someone where Bluetooth puts ${this._label(sel.ent)}: placed on the radar's target, to a few tens of centimetres`}>placed by ${sel.radar}</span>` : nothing}</dd>`}
+              ${own || !this.expert ? nothing : html`<dt>Proxies</dt><dd>${sel.radii?.length ?? 0} in the solve${sel.anchor ? html`<br><span class="pill ok" title=${`one proxy reads ${this._label(sel.ent)} within arm's reach and no other comes close: placed on that proxy`}>anchored to ${proxyName(this.data, sel.anchor)}</span>` : nothing}${sel.radar ? html`<br><span class="pill ok" title=${`an mmWave sensor sees someone where Bluetooth puts ${this._label(sel.ent)}: placed on the radar's target, to a few tens of centimetres`}>placed by ${sel.radar}</span>` : nothing}</dd>`}
               ${this._renderHere(sel)}
               ${this._renderWorn(sel.ent)}
               ${this._battery(sel.ent) === null ? nothing : html`<dt>Battery</dt><dd class="battery ${this._batteryTone(sel.ent)}">${this._batteryIcon(sel.ent)}${Math.round(this._battery(sel.ent))}%</dd>`}
@@ -2078,17 +2020,14 @@ class PitterPatterLive extends LitElement {
                 <dt>Speed</dt><dd>${fmtSpeed(sel.speed, this.hass)}</dd>
               </dl>
             </details>`}
-            ${this._renderHeat(sel)}
             ${own || !this.expert || !this._isAdmin() ? nothing : this._renderBlend(sel)}
             ${own ? nothing : this._renderTruth(sel)}
-            ${own ? nothing : this._renderLinks(sel.ent)}
+            ${own || !this.expert ? nothing : this._renderLinks(sel.ent)}
           </div>` : nothing}
         ${this._isAdmin() && !this._pin && !sel ? html`
-          <button class="pinfab narrow-only" title="Quick pin: say where a thing really is" aria-label="Pin where a thing really is" @click=${() => this._startPin()}>
-            <ha-icon icon="mdi:map-marker-check"></ha-icon></button>
-          <button class="pinfab addfab narrow-only" title="Add a thing" aria-label="Add a thing" @click=${() => this._goto({ mode: "things", add: true })}>
+          <button class="addfab narrow-only" title="Add a thing" aria-label="Add a thing" @click=${() => this._goto({ mode: "things", add: true })}>
             <ha-icon icon="mdi:plus"></ha-icon></button>` : nothing}
-        ${this._pin?.step === "who" ? this._renderPinWho() : this._pin?.step === "done" ? this._renderPinDone() : nothing}
+        ${this._pin?.step === "done" ? this._renderPinDone() : nothing}
     `;
   }
 
@@ -2127,7 +2066,7 @@ class PitterPatterLive extends LitElement {
   }
 
   /** The add-on slot's registrations this user gets (pitterpatter-addons.js). */
-  _slot(kind) { return slot(kind).filter((r) => !r.admin || this._isAdmin()); }
+  _slot(kind) { return slot(kind).filter((r) => (!r.admin || this._isAdmin()) && (!r.expert || this.expert)); }
 
   /** A row as a copy a slot cannot change. */
   _frozen(row) { return Object.freeze(structuredClone(row)); }
@@ -2253,6 +2192,8 @@ class PitterPatterLive extends LitElement {
     const rows = (t?.rows || []).filter((r) => !r.cross).slice(0, 6);
     // The cross-floor fit is a comparison only: nothing places a thing that way.
     const cross = (t?.rows || []).find((r) => r.cross);
+    if (!this.expert) return !t ? nothing : html`<div class="truth"><div class="row"><span class="muted small">Recorded, thank you.</span>
+      ${uiButton({ label: "Undo", kind: "text", onClick: () => this._deleteMark(t.mark.id) })}${uiButton({ label: "Close", kind: "text", onClick: () => { this._truth = null; } })}</div></div>`;
     return html`<div class="truth">
       ${this._marking ? nothing
         : html`<div class="row">
@@ -2318,16 +2259,10 @@ class PitterPatterLive extends LitElement {
        active ones filled. The names are in each button's tooltip and aria
        label; the narrow sheet below keeps its labelled buttons. */
     .overlay { position: absolute; left: 10px; top: 10px; display: flex; flex-wrap: wrap; gap: 2px; padding: 4px; border-radius: 12px; background: var(--card-background-color); box-shadow: var(--ha-card-box-shadow, 0 2px 6px rgba(0,0,0,0.25)); font-size: 12px; align-items: center; max-width: calc(100% - 20px); z-index: 2; }
-    .overlay .chips { display: flex; flex-wrap: wrap; gap: 2px; }
     .overlay .qa.opt { flex-direction: row; min-width: 0; width: 34px; height: 34px; padding: 0; gap: 0; justify-content: center; border: 0; border-radius: 8px; background: transparent; position: relative; }
     .overlay .qa.opt > span { display: none; }
-    .overlay details.menu > summary { width: 34px; height: 34px; color: var(--primary-text-color); }
-    .overlay details.menu .menu-items { left: 0; right: auto; }
-    .overlay:has(details.menu[open]) { z-index: 4; }   /* above the proxy card, which the open menu would otherwise slip under */
     .overlay .qa.opt:hover { background: var(--secondary-background-color, rgba(0,0,0,0.06)); filter: none; }
     .overlay .qa.opt.on { background: var(--primary-color, #03a9f4); color: var(--text-primary-color, #fff); }
-    .overlay .qa.opt .unit { position: absolute; right: 2px; bottom: 1px; font-size: 8px; line-height: 1; }
-    .overlay .sep { width: 1px; align-self: stretch; margin: 4px 3px; background: var(--divider-color, rgba(0,0,0,0.12)); }
     /* Clear of the Things list, which floats over the map's right edge on a
        wide screen (as the scrubber is): at right: 10px the zoom buttons sat
        under it, out of reach. The narrow layout puts them back. */
@@ -2344,7 +2279,6 @@ class PitterPatterLive extends LitElement {
     .zoom button:disabled { opacity: 0.35; cursor: default; background: transparent; }
     .zoom button:focus-visible, .overlay .qa.opt:focus-visible { outline: 2px solid var(--primary-color, #03a9f4); outline-offset: 1px; }
     .zoom ha-icon { --mdc-icon-size: 20px; }
-    .overlay ha-formfield { --mdc-typography-body2-font-size: 12px; }
     .chipwrap { display: inline-flex; }
     .chipwrap > ha-formfield, .chipwrap > label.inline { border: 1px solid var(--divider-color); border-radius: 999px; padding: 0 12px 0 2px; }
     .chipwrap > label.inline { padding: 4px 12px 4px 8px; }
@@ -2434,7 +2368,6 @@ class PitterPatterLive extends LitElement {
     .truth { margin-top: 6px; }
     .heat { align-items: center; gap: 8px; flex-wrap: wrap; }
     .roomicon { --mdc-icon-size: 16px; flex: none; color: var(--secondary-text-color); }
-    .list li .quickin { grid-column: 1 / -1; cursor: default; padding-top: 6px; }
     .list li.group { display: flex; align-items: center; gap: 6px; padding: 8px 4px 4px; margin-top: 4px; border-top: 1px solid var(--divider-color, #e0e0e0); border-radius: 0; font-weight: 500; }
     .list li.group:first-child { border-top: none; margin-top: 0; }
     .list li.group .chev { --mdc-icon-size: 18px; color: var(--secondary-text-color); }
@@ -2468,8 +2401,8 @@ class PitterPatterLive extends LitElement {
     .proxycard dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 0; font-size: 13px; }
     .proxycard dt { color: var(--secondary-text-color); }
     .proxycard dd { margin: 0; font-variant-numeric: tabular-nums; }
-    .quick { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; margin: 2px 0 4px; }
-    .quick .qa { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 6px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border: 1px solid var(--divider-color, #ddd); border-radius: 10px; background: var(--ha-card-background, var(--card-background-color, #fff)); color: var(--primary-text-color); font: inherit; font-size: 11px; cursor: pointer; }
+    .quick { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; margin: 2px 0 8px; }
+    .quick .qa { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 6px 2px; border: 1px solid var(--divider-color, #ddd); border-radius: 10px; background: var(--ha-card-background, var(--card-background-color, #fff)); color: var(--primary-text-color); font: inherit; font-size: 11px; cursor: pointer; }
     .quick .qa:hover { filter: brightness(0.97); }
     .quick .qa ha-icon { --mdc-icon-size: 22px; }
     .quick .qa.on, .qa.opt.on { background: var(--primary-color, #03a9f4); border-color: var(--primary-color, #03a9f4); color: var(--text-primary-color, #fff); }
@@ -2492,34 +2425,17 @@ class PitterPatterLive extends LitElement {
     }
     .opts-sheet .chipwrap { justify-content: space-between; }
     .opts-sheet .chipwrap > ha-formfield, .opts-sheet .chipwrap > label.inline { width: 100%; justify-content: space-between; }
-    /* Small buttons a phone user reaches for right away: jump straight to
-       the page that does the thing, instead of hunting through the mode
-       tabs. Calibration and adding a thing are admin actions - offered
-       only when this user could reach those pages at all. */
-    /* Quick pin (phones; see _startPin). The list and done steps are sheets
-       over the whole screen; the map step is the stage itself gone
-       full-screen, with the chips, the ring and one button laid over it. */
-    .pinfab { position: absolute; right: 16px; bottom: 66px; z-index: 6; height: 52px; width: 52px; padding: 0; justify-content: center; border: 0; border-radius: 999px; background: var(--primary-color, #03a9f4); color: var(--text-primary-color, #fff); font: inherit; font-weight: 600; font-size: 15px; align-items: center; gap: 6px; box-shadow: 0 6px 20px rgba(0,0,0,0.35); cursor: pointer; }
-    .pinfab ha-icon { --mdc-icon-size: 22px; }
-    .pinfab.addfab { bottom: 12px; height: 44px; width: 44px; right: 20px; background: var(--card-background-color); color: var(--primary-color, #03a9f4); border: 1px solid var(--divider-color); }
+    /* "That's wrong" on a phone (see _startPin). The done step is a sheet over
+       the whole screen; the map step is the stage itself gone full-screen,
+       with the chips, the ring and one button laid over it. */
+    .addfab { position: absolute; right: 16px; bottom: 16px; z-index: 6; height: 52px; width: 52px; padding: 0; align-items: center; justify-content: center; border: 0; border-radius: 999px; background: var(--primary-color, #03a9f4); color: var(--text-primary-color, #fff); box-shadow: 0 6px 20px rgba(0,0,0,0.35); cursor: pointer; }
     .pinsheet { position: fixed; inset: 0; z-index: 8; display: flex; flex-direction: column; background: var(--primary-background-color, #fafafa); color: var(--primary-text-color); }
     .pinhead { display: flex; align-items: center; gap: 12px; padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 8px; }
     .pinhead h3, .pinbar h3 { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.2; text-transform: none; letter-spacing: 0; color: var(--primary-text-color); }
     .iconbtn.round { width: 40px; height: 40px; background: var(--secondary-background-color, rgba(0,0,0,0.06)); color: var(--primary-text-color); display: inline-flex; align-items: center; justify-content: center; flex: none; }
     .pincheck { width: 40px; height: 40px; border-radius: 50%; background: var(--success-color, #43a047); color: #fff; display: inline-flex; align-items: center; justify-content: center; flex: none; }
     .pinbody { flex: 1 1 auto; min-height: 0; overflow: auto; -webkit-overflow-scrolling: touch; }
-    .pinsection { padding: 14px 16px 4px; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--secondary-text-color); }
-    .pinsection.accent { color: var(--warning-color, #c77800); }
     .pinbody ul.plain { margin: 0; padding: 0; }
-    .pinrow { width: 100%; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; min-height: 60px; padding: 8px 16px; border: 0; border-bottom: 1px solid var(--divider-color, #e0e0e0); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-    .pinrow.big { min-height: 68px; background: var(--card-background-color); }
-    .pinrow.ghost { opacity: 0.55; }
-    .pinrow:active { background: var(--secondary-background-color, rgba(0,0,0,0.06)); }
-    .pinrow .avatar { grid-row: auto; }
-    .pinrow .pintext { display: flex; flex-direction: column; min-width: 0; }
-    .pinrow .pintext .name { font-weight: 500; font-size: 16px; }
-    .pinrow .pintext > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .pinrow ha-icon { color: var(--secondary-text-color); }
     .pinbody .pad { padding: 0 16px; }
     .pintable { width: calc(100% - 32px); margin: 0 16px; border-collapse: collapse; }
     .pintable th, .pintable td { padding: 8px 6px; border-bottom: 1px solid var(--divider-color, #e0e0e0); font-variant-numeric: tabular-nums; }
@@ -2585,7 +2501,7 @@ class PitterPatterLive extends LitElement {
       /* Room to scroll the last rows clear of the Pin button. */
       .side .list:last-of-type { padding-bottom: 124px; }
       .side pitterpatter-occupancy { display: block; padding-bottom: 124px; }   /* room for the two round buttons */
-      .wide-only, .addrow.wide-only, .overlay .chips.wide-only { display: none; }
+      .wide-only, .addrow.wide-only { display: none; }
       .narrow-only { display: flex; }
     }
   `];

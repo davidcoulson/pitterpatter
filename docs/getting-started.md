@@ -114,13 +114,13 @@ in the wrong room:
   **Calibration** page. On it, turn **Auto calibration** on and
   leave it for an hour. The proxies range each other at known distances
   and each gets a correction for how loudly it hears.
-- **Pin the truth.** Select the thing, **It's actually here…**, click
+- **Pin the truth.** Select the thing, **That's wrong** and tap
   where it really is. On a phone, tap the spot's name to zoom to it first,
-  or pinch. PitterPatter re-solves the last few minutes under every setting and
-  offers the ones that would have put it there, and the pin becomes a
+  or pinch. With **Expert** on, PitterPatter re-solves the last few minutes under every
+  setting and offers the ones that would have put it there. The pin becomes a
   reference for placing that thing there again
   ([Location pins](live.md#location-pins)).
-- **See where it has been.** **Activity** colours the plan by where
+- **See where it has been.** **Where has … been?** colours the plan by where
   the selected thing spent the last hours - a quick check that the
   couch it sat on all evening is where the colour is. History keeps 6 hours
   unless **History kept (hours)** on Tuning says otherwise.

@@ -241,7 +241,7 @@ you press **Refresh**.
 
 ### Location pins
 
-A location pin ("It's actually here…" on the Live page) is the best help a
+A location pin ("That's wrong" on the Live page) is the best help a
 place can get: fixes within about 2 m of a pin land much closer. A pin in the
 wrong place does the opposite and pulls everything near it the wrong way.
 **Check pins** looks for both. (A pin only guides a thing whose position uses
