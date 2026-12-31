@@ -24,6 +24,7 @@ import { LitElement, html, css, nothing } from "./lit.js";
 import { distanceColour, PitterPatterMap, thingColor, thingHue, staleness, shortAge, heatCells, pointInPolygon, polygonCentroid } from "./pitterpatter-map.js";
 import * as map from "./pitterpatter-map.js";   // whole, for the add-ons' tabs
 import { sharedStyles, widgetStyles, fmtAge, fmtNum, toast, confirmAsync, ensureHaComponents, uiSelect, uiSwitch, uiButton, callWS, sortFloors, thingName, proxyName, fmtLen, fmtSpeed, classIcon, pronounsFor, uiIconButton, uiSegmented, savedExpert, isImperial, mapOverlayStyles, renderScaleBar, signalLegend, mapUrlFor, retryWait, loadLayout, subscribePositions } from "./pitterpatter-ui.js";
+import { markShapes, MARK_VIEWBOX } from "./pitterpatter-icons.js";
 import { personGroups, petBattery, PET_CLASSES } from "./pitterpatter-groups.js";
 import { batteryLevel, BATTERY_LOW, BATTERY_CRITICAL } from "./pitterpatter-live-battery.js";
 import { spotInRoom, askStrimmer } from "./pitterpatter-occupancy-data.js";
@@ -474,7 +475,7 @@ class PitterPatterPanel extends LitElement {
     return html`
       <div class="topbar">
         <ha-menu-button .hass=${this.hass} .narrow=${this.narrow}></ha-menu-button>
-        ${home ? html`<span class="brand"><ha-icon icon="mdi:compass-rose"></ha-icon><span class="brand-name">PitterPatter</span></span>`
+        ${home ? html`<span class="brand"><svg class="mark" viewBox=${MARK_VIEWBOX} aria-hidden="true">${lit.unsafeSVG(markShapes("currentColor"))}</svg><span class="brand-name">PitterPatter</span></span>`
           : html`<button class="headbtn" title="Back" aria-label="Back" @click=${() => this._back()}><ha-icon icon="mdi:arrow-left"></ha-icon></button>
             <h1 class="title">${this._modes().find(([id]) => id === mode)?.[1]}</h1>`}
         <div class="spacer"></div>
@@ -705,7 +706,7 @@ class PitterPatterPanel extends LitElement {
     :host { display: flex; flex-direction: column; height: 100vh; height: 100dvh; background: var(--primary-background-color); color: var(--primary-text-color); }
     .topbar { display: flex; align-items: center; gap: 10px; padding: 0 12px; height: 56px; background: var(--app-header-background-color, var(--primary-color)); color: var(--app-header-text-color, #fff); flex: none; }
     .brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
-    .brand ha-icon { --mdc-icon-size: 26px; flex: none; }
+    .brand .mark { width: 28px; height: 28px; flex: none; }
     .brand-name { font-weight: 600; font-size: 18px; }
     .title { margin: 0; font-size: 18px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
     .headbtn { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; }

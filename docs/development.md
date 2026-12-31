@@ -105,7 +105,8 @@ pytest tests
 - A new tuning setting needs its range in `TUNING_SPEC` (`__init__.py`), its row
   in `tuning_page.py` (group, label and help) and its line in `docs/tuning.md`.
   An add-on's setting has both in the `TUNING` it registers instead.
-- `tools/brand/` builds the logo from the same compass rose the sidebar uses.
+- `tools/brand/brand.mjs` makes every brand image, the add-ons' too, from the shapes in
+  `frontend/pitterpatter-icons.js`, which the header and the sidebar icon use.
 - The panel is plain Lit modules under `custom_components/pitterpatter/frontend/`
   with no build step. The backend registers the panel module with the
   manifest version in its URL, so a Live or Rooms list loaded before an

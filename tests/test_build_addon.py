@@ -902,3 +902,14 @@ def test_only_the_add_ons_own_repository_is_written(publisher):
                               capture_output=True, text=True)
         refused(publisher, done, "not a checkout of davidcoulson/pitterpatter-pets-toybox")
     assert publisher.git("status", "--porcelain", cwd=publisher.pitterpatter) == ""
+
+
+def test_the_brand_images_are_the_sizes_home_assistant_wants():
+    for path in (REPO / "custom_components/pitterpatter/brand").glob("*.png"):
+        head = path.read_bytes()[16:24]
+        width, height = int.from_bytes(head[:4], "big"), int.from_bytes(head[4:], "big")
+        x = 2 if "@2x" in path.name else 1
+        if "icon" in path.name:
+            assert width == height == 256 * x, path.name
+        else:
+            assert 128 * x <= min(width, height) <= 256 * x, path.name
