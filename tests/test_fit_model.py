@@ -1,5 +1,6 @@
 """A thing whose published fit is the 3D model's (thing_fit_models), and its shadow, which is then the standard one."""
 import asyncio
+import copy
 import math
 
 import pytest
@@ -31,6 +32,7 @@ def _live(running, layout=ON, answer="ask", step=10.0, fp=None, **scores):
     """One cycle of "x" as update_trilateration_and_zone runs it. -> (its case, the fix published)."""
     runner, state, clock = running  # noqa: F811
     clock["t"] += step
+    runner.switch(state, layout, "x")
     incumbent = state.last_floor.get("x")
     question = runner.question(state, layout, "x", incumbent, None)
     if answer == "ask":
@@ -43,7 +45,9 @@ def _live(running, layout=ON, answer="ask", step=10.0, fp=None, **scores):
     (floor,) = sextant._run_steps(sextant.FLOOR_STEPS, case)
     fix = runner.spot(case, floor) or solved[floor]["fix"]
     runner.elect(case, answer)
-    sextant._kalman_position_update(state, "x", floor, fix, 100.0, None)
+    at, polys = sextant.Point(*map(float, sextant._kalman_position_update(state, "x", floor, fix, 100.0, None))), solved[floor]["zone_polys"]
+    sextant._room_this_cycle(state, hass, layout, "x", floor, sextant.find_zone_for_point(hass, data, "x", floor, at), at, state.kf_position_state["x"],
+                             polys, 100.0, clock["t"], None, [], challenge=None, new_floor=False)
     runner.place(case, data, {})
     return case, fix
 
@@ -102,21 +106,131 @@ def test_why_there_is_no_3d_fit(running, why):
     assert (fix, case.model, case.why) == ((100.0, 100.0), None, why)
 
 
+HALL = {**UP, "F": (0.1, 7.0, 1.0, "Hall"), "Up": (0.3, 1.0, 1.0, "Office")}   # the model has it in the Hall, where the standard fit says Kitchen
+STANDARD = {**ON, "thing_fit_models": {}}
+BAGS = {"thing_classes": {"x": "backpack"}, "tuning": {"shadow_model": "3d", "shadow_classes": ["backpack"]}}   # put down, and parked
+
+
+def _held(state):
+    """What the election of ``x`` stands on: its floor, and all that is kept of its position and room."""
+    return {table: copy.deepcopy(getattr(state, table).get("x")) for table in shadow.HANDED}
+
+
+def _apart_in_rooms(running, layout, cycles=30, **kw):
+    """Both models sure of the floor, and of another room on it, until each has locked its own."""
+    for _ in range(cycles):
+        _live(running, layout=layout, answer=HALL, F=0.9, **kw)
+
+
 @pytest.mark.parametrize("to_3d", [True, False])
-def test_switching_keeps_the_live_state_and_starts_the_shadow_from_it(running, to_3d):
-    before, after = (({**ON, "thing_fit_models": {}}), ON)[::1 if to_3d else -1]
+def test_each_model_keeps_its_own_answer_when_the_fit_model_is_switched(running, to_3d):
+    """The room it had elected and locked, its parking clocks and its filter: the published side takes them over, and the shadow the other's."""
+    before, after = (STANDARD, ON) if to_3d else (ON, STANDARD)
+    before, after = {**before, **BAGS}, {**after, **BAGS}
+    _apart_in_rooms(running, before)
+    runner, state, _clock = running
+    live, beside = _held(state), _held(runner.beside)
+    published, other = ("Kitchen", "Hall") if to_3d else ("Hall", "Kitchen")
+    assert (live["zone_state"]["zone"], live["zone_state"]["locked"]) == (published, True)
+    assert (beside["zone_state"]["zone"], beside["zone_state"]["locked"]) == (other, True)
+    runner.switch(state, after, "x")
+    assert str(_held(state)) == str(beside) and str(_held(runner.beside)) == str(live)
+    assert state.shadow["x"].leads is to_3d and state.shadow["x"].room == published
+    for _ in range(3):
+        case, _fix = _live(running, layout=after, answer=HALL, F=0.9)
+        assert (state.zone_state["x"]["zone"], state.shadow["x"].room) == (other, published)
+    assert case.model == ("3d" if to_3d else None)
+
+
+@pytest.mark.parametrize("to_3d", [True, False])
+def test_the_floor_goes_with_the_model_too(running, to_3d):
+    before, after = (STANDARD, ON) if to_3d else (ON, STANDARD)
     _until_settled(running, layout=before)
     runner, state, _clock = running
-    kept, odds, since, own = state.kf_position_state["x"], dict(state.floor_probability["x"]), state.floor_since["x"], state.shadow["x"]
-    at, floor = tuple(map(float, kept["x"][:2])), state.last_floor["x"]
-    question = runner.question(state, after, "x", floor, None)
-    new = state.shadow["x"]
-    assert question and new is not own and new.leads is to_3d
-    assert (new.floor, new.floor_probability["x"], new.since) == (floor, odds, since)
-    assert tuple(map(float, runner.beside.kf_position_state["x"]["x"][:2])) == at
-    assert state.kf_position_state["x"] is kept and state.last_floor["x"] == floor
-    runner.question(state, after, "x", floor, None)
-    assert state.shadow["x"] is new, "made again once"
+    own = state.shadow["x"]
+    had = (state.last_floor["x"], state.floor_since["x"], dict(state.floor_probability["x"]))
+    other = (own.floor, own.since, dict(own.floor_probability["x"]))
+    assert {had[0], other[0]} == {"F", "Up"}
+    case, _fix = _live(running, layout=after, F=0.5, Up=0.48)
+    assert (case.floor, case.came_from) == (other[0], other[0]), "no arrival from another floor"
+    assert state.floor_since["x"] == other[1] and case.probs == pytest.approx(other[2], abs=0.05)
+    assert (own.floor, own.since) == had[:2] and own.floor_probability["x"] == pytest.approx(had[2], abs=0.05)
+    assert state.shadow["x"] is own
+
+
+@pytest.mark.parametrize("to_3d", [True, False])
+def test_without_a_shadow_the_lock_of_the_model_before_does_not_hold_the_new_one(running, to_3d):
+    """Its room is where the other model had it, but a parked thing's lock would keep it there for good."""
+    before, after = {**STANDARD, **BAGS}, {**ON, **BAGS}
+    no_bags = {**BAGS, "tuning": {**BAGS["tuning"], "shadow_classes": ["cat"]}}
+    if to_3d:
+        before = {**before, **no_bags}
+    else:
+        before, after = after, {**before, **no_bags}
+    _apart_in_rooms(running, before)
+    runner, state, _clock = running
+    if not to_3d:
+        state.shadow.pop("x")
+    st = state.zone_state["x"]
+    assert st["locked"] and st["park"] and st["zone"] == ("Kitchen" if to_3d else "Hall")
+    _live(running, layout=after, answer=HALL, F=0.9)
+    assert not state.zone_state["x"]["locked"]
+    if to_3d:
+        assert runner.beside.zone_state["x"]["locked"], "the standard model's own, in the shadow now"
+    _apart_in_rooms(running, after, cycles=6)
+    assert state.zone_state["x"]["zone"] == ("Hall" if to_3d else "Kitchen")
+
+
+def test_a_lock_the_shadow_was_only_lent_does_not_hold_it_once_it_is_published(running):
+    """A shadow starts with the live lock. Published a minute later that is still the other model's word, not its own."""
+    before, after = {**STANDARD, **BAGS}, {**ON, **BAGS}
+    _apart_in_rooms(running, {**before, "tuning": {**BAGS["tuning"], "shadow_classes": ["cat"]}})
+    _apart_in_rooms(running, before, cycles=2)
+    runner, state, _clock = running
+    assert runner.beside.zone_state["x"]["locked"] and runner.beside.zone_state["x"]["zone"] == "Kitchen"
+    _live(running, layout=after, answer=HALL, F=0.9)
+    assert not state.zone_state["x"]["locked"] and runner.beside.zone_state["x"]["locked"]
+
+
+def test_nothing_changes_hands_while_the_setting_does_not_or_after_a_restart(running):
+    layout = {**ON, **BAGS}
+    _apart_in_rooms(running, layout)
+    runner, state, _clock = running
+    kept, own = state.zone_state["x"], state.shadow["x"]
+    runner.switch(state, layout, "x")
+    assert state.zone_state["x"] is kept and state.shadow["x"] is own
+    fresh = shadow.Shadow()
+    fresh.model, fresh.frames = runner.model, runner.frames
+    state.shadow.clear()
+    fresh.switch(state, layout, "x")
+    assert state.zone_state["x"] is kept and kept["locked"]
+
+
+def test_the_standard_state_stays_published_until_there_is_a_model_to_publish(running):
+    before, after = {**STANDARD, **BAGS}, {**ON, **BAGS}
+    _apart_in_rooms(running, before)
+    runner, state, _clock = running
+    model, runner.model = runner.model, None
+    assert _live(running, layout=after, answer=None, F=0.9)[0].why == "building"
+    assert (state.zone_state["x"]["zone"], state.zone_state["x"]["locked"]) == ("Kitchen", True)
+    runner.model = model
+    _live(running, layout=after, answer=HALL, F=0.9)
+    assert (state.zone_state["x"]["zone"], runner.beside.zone_state["x"]["zone"]) == ("Hall", "Kitchen")
+
+
+def test_taken_off_the_shadows_classes_a_thing_on_3d_gets_the_standard_state_back(running):
+    layout = {**ON, **BAGS}
+    _apart_in_rooms(running, layout)
+    _runner, state, _clock = running
+    case, _fix = _live(running, layout={**layout, "tuning": {**BAGS["tuning"], "shadow_classes": ["cat"]}}, answer=None, F=0.9)
+    assert case.why == "class" and (state.zone_state["x"]["zone"], state.zone_state["x"]["locked"]) == ("Kitchen", True)
+
+
+def test_what_goes_wrong_at_a_switch_costs_the_thing_no_position(running, monkeypatch):
+    _until_settled(running, layout=STANDARD)
+    monkeypatch.setattr(shadow, "_exchange", lambda *_a: 1 / 0)
+    case, fix = _live(running, F=0.5, Up=0.48)
+    assert fix == (100.0, 100.0) and case.why == "error" and "x" in running[0].quiet
 
 
 def test_the_standard_solve_starts_from_where_the_standard_model_had_it(running):
