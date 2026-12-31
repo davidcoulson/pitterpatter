@@ -131,7 +131,7 @@ class PitterPatterPanel extends LitElement {
       try {
         const m = localStorage.getItem("pitterpatter.mode") || "live";
         // The Occupancy page is now the list grouped by room.
-        if (m === "occupancy") localStorage.setItem("pitterpatter.live.group", "rooms");
+        if (m === "occupancy") { localStorage.setItem("pitterpatter.live.group", "rooms"); localStorage.setItem("pitterpatter.mode", "live"); }
         return MODE_ALIASES[m] || m;
       } catch { return "live"; }
     })();
@@ -324,8 +324,10 @@ class PitterPatterPanel extends LitElement {
 
   /** One page back: the one this was opened from, else (a remembered page) the one that lists it. */
   _back() {
-    const mode = this._mode;
-    return this._setMode(this._trail.at(-1) ?? (mode === "settings" ? "live" : this._tabs().setup.includes(mode) ? "tools" : "settings"));
+    if (!this._trail.length) {
+      this._trail = this._mode === "settings" ? ["live"] : this._tabs().setup.includes(this._mode) ? ["live", "settings", "tools"] : ["live", "settings"];
+    }
+    return this._setMode(this._trail.at(-1));
   }
 
   _navRow(icon, label, hint, onClick) {
@@ -337,17 +339,19 @@ class PitterPatterPanel extends LitElement {
   /** The rows under Expert tools, and the add-ons' other tabs, which Settings lists itself. */
   _listed() {
     const { setup, addon } = this._tabs(), ids = new Set(setup), open = this._modes();
-    return { tools: open.filter(([id]) => ids.has(id)), other: open.filter(([id]) => addon.has(id) && !ids.has(id) && !CORE_MODES.has(id)) };
+    // "other": the ones with no row of their own in Settings (Tuning's is under Expert tools).
+    return { tools: open.filter(([id]) => ids.has(id)), other: open.filter(([id]) => addon.has(id) && !ids.has(id) && (!CORE_MODES.has(id) || id === "tuning")) };
   }
 
   _renderSettings() {
     const open = new Map(this._modes().map((m) => [m[0], m])), { addon } = this._tabs(), { tools, other } = this._listed();
-    const admin = this._isAdmin();
-    const page = (id, hint) => (open.has(id) ? this._navRow(open.get(id)[2], open.get(id)[1], addon.has(id) ? "" : hint, () => this._setMode(id)) : nothing);
+    const admin = this._isAdmin(), listed = new Set(tools.map(([id]) => id));
+    const has = (id) => open.has(id) && !listed.has(id);
+    const page = (id, hint) => (has(id) ? this._navRow(open.get(id)[2], open.get(id)[1], addon.has(id) ? "" : hint, () => this._setMode(id)) : nothing);
     const installed = this._data?.addons;
     return html`<div class="page menu">
-      ${open.has("things") ? html`<div class="card">${page("things", "People, pets and things")}</div>` : nothing}
-      ${["edit", "proxies", "bermuda"].some((id) => open.has(id)) ? html`<div class="card"><h3>Home</h3>
+      ${has("things") ? html`<div class="card">${page("things", "People, pets and things")}</div>` : nothing}
+      ${["edit", "proxies", "bermuda"].some(has) ? html`<div class="card"><h3>Home</h3>
         ${page("edit", "Floors, rooms and spots")}${page("proxies", "Where they are and how they are doing")}${page("bermuda", "Find My accessories, Tiles and global settings")}</div>` : nothing}
       <div class="card">
         ${this._navRow("mdi:layers-outline", "Map look", "Labels, proxies, trails: what the map draws", () => this._setMode({ mode: "live", look: true }))}
@@ -582,7 +586,7 @@ class PitterPatterPanel extends LitElement {
                                         @layout-changed=${() => this._onLayoutChanged()}></pitterpatter-property>`;
         }
         if (!(this._data?.layout?.floor || []).length) return this._renderFirstRun();
-        return html`<pitterpatter-live .expert=${this._expert} .look=${this._openLook} .hass=${this.hass} .data=${this._data} .positions=${this._positions} .floor=${this._floor}
+        return html`<pitterpatter-live .expert=${this._expert} .look=${this._openLook} @look-opened=${() => { this._openLook = false; }} .hass=${this.hass} .data=${this._data} .positions=${this._positions} .floor=${this._floor}
                                   @layout-changed=${() => this._onLayoutChanged()} @floor-changed=${(e) => { this._floor = e.detail; }}
                                   @quick-nav=${(e) => this._setMode(e.detail)}></pitterpatter-live>`;
     }
@@ -1332,7 +1336,7 @@ class PitterPatterLive extends LitElement {
   }
 
   willUpdate(changed) {
-    if (changed.has("look") && this.look) { this._optionsOpen = true; this._mapOpen = true; }
+    if (changed.has("look") && this.look) { this._optionsOpen = true; this._mapOpen = true; this.dispatchEvent(new CustomEvent("look-opened")); }
     // Where people have been is for administrators. If this user is not one
     // (or stops being one while the page is open), drop anything already
     // loaded; the loaders below also discard answers that arrive afterwards.

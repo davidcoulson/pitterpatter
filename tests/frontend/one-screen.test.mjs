@@ -53,6 +53,25 @@ test("Back goes the way the page was reached, and by the page that lists it afte
   }
 });
 
+test("Back after a reload ends at the map, not between a page and its parent", async () => {
+  for (const [remembered, way] of [["proxies", ["settings", "live"]], ["tuning", ["tools", "settings", "live"]]]) {
+    const el = panel(), went = [];
+    el._expert = true;
+    el._mode = remembered;
+    while (el._mode !== "live" && went.length < 5) { await el._back(); went.push(el._mode); }
+    assert.deepEqual(went, way, remembered);
+  }
+});
+
+test("an add-on in a core page's place is listed once, where its setup flag says", () => {
+  const el = panel();
+  el._expert = true;
+  globalThis.pitterpatterAddons = { interface: 1, pictures: [], tabs: [{ ...lab, id: "tuning", label: "My tuning", setup: false }, { ...lab, id: "proxies", label: "My proxies" }] };
+  const settings = rows(el._renderSettings()), tools = rows(el._renderTools());
+  assert.deepEqual([settings.filter((r) => r === "My tuning").length, tools.includes("My tuning")], [1, false]);
+  assert.deepEqual([settings.includes("My proxies"), tools.filter((r) => r === "My proxies").length], [false, 1]);
+});
+
 test("Expert off takes Tuning away from the way back too", () => {
   const el = panel();
   el._expert = true;
@@ -74,4 +93,7 @@ test("a remembered Occupancy page opens the map's list by room", (t) => {
   globalThis.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem() {} };
   assert.equal(panel()._mode, "live");
   assert.equal(new (elements.get("pitterpatter-live"))()._group, "rooms");
+  store["pitterpatter.live.group"] = "who";   // chosen since: a reload keeps it
+  panel();
+  assert.equal(store["pitterpatter.live.group"], "who");
 });

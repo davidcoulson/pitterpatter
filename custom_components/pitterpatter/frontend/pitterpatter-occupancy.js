@@ -31,6 +31,10 @@ class PitterPatterOccupancy extends LitElement {
     /* In the map's list: the list scrolls, and a floor is not a card of its own. */
     :host([compact]) { overflow: visible; padding: 0; }
     :host([compact]) .floor { border-width: 0; border-radius: 0; padding: 4px 0; margin: 0 0 8px; }
+    /* The list clips what sticks out of it: the hover details take the row's width, not the chip's left edge. */
+    :host([compact]) .row { position: relative; }
+    :host([compact]) .who { position: static; }
+    :host([compact]) .pop { box-sizing: border-box; min-width: 0; max-width: 100%; }
     .floor { background: var(--card-background-color); border: 1px solid var(--divider-color); border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; }
     .fh { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
     .fh .fname { flex: 1; font-size: 15px; font-weight: 600; text-align: start; }
