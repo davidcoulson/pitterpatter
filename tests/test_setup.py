@@ -40,6 +40,7 @@ class _Entry:
 
     def __init__(self):
         self.forwarded, self.unloaded, self.on_unload = [], [], []
+        self.data = {}
 
     def add_update_listener(self, fn):
         return lambda: None

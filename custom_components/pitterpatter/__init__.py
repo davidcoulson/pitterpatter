@@ -10543,10 +10543,10 @@ async def async_setup(hass, config):
     # Before anything is read or made: an install under the old name, Sextant, becomes this one's. A failure fails the setup.
     for entry in hass.config_entries.async_entries(DOMAIN)[:1]:
         if await from_sextant.take_over(hass, entry):
-            await from_sextant.set_aside_addons(hass)
             ir.async_create_issue(
                 hass, DOMAIN, "from_sextant", is_fixable=False, is_persistent=True, severity=ir.IssueSeverity.WARNING,
                 translation_key="from_sextant", learn_more_url="https://github.com/davidcoulson/pitterpatter/blob/main/docs/from-sextant.md")
+        await from_sextant.set_aside_addons(hass, entry)
 
     hass.data["pitterpatter_initialized"] = True  # Set flag
     # At a restart this runs before the entry is set up: the first point before either start step.
@@ -10985,7 +10985,7 @@ async def _set_up_entry(hass, entry):
     entry.async_on_unload(hass.bus.async_listen("hot_reload", _on_hot_reload))
     # In the background: neither setup nor Home Assistant's start waits for it.
     entry.async_create_background_task(hass, _check_bermuda(hass), "pitterpatter check bermuda")
-    entry.async_create_background_task(hass, from_sextant.adopt_addons(hass), "pitterpatter adopt add-ons")
+    entry.async_create_background_task(hass, from_sextant.adopt_addons(hass, entry), "pitterpatter adopt add-ons")
     for addon in FAMILY[1:]:
         # One that is waiting may be waiting for this very setup: its next try decides.
         if retrying := [e.entry_id for e in hass.config_entries.async_entries(addon) if e.state is ConfigEntryState.SETUP_RETRY]:

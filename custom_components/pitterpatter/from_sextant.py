@@ -52,6 +52,11 @@ def mapped(value, ids: dict):
     return value
 
 
+def own_plan(config_dir: str) -> bool:
+    """Whether a floor plan is saved under the new name. Blocking."""
+    return (Path(config_dir) / ".storage" / DOMAIN).exists()
+
+
 def copy_files(config_dir: str, ids: dict) -> list[dict]:
     """Copy the old folders to their new names, and return the old stores as they are to be saved under their new
     names. Never over one that is there. Blocking: for the executor."""
@@ -63,14 +68,23 @@ def copy_files(config_dir: str, ids: dict) -> list[dict]:
             continue
         try:
             doc = json.loads(old.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
+        except (OSError, ValueError) as err:   # going on would start the new install without it, and remove the old entry
+            raise HomeAssistantError(f"{old} cannot be read, so nothing was taken over: {err}") from err
         if isinstance(doc, dict) and doc.get("key") == old.name and isinstance(doc.get("version"), int):   # a store, not somebody's backup of one
             stores.append({**doc, "key": new.name, "data": mapped(doc.get("data"), ids)})
     for folder in FOLDERS:
         old, new = root / folder, root / folder.replace(OLD, DOMAIN)
+        if new.is_dir() and not any(new.iterdir()):
+            new.rmdir()
         if old.is_dir() and not new.exists():
-            shutil.copytree(old, new, symlinks=True)
+            part = new.with_name(f"{new.name}.copying")   # under its own name only once it is whole
+            shutil.rmtree(part, ignore_errors=True)
+            try:
+                shutil.copytree(old, part, symlinks=True)
+            except BaseException:
+                shutil.rmtree(part, ignore_errors=True)
+                raise
+            part.rename(new)
     return stores
 
 
@@ -109,6 +123,10 @@ async def take_over(hass, entry, domain: str = DOMAIN, files: bool = True) -> bo
     olds = hass.config_entries.async_entries(OLD + domain.removeprefix(DOMAIN))
     if not olds:
         return False
+    if files and not entry.data.get("from_sextant") and await hass.async_add_executor_job(own_plan, hass.config.path()):
+        _LOGGER.warning("PitterPatter has a floor plan of its own here, so the Sextant install is left as it is. "
+                        "To take it over instead, remove PitterPatter and its saved files and add it again")
+        return False
     for old in olds:
         if old.state in (ConfigEntryState.SETUP_IN_PROGRESS, ConfigEntryState.UNLOAD_IN_PROGRESS):
             raise HomeAssistantError(f"{old.domain} is still starting or stopping: reload {domain} in a moment")
@@ -116,8 +134,12 @@ async def take_over(hass, entry, domain: str = DOMAIN, files: bool = True) -> bo
         if old.state in (ConfigEntryState.LOADED, ConfigEntryState.SETUP_RETRY) and not await hass.config_entries.async_unload(old.entry_id):
             raise HomeAssistantError(f"{old.domain} could not be unloaded: restart Home Assistant")
     if files:
-        ids = {e.entity_id: new_entity_id(e.entity_id) for e in er.async_get(hass).entities.values()
+        # From here a plan under the new name is this take-over's own: a second try goes on where the first stopped.
+        hass.config_entries.async_update_entry(entry, data={**entry.data, "from_sextant": True})
+        ent_reg = er.async_get(hass)
+        ids = {e.entity_id: new_entity_id(e.entity_id) for e in ent_reg.entities.values()
                if isinstance(e.platform, str) and e.platform.startswith(OLD)}
+        ids = {was: now for was, now in ids.items() if ent_reg.async_get(now) is None}   # a taken id is not ours to point at
         for doc in await hass.async_add_executor_job(copy_files, hass.config.path(), ids):
             # Through Home Assistant: it does not see a store file that appears beside it until its next start.
             await Store(hass, doc["version"], doc["key"], private=True, minor_version=doc.get("minor_version", 1)).async_save(doc["data"])
@@ -130,27 +152,39 @@ async def take_over(hass, entry, domain: str = DOMAIN, files: bool = True) -> bo
     return True
 
 
-async def set_aside_addons(hass) -> None:
-    """Disable the add-ons' entries of the old name, until their new versions take them over.
+async def set_aside_addons(hass, entry) -> None:
+    """Disable the add-ons' entries of the old name, until their new versions take them over. At every start.
 
     Left enabled, Home Assistant would start the old core's code for them at the next restart, beside this one.
+    Not while the old core has its entry: that install is whole and was left alone.
     """
     from homeassistant.config_entries import ConfigEntryDisabler  # noqa: PLC0415
 
+    if hass.config_entries.async_entries(OLD):
+        return
+    aside = []
     for addon in FAMILY[1:]:
         for old in hass.config_entries.async_entries(OLD + addon.removeprefix(DOMAIN)):
             if old.disabled_by is None:
                 await hass.config_entries.async_set_disabled_by(old.entry_id, ConfigEntryDisabler.USER)
+                aside.append(addon)
+    if aside:   # remembered: one the user had disabled is theirs to bring back
+        hass.config_entries.async_update_entry(entry, data={**entry.data, "set_aside": sorted({*entry.data.get("set_aside", ()), *aside})})
 
 
-async def adopt_addons(hass) -> None:
-    """Start the setup of each add-on that is installed under its new name and still has an entry under the old one."""
+@callback
+def to_adopt(hass, entry) -> list[str]:
+    """The add-ons that have an entry under the old name which this install set aside, and none under the new one."""
+    return [domain for domain in entry.data.get("set_aside", ())
+            if hass.config_entries.async_entries(OLD + domain.removeprefix(DOMAIN)) and not hass.config_entries.async_entries(domain)]
+
+
+async def adopt_addons(hass, entry) -> None:
+    """Start the setup of each such add-on that is installed under its new name."""
     from homeassistant import loader  # noqa: PLC0415
     from homeassistant.config_entries import SOURCE_IMPORT  # noqa: PLC0415
 
-    for domain in FAMILY[1:]:
-        if not hass.config_entries.async_entries(OLD + domain.removeprefix(DOMAIN)) or hass.config_entries.async_entries(domain):
-            continue
+    for domain in to_adopt(hass, entry):
         try:
             await loader.async_get_integration(hass, domain)
         except loader.IntegrationNotFound:

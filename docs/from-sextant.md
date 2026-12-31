@@ -6,6 +6,8 @@ Sextant install over the first time it is set up. Nothing has to be drawn or set
 ## What to do
 
 1. Update Sextant and its add-ons in the Marketplace. They arrive as PitterPatter and "PitterPatter: …".
+   If your Sextant is older than 2026.12, update to the last Sextant release first and start it once: PitterPatter
+   takes over what that release saves, not the older file layouts.
 2. Restart Home Assistant.
 3. Go to **Settings → Devices & services → Add integration** and add **PitterPatter**.
 
@@ -33,3 +35,5 @@ yourself stays as it is. The dashboard resources of the cards are changed for yo
   `sextant_maps` and `www/sextant_icons` in the configuration folder. Delete them when you are happy.
 - Until the next restart of Home Assistant the old actions (`sextant.…`) are still listed. They do nothing.
 - If the set-up fails with "still starting or stopping", wait a moment and add PitterPatter again. Nothing has moved.
+- An add-on you had disabled stays disabled under its old name. Add its PitterPatter version yourself when you want it.
+- If PitterPatter already has a floor plan of its own, it leaves the Sextant install alone and says so in the log.

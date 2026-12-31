@@ -72,6 +72,37 @@ def test_a_second_run_writes_over_nothing(tmp_path):
     assert (tmp_path / "pitterpatter_maps" / "file.png").read_bytes() == b"newer"
 
 
+def test_an_old_store_that_cannot_be_read_stops_it(tmp_path):
+    storage, _layout = _old_files(tmp_path)
+    (storage / "sextant").write_text("{ not json")
+    with pytest.raises(from_sextant.HomeAssistantError):
+        from_sextant.copy_files(str(tmp_path), IDS)
+    assert not (tmp_path / "pitterpatter_maps").exists()        # before anything is copied
+
+
+def test_a_folder_copy_that_stopped_halfway_is_done_again(tmp_path, monkeypatch):
+    _old_files(tmp_path)
+    (tmp_path / "sextant_maps" / "second.png").write_bytes(b"png")
+    real, calls = from_sextant.shutil.copytree, []
+
+    def fails_once(src, dst, **kw):
+        calls.append(dst)
+        if len(calls) == 1:
+            real(src, dst, **kw)
+            (dst / "second.png").unlink()       # as far as it got
+            raise OSError("disk full")
+        return real(src, dst, **kw)
+
+    monkeypatch.setattr(from_sextant.shutil, "copytree", fails_once)
+    with pytest.raises(OSError):
+        from_sextant.copy_files(str(tmp_path), IDS)
+    assert not (tmp_path / "pitterpatter_maps").exists()
+    (tmp_path / "www" / "pitterpatter_icons").mkdir(parents=True)       # an empty one is no copy either
+    from_sextant.copy_files(str(tmp_path), IDS)
+    assert sorted(p.name for p in (tmp_path / "pitterpatter_maps").iterdir()) == ["file.png", "second.png"]
+    assert (tmp_path / "www" / "pitterpatter_icons" / "file.png").exists()
+
+
 class _Entries:
     """Home Assistant's config entries, as far as the take-over asks."""
 
@@ -98,7 +129,7 @@ class _Entries:
 
 
 def _entry(domain, entry_id, state=State.LOADED, **more):
-    return types.SimpleNamespace(**{"domain": domain, "entry_id": entry_id, "state": state, "options": {}, "disabled_by": None, **more})
+    return types.SimpleNamespace(**{"domain": domain, "entry_id": entry_id, "state": state, "options": {}, "data": {}, "disabled_by": None, **more})
 
 
 @pytest.fixture
@@ -161,6 +192,40 @@ def test_an_entity_id_that_is_taken_keeps_its_old_one(house):
     assert house.ent_reg.entities["sensor.pepper_sextant_room"].unique_id == "pepper_pitterpatter_room"
 
 
+def test_an_install_of_its_own_is_not_mixed_with_the_old_one(house):
+    storage = Path(house.hass.config.path()) / ".storage"
+    _old_files(Path(house.hass.config.path()))
+    _store(storage, "pitterpatter", {"floor": [{"name": "My own plan"}]})
+    house.add("sensor.pepper_sextant_room", "pepper_sextant_room")
+    assert house.run() is False
+    assert house.hass.config_entries.said == [] and house.hass._store_backing == {}
+    assert house.ent_reg.entities["sensor.pepper_sextant_room"].platform == "sextant" and house.old in house.hass.config_entries.entries
+
+
+def test_a_take_over_that_failed_halfway_goes_on_where_it_stopped(house, monkeypatch):
+    storage = Path(house.hass.config.path()) / ".storage"
+    _old_files(Path(house.hass.config.path()))
+    house.add("sensor.pepper_sextant_room", "pepper_sextant_room")
+    real = from_sextant.move_registry
+    monkeypatch.setattr(from_sextant, "move_registry", lambda *a: (_ for _ in ()).throw(ValueError("registry")))
+    with pytest.raises(ValueError):
+        house.run()
+    _store(storage, "pitterpatter", house.hass._store_backing["pitterpatter"])       # as Home Assistant's Store wrote it
+    monkeypatch.setattr(from_sextant, "move_registry", real)
+    assert house.run() is True and house.old not in house.hass.config_entries.entries
+    assert house.ent_reg.entities["sensor.pepper_pitterpatter_room"].platform == "pitterpatter"
+
+
+def test_a_saved_entity_id_is_not_pointed_at_somebody_elses_entity(house):
+    _old_files(Path(house.hass.config.path()))
+    house.add("sensor.pepper_sextant_room", "pepper_sextant_room")
+    house.add("sensor.pepper_sextant_battery", "pepper_sextant_battery")
+    house.add("sensor.pepper_pitterpatter_room", "mine", platform="template", entry_id=None)
+    house.run()
+    plan = house.hass._store_backing["pitterpatter"]
+    assert plan["by_entity"] == {"sensor.pepper_sextant_room": 1} and plan["thing_battery_entity"] == {"pepper": "sensor.pepper_pitterpatter_battery"}
+
+
 def test_without_an_old_install_nothing_happens(house):
     house.hass.config_entries.entries.remove(house.old)
     assert house.run() is False and house.hass.config_entries.said == []
@@ -193,7 +258,14 @@ def test_an_add_on_takes_its_own_old_entry_over_and_copies_no_files(house):
 
 
 def test_the_old_add_ons_are_set_aside_so_they_cannot_start_the_old_core(house):
-    lab = _entry("sextant_lab", "old lab")
-    house.hass.config_entries.entries.append(lab)
-    asyncio.run(from_sextant.set_aside_addons(house.hass))
-    assert lab.disabled_by is not None and house.old.disabled_by is None and house.new.disabled_by is None
+    lab, radar = _entry("sextant_lab", "old lab"), _entry("sextant_radar", "old radar", disabled_by="user")      # radar: the user's own choice
+    house.hass.config_entries.entries += [lab, radar]
+    asyncio.run(from_sextant.set_aside_addons(house.hass, house.new))
+    assert lab.disabled_by is None                                  # not while the old core is there: that install is whole
+    house.hass.config_entries.entries.remove(house.old)
+    asyncio.run(from_sextant.set_aside_addons(house.hass, house.new))
+    assert lab.disabled_by is not None and house.new.disabled_by is None and house.new.data["set_aside"] == ["pitterpatter_lab"]
+    # Adopted: the one set aside here. Not the one its user had disabled, nor one that has its new entry already.
+    assert from_sextant.to_adopt(house.hass, house.new) == ["pitterpatter_lab"]
+    house.hass.config_entries.entries.append(_entry("pitterpatter_lab", "new lab"))
+    assert from_sextant.to_adopt(house.hass, house.new) == []
