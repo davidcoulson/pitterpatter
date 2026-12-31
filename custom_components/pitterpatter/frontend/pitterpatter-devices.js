@@ -115,8 +115,7 @@ class PitterPatterDevices extends LitElement {
     super.disconnectedCallback();
     window.removeEventListener("pitterpatter-addons", this._onAddons);
     clearInterval(this._timer);
-    clearInterval(this._addTimer);
-    this._addTimer = null;
+    if (!this._pendingTrack) this._stopAddTick();   // a track still waiting keeps its tick: the settings are owed
     this._setFindAt("");
     this._sections.stop();
   }
@@ -186,9 +185,8 @@ class PitterPatterDevices extends LitElement {
       this._addOpened = true;
       this._openAddWizard();
     }
-    // While the guided add is open, the list of what is nearby keeps up with what is being held to a proxy.
-    if (this._addWizard && !this._addTimer) this._addTimer = setInterval(() => this._addTick(), 3000);
-    else if (!this._addWizard && this._addTimer) { clearInterval(this._addTimer); this._addTimer = null; }
+    // While the guided add is open the nearby list keeps up, and while a track is waiting its device is looked for.
+    if ((this._addWizard || this._pendingTrack) && !this._addTimer) this._addTimer = setInterval(() => this._addTick(), 3000);
     // Wait for the Bermuda fetch as well as the layout. The six calls behind
     // _refresh are still in flight when this page mounts, so a request that
     // arrived with the page used to be answered with no address at all - and
@@ -726,13 +724,20 @@ class PitterPatterDevices extends LitElement {
 
   _openAddWizard() { this._addWizard = { kind: "person", who: "", name: "", cls: "", pick: "", key: false, irk: "", all: false }; }
 
-  _addTick() {
-    if (!this._addWizard?.adding) return this._refreshLight();
-    // Waiting for the new one to show up among the tracked, to give it its name.
-    return this._quietWS()({ type: "pitterpatter/bermuda/tracked" }).then((r) => {
+  async _addTick() {
+    if (this._addWizard && !this._addWizard.adding) await this._refreshLight();
+    if (this._pendingTrack) {
+      // Waiting for the new one to show up among the tracked, to give it its name.
+      const r = await this._quietWS()({ type: "pitterpatter/bermuda/tracked" });
       if (r) this._tracked = r.tracked;
-      return this._openPendingTrack();
-    });
+      await this._openPendingTrack();
+    }
+    if (!this._pendingTrack && (!this._addWizard || this.isConnected === false)) this._stopAddTick();
+  }
+
+  _stopAddTick() {
+    clearInterval(this._addTimer);
+    this._addTimer = null;
   }
 
   _haPeople() {
@@ -776,9 +781,9 @@ class PitterPatterDevices extends LitElement {
       .filter((c) => !this._isProxyBeacon(c) && !this._onlyUnplaced(c, placed) && (c.last_seen_age ?? 1e9) <= RECENT_SECS)
       .map((c) => {
         const w = this._heardWhere(c, index), rssi = w ? w.rssi : c.best_rssi;
-        return { c, rssi: rssi < 0 ? rssi : -999, room: w ? w.room || w.floor : c.area_name };
+        return { c, rssi: rssi < 0 ? rssi : null, room: w ? w.room || w.floor : c.area_name };
       })
-      .sort((a, b) => b.rssi - a.rssi);
+      .sort((a, b) => (b.rssi ?? -999) - (a.rssi ?? -999));
   }
 
   async _saveAdd() {
@@ -866,7 +871,7 @@ class PitterPatterDevices extends LitElement {
           ${shown.map(({ c, rssi, room }) => html`<button class="near ${w.pick === c.config_value ? "on" : ""}" aria-pressed=${w.pick === c.config_value ? "true" : "false"} @click=${() => set({ pick: c.config_value })}>
             <span><b>${c.name || "Unnamed device"}</b>${c.kind === "tile" ? html` <span class="pill">Tile</span>` : nothing}<br>
               <span class="muted small">${nearness(rssi, room)}${(c.first_seen_age ?? 1e9) < 120 ? ", just appeared" : ""}${c.family || c.manufacturer ? ` · ${c.family || c.manufacturer}` : ""}</span>
-              ${this.expert ? html`<br><span class="muted small">${c.address} · ${rssi > -999 ? rssi : "—"} dBm</span>` : nothing}</span>
+              ${this.expert ? html`<br><span class="muted small">${c.address} · ${rssi ?? "—"} dBm</span>` : nothing}</span>
             ${w.pick === c.config_value ? html`<ha-icon icon="mdi:check-circle"></ha-icon>` : nothing}
           </button>`)}
           ${shown.length ? nothing : html`<div class="muted small">${this._candidates ? "Nothing new is heard yet. Hold it against a proxy for a few seconds." : "Listening…"}</div>`}

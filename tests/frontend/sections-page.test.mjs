@@ -108,6 +108,7 @@ const heard = (address, rssi, more) => ({ address, config_value: address, name: 
 test("the guided add lists what is nearby strongest first, and leaves out the silent and the old", () => {
   const page = household({ _candidates: [heard("far", -90), heard("none", null), heard("near", -48), heard("old", -30, { last_seen_age: 600 })] });
   assert.equal(page._nearby().map((n) => n.c.address).join(), "near,far,none");
+  assert.match(said(page._renderAddWizard.call(Object.assign(page, { _addWizard: { kind: "thing", who: "", name: "", cls: "", pick: "" } }))), /No signal reading/);
 });
 
 test("the guided add names, classes and owns what was picked", async () => {
@@ -166,4 +167,18 @@ test("the guided add waits for the one before it, and does not send a pick that 
   assert.equal(page._pendingTrack, first, "the first one's settings are still to be applied");
   assert.equal(sent.length, 0);
   assert.match(said(page._renderAddWizard()), /Still adding Olive/);
+});
+
+test("a track still waiting is looked for with its dialog closed, until the settings are on", async () => {
+  const calls = [];
+  const page = household({ _addWizard: null, _pendingTrack: { value: "AA", since: Date.now(), file: null, settings: { name: "Keys" } } });
+  page.hass.callWS = async (m) => (calls.push(m), m.type.endsWith("/tracked") ? { tracked: { AA: { slug: "keys_tag" } } } : {});
+  page._refresh = async () => {};
+  page.dispatchEvent = () => true;
+  page._addTimer = 1;
+  page.disconnectedCallback();
+  assert.equal(page._addTimer, 1, "leaving the page does not drop it");
+  await page._addTick();
+  assert.equal(calls.find((m) => m.type === "pitterpatter/thing/tune")?.name, "Keys");
+  assert.equal(page._addTimer, null);
 });
