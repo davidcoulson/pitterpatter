@@ -4,7 +4,7 @@
 
 ![The Tuning page: every setting grouped by what it affects](../img/screenshots/pitterpatter-tuning.png)
 
-The Tuning page is part of **Expert mode**: tick **Expert mode** at the right of the Setup bar to show it. The setting is kept per browser. Expert mode also shows the diagnostics under Proxies, the signal-link, range-circle and fingerprint layers and the Confidence and In the solve read-outs on Live, a floor's election bias, a proxy's Correction ×, a spot's Entry share, and a thing's routine pull, ref trim and positioning. With it off those stay at whatever they were set to and keep working; only the controls are hidden.
+The Tuning page is part of **Expert mode**: switch on **Expert** in the header to show it. The setting is kept for your Home Assistant user. Anyone can switch it on, but the Tuning page and every control that changes something stay with administrators. Expert mode also shows the diagnostics under Proxies, the signal-link, range-circle and fingerprint layers and the Confidence and In the solve read-outs and the estimator slider on Live, a floor's election bias, a proxy's Correction ×, a spot's Entry share, and a thing's routine pull, ref trim and positioning. With it off those stay at whatever they were set to and keep working; only the controls are hidden.
 
 The knobs are folded by group, each heading saying how many you have changed; the filter opens whatever it matches. Clearing the position history is under **History** at the bottom. The stability figures and accuracy are on the Lab page of the add-on [PitterPatter: Lab](https://github.com/davidcoulson/pitterpatter-lab).
 
@@ -24,6 +24,7 @@ distances in metres.
 | `position_estimator` | `geometric` | `geometric`, `fingerprint` or `fused` |
 | `fingerprint_weight` | 0.5 | fingerprint share of a fused fix |
 | `fingerprint_floor_weight` | 0.5 | fingerprint share of a floor's confidence |
+| `fingerprint_3d_conf` | 0.75 | for the [3D fit model](positioning.md#publishing-the-3d-model-for-a-thing), published or beside the published one: the confidence from which a fingerprint match has its full share of a fused fix, 1.5 × `fingerprint_weight` or the thing's own weight, never over 1; the share falls to nothing at 0.15 below. Nearer for a thing on the move, but one lying still steps about more. 0 = that weight whatever the confidence, as in the standard fit |
 | `fingerprint_k` | 3 | most references averaged per fix; one that scores over 1.3 times the best is left out |
 | `fingerprint_missing_m` | 12 | how far "not heard" counts as |
 | `fingerprint_ref_gain` | 1.0 | probe beacons hotter (<1) or cooler (>1) than things |

@@ -384,6 +384,8 @@ class PitterPatterEdit extends LitElement {
     if (changed.has("floor")) { this._pushFloor(); this._proposal = null; }
     if (changed.has("hass")) this._map.setAreas(this.hass?.areas);
     if (changed.has("data")) this._updateTools();
+    // Expert off takes its switch away, so the overlay goes with it.
+    if (changed.has("expert") && !this.expert && this._biasView) { this._biasView = null; this._map.setBiasMap(null); }
     if (changed.has("floor") || changed.has("data")) this._loadBiasView();
     if (changed.has("spots") || changed.has("floor")) this._map.setSuggestions((this.spots || []).filter((s) => s.floor === this.floor).map((s) => ({ x: s.x, y: s.y, label: s.label || `add a proxy here · ${s.room}` })));
     if (changed.has("_tool")) { this._map.setTool(mapTool(this._tool)); }

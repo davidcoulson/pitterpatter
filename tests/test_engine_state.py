@@ -457,6 +457,7 @@ def test_a_thing_whose_floor_is_gone_is_elected_afresh(hass, monkeypatch):
     proxies = [{"entity_id": f"r{i}", "distance": 5.0, "cords": {"x": x, "y": y, "r": 500.0}} for i, (x, y) in enumerate(((0, 0), (600, 0), (0, 800), (600, 800)))]
     data = {"floor": [{"name": "F", "scale": 100.0, "receivers": proxies, "zones": [], "subzones": []}]}
     asyncio.run(pitterpatter.update_trilateration_and_zone(pitterpatter._engine, hass, [{"entity": "other", "data": data}], "other"))
+    before -= {"shadow"}   # its class has none, so the cycle has dropped it by then
     gone = {"last_floor", "floor_since", "floor_probability", "floor_probability_at", "floor_challenge", "floor_dark_cycles", "floor_arrived"}
     assert held == [before - gone]
     fresh = {"last_floor": "F", "floor_since": NOW, "floor_probability": {"F": 1.0}, "floor_probability_at": NOW}

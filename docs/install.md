@@ -86,7 +86,13 @@ Proxies and Tuning pages, the add-ons' pages, the pin buttons on Live and
 every `pitterpatter.*` service are for administrators only, and Home Assistant
 refuses them for anyone else. The one exception is a room's
 [force occupied switch](occupancy.md), an ordinary Home Assistant switch
-that any user can turn on and off.
+that any user can turn on and off. On the Live
+page, where things have been (**Trails**, the heat map and history) is for
+administrators too.
+
+Any user can switch on **Expert** in the header to see more of how a
+position was worked out. For someone who is not an administrator it only
+adds read-outs and map layers, never a control that changes anything.
 
 Nothing hides the panel from some users and not others: the sidebar
 toggle above takes it away for everyone. Home Assistant shows its

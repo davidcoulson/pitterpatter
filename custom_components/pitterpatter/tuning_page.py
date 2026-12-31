@@ -8,6 +8,7 @@ PAGE = {
         "position_estimator": ("Position estimator", "geometric = trilateration alone; fingerprint = proxy references alone; fused = a blend of both"),
         "fingerprint_weight": ("Fingerprint share of the fix", "0 is the trilateration alone, 1 the fingerprint alone"),
         "fingerprint_floor_weight": ("Fingerprint share of floor confidence", "how much the fingerprint match counts in the floor election"),
+        "fingerprint_3d_conf": ("Sure match, 3D fit", "with the fused estimator, on the 3D fit model: a fingerprint match this sure has half as much again as the share above (or the thing's own share), a less sure one less, down to nothing 0.15 below; 0 = the same share for every match"),
         "fingerprint_k": ("References averaged per fix", "the best-matching proxies whose positions are averaged"),
         "fingerprint_missing_m": ("Not heard counts as (m)", "a proxy that does not hear the thing is treated as this far away"),
         "fingerprint_ref_gain": ("Reference gain", "probe beacons hotter (<1) or cooler (>1) than the things"),

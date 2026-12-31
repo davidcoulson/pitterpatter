@@ -1177,6 +1177,8 @@ TUNING_SPEC = {
     "position_estimator": ("geometric", str, ("geometric", "fingerprint", "fused")),
     "fingerprint_weight": (0.5, float, 0.0, 1.0),
     "fingerprint_floor_weight": (0.5, float, 0.0, 1.0),
+    # On the 3D fit model (shadow._fix): the match's confidence from which it has its full share of the fix. 0: the same share whatever it is.
+    "fingerprint_3d_conf": (0.75, float, 0.0, 1.0),
     "fingerprint_k": (3, int, 1, 8),                    # references averaged per fix
     "fingerprint_missing_m": (12.0, float, 2.0, 50.0),  # "not heard" counts as this far
     "fingerprint_ref_gain": (1.0, float, 0.25, 4.0),    # probe beacons hotter (<1) / cooler (>1) than things
@@ -4018,7 +4020,9 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
     """
     global apitricords
 
+    layout = _layout_for(new_global_data, entity)
     _start_released(state, entity, time.time())
+    _shadow_floor.switch(state, layout, entity)
 
     candidates = extract_candidate_floors(new_global_data, entity)
 
@@ -4042,7 +4046,6 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
 
     incumbent = state.last_floor.get(entity)
 
-    layout = _layout_for(new_global_data, entity)
     # The frames the cycle's layout copy is in: an import that moves a floor meanwhile makes this fix stale.
     epochs = next((e.get("epochs") for e in new_global_data if e.get("entity") == entity and e.get("epochs") is not None), None)
     epochs = dict(_frame_epoch) if epochs is None else epochs

@@ -50,7 +50,7 @@ def _live(tmp_path, mode):
 @pytest.fixture(scope="module")
 def evenings(tmp_path_factory):
     folder = tmp_path_factory.mktemp("shadow")
-    return {mode: _live(folder, mode) for mode in ("off", "3d", "upstairs", "enabled", "broken", "silent", "barometer", "upstairs-live", "broken-live", "silent-live", "off-live", "anchored-live", "radar-live", "pet-live", "faint-live", "narrow", "narrow-live")}
+    return {mode: _live(folder, mode) for mode in ("off", "3d", "upstairs", "enabled", "broken", "silent", "barometer", "upstairs-live", "broken-live", "silent-live", "off-live", "anchored-live", "radar-live", "pet-live", "faint-live", "narrow", "narrow-live", "switched")}
 
 
 def _published(lines):
@@ -254,9 +254,24 @@ def test_a_thing_set_to_the_3d_model_is_published_where_its_shadow_was_and_the_t
     assert all(row["model"] == "3d" for row in live) and {row["floor"] for row in live} == {"F", "Up"}
     for was, now in zip(shadowed, live, strict=True):
         assert (now["floor"], now["zone"]) == (was["shadow"]["floor"], was["shadow"]["room"])
-        assert now["cords"] == pytest.approx(was["shadow"]["cords"], abs=0.02)
+        # Its first minute: it starts at the model's own first spot, where the shadow walked there from the standard fit's.
+        assert now["cords"] == pytest.approx(was["shadow"]["cords"], abs=0.02 if now["t"] - live[0]["t"] > 60 else 100.1)
         assert (now["shadow"]["floor"], now["shadow"]["room"]) == (was["floor"], was["zone"])
         assert now["shadow"]["cords"] == pytest.approx(was["cords"], abs=15)   # its filter started afresh, not from what was restored: a few cm apart on a walk
+
+
+def test_set_to_the_3d_model_halfway_each_model_goes_on_as_if_nothing_had_happened(evenings):
+    """What is published from then on is what the shadow would have gone on to say, and the other way round: floor, room and spot."""
+    never = [row for row in evenings["upstairs"]["log"] if "shadow" in row]
+    now = [row for row in evenings["switched"]["log"] if "shadow" in row]
+    assert [(row["t"], row["ent"]) for row in now] == [(row["t"], row["ent"]) for row in never]
+    half = next(n for n, row in enumerate(now) if row.get("model"))
+    assert 10 < half < len(now) - 10 and all(row.get("model") for row in now[half:])
+    assert any(row["zone"] != row["shadow"]["room"] or row["floor"] != row["shadow"]["floor"] for row in never[half:])
+    for n, (was, row) in enumerate(zip(never, now, strict=True)):
+        published, beside = (row["floor"], row["zone"]), (row["shadow"]["floor"], row["shadow"]["room"])
+        assert (published, beside)[::1 if n < half else -1] == ((was["floor"], was["zone"]), (was["shadow"]["floor"], was["shadow"]["room"]))
+        assert (row["cords"], row["shadow"]["cords"])[::1 if n < half else -1] == (pytest.approx(was["cords"], abs=0.02), pytest.approx(was["shadow"]["cords"], abs=0.02))
 
 
 def test_what_the_fits_teach_is_as_if_every_thing_were_on_standard(evenings):
@@ -414,7 +429,11 @@ if __name__ == "__main__":   # test_shadow_cycle.py <folder> <mode>: the evening
         pitterpatter._ground_floor = lambda *_a: True
         pets = pitterpatter._pets
         pitterpatter._pets = lambda engine: types.SimpleNamespace(**{name: getattr(pets(engine), name) for name in api.PET_CALLS} | {"outside": lambda *_a: "out"})
-    if mode in ("upstairs", "narrow", "enabled", "broken", "silent", "anchored", "radar", "pet"):
+    if mode == "switched":   # set to the 3D model after 20 cycles
+        cycles, refresh = [], shadow.Shadow.refresh
+        shadow.Shadow.refresh = lambda self, *a: (cycles.append(1), refresh(self, *a))[1]
+        shadow.leads = lambda *_a: len(cycles) > 20
+    if mode in ("upstairs", "switched", "narrow", "enabled", "broken", "silent", "anchored", "radar", "pet"):
         shadow.MODELS["3d"] = lambda *_a, **_kw: _Upstairs(mode)
     if mode == "barometer":   # a phone upstairs, whatever PitterPatter says
         barometer._reading = lambda _hass, entity_id: (100000.0 + (40 - 11.8 * 3 if entity_id == "sensor.phone" else 0), pitterpatter.time.time())
