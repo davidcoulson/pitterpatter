@@ -130,6 +130,7 @@ class PitterPatterPanel extends LitElement {
     _now: { state: true },        // ticks every second, for the countdown
     _intervalMenu: { state: true }, // the countdown's refresh menu is open
     _floor: { state: true },
+    _noMap: { state: true },      // Live's map is hidden (a phone)
     _property: { state: true },   // Live shows the Property view (every floor on a map) instead of one floor
     _show: { state: true },       // the status page's "Show it on the map", until Live has taken it
     _error: { state: true },
@@ -488,7 +489,7 @@ class PitterPatterPanel extends LitElement {
       </div>
       ${this._error ? html`<div class="banner error">${this._error} <button @click=${() => this._load()}>Retry</button></div>` : nothing}
       ${this._renderVersionBanner()}
-      ${this._tabs().floors.has(mode) ? html`<div class="floorbar narrow-only">${this._renderFloorAndStamp(floors)}</div>` : nothing}
+      ${this._renderFloorBar(mode, floors)}
       <div class="body">${this._renderMode()}</div>
     `;
   }
@@ -514,6 +515,14 @@ class PitterPatterPanel extends LitElement {
   async _restartHa() {
     if (!(await confirmAsync("Restart Home Assistant now? Everything is unavailable for a minute or two.", { ok: "Restart" }))) return;
     await this.hass.callService("homeassistant", "restart");
+  }
+
+  /** The phone's bar under the header. The picker chooses the map's floor and the lists cover every floor, so
+   * with the map hidden only the Expert stamp stays. */
+  _renderFloorBar(mode, floors) {
+    const noMap = mode === "live" && this._noMap && !this._property;   // Property has no Live map to be hidden
+    if (!this._tabs().floors.has(mode) || (noMap && !this._expert)) return nothing;
+    return html`<div class="floorbar narrow-only ${noMap ? "nomap" : ""}">${this._renderFloorAndStamp(floors)}</div>`;
   }
 
   /** The floor picker (when the mode has floors) and the cycle-age stamp.
@@ -696,7 +705,7 @@ class PitterPatterPanel extends LitElement {
         if (!this._data) return nothing;   // the error banner says why
         const setup = this._setup();
         if (setup) return this._renderFirstRun(setup);
-        return html`<pitterpatter-live .expert=${this._expert} .look=${this._openLook} @look-opened=${() => { this._openLook = false; }} .show=${this._show} @map-shown=${() => { this._show = null; }} .hass=${this.hass} .data=${this._data} .positions=${this._positions} .floor=${this._floor}
+        return html`<pitterpatter-live .expert=${this._expert} @map-open=${(e) => { this._noMap = !e.detail; }} .look=${this._openLook} @look-opened=${() => { this._openLook = false; }} .show=${this._show} @map-shown=${() => { this._show = null; }} .hass=${this.hass} .data=${this._data} .positions=${this._positions} .floor=${this._floor}
                                   @layout-changed=${() => this._onLayoutChanged()} @floor-changed=${(e) => { this._floor = e.detail; }}
                                   @quick-nav=${(e) => this._setMode(e.detail)}></pitterpatter-live>`;
     }
@@ -791,6 +800,7 @@ class PitterPatterPanel extends LitElement {
     .banner button { margin-left: 8px; }
     .narrow-only { display: none; }
     .floorbar { align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; background: var(--card-background-color); border-bottom: 1px solid var(--divider-color); flex: none; }
+    .floorbar.nomap .floor-tabs { display: none; }
     .floorbar .stamp { color: var(--secondary-text-color); margin-left: auto; }
     .floorbar .stampwrap { margin-left: auto; }
     .floorbar .stampwrap .stamp { margin-left: 0; }
@@ -1479,11 +1489,17 @@ class PitterPatterLive extends LitElement {
     if (changed.has("_pin")) this.classList.toggle("pinning", this._pin?.step === "where");
   }
 
+  /** Tell the panel whether the map is on screen: the same test the stage is drawn by. */
+  _sayMapOpen() {
+    this.dispatchEvent(new CustomEvent("map-open", { detail: this._mapOpen || this._pin?.step === "where" }));
+  }
+
   updated(changed) {
     if (changed.has("_optionsOpen")) {
       if (this._optionsOpen) { this._sheetOpener = this.renderRoot?.activeElement; this.renderRoot?.querySelector(".opts-sheet")?.focus?.(); }
       else if (changed.get("_optionsOpen")) this._sheetOpener?.focus?.();
     }
+    if (changed.has("_mapOpen") || changed.has("_pin")) this._sayMapOpen();
     if (!this._map) return;
     if (changed.has("_mapOpen")) this._restoreDetailHeight();
     if (changed.has("data") || changed.has("floor")) this._pushFloor();
