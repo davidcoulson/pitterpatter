@@ -72,8 +72,8 @@ export function sameName(list, item) {
   return !!k && (list || []).some((s) => s !== item && !!s.no_go === !!item.no_go && nameKey(s.entity_id) === k);
 }
 
-// rooms.slug in Python: the part of a sensor id a name becomes.
-const slugKey = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "room";
+// Close to rooms.shown_slug in Python, the part of a sensor id a name becomes: accents dropped, other alphabets compared letter by letter.
+const slugKey = (s) => String(s ?? "").normalize("NFKD").replace(/\p{M}+/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "_").replace(/^_+|_+$/g, "") || "room";
 
 /** The name of another room or spot in the list whose name differs but becomes the same sensor id ("Tree Stand", "Tree-Stand"), or "".
  *  No-go areas and switched-off spots have no sensors (rooms.room_keys, spot_keys), so they are left out. */

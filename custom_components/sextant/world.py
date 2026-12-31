@@ -333,6 +333,12 @@ def in_registry(ent_reg, entity_id: str) -> bool:
     return ent_reg.async_get(entity_id) is not None
 
 
+@reads("registry.entity_id", default=None)
+def registered_as(ent_reg, domain: str, unique_id: str) -> str | None:
+    """The entity id one of our sensors has in the registry, whoever chose it; None while it has no entry."""
+    return ent_reg.async_get_entity_id(domain, "sextant", unique_id)
+
+
 # The entity stands where hass does: it is what gets asked, and only its id is recorded.
 # The State kept from the last run is one object too, until the entity is removed.
 @reads("last_state", plain=_plain_state, back=_recorded_state, replaced=_state_is_replaced)

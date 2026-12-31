@@ -1,12 +1,16 @@
+import asyncio
 import copy
+import hashlib
 import json
 """Per-room occupancy (rooms.py) and its binary_sensor platform."""
 
 
 import types
+
+import pytest
 import sextant  # noqa: F401
 from sextant import binary_sensor as platform
-from sextant import rooms
+from sextant import rooms, storage, switch
 
 LAYOUT = {"floor": [
     {"name": "Ground Floor", "floor_id": "ground", "zones": [
@@ -210,16 +214,16 @@ def test_two_names_that_slug_the_same_stay_two_sensors():
     a, b = ids[("Ground Floor", "Guest Room")], ids[("Ground Floor", "Guest-Room")]
     assert a["entity_id"].startswith("binary_sensor.guest_room_") and b["entity_id"].startswith("binary_sensor.guest_room_")
     assert a["entity_id"] != b["entity_id"] and a["unique_id"] != b["unique_id"]
-    # Neither is the plain slug, so neither depends on which was drawn first...
+    # Neither shows the plain slug, so neither depends on which was drawn first...
     assert a["entity_id"] != "binary_sensor.guest_room_sextant_occupancy"
     layout["floor"][0]["zones"].reverse()
-    assert rooms.ids_for(rooms.room_keys(layout))[("Ground Floor", "Guest Room")] == a
+    assert rooms.ids_for(rooms.room_keys(layout))[("Ground Floor", "Guest Room")]["entity_id"] == a["entity_id"]
     # ...and alone, a room has its plain slug.
     del layout["floor"][0]["zones"][0]
     assert rooms.ids_for(rooms.room_keys(layout))[("Ground Floor", "Guest Room")]["entity_id"] == "binary_sensor.guest_room_sextant_occupancy"
 
 
-def test_a_twin_left_alone_takes_the_plain_ids_registry_entry_included(hass):
+def test_a_twin_left_alone_takes_the_plain_entity_id_registry_entry_included(hass):
     _added(hass)
     twins = {"floor": [{"name": "Ground Floor", "zones": [
         {"entity_id": "Guest Room", "cords": [{"x": 0, "y": 0}] * 3}, {"entity_id": "Guest-Room", "cords": [{"x": 0, "y": 0}] * 3}]}]}
@@ -233,7 +237,7 @@ def test_a_twin_left_alone_takes_the_plain_ids_registry_entry_included(hass):
     platform.prune_room_sensors(hass, alone)
     platform.ensure_room_sensors(hass, alone)
     assert sensor.entity_id == "binary_sensor.guest_room_sextant_occupancy"
-    assert sensor._attr_unique_id == "sextant_room_occupancy_ground_floor_guest_room"
+    assert sensor._attr_unique_id == old_unique_id      # for good
     entry = ent_reg.async_get("binary_sensor.guest_room_sextant_occupancy")
     assert entry is not None and entry.unique_id == sensor._attr_unique_id
     assert ent_reg.async_get(old_entity_id) is None
@@ -990,3 +994,256 @@ def test_class_sensors_count_a_phone_whoever_it_speaks_for(hass):
     assert ("spot", ("Ground Floor", "Pantry"), "phone") not in sensors
     assert ent_reg.async_get("binary_sensor.pantry_sextant_spot_phone_occupancy") is None
     assert ent_reg.async_get("binary_sensor.kitchen_sextant_phone_occupancy") is not None
+
+
+# What Home Assistant 2026.12's slugify makes of these (the stub in conftest gives a name back as it is).
+HA_SLUGS = {"Küche": "kuche", "Köche": "koche", "Кухня": "kukhnia", "Спальня": "spalnia", "Первый этаж": "pervyi_etazh",
+            "Второй этаж": "vtoroi_etazh", "Третий этаж": "tretii_etazh", "寝室": "qin_shi", "Salle à manger": "salle_a_manger", "🙂": "unknown"}
+
+
+@pytest.fixture
+def ha_slugs(monkeypatch):
+    monkeypatch.setattr(rooms, "slugify", HA_SLUGS.__getitem__)    # a KeyError: asked about a name that must not depend on it
+
+
+def _plan(_spot=None, **floors):
+    return {"floor": [{"name": name, "zones": [{"entity_id": r, "cords": [{"x": 0, "y": 0}] * 3} for r in names],
+                       **({"subzones": [{"entity_id": _spot, "parent": names[0]}]} if _spot else {})} for name, names in floors.items()]}
+
+
+def _shown(layout):
+    return [i["entity_id"][len("binary_sensor."):-len("_sextant_occupancy")] for i in rooms.ids_for(rooms.room_keys(layout)).values()]
+
+
+def _code(name):
+    return hashlib.sha1(name.encode()).hexdigest()[:6]
+
+
+def test_a_plain_english_name_keeps_the_ids_it_always_had(ha_slugs):
+    ids = rooms.ids_for(rooms.room_keys(_plan(Ground=["Guest's Room", "1,000 Books", "R&D"])))
+    assert [(i["entity_id"], i["unique_id"]) for i in ids.values()] == [
+        ("binary_sensor.guest_s_room_sextant_occupancy", "sextant_room_occupancy_ground_guest_s_room"),
+        ("binary_sensor.1_000_books_sextant_occupancy", "sextant_room_occupancy_ground_1_000_books"),
+        ("binary_sensor.r_d_sextant_occupancy", "sextant_room_occupancy_ground_r_d")]
+    assert _shown(_plan(Ground=["Hall", "Ground Hall"], First=["Hall"])) == ["ground_hall", "ground_hall", "first_hall"]    # Home Assistant numbers the second
+
+
+def test_other_alphabets_get_entity_ids_that_read_as_the_name(ha_slugs):
+    layout = _plan(Ground=["Küche", "Köche", "Salle à manger", "寝室", "🙂"])
+    assert _shown(layout) == ["kuche", "koche", "salle_a_manger", "qin_shi", "room"]
+    assert len({i["unique_id"] for i in rooms.ids_for(rooms.room_keys(layout)).values()}) == 5
+    assert _shown(_plan(**{"Первый этаж": ["Кухня"], "Второй этаж": ["Спальня"]})) == ["kukhnia", "spalnia"]
+    assert _shown(_plan(**CYRILLIC)) == ["pervyi_etazh_spalnia", "vtoroi_etazh_spalnia"]
+    floors = rooms.floor_ids(rooms.room_keys(_plan(**CYRILLIC)))
+    assert [i["entity_id"] for i in floors.values()] == ["binary_sensor.pervyi_etazh_sextant_floor_occupancy", "binary_sensor.vtoroi_etazh_sextant_floor_occupancy"]
+
+
+CYRILLIC = {"Первый этаж": ["Спальня"], "Второй этаж": ["Спальня"]}
+
+
+def _tails(given, *keys):
+    return rooms.settle_tails(rooms.room_forms([{"floor": f, "room": r} for f, r in keys]), given)
+
+
+def test_a_tail_once_given_stays_and_no_two_are_alike():
+    a, b, c = ("Ground", "Küche"), ("Ground", "Köche"), ("Ground", "K-che")
+    given = {}
+    assert _tails(given, a) == {a: "ground_k_che"}
+    _tails(given, b, a)                         # drawn later, wherever it stands on the plan
+    assert given[a] == "ground_k_che" and given[b] != given[a]
+    coded = given[b]
+    assert _tails(given, c, b) == {b: coded, c: given[c]}       # alone again it keeps its own...
+    assert given[c] not in (coded, "ground_k_che")              # ...and who comes as another goes does not take what that one had
+
+
+def test_the_first_time_a_room_keeps_the_tail_the_version_before_gave_it():
+    hall, up, bang = ("Ground", "Hall"), ("Ground!", "Hall"), ("Ground!", "Hall!")
+    expected = {hall: "ground_hall", up: f"ground_hall_{_code('Hall')}", bang: f"ground_hall_{_code('Hall!')}"}
+    assert _tails({}, hall, up, bang) == _tails({}, bang, up, hall) == expected
+    same = _tails({}, hall, up)                 # it gave these two one tail, and Home Assistant refused the second
+    assert same[hall] == "ground_hall" and same[up] == f"ground_hall_{_code('Ground!/Hall')}"
+
+
+def test_a_coded_tail_that_is_another_names_plain_one_goes_to_only_one_of_them():
+    code = _code("Ground")
+    floors = [f"Ground {code}", "Ground!", "Ground"]
+    tails = rooms.settle_tails(rooms.floor_forms([{"floor": f} for f in floors]))
+    assert len(set(tails.values())) == 3 and tails[(floors[0],)] == f"ground_{code}"
+
+
+def test_a_plan_that_could_not_be_read_forgets_no_tails():
+    given = {("Ground", "Hall"): "ground_hall_1"}
+    assert _tails(given) == {("Ground", "Hall"): "ground_hall_1"}       # it loads as an empty one
+
+
+def test_a_name_that_only_changes_its_spelling_keeps_its_tail():
+    given = {}
+    _tails(given, ("Ground", "Hall"))
+    assert _tails(given, ("GROUND", "HALL")) == {("GROUND", "HALL"): "ground_hall"}
+    before = dict(_tails(given, ("GROUND", "HALL"), ("GROUND", "HALL!")))
+    after = _tails(given, ("Ground", "HALL!"), ("Ground", "HALL"))      # the floor's spelling, and the rooms in another order
+    assert {room: tail for (_f, room), tail in after.items()} == {room: tail for (_f, room), tail in before.items()}
+
+
+def test_of_twins_the_one_whose_own_spelling_stays_keeps_its_tail():
+    given = {}
+    before = dict(_tails(given, ("Ground", "Hall"), ("Ground", "Hall!")))
+    after = _tails(given, ("GROUND", "HALL!"), ("GROUND", "Hall"))      # the floor respelled, one room too, and that one first
+    assert after == {("GROUND", "Hall"): before[("Ground", "Hall")], ("GROUND", "HALL!"): before[("Ground", "Hall!")]}
+
+
+def test_a_file_of_ids_that_cannot_be_read_is_not_written_over(hass, caplog):
+    asyncio.run(storage.save_ids(hass, {"rooms": [["Ground", "Hall", "ground_hall"]]}))
+    hass._store_raise_on_load.add("sextant_ids")
+    assert asyncio.run(storage.load_ids(hass)) is None and "Could not load the room sensors' ids" in caplog.text
+    asyncio.run(storage.save_ids(hass, {}))
+    hass._store_raise_on_load.clear()
+    assert rooms.tails_from(asyncio.run(storage.load_ids(hass))) == {"rooms": {("Ground", "Hall"): "ground_hall"}}
+    assert rooms.tails_from(["x"]) == {} and rooms.tails_from({"rooms": [3, [], ["a", 1], ["a"]], "spots": 5}) == {"rooms": {}}
+
+
+PLATFORMS = ("room_sensors", "room_people", "aggregate_sensors", "spot_sensors", "class_sensors", "room_switches")
+
+
+class _House:
+    """Home Assistant's part, both platforms: it registers what they add, and hands a sensor the entity id its entry has."""
+
+    def __init__(self, hass, monkeypatch):
+        from homeassistant.helpers import device_registry as dr
+        from homeassistant.helpers import entity_registry as er
+        self.hass, self.ent_reg, self.dev_reg, self.saves = hass, er.async_get(hass), dr.async_get(hass), []
+        hass.async_create_task = self.saves.append
+        for module in (platform, switch):
+            monkeypatch.setattr(module, "get_layout", lambda hass: self.layout)
+
+    def add(self, entities, update_before_add=False):
+        for s in entities:
+            domain = s.entity_id.split(".")[0]
+            identifiers = s._attr_device_info["identifiers"]
+            device = self.dev_reg.async_get_device(identifiers) or self.dev_reg.add(identifiers)
+            entity_id = self.ent_reg.async_get_entity_id(domain, "sextant", s._attr_unique_id)
+            assert entity_id is None or (domain, s._attr_unique_id) not in self.loaded, "Home Assistant refuses it: does not generate unique IDs"
+            self.loaded.add((domain, s._attr_unique_id))
+            if entity_id is None:
+                entity_id, n = s.entity_id, 2
+                while self.ent_reg.async_get(entity_id):
+                    entity_id, n = f"{s.entity_id}_{n}", n + 1
+                self.ent_reg.add(entity_id, unique_id=s._attr_unique_id, device_id=device.id)
+            if getattr(s, "_attr_entity_registry_enabled_default", True):      # a disabled one never hears its entity id
+                s.entity_id = entity_id
+
+    def restart(self, layout):
+        self.layout, self.loaded = layout, set()
+        for name in PLATFORMS:
+            self.hass.data.pop(f"sextant_{name}", None)
+        while self.saves:
+            asyncio.run(self.saves.pop(0))
+        self.hass.data["sextant_id_tails"] = rooms.tails_from(asyncio.run(storage.load_ids(self.hass)))
+        asyncio.run(platform.async_setup_entry(self.hass, None, self.add))
+        asyncio.run(switch.async_setup_entry(self.hass, None, self.add))
+        return self.now()
+
+    def edit(self, layout):
+        for ensure in (platform.ensure_class_sensors, platform.ensure_spot_sensors, platform.prune_room_sensors,
+                       platform.ensure_room_sensors, platform.ensure_aggregate_sensors, switch.ensure_room_switches):
+            ensure(self.hass, layout)
+        return self.now()
+
+    def now(self):
+        """{what the sensor is of: (its unique id, entity id, device)}: every sensor has an entry, and every entry a sensor."""
+        entries = {e.unique_id: (e.unique_id, e.entity_id, e.device_id) for e in self.ent_reg.entities.values()}
+        out = {(name, key): entries[s._attr_unique_id] for name in PLATFORMS for key, s in self.hass.data[f"sextant_{name}"].items()}
+        assert len({uid for uid, _e, _d in out.values()}) == len(out) == len(entries)
+        return out
+
+
+@pytest.fixture
+def house(hass, monkeypatch, ha_slugs):
+    return _House(hass, monkeypatch)
+
+
+def test_the_sensor_two_floors_fought_over_stays_the_firsts_with_its_entity_id(house):
+    dev = house.dev_reg.add({("sextant", "room_room_room")})
+    old = {"binary_sensor.a": "sextant_room_occupancy_room_room", "binary_sensor.b": "sextant_room_people_room_room",
+           "binary_sensor.c": "sextant_class_occupancy_room_phone_room_room", "binary_sensor.d": "sextant_spot_occupancy_room_room",
+           "binary_sensor.e": "sextant_spot_people_room_room", "binary_sensor.f": "sextant_class_occupancy_spot_watch_room_room",
+           "switch.g": "sextant_room_force_room_room"}
+    for entity_id, unique_id in old.items():
+        house.ent_reg.add(entity_id, unique_id=unique_id, device_id=dev.id)
+    first = house.restart(_plan("寝室", **CYRILLIC))
+    assert {(uid, entity_id, dev.id) for entity_id, uid in old.items()} <= set(first.values())
+    sensors = house.hass.data["sextant_room_sensors"]
+    assert sensors[("Первый этаж", "Спальня")].entity_id == "binary_sensor.a"
+    assert sensors[("Второй этаж", "Спальня")].entity_id == "binary_sensor.vtoroi_etazh_spalnia_sextant_occupancy"
+    assert house.restart(_plan("寝室", **CYRILLIC)) == first
+
+
+@pytest.mark.parametrize("spot", [None, "寝室"])
+def test_no_edit_or_restart_changes_the_unique_id_or_device_of_a_room_that_stays(house, spot):
+    one = {"Первый этаж": ["Спальня"]}
+    three = {"Третий этаж": ["Спальня", "Кухня"], **CYRILLIC}
+    def kept(before, after):
+        return all(after[of][::2] == ids[::2] for of, ids in before.items())      # the entity id may gain a floor
+    a = house.restart(_plan(spot, **one))
+    b = house.edit(_plan(spot, **CYRILLIC))
+    c = house.edit(_plan(spot, **three))
+    assert kept(a, b) and kept(b, c) and len(a) < len(b) < len(c)
+    assert house.restart(_plan(spot, **three)) == c
+    # The first floor goes, the two that read like it stay as they are, over a restart too.
+    last = _plan(spot, **{k: v for k, v in three.items() if k != "Первый этаж"})
+    d = house.edit(last)
+    assert kept(d, c) and {uid for uid, *_ in d.values()} & {uid for uid, *_ in a.values()} == {"sextant_house_occupancy", "sextant_house_people_occupancy"}
+    assert house.restart(last) == d
+
+
+def test_a_restart_with_one_entry_removed_and_the_plan_reordered_moves_no_ids(house):
+    before = house.restart(_plan(**CYRILLIC))
+    for of in (("room_sensors", ("Первый этаж", "Спальня")), ("room_sensors", ("Второй этаж", "Спальня"))):
+        house.ent_reg.async_remove(before[of][1])
+    assert house.restart(_plan(**dict(reversed(CYRILLIC.items())))) == before
+
+
+@pytest.mark.parametrize("spot", [None, "Desk"])
+def test_a_respelled_room_keeps_its_sensors(house, spot):
+    before = house.restart(_plan(spot, Ground=["Hall", "Den"]))
+    sensor = house.hass.data["sextant_room_sensors"][("Ground", "Hall")]
+    after = house.edit(_plan(spot and "DESK", GROUND=["HALL", "Den"]))
+    assert sorted(after.values()) == sorted(before.values())
+    assert house.hass.data["sextant_room_sensors"][("GROUND", "HALL")] is sensor and sensor._attr_name == "HALL Sextant Occupancy"
+    assert house.hass.data["sextant_room_unlinked"] == {("GROUND", "HALL"), ("GROUND", "Den")}      # its area link was still to come
+    assert house.restart(_plan(spot and "DESK", GROUND=["HALL", "Den"])) == after
+
+
+def test_a_renamed_room_has_its_sensors_at_once_and_reads_as_its_new_name(house):
+    house.restart(_plan(**{"Первый этаж": ["Кухня"]}))
+    house.edit(_plan(**{"Первый этаж": ["Спальня"]}))
+    assert house.hass.data["sextant_room_sensors"][("Первый этаж", "Спальня")].entity_id == "binary_sensor.spalnia_sextant_occupancy"
+    house.edit(_plan(**{"Первый этаж": ["Кухня"]}))
+
+
+def test_a_room_left_alone_takes_the_plain_entity_ids_of_the_one_that_went(house):
+    house.restart(_plan(Ground=["Hall"]))
+    house.edit(_plan(Ground=["Hall"], First=["Hall"]))
+    alone = house.edit(_plan(First=["Hall"]))
+    assert not [e for _u, e, _d in alone.values() if "first_hall" in e]
+
+
+def test_a_room_takes_an_entity_id_that_is_given_up_in_the_same_edit(house):
+    house.restart(_plan(Ground=["Hall", "Ground Hall"]))
+    house.edit(_plan(Ground=["Hall"], First=["Hall"]))
+    for name in ("room_sensors", "room_switches"):
+        assert house.hass.data[f"sextant_{name}"][("Ground", "Hall")].entity_id.split(".")[1].startswith("ground_hall_sextant")
+
+
+def test_an_entity_id_the_user_or_an_older_version_chose_stays(house):
+    first = {uid: e for uid, e, _d in house.restart(_plan(Ground=["Küche", "Hall"])).values()}
+    phone = "sextant_class_occupancy_room_phone_ground_hall"        # made disabled
+    for uid, chosen in (("sextant_room_occupancy_ground_k_che", "binary_sensor.k_che_sextant_occupancy"),
+                        ("sextant_room_occupancy_ground_hall", "binary_sensor.mine"), (phone, "binary_sensor.my_phone")):
+        house.ent_reg.async_update_entity(first[uid], new_entity_id=chosen)
+    house.restart(_plan(Ground=["Küche", "Hall"]))
+    after = {uid: e for uid, e, _d in house.edit(_plan(Ground=["Küche", "Köche", "Hall"], First=["Hall"])).values()}
+    assert after["sextant_room_occupancy_ground_k_che"] == "binary_sensor.k_che_sextant_occupancy"
+    assert after["sextant_room_occupancy_ground_hall"] == "binary_sensor.mine" and after[phone] == "binary_sensor.my_phone"
+    assert after["sextant_room_people_ground_hall"] == "binary_sensor.ground_hall_sextant_people_occupancy"    # ours: it follows
+    assert house.hass.data["sextant_room_sensors"][("Ground", "Hall")]._attr_name == "Hall (Ground) Sextant Occupancy"

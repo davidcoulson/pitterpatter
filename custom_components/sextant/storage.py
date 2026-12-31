@@ -38,6 +38,7 @@ STORAGE_KEY_FP_REFS = "sextant_fingerprint_refs"     # -> the proxy-to-proxy ref
 STORAGE_KEY_WIFI_HEAT = "sextant_wifi_heat"          # -> the Wi-Fi signal map's samples (Sextant: Wi-Fi's)
 STORAGE_KEY_HABITS = "sextant_habits"              # -> where each thing usually is by hour (habits.py)
 STORAGE_KEY_SHADOW = "sextant_shadow"                # -> what people said when the shadow floor differed (shadow.py)
+STORAGE_KEY_IDS = "sextant_ids"                       # -> which room, spot or floor has which unique ids (rooms.settle_tails)
 STORAGE_KEY_RUNTIME = "sextant_runtime"              # -> each thing's elections and filter, to survive a restart
 
 # Serializes read-modify-write sequences on the layout across every writer
@@ -555,6 +556,33 @@ async def load_habits(hass):
 
 async def save_habits(hass, data) -> None:
     await _habits_store(hass).async_save(data)
+
+
+def _ids_store(hass) -> Store:
+    bucket = _bucket(hass)
+    store = bucket.get("_ids_store")
+    if store is None:
+        store = bucket["_ids_store"] = Store(hass, STORAGE_VERSION, STORAGE_KEY_IDS)
+    return store
+
+
+@world.reads("store.ids")
+async def load_ids(hass):
+    """Who has which unique ids (rooms.tails_from makes it safe), or None. A file that could not be read is left as it is this run."""
+    bucket = _bucket(hass)
+    bucket["_ids_unread"] = True
+    try:
+        data = await _ids_store(hass).async_load()
+    except Exception as e:
+        _LOGGER.warning("Could not load the room sensors' ids; two rooms whose names read alike may swap sensors: %s", e)
+        return None
+    del bucket["_ids_unread"]
+    return data
+
+
+async def save_ids(hass, data) -> None:
+    if "_ids_unread" not in _bucket(hass):
+        await _ids_store(hass).async_save(data)
 
 
 def _shadow_store(hass) -> Store:
