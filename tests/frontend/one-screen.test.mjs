@@ -131,4 +131,7 @@ test("a phone shows one view, and a name tapped in Rooms opens the map on them",
   live._narrow = () => true;
   live._onThingPicked(tap);
   assert.deepEqual([tap.taken, picked, went], [true, ["biscuit"], ["Loft"]]);
+  const gone = { ...tap, taken: undefined, detail: { ent: "nobody", floor: "Ground" } };
+  live._onThingPicked(gone);
+  assert.equal(gone.taken, undefined, "no row for the map to show: the history still opens");
 });

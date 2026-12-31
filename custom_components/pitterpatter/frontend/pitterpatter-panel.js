@@ -987,11 +987,11 @@ class PitterPatterLive extends LitElement {
 
   /** A name tapped in the rooms list: on a phone it opens the map on them, elsewhere their history (the default). */
   _onThingPicked(e) {
-    if (!this._narrow()) return;
+    const { ent, floor } = e.detail, row = this._allRows().find((p) => p.ent === ent);
+    if (!this._narrow() || !row) return;   // nothing to show on the map: the history, as before
     e.preventDefault();
-    const { ent, floor } = e.detail;
     this._select(ent);
-    const on = this._allRows().find((p) => p.ent === ent)?.floor || floor;
+    const on = row.floor || floor;
     if (on && on !== this.floor) this.dispatchEvent(new CustomEvent("floor-changed", { detail: on }));
   }
 
@@ -1167,7 +1167,9 @@ class PitterPatterLive extends LitElement {
   /** The tallest the card may be here: what is left after a usable strip of map. */
   _detailMax() {
     const host = this.getBoundingClientRect().height || window.innerHeight;
-    return Math.max(80, Math.floor(host - PitterPatterLive.MAP_MIN));
+    const h = (el) => el?.getBoundingClientRect().height || 0;
+    const bars = h(this.renderRoot?.querySelector(".views")) + h(this.querySelector?.(".floorbar"));
+    return Math.max(80, Math.floor(host - bars - PitterPatterLive.MAP_MIN - 18));   // 18: the card's margins
   }
 
   _clampDetail(px) { return Math.round(Math.min(Math.max(px, PitterPatterLive.DETAIL_MIN), Math.max(this._detailMax(), 80))); }
