@@ -51,7 +51,8 @@ wrong room.
    must already be set up.
 3. Open **PitterPatter** in the sidebar. In **Settings** (the gear) → **Edit floor plan**, add a floor from a
    floor-plan image, set its scale by measuring a known distance, place the
-   proxies (picked from the list Bermuda reports), draw the rooms, Save.
+   proxies (picked from the list Bermuda reports), draw the rooms. The first
+   time, PitterPatter shows these steps as a checklist.
 4. Press **+** on the map (or **Settings → Household**) and **Add** your people, pets and things.
    Positions appear on the map within a cycle.
 

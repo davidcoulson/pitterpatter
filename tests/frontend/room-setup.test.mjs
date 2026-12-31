@@ -1,4 +1,4 @@
-// The room setup wizard's suggestions (pitterpatter-room-setup.js). Run: node --test tests/frontend
+// The "Sensors in this room" suggestions (pitterpatter-room-setup.js). Run: node --test tests/frontend
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ROOM_STEPS, areaEntities, suggestions, picked, toggled } from "../../custom_components/pitterpatter/frontend/pitterpatter-room-setup.js";

@@ -765,13 +765,19 @@ export class PitterPatterMap {
   setSuggestions(list) { this.suggestions = list || []; this.invalidate(); }
   setOptions(opts) { Object.assign(this.options, opts); this.invalidate(); }
   /** Whether a press places a corner freely: Alt held, or corner snapping
-   * switched off (the editor's snap mode, options.cornerSnap). */
+   * switched off (options.cornerSnap). */
   _free(e) { return !!e?.altKey || this.options.cornerSnap === false; }
   /** A press that is moving something: the editor holds its auto-save until it ends. */
   get dragging() { return !!this._drag; }
   setMode(mode) { this.mode = mode; if (mode !== "edit") { this.draft = null; this.tool = "select"; } this.invalidate(); }
   setTool(tool) { this.tool = tool; this.draft = tool === "select" ? null : this.draft; this.invalidate(); }
   setSelection(sel) { this.selection = sel; this.invalidate(); }
+  /** A locked kind cannot be dragged. zone: "others" holds every room but the selected one. */
+  _locked(kind, index) {
+    const lock = this.locks[kind];
+    return lock === "others" ? !(this.selection?.kind === kind && this.selection.index === index) : !!lock;
+  }
+
   setLocks(locks) { Object.assign(this.locks, locks || {}); if (this.selection && this.selection.kind !== "zone" && this.locks[this.selection.kind]) this.selection = null; this.invalidate(); }   // a locked room stays selected, for its settings
   finishDraft() {
     const pts = this.draft;
@@ -1303,15 +1309,23 @@ export class PitterPatterMap {
     }
     const next = layerHit(false);
     if (next) return next;
-    if (edit && !this.locks.pin) {
-      // Pins first: they sit on corners, where walls and proxies also are,
-      // and a pin under a proxy would otherwise be unreachable. The reverse
-      // is what the Pins padlock is for: lock them and the proxy is reachable.
-      for (let i = (f.pins || []).length - 1; i >= 0; i--) {
-        const q = f.pins[i].cords;
-        if (q && Math.hypot(q.x - m.x, q.y - m.y) <= slop + PIN_SIZE / this.view.k) return { kind: "pin", index: i, id: f.pins[i].name };
-      }
+    // The selected polygon's corners first, even under an anchor or a proxy (with nothing selected, those are reached).
+    const sel = edit ? this.selection : null;
+    const item = sel && (sel.kind === "zone" || sel.kind === "subzone") && !this._locked(sel.kind, sel.index) ? (sel.kind === "zone" ? f.zones : f.subzones)?.[sel.index] : null;
+    const pts = item?.cords || [];
+    if (item) {
+      // The nearest corner in reach: a small round spot's corners sit closer together than the reach.
+      let near = -1, best = slop + VERTEX_SIZE / this.view.k;
+      for (let v = 0; v < pts.length; v++) { const d = Math.hypot(pts[v].x - m.x, pts[v].y - m.y); if (d <= best) { best = d; near = v; } }
+      if (near >= 0) return { kind: sel.kind, index: sel.index, id: item.entity_id, vertex: near };
     }
+    // Anchors sit on corners, where proxies also are. The editor turns pinsFirst off outside the Anchor tool, so the proxy wins there.
+    let pin = null;
+    for (let i = (f.pins || []).length - 1; edit && !this.locks.pin && !pin && i >= 0; i--) {
+      const q = f.pins[i].cords;
+      if (q && Math.hypot(q.x - m.x, q.y - m.y) <= slop + PIN_SIZE / this.view.k) pin = { kind: "pin", index: i, id: f.pins[i].name };
+    }
+    if (pin && this.pinsFirst !== false) return pin;
     const rs = ((edit ? RECEIVER_SIZE_EDIT : RECEIVER_SIZE) + (edit ? 6 : 0)) / this.view.k;
     // Proxies that are not drawn are not clickable either.
     if (!(edit && this.locks.receiver) && (edit || this.options.receivers !== false)) {
@@ -1320,30 +1334,17 @@ export class PitterPatterMap {
         if (r.cords && Math.abs(r.cords.x - m.x) <= slop + rs && Math.abs(r.cords.y - m.y) <= slop + rs) return { kind: "receiver", index: i, id: r.entity_id };
       }
     }
-    if (this.mode === "edit") {
-      // Vertices and edge midpoints of the selected polygon first.
-      const sel = this.selection;
-      if (sel && (sel.kind === "zone" || sel.kind === "subzone") && !this.locks[sel.kind]) {
-        const list = sel.kind === "zone" ? f.zones : f.subzones;
-        const item = list[sel.index];
-        if (item) {
-          const pts = item.cords || [];
-          // The nearest corner in reach: a small round spot's corners sit closer together than the reach.
-          let near = -1, best = slop + VERTEX_SIZE / this.view.k;
-          for (let v = 0; v < pts.length; v++) { const d = Math.hypot(pts[v].x - m.x, pts[v].y - m.y); if (d <= best) { best = d; near = v; } }
-          if (near >= 0) return { kind: sel.kind, index: sel.index, id: item.entity_id, vertex: near };
-          for (let v = 0; v < pts.length; v++) {
-            const a = pts[v], b = pts[(v + 1) % pts.length];
-            const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-            if (Math.hypot(mid.x - m.x, mid.y - m.y) <= slop + VERTEX_SIZE / this.view.k) return { kind: sel.kind, index: sel.index, id: item.entity_id, edge: v };
-          }
-        }
+    if (pin) return pin;
+    if (item) {
+      for (let v = 0; v < pts.length; v++) {
+        const a = pts[v], b = pts[(v + 1) % pts.length];
+        const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        if (Math.hypot(mid.x - m.x, mid.y - m.y) <= slop + VERTEX_SIZE / this.view.k) return { kind: sel.kind, index: sel.index, id: item.entity_id, edge: v };
       }
     }
     const subs = this.options.subzones && !(edit && this.locks.subzone) ? f.subzones || [] : [];
     for (let i = subs.length - 1; i >= 0; i--) if ((subs[i].cords || []).length >= 3 && !(subs[i].off && !edit) && pointInPolygon(m, subs[i].cords)) return { kind: "subzone", index: i, id: subs[i].entity_id };
-    const locked = edit && this.locks.zone ? { locked: true } : {};
-    for (let i = (f.zones || []).length - 1; i >= 0; i--) if ((f.zones[i].cords || []).length >= 3 && pointInPolygon(m, f.zones[i].cords)) return { kind: "zone", index: i, id: f.zones[i].entity_id, ...locked };
+    for (let i = (f.zones || []).length - 1; i >= 0; i--) if ((f.zones[i].cords || []).length >= 3 && pointInPolygon(m, f.zones[i].cords)) return { kind: "zone", index: i, id: f.zones[i].entity_id, ...(edit && this._locked("zone", i) ? { locked: true } : {}) };
     return null;
   }
 
@@ -1599,7 +1600,7 @@ export class PitterPatterMap {
         this._label(ctx, item.off ? `${item.entity_id} (off)` : item.entity_id, c.x, c.y, kind === "subzone" ? 11 : 13, kind === "subzone" ? 0.75 : 0.9,
           icon ? mdiPath(icon, () => this.invalidate()) : null, LABEL_PRIO.place);
       }
-      if (this.mode === "edit" && selected && !this.locks[kind]) {
+      if (this.mode === "edit" && selected && !this._locked(kind, this.selection.index)) {
         for (let v = 0; v < pts.length; v++) this._handle(ctx, pts[v], VERTEX_SIZE / k, "#ffffff", ctx.strokeStyle);
         for (let v = 0; v < pts.length; v++) {
           const a = pts[v], b = pts[(v + 1) % pts.length];

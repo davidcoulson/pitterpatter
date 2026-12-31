@@ -1,6 +1,5 @@
-// A room's occupancy settings, as the steps the room setup wizard walks through
-// and the fields the plain form lists; and the sensors the wizard suggests from the
-// room's Home Assistant area. Pure: no DOM, so node can test it.
+// A room's occupancy settings, as the groups of the "Sensors in this room" list, and
+// the sensors it suggests from the room's Home Assistant area. Pure: no DOM, so node can test it.
 
 const SECS = (key, label, lo, hi, tuning) => ({ key, label, num: [lo, hi], tuning });
 

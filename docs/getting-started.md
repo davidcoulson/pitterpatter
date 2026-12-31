@@ -45,14 +45,17 @@ PitterPatter**. **PitterPatter** appears in the sidebar.
 
 ## 2. Draw the first floor
 
-Open **PitterPatter → Edit**. Start with the floor you spend the most time on.
+Open **PitterPatter**. Until a floor has a scale and a proxy placed, it shows a
+checklist instead of the map; each step opens the page that does it. Or open
+**Settings → Edit floor plan**. Start with the floor you spend the most time on.
 
 1. **Add a floor** under **Floor setup** in the side panel: a name and the plan
    image. The name field offers your Home Assistant floors; picking one
-   links the floor and takes its level. Otherwise give it *Level* 0 (under
-   **More options** on the floor's card) if it is the ground floor.
-2. **Set the scale.** Pick **Scale** under **More tools** (the **⋯** button
-   in the toolbar), click the two ends of
+   links the floor and takes its level. Otherwise switch **Expert** on and give
+   it *Level* 0 (under **More options** on the floor's card) if it is the
+   ground floor.
+2. **Set the scale.** The **Scale** tool is picked for you after adding a
+   floor: click the two ends of
    the distance you measured, type it in. Everything PitterPatter computes is in
    metres through this number, so a scale that is 10 % out makes every
    distance on the floor 10 % out.
@@ -66,8 +69,9 @@ Open **PitterPatter → Edit**. Start with the floor you spend the most time on.
 4. **Draw the rooms.** Pick **Room**, click the corners, close on the
    first corner. Name each one as you want it to appear in automations.
    Open areas that are not a room at all - the void over a double-height
-   foyer, a stairwell - are **No-go** areas.
-5. **Save.**
+   foyer, a stairwell - are **No-go** areas (the No-go tool shows with
+   **Expert** on).
+5. **Save** (auto-save does it for you unless you switched **Auto** off).
 
 Spots (a bed, a sofa, a desk) can wait until things are being tracked;
 you will draw better spots once you have watched where things actually sit.
