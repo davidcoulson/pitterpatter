@@ -95,12 +95,17 @@ class PitterPatterOccupancy extends LitElement {
         @pointerenter=${(e) => { if (e.pointerType === "mouse") this._hover = key; }}
         @pointerleave=${() => { if (this._hover === key) this._hover = null; }}>
       <button class=${d?.locked ? "chip locked" : "chip"} aria-label=${`${label}${d?.locked ? " (phone locked)" : ""}: details and history`}
-          @click=${(e) => { this._hover = null; this._openHistory(e, { kind: "person", name, label, pet, ids: r.ids }); }}>
+          @click=${(e) => { this._hover = null; if (!this._pick(d?.thing || r.ids?.[name], r.floor)) this._openHistory(e, { kind: "person", name, label, pet, ids: r.ids }); }}>
         <ha-icon icon=${icon}></ha-icon>${label}${spot ? html`<span class="spot">&nbsp;· ${spot}</span>` : nothing}</button>
       ${this._hover === key ? html`<div class="pop" role="tooltip">${details(this.hass, d, pet, false, name, icon)}<div class="hint more">Click for the last ${HISTORY_HOURS} hours</div></div>` : nothing}
     </span>`;
   }
 
+
+  /** In the map's list, offer the tap to Live: true when it took it. */
+  _pick(ent, floor) {
+    return !!ent && this.hasAttribute("compact") && !this.dispatchEvent(new CustomEvent("thing-picked", { detail: { ent, floor }, cancelable: true }));
+  }
 
   _openHistory(e, subject) { this.renderRoot.querySelector("pitterpatter-history")?.open(subject, e.currentTarget); }
 

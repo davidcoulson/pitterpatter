@@ -110,8 +110,12 @@ or of all), and not while history is played back.
 **The list floats over the map**, and the focused thing's detail opens as a
 panel in the opposite corner rather than pushing the list down - the plan
 runs the full width underneath both. Close it with the × or by clicking the
-row again. On a phone nothing floats: the list and the detail are stacked
-blocks under the map, as before.
+row again.
+
+**On a phone** there is one switch under the header, **Map | Who | Rooms**, and
+each view shows one thing. Map has the floor picker and the map, with the
+selected thing's details under it. Who and Rooms list the whole house; tapping a
+name opens the map on that floor with its details.
 
 **Is it working?** A dot beside the gear is green, or orange with the number of
 things that need somebody. It opens a page open to everyone, with the faults
