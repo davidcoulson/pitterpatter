@@ -938,7 +938,7 @@ def test_the_names_read_before_the_registry_fails_count_and_no_later_ones(monkey
 
 def test_whether_an_id_is_taken_is_read_through_the_door(monkeypatch):
     def follows(entities):
-        room = types.SimpleNamespace(entity_id="binary_sensor.hall", _attr_unique_id="u_hall", _attr_name="Hall")
+        room = types.SimpleNamespace(entity_id="binary_sensor.hall", wanted_id="binary_sensor.hall", _attr_unique_id="u_hall", _attr_name="Hall")
         _registries(monkeypatch, {e: _entry(e, "sextant") for e in entities})
         binary_sensor._follow_ids(sextant.er.async_get(None), room, {"entity_id": "binary_sensor.hall_ground", "unique_id": "u_hall", "name": "Hall (Ground)"})
         return room.entity_id

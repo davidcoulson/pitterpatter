@@ -31,6 +31,12 @@ For Larkspur Cottage that is `binary_sensor.study_sextant_occupancy`,
 `binary_sensor.lounge_sextant_people_occupancy` and so on. The full list of
 attributes is in [Sensors, card, services and API](automation.md#rooms).
 
+Names in other alphabets are spelled in Latin letters, as Home Assistant does
+for its own entities: Küche gives `binary_sensor.kuche_sextant_occupancy` and
+Кухня `binary_sensor.kukhnia_sextant_occupancy`. A sensor made by an earlier
+version keeps the entity id it has. You can rename any of them in Home
+Assistant, and Sextant leaves your name alone.
+
 ## How a room decides
 
 Every positioning cycle, and, with a radar on the plan, every time the

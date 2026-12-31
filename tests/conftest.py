@@ -109,6 +109,7 @@ def _json_response(data=None, status=200):
 class FakeEntityEntry:
     def __init__(self, entity_id, platform="sextant", unique_id=None, device_id=None):
         self.entity_id = entity_id
+        self.domain = entity_id.split(".")[0]
         self.platform = platform
         self.unique_id = unique_id
         self.device_id = device_id
@@ -190,7 +191,7 @@ class FakeDeviceRegistry:
     def async_update_device(self, device_id, **changes):
         device = self.devices.get(device_id)
         for key, value in changes.items():
-            setattr(device, key, value)
+            setattr(device, key.removeprefix("new_"), value)     # new_identifiers
         return device
 
 

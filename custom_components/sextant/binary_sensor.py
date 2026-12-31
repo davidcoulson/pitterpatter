@@ -22,7 +22,7 @@ from homeassistant.helpers.restore_state import RestoreEntity
 
 from . import world
 from .assist import expose
-from .rooms import (CLASS_PREFIX, CLASS_SENSORS, HOUSE_ID, class_ids, floor_ids, ids_for, people_aggregate_ids, people_ids,
+from .rooms import (CLASS_PREFIX, CLASS_SENSORS, HOUSE_ID, carried_ids, class_ids, floor_ids, ids_for, people_aggregate_ids, people_ids,
                     room_keys, spot_ids, spot_keys)
 from .storage import get_layout
 
@@ -51,7 +51,7 @@ class SextantRoomOccupancy(BinarySensorEntity, RestoreEntity):
         self.key = key                      # (floor, room)
         self._attr_name = ids["name"]
         self._attr_unique_id = ids["unique_id"]
-        self.entity_id = ids["entity_id"]
+        self.entity_id = self.wanted_id = ids["entity_id"]      # wanted_id: see _follow_ids
         self._attr_is_on = False
         self.memory = None                  # rooms.settle's state between readings
         self._attr_extra_state_attributes = {"room": key[1], "floor": key[0], "count": 0, "people": [], "pets": [], "things": []}
@@ -104,7 +104,7 @@ class SextantRoomPeople(SextantRoomOccupancy):
         super().__init__(key, room_ids)
         self._attr_name = ids["name"]
         self._attr_unique_id = ids["unique_id"]
-        self.entity_id = ids["entity_id"]
+        self.entity_id = self.wanted_id = ids["entity_id"]      # wanted_id: see _follow_ids
 
 
 class SextantAggregateOccupancy(SextantRoomOccupancy):
@@ -116,7 +116,7 @@ class SextantAggregateOccupancy(SextantRoomOccupancy):
         self.key = key
         self._attr_name = ids["name"]
         self._attr_unique_id = ids["unique_id"]
-        self.entity_id = ids["entity_id"]
+        self.entity_id = self.wanted_id = ids["entity_id"]      # wanted_id: see _follow_ids
         self._attr_is_on = None             # unknown until the first cycle after a restart, not a false "off"
         self._attr_extra_state_attributes = {"rooms": [], "people": [], "pets": [], "count": 0}
         self._attr_device_info = DeviceInfo(identifiers={("sextant", ids.get("device_id", ids["unique_id"]))}, name=device_name,
@@ -136,7 +136,7 @@ class SextantSpotOccupancy(SextantAggregateOccupancy):
         self.icons = SextantRoomPeople.icons if people else SextantRoomOccupancy.icons
         self._attr_name = ids["name"]
         self._attr_unique_id = ids["unique_id"]
-        self.entity_id = ids["entity_id"]
+        self.entity_id = self.wanted_id = ids["entity_id"]      # wanted_id: see _follow_ids
         self._attr_is_on = None             # unknown until the first cycle after a restart, not a false "off"
         self.memory = None
         self._attr_extra_state_attributes = {"spot": key[1], "room": room, "floor": key[0], "count": 0, "people": [], "pets": [], "things": []}
@@ -216,6 +216,7 @@ def ensure_spot_sensors(hass, layout):
     # Dropped spots go first: a survivor whose ids change (a twin gone) may take over a dropped one's.
     for ck in [c for c in cache if c[0] not in parents]:
         del cache[ck]
+    uids |= {s._attr_unique_id for s in cache.values()}     # a survivor still under its old id: it follows below
     for entry in list(ent_reg.entities.values()):
         if (entry.platform == "sextant" and entry.entity_id.startswith("binary_sensor.") and isinstance(entry.unique_id, str)
                 and entry.unique_id.startswith(SPOT_PREFIXES) and entry.unique_id not in uids):
@@ -246,13 +247,15 @@ def ensure_aggregate_sensors(hass, layout):
         wanted[("floor", floor)] = (ids, floor)
         wanted[("floor_people", floor)] = (people_aggregate_ids(ids), floor)
     new = []
+    ent_reg = er.async_get(hass)
     for key, (ids, device) in wanted.items():
-        if key not in cache:
+        if key in cache:
+            _follow_ids(ent_reg, cache[key], ids)
+        else:
             cache[key] = SextantAggregateOccupancy(key, ids, device)
             new.append(cache[key])
     for key in [k for k in cache if k not in wanted]:
         del cache[key]
-    ent_reg = er.async_get(hass)
     uids = {ids["unique_id"] for ids, _d in wanted.values()}
     for entry in list(ent_reg.entities.values()):
         if (entry.platform == "sextant" and entry.domain == "binary_sensor" and isinstance(entry.unique_id, str)
@@ -265,22 +268,39 @@ def ensure_aggregate_sensors(hass, layout):
 def _follow_ids(ent_reg, sensor, ids):
     """A room that gained a namesake on another floor now shows its floor in the
     entity id (and the other way round). The registry entry follows, unless the
-    new id is taken; Home Assistant re-adds the entity under the new id by itself."""
-    if sensor.entity_id == ids["entity_id"] and sensor._attr_unique_id == ids["unique_id"]:
-        return
+    new id is taken; Home Assistant re-adds the entity under the new id by itself.
+    An entity id that is not the one we asked for stays: the user renamed it, or it
+    is from before other alphabets were spelled out ("k_che")."""
     changes = {}
-    if sensor.entity_id != ids["entity_id"]:
-        if world.in_registry(ent_reg, ids["entity_id"]):
-            ids = {**ids, "entity_id": sensor.entity_id}     # taken: keep ours, or we would write another entity's state
-        else:
+    if sensor.wanted_id != ids["entity_id"]:
+        if sensor.entity_id != sensor.wanted_id:
+            sensor.wanted_id = ids["entity_id"]
+        elif not world.in_registry(ent_reg, ids["entity_id"]):     # taken: keep ours, or we would write another entity's state
             changes["new_entity_id"] = ids["entity_id"]
     if sensor._attr_unique_id != ids["unique_id"]:
         changes["new_unique_id"] = ids["unique_id"]
     if changes and ent_reg.async_get(sensor.entity_id) is not None:
         ent_reg.async_update_entity(sensor.entity_id, **changes)
-    sensor.entity_id = ids["entity_id"]
+    if "new_entity_id" in changes:
+        sensor.entity_id = sensor.wanted_id = ids["entity_id"]
     sensor._attr_unique_id = ids["unique_id"]
     sensor._attr_name = ids["name"]
+
+
+@callback
+def carry_ids(hass, layout):
+    """Before a platform makes its entities: the entries under a unique id two rooms used to share go to the room that had them."""
+    ent_reg, dev_reg = er.async_get(hass), dr.async_get(hass)
+    for old, new in carried_ids(layout).items():
+        domain = "switch" if old.startswith("sextant_room_force_") else "binary_sensor"
+        entity_id = ent_reg.async_get_entity_id(domain, "sextant", old)
+        if entity_id is not None and ent_reg.async_get_entity_id(domain, "sextant", new) is None:
+            ent_reg.async_update_entity(entity_id, new_unique_id=new)
+        if old.startswith(UNIQUE_PREFIX):
+            was, now = (("sextant", f"room_{uid[len(UNIQUE_PREFIX):]}") for uid in (old, new))
+            device = _device(hass, dev_reg, was)
+            if device is not None and _device(hass, dev_reg, now) is None:
+                dev_reg.async_update_device(device.id, new_identifiers={now})     # with its area and name
 
 
 @callback
@@ -395,6 +415,7 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
     hass.data["sextant_room_add"] = async_add_entities
     layout = get_layout(hass)
     layout = layout if isinstance(layout, dict) else {}
+    carry_ids(hass, layout)
     ensure_spot_sensors(hass, layout)   # before the rooms: a dropped room's device must be empty when it is pruned
     ensure_class_sensors(hass, layout)
     prune_room_sensors(hass, layout)
