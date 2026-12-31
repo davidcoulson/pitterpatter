@@ -224,7 +224,7 @@ def _exchange(state, beside, own, entity):
 
 def _afresh(state, entity):
     """Its position and room are worked out from nothing, as on another floor."""
-    for table in ("kf_position_state", "zone_state"):
+    for table in ("kf_position_state", "zone_state", "still_spot"):
         getattr(state, table).pop(entity, None)
 
 

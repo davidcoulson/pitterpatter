@@ -235,6 +235,7 @@ def test_a_model_that_fails_does_not_leave_its_lock_on_the_standard_fit(running)
     _live(running, layout=layout, answer=None, F=0.9)
     assert (state.zone_state["x"]["zone"], state.zone_state["x"]["locked"]) == ("Kitchen", False)
     kept = state.zone_state["x"]
+    state.still_spot["x"] = {"floor": "F"}
     _live(running, layout={**layout, "thing_fit_models": {}}, answer=None, F=0.9)
     assert state.zone_state["x"] is kept, "once"
 
@@ -246,11 +247,13 @@ def test_what_the_standard_fit_locked_while_the_model_was_first_built_does_not_h
     model, runner.model = runner.model, None
     _apart_in_rooms(running, layout)
     assert state.zone_state["x"]["locked"] and state.zone_state["x"]["zone"] == "Kitchen"
+    state.still_spot["x"] = {"floor": "F"}   # the other model's spot is no measure of whether it moves
     runner.model = model
     _live(running, layout=layout, answer={}, F=0.9)
     assert state.zone_state["x"]["locked"], "and stays while the model has no spot"
     _live(running, layout=layout, answer=HALL, F=0.9)
     assert (state.zone_state["x"]["zone"], runner.beside.zone_state["x"]["zone"], runner.beside.zone_state["x"]["locked"]) == ("Hall", "Kitchen", True)
+    assert "x" not in state.still_spot and "x" in runner.beside.still_spot
 
 
 def test_a_restored_lock_is_the_models_the_thing_is_set_to(running):
