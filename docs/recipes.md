@@ -429,6 +429,8 @@ reduce motion keeps it still. Away has no glow.
   shows the mode of the room they are in (a chef's hat for Cooking, a
   controller for Gaming). `mode_in_pill: true` puts the icon in the time
   pill instead.
+- `tiles`, `rings` and `pets` put a test tube on the photo's right edge, under any badge already
+  there, while the place is [the 3D fit model's](positioning.md#publishing-the-3d-model-for-a-thing).
 - `pets`: the pets only. Each dog gets a card of its own: the spot or room and
   the time there, with a dot in the floor's colour, in amber when she is outside,
   purple when away; the collar's address when away (pick its

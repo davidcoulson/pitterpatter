@@ -224,6 +224,29 @@ def test_an_outside_door_standing_open_counts_as_opened(tmp_path, monkeypatch):
     assert cycle()[:2] == ("Outside", "held")
 
 
+def test_a_held_place_keeps_the_model_that_made_it_and_outside_by_the_door_has_none(tmp_path, monkeypatch):
+    door = "binary_sensor.back_door"
+    floor = [{"name": "Ground Floor", "zones": [{"entity_id": "Kitchen", "exit": True, "exit_door": door}]}]
+    states, cycle = _house(tmp_path, monkeypatch, floor=floor)
+    states[door], said = types.SimpleNamespace(state="off", attributes={}), {}
+    write = sextant.update_sextant_sensor_state
+    monkeypatch.setattr(sextant, "update_sextant_sensor_state", lambda h, e, s, a=None: (said.__setitem__(e, (s, a)), write(h, e, s, a)))
+    held, why = sextant._person_last[PERSON]
+    sextant._person_last[PERSON] = ({**held, "fit_model": "3d"}, why)   # the phone's own sensor has let its place go by now
+    cycle()
+    state, attrs = said[LOCATION]
+    assert (state, attrs["fit_model"]) == ("Kitchen", "3d")
+    monkeypatch.setitem(sextant._exit_door_opened, door, time.time() - 350)
+    cycle()
+    state, attrs = said[LOCATION]
+    assert state == "Outside" and "fit_model" not in attrs
+    held, why = sextant._person_last[PERSON]
+    sextant._person_last[PERSON] = ({**held, "outside": True}, why)   # but one the model had put outside is still its own
+    cycle()
+    state, attrs = said[LOCATION]
+    assert (state, attrs["fit_model"]) == ("Outside", "3d")
+
+
 def test_a_door_window_shorter_than_the_quiet_wait_still_sees_an_opening_during_the_wait(tmp_path, monkeypatch):
     door = "binary_sensor.back_door"
     floor = [{"name": "Ground Floor", "zones": [{"entity_id": "Kitchen", "exit": True, "exit_door": door}]}]

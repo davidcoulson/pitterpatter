@@ -7,6 +7,9 @@ const OUTSIDE = "Outside";
 const WHY = { off: "the 3D model is switched off", class: "the 3D model does not run for this class", building: "the 3D model is not built yet",
   error: "the 3D model failed on this thing, and is tried again after a restart", no_spot: "the 3D model had no spot on this floor just now" };
 
+export const FIT_3D = "Placed by the 3D fit model, not the standard one";
+export const whyNot3d = (why) => WHY[why] || "the 3D model gave no answer";
+
 /** [[what `said` has it under, its name]] in that order: of the first two one is published, the tie-breaker when `model` is "3d". */
 function models(model) {
   const keys = [...(model === "3d" ? ["shadow", "published"] : ["published", "shadow"]), "raw", "barometer"];
@@ -19,7 +22,7 @@ const capital = (name) => name[0].toUpperCase() + name.slice(1);
 export function fittedBy({ said, model, why }) {
   if (!why && !otherModels(said, model).length) return "";
   const name = capital(models(model).find(([key]) => key === "published")[1]);
-  return why ? `${name}: ${WHY[why] || "the 3D model gave no answer"}` : name;
+  return why ? `${name}: ${whyNot3d(why)}` : name;
 }
 
 /** The distinct answers in `said` {model: {floor, room}}: [{place, label, models}], each with the models that give it; the published `model` is

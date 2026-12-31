@@ -5,6 +5,7 @@ import { sharedStyles, fmtAge, fmtLen, fmtDistance, classIcon, THING_CLASSES, th
 import { chipDetail, WHERE_SOURCE, WHERE_ICON, trackedPeople, staysFromHistory, subjectHistory, joinRepeats, modeStays, modeEntityOf,
   awayPlace, clockAt, confidenceLevel, firstName, SHORT_VISIT_SECS, roomTime, hourModes, modeIcon, personTime, awaySpans, emptySpells, partOfDay, thingGroups, ownName, occupancySensorOf, spotInRoom, heardNow } from "./sextant-occupancy-data.js";
 import { thingColor, SextantMap } from "./sextant-map.js";
+import { FIT_3D, whyNot3d } from "./sextant-feedback.js";
 
 export const HISTORY_HOURS = 24;
 
@@ -53,7 +54,7 @@ function head(hass, pet, name, icon, body, picture = null, big = false) {
 }
 
 /** Where a person or pet is now (``d``, from chipDetail), as a short summary: the place in large type, then small
- *  facts with icons. The numbers behind "Confident" are in its tooltip, and written out under the facts when ``full``
+ *  facts with icons. The numbers behind "Confident" and what the fit chip means are in their tooltips, and written out under the facts when ``full``
  *  (the history sheet, where a phone has no hover). ``name`` heads it in the popup; the sheet's own title names them,
  *  so the sheet passes ``who`` alone: a spot named after them ("David Bedside Table") drops the name either way. */
 export function details(hass, d, pet = false, full = false, name = null, icon = null, onRoom = null, who = name) {
@@ -77,6 +78,8 @@ export function details(hass, d, pet = false, full = false, name = null, icon = 
   const shown = d.settled ?? d.conf;
   const level = shown == null ? null : confidenceLevel(Math.round(shown * 100) / 100);   // the word agrees with the rounded figure
   const why = d.conf == null ? "" : d.settled == null || pct(d.settled) === pct(d.conf) ? `Confidence ${pct(d.conf)}` : `Confidence ${pct(d.settled)} over the stay, ${pct(d.conf)} this moment`;
+  const fit = d.fit === "3d" ? FIT_3D
+    : d.fit ? `Set to the 3D fit model, but placed by the standard one: ${whyNot3d(d.fitWhy)}` : null;
   const fact = (icon, text, colour, title = text) => text ? html`<span class="fact" style=${`--c: ${colour}`} title=${title}><ha-icon icon=${icon}></ha-icon>${text}</span>` : nothing;
   const place = html`
         <div class="place">${onRoom && floor && room === d.room ? html`<button class="room" aria-label=${`${room}: history`} @click=${() => onRoom(d.room, d.floor)}>${room}</button>` : room}${d.spot && !d.outside ? html`<span class="muted"> · ${spotInRoom(d.spot, d.room, who)}${d.spotSince ? ` (${fmtAge((Date.now() - d.spotSince) / 1000)})` : ""}</span>` : nothing}</div>
@@ -86,13 +89,14 @@ export function details(hass, d, pet = false, full = false, name = null, icon = 
       ${d.shutIn ? fact("mdi:door-closed-lock", "Shut in", "var(--teal-color, #009688)", "The door shut with them inside: Sextant holds them in this room until it opens, or until they are heard clearly elsewhere for a while") : nothing}
       ${fact(WHERE_ICON[d.source] || "mdi:help-circle-outline", heard, "var(--purple-color, #926bc7)", `${heard} · ${src}`)}
       ${level ? fact(level.icon, level.word, level.colour, why) : nothing}
+      ${d.fit === "3d" ? fact("mdi:test-tube", "3D fit", "var(--cyan-color, #00bcd4)", fit) : fit ? fact("mdi:test-tube-off", "Standard fit", "var(--orange-color, #ff9800)", fit) : nothing}
       ${d.activity ? fact(d.activity.icon, d.activity.label, d.activity.key === "still" ? "var(--blue-color, #2196f3)" : "var(--orange-color, #ff9800)", `Collar says ${d.activity.label.toLowerCase()}`) : nothing}
       ${d.points != null ? fact("mdi:trophy-outline", `${Math.round(d.points)} pts`, "var(--amber-color, #ffc107)", `Activity points over the last 24 hours: ${d.rank === 1 && d.points > 0 && !d.tied ? "the most" : `${d.tied ? "joint " : ""}#${d.rank}`} of ${d.of}`) : nothing}
       ${fact(pet ? "mdi:paw" : d.paired ? "mdi:vector-combine" : phoneLocked ? "mdi:cellphone-lock" : classIcon(d.thingClass) || "mdi:cellphone", device && d.paired ? `${device} + Watch` : device && d.locked && !phoneLocked ? `${device} (locked)` : device, "var(--secondary-text-color)", d.paired ? `Placed by ${device}, with the worn watch` : `Tracked by ${device}${d.locked ? " (locked)" : ""}`)}
     </div>`;
   const hIcon = icon || classIcon(d.thingClass);
-  // The sheet: the facts beside the face, the confidence line under both; the hover popup is narrow, so facts under it.
-  return full ? html`${head(hass, pet, name, hIcon, html`${place}${facts}`, d.picture, true)}${why ? html`<div class="why">${why}</div>` : nothing}`
+  // The sheet: the facts beside the face, the confidence and fit lines under both; the hover popup is narrow, so facts under it.
+  return full ? html`${head(hass, pet, name, hIcon, html`${place}${facts}`, d.picture, true)}${[why, fit].filter(Boolean).map((line) => html`<div class="why">${line}</div>`)}`
     : html`${head(hass, pet, name, hIcon, place, d.picture)}${facts}`;
 }
 

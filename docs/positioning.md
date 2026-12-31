@@ -338,6 +338,8 @@ The two change places: now the *standard* model runs beside it, so the Live page
 
 When the 3D model has nothing to say, the thing is fitted the standard way for that update, never left without a position, and the thing's panel says why: the model is off, does not run for the thing's class, is not built yet (for the first updates after a start), failed on this thing (until a restart), or had no spot on that floor (one that is not lined up with the others).
 
+The popup of a person, a pet or a thing (the Occupancy page, the Where card, the room chips) has a chip for it: *3D fit* while the device that speaks for them is placed by the 3D model, *Standard fit* while it is set to 3D and was placed the standard way, with the reason. The Where card puts a test tube on the photo while the place is the 3D model's. There is neither for anything on *Standard*, nor while a radar or the proxy the thing sits on gives its spot.
+
 ## The barometer floor
 
 A phone has a barometer, and one floor up the air presses about 35 Pa less. Give a thing its pressure sensor (Things → the thing → *Pressure sensor*; the Home Assistant app on a phone has one to switch on) and the house one indoor pressure sensor that never moves (`pressure_reference`, on the Tuning page under Floors), and the thing gets `sensor.<device>_sextant_barometer_floor`: the floor its air pressure says. It is there to check Sextant with; it changes no floor, room or position, and works with `shadow_model` off. hPa, inHg, psi and the like are converted.
