@@ -24,7 +24,7 @@ distances in metres.
 | `position_estimator` | `geometric` | `geometric`, `fingerprint` or `fused` |
 | `fingerprint_weight` | 0.5 | fingerprint share of a fused fix |
 | `fingerprint_floor_weight` | 0.5 | fingerprint share of a floor's confidence |
-| `fingerprint_3d_conf` | 0.75 | for the [3D fit model](positioning.md#publishing-the-3d-model-for-a-thing), published or beside the published one: the confidence from which a fingerprint match has its full share of a fused fix, 1.5 × `fingerprint_weight` or the thing's own weight, never over 1; the share falls to nothing at 0.15 below. 0 = that weight whatever the confidence, as in the standard fit |
+| `fingerprint_3d_conf` | 0.75 | for the [3D fit model](positioning.md#publishing-the-3d-model-for-a-thing), published or beside the published one: the confidence from which a fingerprint match has its full share of a fused fix, 1.5 × `fingerprint_weight` or the thing's own weight, never over 1; the share falls to nothing at 0.15 below. Nearer for a thing on the move, but one lying still steps about more. 0 = that weight whatever the confidence, as in the standard fit |
 | `fingerprint_k` | 3 | most references averaged per fix; one that scores over 1.3 times the best is left out |
 | `fingerprint_missing_m` | 12 | how far "not heard" counts as |
 | `fingerprint_ref_gain` | 1.0 | probe beacons hotter (<1) or cooler (>1) than things |
