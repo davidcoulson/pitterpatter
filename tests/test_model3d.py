@@ -210,8 +210,9 @@ def _long_house(**proxies):
     return {"floor": [floor]}, {f"p{i}": {k: m for k, m in _reads(a).items() if k != f"p{i}"} for i, a in enumerate(LONG)}
 
 
-def _reads(spot, hearing=range(len(LONG))):
-    return {f"p{i}": math.exp(float(np.interp(math.log(max(0.3, math.dist(spot, LONG[i]))), m3.CURVE_LN_M, m3.SAME_STOREY))) for i in hearing}
+def _reads(spot, hearing=None):
+    return {f"p{i}": math.exp(float(np.interp(math.log(max(0.3, math.dist(spot, LONG[i]))), m3.CURVE_LN_M, m3.SAME_STOREY)))
+            for i in (range(len(LONG)) if hearing is None else hearing)}
 
 
 def test_weak_readings_all_alike_do_not_put_a_thing_where_nobody_near_hears_it():
@@ -234,8 +235,13 @@ def test_some_near_proxies_that_do_not_hear_a_thing_change_nothing(monkeypatch):
 @pytest.mark.parametrize("why", ["not used in positioning", "near only", "hears nobody"])
 def test_a_proxy_nothing_was_to_be_heard_from_is_not_silent(why):
     quiet = {"not used in positioning": {"solve": False}, "near only": {"near_only_m": 1.0}, "hears nobody": {}}[why]
-    west = range(8)
+    west = set(range(8))
     layout, vectors = _long_house(**{f"n{i}": quiet for i in west})
     if why == "hears nobody":
-        vectors = {b: {k: m for k, m in heard.items() if k not in {f"p{i}" for i in west}} for b, heard in vectors.items()}
-    assert not set(range(8)) & set(m3.Model(layout, vectors)._counted.tolist())
+        vectors = {b: {k: m for k, m in heard.items() if int(k[1:]) not in west} for b, heard in vectors.items()}
+    assert set(m3.Model(layout, vectors)._counted.tolist()) == set(range(len(LONG))) - west
+
+
+def test_in_a_house_of_a_few_proxies_silence_says_nothing():
+    layout, vectors = _long_house(**{f"n{i}": {"solve": False} for i in range(14, len(LONG))})   # 14 left: a third is 4
+    assert m3.Model(layout, vectors)._expect(m3.Model(layout, vectors).floors[0], 1.0)[2].shape[1] == 0

@@ -42,8 +42,9 @@ FAR_M = 6.0              # a reading beyond this weighs less, by the square
 SOFT = 0.5               # ln: misses beyond this count in proportion, not squared
 LEVEL_CLIP = 0.92        # ln: how far a thing's own signal level may be from the usual (2.5 times)
 KERNEL_M, PRIOR = 3.0, 0.5
-# shortcut: from one house of 118 proxies (2026-12-31), where 10 to 25 of them and 0.2 or 0.4 did much the same; a third for a small one is a guess.
+# shortcut: from one house of 134 placed proxies (2026-12-31), where 10 to 25 of them and 0.2 or 0.4 did much the same; a third for a small one is a guess.
 NEAREST, NEAREST_SHARE = 25, 3   # how many proxies should hear a spot best: this many, or one in three of a smaller house's
+FEWEST = 5               # with fewer than this, one or two silent ones would be most of them: silence says nothing
 MOST, SILENT = 0.6, 0.2  # the share of them that may be silent for nothing, and the cost a share above it adds
 SPREAD = 0.45            # ln: the usual spread of a proxy's readings
 BANDS_M = (0, 1, 2, 4, 6, 9, 14, 99)
@@ -233,8 +234,11 @@ class Model:
             own = (near @ np.where(known, residual[beacons], 0.0) + PRIOR * offset[:, floor.level]) / (near @ known + PRIOR)
             curve = np.where(slab, np.interp(ln_m, CURVE_LN_M, THROUGH_SLAB), np.interp(ln_m, CURVE_LN_M, SAME_STOREY))
             expected, most = curve + own, min(NEAREST, len(self._counted) // NEAREST_SHARE)
-            best = np.argpartition(expected[:, self._counted], most, axis=1)[:, :most] if most else np.empty((len(expected), 0), dtype=int)
-            self._expected[key] = expected, ln_m, self._counted[best]
+            if most < FEWEST:
+                nearest = np.empty((len(expected), 0), dtype=int)
+            else:
+                nearest = self._counted[np.argpartition(expected[:, self._counted], most, axis=1)[:, :most]]
+            self._expected[key] = expected, ln_m, nearest
         return self._expected[key]
 
     def solve(self, raw, quality=None, factor=1.0, height=1.0):
