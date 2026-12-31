@@ -6,6 +6,7 @@ own changes. The old files stay where they are; of the old install only its conf
 """
 import json
 import logging
+import re
 import shutil
 from pathlib import Path
 
@@ -52,9 +53,14 @@ def mapped(value, ids: dict):
     return value
 
 
+MARK = f"{DOMAIN}_from_{OLD}"   # the store that says a take-over began here
+_STORE_NAME = re.compile(rf"{OLD}[a-z0-9_]*")   # a store's file is named by its key; 'sextant.bak', 'sextant-old' are somebody's copies
+
+
 def own_plan(config_dir: str) -> bool:
-    """Whether a floor plan is saved under the new name. Blocking."""
-    return (Path(config_dir) / ".storage" / DOMAIN).exists()
+    """Whether a floor plan is saved under the new name that no take-over put there. Blocking."""
+    storage = Path(config_dir) / ".storage"
+    return (storage / DOMAIN).exists() and not (storage / MARK).exists()
 
 
 def copy_files(config_dir: str, ids: dict) -> list[dict]:
@@ -64,13 +70,13 @@ def copy_files(config_dir: str, ids: dict) -> list[dict]:
     storage, stores = root / ".storage", []
     for old in sorted(storage.glob(f"{OLD}*")) if storage.is_dir() else ():
         new = old.with_name(DOMAIN + old.name[len(OLD):])
-        if new.exists() or not old.is_file():
+        if new.exists() or not old.is_file() or not _STORE_NAME.fullmatch(old.name):
             continue
         try:
             doc = json.loads(old.read_text(encoding="utf-8"))
         except (OSError, ValueError) as err:   # going on would start the new install without it, and remove the old entry
             raise HomeAssistantError(f"{old} cannot be read, so nothing was taken over: {err}") from err
-        if isinstance(doc, dict) and doc.get("key") == old.name and isinstance(doc.get("version"), int):   # a store, not somebody's backup of one
+        if isinstance(doc, dict) and doc.get("key") == old.name and isinstance(doc.get("version"), int):
             stores.append({**doc, "key": new.name, "data": mapped(doc.get("data"), ids)})
     for folder in FOLDERS:
         old, new = root / folder, root / folder.replace(OLD, DOMAIN)
@@ -123,7 +129,7 @@ async def take_over(hass, entry, domain: str = DOMAIN, files: bool = True) -> bo
     olds = hass.config_entries.async_entries(OLD + domain.removeprefix(DOMAIN))
     if not olds:
         return False
-    if files and not entry.data.get("from_sextant") and await hass.async_add_executor_job(own_plan, hass.config.path()):
+    if files and await hass.async_add_executor_job(own_plan, hass.config.path()):
         _LOGGER.warning("PitterPatter has a floor plan of its own here, so the Sextant install is left as it is. "
                         "To take it over instead, remove PitterPatter and its saved files and add it again")
         return False
@@ -135,7 +141,8 @@ async def take_over(hass, entry, domain: str = DOMAIN, files: bool = True) -> bo
             raise HomeAssistantError(f"{old.domain} could not be unloaded: restart Home Assistant")
     if files:
         # From here a plan under the new name is this take-over's own: a second try goes on where the first stopped.
-        hass.config_entries.async_update_entry(entry, data={**entry.data, "from_sextant": True})
+        # A store of its own, written at once: a mark in the entry is saved a moment later, and a crash could lose it.
+        await Store(hass, 1, MARK).async_save({"from": OLD})
         ent_reg = er.async_get(hass)
         ids = {e.entity_id: new_entity_id(e.entity_id) for e in ent_reg.entities.values()
                if isinstance(e.platform, str) and e.platform.startswith(OLD)}
@@ -162,14 +169,12 @@ async def set_aside_addons(hass, entry) -> None:
 
     if hass.config_entries.async_entries(OLD):
         return
-    aside = []
     for addon in FAMILY[1:]:
         for old in hass.config_entries.async_entries(OLD + addon.removeprefix(DOMAIN)):
             if old.disabled_by is None:
                 await hass.config_entries.async_set_disabled_by(old.entry_id, ConfigEntryDisabler.USER)
-                aside.append(addon)
-    if aside:   # remembered: one the user had disabled is theirs to bring back
-        hass.config_entries.async_update_entry(entry, data={**entry.data, "set_aside": sorted({*entry.data.get("set_aside", ()), *aside})})
+                # Remembered, each as it is done: one the user had disabled is theirs to bring back.
+                hass.config_entries.async_update_entry(entry, data={**entry.data, "set_aside": sorted({*entry.data.get("set_aside", ()), addon})})
 
 
 @callback

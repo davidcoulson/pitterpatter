@@ -37,6 +37,7 @@ def _old_files(tmp_path):
     _store(storage, "sextant_runtime", {"doors": {}})
     _store(storage, "sextant_wifi_heat", {"cells": [1]})
     (storage / "sextant.bak-20261230-before").write_text(json.dumps({"version": 1, "key": "sextant", "data": {}}))   # somebody's backup
+    (storage / "sextant.tar.gz").write_bytes(b"\x1f\x8b not json")                                                    # and another
     (storage / "sextant_history").mkdir()
     (storage / "sextant_history" / "day.jsonl").write_text("{}\n")
     for folder in ("sextant_maps", "www/sextant_icons"):
@@ -210,7 +211,8 @@ def test_a_take_over_that_failed_halfway_goes_on_where_it_stopped(house, monkeyp
     monkeypatch.setattr(from_sextant, "move_registry", lambda *a: (_ for _ in ()).throw(ValueError("registry")))
     with pytest.raises(ValueError):
         house.run()
-    _store(storage, "pitterpatter", house.hass._store_backing["pitterpatter"])       # as Home Assistant's Store wrote it
+    for key in ("pitterpatter", "pitterpatter_from_sextant"):       # as Home Assistant's Store wrote them
+        _store(storage, key, house.hass._store_backing[key])
     monkeypatch.setattr(from_sextant, "move_registry", real)
     assert house.run() is True and house.old not in house.hass.config_entries.entries
     assert house.ent_reg.entities["sensor.pepper_pitterpatter_room"].platform == "pitterpatter"
@@ -265,6 +267,21 @@ def test_the_old_add_ons_are_set_aside_so_they_cannot_start_the_old_core(house):
     house.hass.config_entries.entries.remove(house.old)
     asyncio.run(from_sextant.set_aside_addons(house.hass, house.new))
     assert lab.disabled_by is not None and house.new.disabled_by is None and house.new.data["set_aside"] == ["pitterpatter_lab"]
+    # One that could not be disabled does not make the others forgotten.
+    wifi, real = _entry("sextant_wifi", "old wifi"), house.hass.config_entries.async_set_disabled_by
+    people = _entry("sextant_people", "old people")
+    house.hass.config_entries.entries += [wifi, people]
+
+    async def refuses_people(entry_id, by):
+        if entry_id == "old people":
+            raise ValueError("no")
+        await real(entry_id, by)
+
+    house.hass.config_entries.async_set_disabled_by = refuses_people
+    with pytest.raises(ValueError):
+        asyncio.run(from_sextant.set_aside_addons(house.hass, house.new))
+    assert house.new.data["set_aside"] == ["pitterpatter_lab", "pitterpatter_wifi"]
+    house.hass.config_entries.entries = [e for e in house.hass.config_entries.entries if e not in (wifi, people)]
     # Adopted: the one set aside here. Not the one its user had disabled, nor one that has its new entry already.
     assert from_sextant.to_adopt(house.hass, house.new) == ["pitterpatter_lab"]
     house.hass.config_entries.entries.append(_entry("pitterpatter_lab", "new lab"))
