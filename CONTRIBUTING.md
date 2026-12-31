@@ -111,13 +111,32 @@ dependable way.
   `LICENSE` and `tools/build_addon.sh`) has changed since its newest release,
   the run says so and publishes nothing. Each publish commit names the Sextant
   commit it was built from (`Source-Commit:`), and that is what is compared.
-- Refused: anything but the tag of a full Sextant release, a release older than
+- Refused: anything but the tag of a published Sextant release, a release older than
   the add-on's `MIN_SEXTANT`, and a version not newer than what the install
   repository has.
 - If a publish fails or breaks off, run it again: it looks at what the install
   repository has and does what is missing (push, tag, release, zip). Do that
   before copying workflow files there.
 - Every run ends by validating what is published.
+
+A Sextant pre-release is never published by itself. To publish an add-on from
+one, run Publish with its tag as `ref`; the add-on's release is then marked a
+pre-release too.
+
+- People on full releases are not offered it. The Marketplace gives them the
+  newest full release and reads everything from that release's tag, so the
+  commit pushed to `main` does not reach them. Only in a repository with no
+  full release among its newest 30 does it follow `main`, so there a pre-release
+  is refused: publish a full release first. (Somebody who chose `main` as their
+  version gets every push, as ever.)
+- The first full Sextant release with the same add-on takes the mark off the
+  pre-release instead of publishing it again. If the add-on has changed since,
+  it is published as usual.
+- While the pre-release is newer than Sextant's newest full release, the daily
+  run has nothing to do and says so.
+- `tools/publish_addon.sh` comes from the release being published, so this works
+  from the first Sextant tag that has it, and only where the install repository
+  has the `publish.yaml` that allows it.
 
 To try it from a branch, run Publish with the branch (or a full commit) as
 `ref` and `dry_run` ticked. It says what a publish would do, keeps the tree and
