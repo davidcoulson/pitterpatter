@@ -73,7 +73,10 @@ export function statusOf(input) {
       detail: `${p.age === null ? p.floor : `Nothing heard from it for ${ago(p.age)}`}. Is it plugged in, and on Wi-Fi?` });
   }
 
-  const awayAfter = layout.tuning?.away_after_secs ?? data.tuning_spec?.away_after_secs?.default ?? 900;
+  const tuned = (key, or) => layout.tuning?.[key] ?? data.tuning_spec?.[key]?.default ?? or;
+  const homeAfter = tuned("away_after_secs", 900);
+  // Away as __init__.py's _presence_of has it: past both, whichever is longer.
+  const awayAfter = Math.max(homeAfter, tuned("stale_after_secs", 120));
   const classes = layout.thing_classes || {};
   const all = things(input);
   const dead = new Set(), batteries = [];
@@ -84,7 +87,7 @@ export function statusOf(input) {
     // The dead-thing repair's rule: away, and flat, or GPS says it is home, or a thing that never leaves for a day.
     const level = batteryLevel(data, hass, t.ent);
     const tracker = hass?.states?.[layout.thing_home_entity?.[t.ent]];
-    const home = tracker?.state === "home" && now - Date.parse(tracker.last_changed) / 1000 >= awayAfter;
+    const home = tracker?.state === "home" && now - Date.parse(tracker.last_changed) / 1000 >= homeAfter;
     const always = layout.thing_always_home?.[t.ent] ?? layout.class_always_home?.[cls] ?? PET_CLASSES.includes(cls);
     if (!(level !== null && level <= DEAD_BATTERY_PCT) && !home && !(age >= DEAD_AFTER_S && always)) continue;
     dead.add(t.ent);

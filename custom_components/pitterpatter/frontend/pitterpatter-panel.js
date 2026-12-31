@@ -233,6 +233,7 @@ class PitterPatterPanel extends LitElement {
     if (!data) return;
     this._data = data;
     this._loadedAt = Date.now() / 1000;
+    this._heard = {};   // the layout's last_seen is as new, and has dropped what was forgotten
     if (this._positions.stamp) this._positions = { ...this._positions, offline_receivers: data.offline_receivers || [] };
     const floors = data.layout?.floor || [];
     if (!this._floor || !floors.some((f) => f.name === this._floor)) this._floor = floors[0]?.name || null;
@@ -246,6 +247,8 @@ class PitterPatterPanel extends LitElement {
         this._positions = payload;
         this._subError = null;
         for (const p of payload.positions || []) if (p.updated > 0) this._heard[p.ent] = { updated: p.updated, zone: p.zone, floor: p.floor };
+        // Heard with too little to place: the time is newer, the place is the last one.
+        for (const [ent, updated] of Object.entries(payload.seen || {})) this._heard[ent] = { ...(this._heard[ent] || this._data?.last_seen?.[ent]), updated };
         this._now = Date.now() / 1000;
       },
       (e) => { this._subError = e?.message || String(e); this._error = `live updates: ${this._subError}`; },
@@ -431,7 +434,7 @@ class PitterPatterPanel extends LitElement {
         ${proxies.placed ? row(proxies.quiet.length > 0, `${proxies.placed - proxies.quiet.length} of ${proxies.placed} proxies working`,
           proxies.unplaced ? `${proxies.unplaced} more heard, not on the plan` : "", go("proxies", "All proxies")) : nothing}
         ${things.total ? row(false, `${things.heard} of ${things.total} things heard lately`, things.heard < things.total ? "The others are away or switched off." : "") : nothing}
-        ${lowBatteries || !things.total ? nothing : row(false, "No battery needs attention", "")}
+        ${lowBatteries || !things.total ? nothing : row(false, "No battery at 20% or below", "")}
         ${this._data?.addons?.includes("pitterpatter_calibration") && open.has("calibration") ? row(false, "Room accuracy", "Measure and correct the proxies", go("calibration", "Improve accuracy")) : nothing}
       </div>
       ${this._renderReport()}
@@ -1455,7 +1458,7 @@ class PitterPatterLive extends LitElement {
     if (["floor", "_marks", "_options", "expert"].some((k) => changed.has(k))) this._pushMarks();
     if (["_selected", "floor", "_pin"].some((k) => changed.has(k))) this._pushFocusRoom();
     if (changed.has("show") && this.show) { this._showOnMap(this.show); this.dispatchEvent(new CustomEvent("map-shown")); }
-    if (changed.get("_spotlight") || (this._spotlight && (changed.has("_spotlight") || changed.has("floor") || changed.has("_selected")))) this._pushSpotlight();
+    if (changed.get("_spotlight") || (this._spotlight && ["_spotlight", "floor", "_selected", "data"].some((k) => changed.has(k)))) this._pushSpotlight();   // new data clears the map's selection
     if (changed.has("floor") || changed.has("_heat") || changed.has("data")) this._pushHeat();
     if (changed.has("_options") || changed.has("expert")) this._map.setOptions(this._shown());
     if (changed.has("data")) this._map.setOptions({ staleAfter: this._staleAfter() });

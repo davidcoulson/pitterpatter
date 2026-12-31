@@ -3021,7 +3021,9 @@ async def _cycle_once(hass):
             _update_people(hass)
             api_mod.run_after_cycle(hass)
             _maintain_dead_issues(hass)
-            async_dispatcher_send(hass, SIGNAL_BPS_UPDATE, _push_payload(hass))   # which proxies are quiet, for the panel
+            # Which proxies are quiet, and what is heard with no row of its own to say so, for the panel.
+            seen = {ent: _last_seen[ent]["updated"] for ent in heard_now if ent in _last_seen}
+            async_dispatcher_send(hass, SIGNAL_BPS_UPDATE, {**_push_payload(hass), "seen": seen})
             bermuda_source.hold(hass, False)   # not through the backoff
             await asyncio.sleep(10)
             return True  # Skip and start over

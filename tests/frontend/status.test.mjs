@@ -99,6 +99,18 @@ test("a selected thing with no class keeps its row once it is away", () => {
   assert.deepEqual(live._allRows().map((r) => [r.ent, r.zone]), [["keys", "Kitchen"]]);
 });
 
+test("a sighting with no row reaches the panel, and a reload forgets the cache", async () => {
+  const el = panel(false);
+  delete el._load;
+  el._data = house({ last_seen: { keys: { updated: NOW - 5000, zone: "Kitchen", floor: "Ground" } } });
+  el.hass.connection = { subscribeMessage: (cb) => { cb({ stamp: NOW, positions: [], offline_receivers: [], seen: { keys: NOW } }); return Promise.resolve(() => {}); } };
+  el._subscribe();
+  assert.deepEqual(el._heard.keys, { updated: NOW, zone: "Kitchen", floor: "Ground" });
+  el.hass.callWS = async () => house();
+  await el._load();
+  assert.deepEqual(el._heard, {});
+});
+
 test("Show it on the map goes to the proxy's floor", async () => {
   const el = panel(false);
   el._property = true;
