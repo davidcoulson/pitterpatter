@@ -68,15 +68,17 @@ def test_a_quiet_pass_says_it_has_waited(tmp_path, monkeypatch, tracked, recordi
             world.off()
         monkeypatch.setattr(pitterpatter.bermuda_source, "async_get_tracked_device_prefixes", lambda hass: tracked)
         monkeypatch.setattr(pitterpatter.bermuda_source, "async_get_readings", lambda hass, **_kw: {})
-        waits = []
+        waits, sent = [], []
 
         async def sleep(secs, result=None):
             waits.append(secs)
 
+        monkeypatch.setattr(pitterpatter, "async_dispatcher_send", lambda _hass, signal, *_a: sent.append(signal))
         with monkeypatch.context() as quiet:
             quiet.setattr(pitterpatter.asyncio, "sleep", sleep)
             assert await pitterpatter._cycle_once(hass) is True
         assert waits == [10]
+        assert pitterpatter.SIGNAL_BPS_UPDATE in sent, "the panel hears which proxies are quiet"
 
     asyncio.run(scenario())
 

@@ -17,7 +17,7 @@ body:
     id: debug
     attributes:
       label: Debug info
-      description: Filled in by "Report a problem" in PitterPatter (Setup → Proxies), or paste what "Copy debug info" there copied.
+      description: Filled in by "Report a problem" in PitterPatter (the dot beside the gear → Is it working?), or paste what "Copy debug info" there copied.
       render: markdown
   - type: textarea
     id: diagnostics

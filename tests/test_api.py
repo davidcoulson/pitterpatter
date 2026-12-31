@@ -196,10 +196,10 @@ def test_a_pass_with_too_little_to_solve_calls_them_once_after_the_core_s_sensor
         for name in ("_update_people", "_maintain_dead_issues"):
             monkeypatch.setattr(pitterpatter, name, noted(name, getattr(pitterpatter, name)))
         pitterpatter.async_dispatcher_connect(hass, pitterpatter.SIGNAL_BPS_UPDATE, lambda _payload: order.append("push"))
-        # With no add-on: as it always was.
-        assert await quiet_pass() == ["_update_people", "_maintain_dead_issues", 10]
+        # With no add-on: the push says which proxies are quiet.
+        assert await quiet_pass() == ["_update_people", "_maintain_dead_issues", "push", 10]
         api.get(hass).after_cycle(lambda: order.append("add-on"))
-        assert await quiet_pass() == ["_update_people", "add-on", "_maintain_dead_issues", 10]
+        assert await quiet_pass() == ["_update_people", "add-on", "_maintain_dead_issues", "push", 10]
         await cycle_recorder.async_close(hass)
 
     asyncio.run(scenario())

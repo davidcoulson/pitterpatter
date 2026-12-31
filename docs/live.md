@@ -108,6 +108,19 @@ runs the full width underneath both. Close it with the × or by clicking the
 row again. On a phone nothing floats: the list and the detail are stacked
 blocks under the map, as before.
 
+**Is it working?** A dot beside the gear is green, or orange with the number of
+things that need somebody. It opens a page open to everyone, with the faults
+first: a proxy that has gone quiet (shown at once; its repair waits an hour), a
+thing not heard for so long that something is wrong (a flat battery, GPS saying
+it is home, or a day's silence from a thing that never leaves), a low battery,
+an update waiting for a restart or a reload, and a house with no floor plan or
+proxies yet. **Show it on the map** goes to the proxy or thing. Below are how
+many proxies are working and things heard, **Improve accuracy** when
+[PitterPatter: Calibration](https://github.com/davidcoulson/pitterpatter-calibration)
+is installed (administrators), and **Report a problem** and **Copy debug info**.
+Proxies heard but not placed on the plan are counted, but do not turn the dot
+orange: some are left off on purpose.
+
 **Batteries.** A thing can name its own battery sensor (Things → the thing →
 *Battery sensor*; the list offers percentage sensors, the thing's own first).
 Its level shows in the focused thing's card, and once it drops to 20 % a
@@ -116,6 +129,12 @@ battery badge appears in the bottom corner of its disc - amber, then red at
 be true at once, and usually are: a tag that has gone quiet because its
 battery is dying looks exactly like a thing that has left, until the battery
 says why.
+
+A battery at 20 % or less also raises a Repair (Settings → System → Repairs),
+which clears itself above 25 %. There is none for a phone, watch, person,
+headphones, tablet, laptop, car or robot read from a battery sensor you picked,
+which are charged all the time anyway, none while a thing is on its charger,
+and none beside the "has not been heard" repair, which quotes the level itself.
 
 A tag that puts its level in its own adverts needs no sensor set: PitterPatter
 reads it from the last advert Home Assistant heard and publishes it as
