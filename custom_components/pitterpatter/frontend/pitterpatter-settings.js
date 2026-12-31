@@ -125,7 +125,8 @@ export function thingDraft(layout, slug, isAdmin) {
 const usable = (draft, thing, isAdmin) => forMe("thingOptions", isAdmin).filter((o) => applies(o, thing) && valueOf(o, draft) !== UNREAD);
 
 export function optionRows(draft, thing, isAdmin, args, changed) {
-  return usable(draft, thing, isAdmin).map((o) => drawn(o, "render", answered(o, "render", () => o.render({
+  // One marked expert is not drawn in the simple view; Save still writes back what is stored.
+  return usable(draft, thing, isAdmin).filter((o) => args.expert !== false || !o.expert).map((o) => drawn(o, "render", answered(o, "render", () => o.render({
     ...args, thing, value: draft.values.get(o), set: (v) => { draft.values.set(o, v); changed(); },
   }), "")));
 }
@@ -149,10 +150,10 @@ export function roomRows(isAdmin, args) {
   return forMe("roomOptions", isAdmin).filter((o) => applies(o, args.room)).map((o) => drawn(o, "render", answered(o, "render", () => o.render(args), "")));
 }
 
-/** What add-ons put under a person on the Things page's People card. */
+/** What add-ons put under a person on Household. */
 export function personRows(isAdmin, args) {
   return forMe("personSections", isAdmin).map((r) => drawn(r, "render", answered(r, "render", () => r.render(args), "")));
 }
 
-/** Whether anything draws the people's row with this id; the card says so when nothing does. */
+/** Whether anything draws the people's row with this id; Household says so when nothing does. */
 export const hasPersonRow = (id) => slot("personSections").some((r) => r.id === id);

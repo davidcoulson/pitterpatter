@@ -20,21 +20,21 @@ const rows = (page) => [...text(page).matchAll(/<span class="navtext"><span>([^<
 const lab = { id: "lab", label: "Lab", icon: "mdi:flask", admin: true, setup: true, floors: false, load: () => "x-lab" };
 
 test("Settings lists an administrator's pages, and a non-admin's two", () => {
-  assert.deepEqual(rows(panel()._renderSettings()), ["Is it working?", "Household", "Edit floor plan", "Find My and Tiles", "Map look", "Privacy and data", "Extras", "About", "Expert tools"]);
+  assert.deepEqual(rows(panel()._renderSettings()), ["Is it working?", "Household", "Edit floor plan", "Map look", "Privacy and data", "Extras", "About", "Expert tools"]);
   assert.deepEqual(rows(panel({ admin: false })._renderSettings()), ["Is it working?", "Map look", "About"]);
   for (const admin of [true, false]) assert.match(text(panel({ admin })._renderSettings()), /> Expert<\/label>/, "anyone can switch Expert on");
 });
 
 test("Expert tools has Tuning only in Expert, and an add-on's tabs either way", () => {
   const el = panel();
-  assert.deepEqual(rows(el._renderTools()), ["Proxies"], "the proxies table needs no Expert switch");
+  assert.deepEqual(rows(el._renderTools()), ["Proxies", "Find My and Tiles"], "the proxies table needs no Expert switch");
   assert.ok(!rows(panel({ admin: false })._renderSettings()).includes("Expert tools"));
   el._expert = true;
-  assert.deepEqual(rows(el._renderTools()), ["Proxies", "Tuning"]);
+  assert.deepEqual(rows(el._renderTools()), ["Proxies", "Find My and Tiles", "Tuning"]);
   globalThis.pitterpatterAddons = { interface: 1, pictures: [], tabs: [lab] };
   el._expert = false;
   assert.ok(rows(el._renderSettings()).includes("Expert tools"));
-  assert.deepEqual(rows(el._renderTools()), ["Proxies", "Lab"]);
+  assert.deepEqual(rows(el._renderTools()), ["Proxies", "Find My and Tiles", "Lab"]);
 });
 
 test("Back goes the way the page was reached, and by the page that lists it after a reload", async () => {

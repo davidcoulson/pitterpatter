@@ -13,6 +13,7 @@ export function pressureSensors(hass, current, slug) {
 
 builtin("thingOptions", {
   id: "pressure",
+  expert: true,
   read: (settings) => settings.pressure_entity || "",
   write: (value) => ({ pressure_entity: value || null }),
   render: ({ lit: { html }, ui, value, set, thing, hass }) => html`<div class="row">

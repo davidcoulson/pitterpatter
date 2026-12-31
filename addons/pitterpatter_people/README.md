@@ -39,8 +39,8 @@ already has. The Slept In sensors move over with their names and history.
 
 ## GPS
 
-On the Household page, the **People** card lists each owner and their **GPS
-sources** in order. Add the Companion app, Life360 or any `device_tracker` with
+On the Household page each owner has their **GPS sources** listed under them,
+in order. Add the Companion app, Life360 or any `device_tracker` with
 coordinates (PitterPatter's own `_pitterpatter` trackers are not offered). The first one
 that is neither broken nor stale is used once PitterPatter has lost the person (no
 Bluetooth and no Wi-Fi). The card also says which sources are being passed over

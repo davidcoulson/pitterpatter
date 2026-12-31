@@ -1,4 +1,4 @@
-// The Things page with its thing options, and what it says of a section that is an add-on's.
+// Household, the guided add, the thing dialog's options, and what it says of a section that is an add-on's.
 // Run: node --test tests/frontend/*.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -21,15 +21,15 @@ const Page = runInNewContext(frontend("pitterpatter-devices.js").replace(/^impor
   LitElement: class { connectedCallback() {} disconnectedCallback() {} }, customElements: { get: () => true, define() {} },
   window: { addEventListener() {}, removeEventListener() {} }, setInterval: () => 0, clearInterval() {}, setTimeout, clearTimeout,
   CustomEvent: class { constructor(type) { this.type = type; } },
-  sharedStyles: "", widgetStyles: "", thingColor: () => "", classIcon: () => null, pronounKey: () => "it", lenUnit: () => "m",
-  toDisplayLen: (v) => v ?? "", fromDisplayLen: Number, THING_CLASSES: [["tag", "Tag"]], PET_CLASSES: [],
+  sharedStyles: "", widgetStyles: "", thingColor: () => "", thingName: (data, slug) => slug, classIcon: () => null, pronounKey: () => "it", lenUnit: () => "m",
+  toDisplayLen: (v) => v ?? "", fromDisplayLen: Number, THING_CLASSES: [["", "No class"], ["person", "Person"], ["cat", "Cat"], ["tag", "Tag"]], PET_CLASSES: ["cat", "dog", "paw"],
 });
 
 /** Every string and every field label in what was rendered. */
 const said = (t) => (Array.isArray(t) ? t.map(said).join(" ") : t?.strings ? t.strings.join(" ") + said(t.values) : typeof t === "string" ? t : t?.label ?? "");
 
 test("a new thing opens, draws the option rows and Save sends the keys it always did", async () => {
-  const page = Object.assign(new Page(), { hass: { user: { is_admin: true }, states: {} }, data: { layout: {} }, requestUpdate() {} });
+  const page = Object.assign(new Page(), { expert: true, hass: { user: { is_admin: true }, states: {} }, data: { layout: {} }, requestUpdate() {} });
   let sent;
   page._track = async () => true;
   page._startTrack({ config_value: "AA", address: "AA", kind: "tile", name: "T" });
@@ -43,7 +43,7 @@ test("a new thing opens, draws the option rows and Save sends the keys it always
 });
 
 test("the fit model is offered once the 3D model is on, or the thing is set to it, and Save sends it", async () => {
-  const page = Object.assign(new Page(), { hass: { user: { is_admin: true }, states: {} }, data: { layout: {} }, requestUpdate() {} });
+  const page = Object.assign(new Page(), { expert: true, hass: { user: { is_admin: true }, states: {} }, data: { layout: {} }, requestUpdate() {} });
   page._track = async () => true;
   const open = (layout) => { page.data = { layout }; page._startTrack({ config_value: "AA", address: "AA", kind: "tile", name: "T" }); };
   open({ tuning: {} });
@@ -68,11 +68,85 @@ test("a house with a vacuum and no PitterPatter: Vacuums is told what places it,
   delete globalThis.pitterpatterAddons;
 });
 
-test("the People card says where choosing GPS trackers comes from while nothing registers it", () => {
+test("Household says where choosing GPS trackers comes from while nothing registers it", () => {
   const page = Object.assign(new Page(), { hass: { user: { is_admin: true }, states: {} }, data: { layout: { thing_owners: { ph: "person.a", wa: "person.b" } } }, requestUpdate() {} });
   page._people = () => ["person.a", "person.b"];
-  const card = () => said(page._renderPeople());
+  const card = () => said(page._renderHousehold());
   assert.equal(card().match(/comes with the PitterPatter: People add-on/g)?.length, 1, "once, not under each person");
   globalThis.pitterpatterAddons = { interface: 1, personSections: [{ id: "gps", order: 5, render: () => "the add-on's row" }] };
   try { assert.doesNotMatch(card(), /comes with the PitterPatter: People/); } finally { delete globalThis.pitterpatterAddons; }
+});
+
+const person = (id, name) => [id, { entity_id: id, state: "home", attributes: { friendly_name: name } }];
+const house = Object.fromEntries([person("person.sam", "Sam"), person("person.olive", "Olive"), person("person.new", "Alex")]);
+const layout = { thing_owners: { sams_phone: "person.sam", olive: "person.olive" }, thing_classes: { sams_phone: "phone", olive: "cat", rex: "dog", guest: "person", keys: "keys" } };
+const household = (over) => Object.assign(new Page(), { hass: { user: { is_admin: true }, states: house }, data: { layout }, requestUpdate() {} }, over);
+
+test("the simple view draws no battery or pressure row, and Save keeps what is stored", async () => {
+  const page = household({ data: { layout: { thing_options: {} , thing_battery_entities: {} } } });
+  page._track = async () => true;
+  page._startTrack({ config_value: "AA", address: "AA", kind: "tile", name: "T" });
+  page._wizard.extra.values.set(slot("thingOptions").find((o) => o.id === "battery"), "sensor.tag_battery");
+  assert.doesNotMatch(said(page._renderWizard()), /Battery sensor|Height|Positioning/);
+  await page._saveWizard();
+  assert.equal(page._pendingTrack.settings.battery_entity, "sensor.tag_battery");
+});
+
+test("Household lists each thing once, under whose it is, else by what it is", () => {
+  const tracked = Object.fromEntries(["sams_phone", "olive", "rex", "guest", "keys"].map((slug) => [`a_${slug}`, { slug }]));
+  const drawn = [];
+  const page = household({ _tracked: tracked, _loaded: true });
+  page._renderThing = (address, d) => (drawn.push(d.slug), `[${d.slug}]`);
+  page._renderPerson = (p, isPet, things) => `${p}:${isPet ? "pet" : "human"}:${things.map(([, d]) => d.slug)}`;
+  const text = said(page._renderHousehold());
+  assert.deepEqual(drawn.sort(), ["guest", "keys", "rex"], "the owned ones are drawn by their owner");
+  assert.match(text, /person\.sam:human:sams_phone[\s\S]*\[guest\][\s\S]*person\.olive:pet:olive[\s\S]*\[rex\][\s\S]*\[keys\]/);
+});
+
+const heard = (address, rssi, more) => ({ address, config_value: address, name: address, best_rssi: rssi, last_seen_age: 3, ...more });
+
+test("the guided add lists what is nearby strongest first, and leaves out the silent and the old", () => {
+  const page = household({ _candidates: [heard("far", -90), heard("none", null), heard("near", -48), heard("old", -30, { last_seen_age: 600 })] });
+  assert.equal(page._nearby().map((n) => n.c.address).join(), "near,far,none");
+});
+
+test("the guided add names, classes and owns what was picked", async () => {
+  const page = household();
+  const plan = (w) => page._addPlan({ who: "", name: "", cls: "", ...w });
+  const is = (w, want) => assert.equal(JSON.stringify(plan(w)), JSON.stringify(want));
+  is({ kind: "person", who: "person.sam" }, { label: "Sam", name: "Sam's phone", thing_class: "phone", owner: "person.sam" });
+  is({ kind: "person", name: " Kim ", cls: "person" }, { label: "Kim", name: "Kim", thing_class: "person", owner: null });
+  is({ kind: "pet", name: "olive", cls: "cat" }, { label: "olive", name: "olive", thing_class: "cat", owner: "person.olive" });
+  is({ kind: "pet", name: "Sam", cls: "dog" }, { label: "Sam", name: "Sam", thing_class: "dog", owner: null });
+  assert.equal(plan({ kind: "pet", name: "Rex" }).thing_class, "", "a pet's kind is asked, never assumed");
+  is({ kind: "thing", name: "Keys" }, { label: "Keys", name: "Keys", thing_class: "tag", owner: null });
+  const sent = [];
+  page.hass.callWS = async (m) => (sent.push(m.type), { tracked: {} });
+  page._track = async (add) => (sent.push(add.join()), true);
+  page._addWizard = { kind: "pet", who: "", name: "Rex", cls: "dog", pick: "AA" };
+  await page._saveAdd();
+  assert.equal(JSON.stringify(page._pendingTrack.settings), '{"name":"Rex","thing_class":"dog"}');
+  assert.equal(sent.join(), "AA");
+  assert.match(said(page._renderAddWizard()), /Adding Rex/);
+  page._pendingTrack.since -= 100000;
+  await page._openPendingTrack();
+  assert.match(said(page._renderAddWizard()), /has not shown up yet/, "not dropped without a word");
+});
+
+test("a refused add leaves the dialog as it was", async () => {
+  const page = household({ _addWizard: { kind: "thing", who: "", name: "Keys", cls: "", pick: "AA" } });
+  page._track = async () => false;
+  await page._saveAdd();
+  assert.equal(page._pendingTrack, null);
+  assert.equal(page._addWizard.adding, "");
+});
+
+test("a thing's dialog carries its Find My keys or its Tile", () => {
+  const page = household({ _findmy: [{ address: "FM1", name: "Bag" }], _tiles: { bindings: { tile_ab: { name: "Keys", heard: true } } } });
+  assert.match(said(page._renderKeys({ address: "fm1", slug: "bag" })), /Remove its keys/);
+  const tiles = [];
+  page._renderTiles = (only) => (tiles.push(only), "one tile");
+  page._renderKeys({ address: "x", slug: "tile_ab" });
+  assert.equal(tiles.join(), "tile_ab");
+  assert.equal(page._renderKeys({ address: "x", slug: "rex" }), "");
 });
