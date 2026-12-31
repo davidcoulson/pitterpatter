@@ -131,7 +131,7 @@ class PitterPatterHistory extends LitElement {
   async open(subject, opener = null) {
     this._opener = opener;
     this._subject = subject;
-    this._hist = null; this._page = 0; this._who = null; this._positions = null; this._models = null; this._expert = null; this._modelsAsked = (this._modelsAsked || 0) + 1; this._mapBig = false; this._allRooms = false;
+    this._hist = null; this._page = 0; this._who = null; this._positions = null; this._models = null; this._expert = null; this._modelsAsked = (this._modelsAsked || 0) + 1; this._thing = this._asked = null; this._mapBig = false; this._allRooms = false;
     if (subject.kind === "person") this._subscribe(); else this._unsubscribe();
     const token = (this._token = {});
     const all = trackedPeople(this.hass?.states);
@@ -233,6 +233,7 @@ class PitterPatterHistory extends LitElement {
 
   /** What the other floor models say of the tag that places them, as Live's details have it: administrators with Expert on. */
   async _loadModels() {
+    this._asked = this._thing;
     const ent = this._subject?.kind === "person" ? this._thing : null, asked = (this._modelsAsked = (this._modelsAsked || 0) + 1);
     if (!ent || this.hass?.user?.is_admin === false) return;
     this._expert ||= savedExpert(this.hass);   // once an opening: the switch is in the panel, behind this sheet
@@ -337,7 +338,7 @@ class PitterPatterHistory extends LitElement {
     // They sit in the middle, about 4 m each way; a tap widens it to the receivers that heard them, mirrored so they stay in
     // the middle. Re-centred once they are half a metre off it. With no position (Wi-Fi, GPS) or no scale, their room fills the view.
     const c = v.row?.cords, R = 4 * (v.scale || 0), at = c && R ? c : null;
-    const key = `${v.floor.name}|${v.room}|${!!at}|${big}|${heard.map((r) => r.entity_id).join(",")}|${v.marks.map((x) => x.model)}`;
+    const key = `${v.floor.name}|${v.room}|${!!at}|${big}|${heard.map((r) => r.entity_id).join(",")}|${v.marks.map((x) => [x.model, ...x.cords.map((n) => Math.round(n / (R / 2 || 50)))])}`;   // a mark that moves a couple of metres is framed afresh
     const off = at && this._planAt ? Math.hypot(at[0] - this._planAt[0], at[1] - this._planAt[1]) > R / 8 : !!at;
     if (key !== this._planKey || off) {
       this._planKey = key; this._planAt = at;
@@ -349,7 +350,7 @@ class PitterPatterHistory extends LitElement {
 
   updated(changed) {
     this._drawPlan(this._subject || {}, this._view);
-    if (changed.has("_positions")) this._loadModels();
+    if (changed.has("_positions") || (this._thing || null) !== (this._asked || null)) this._loadModels();   // or another tag places them now
     if (changed.get("_subject") === null && this._subject) {
       const dlg = this.shadowRoot?.querySelector("dialog.sheet");
       if (dlg && !dlg.open) dlg.showModal();
