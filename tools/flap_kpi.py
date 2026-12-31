@@ -46,7 +46,8 @@ from datetime import datetime, timedelta, timezone
 
 SUFFIXES = ("_pitterpatter_room", "_pitterpatter_floor")
 # History and baselines recorded under the older names are the same sensors.
-LEGACY_SUFFIXES = {"_bps_zone": "_pitterpatter_room", "_pitterpatter_zone": "_pitterpatter_room", "_bps_floor": "_pitterpatter_floor"}
+LEGACY_SUFFIXES = {"_bps_zone": "_pitterpatter_room", "_sextant_zone": "_pitterpatter_room", "_sextant_room": "_pitterpatter_room",
+                   "_bps_floor": "_pitterpatter_floor", "_sextant_floor": "_pitterpatter_floor"}
 
 
 def canonical(entity_id):
@@ -229,9 +230,11 @@ def _fmt(value, width, suffix=""):
 
 
 def _baseline_entry(base_entities, eid):
-    """The baseline's row for this sensor, across the bps -> pitterpatter rename."""
+    """The baseline's row for this sensor, whatever it was called then: BPS, Sextant (zones, then rooms), PitterPatter."""
+    if eid in base_entities:
+        return base_entities[eid]
     seen = {eid}
-    for a, b in (("_pitterpatter_room", "_pitterpatter_zone"), ("_pitterpatter_", "_bps_")):
+    for a, b in (("_pitterpatter_room", "_pitterpatter_zone"), ("_pitterpatter_", "_bps_"), ("_pitterpatter_", "_sextant_")):
         for c in list(seen):
             seen.add(c.replace(a, b)); seen.add(c.replace(b, a))
     for candidate in seen:

@@ -6,6 +6,7 @@
  * frontend versions and the elements it needs are always defined.
  */
 import { css } from "./lit.js";
+import { expertFrom } from "./pitterpatter-saved.js";
 
 export const sharedStyles = css`
   * { box-sizing: border-box; }
@@ -307,11 +308,7 @@ export function uiSwitch({ label, checked, onChange, disabled = false }) {
  * takes focus without a click-outside listener. */
 /** Expert mode: more detail, which any user may switch on and which never adds a control they may not use.
  * Kept per Home Assistant user. */
-export async function savedExpert(hass) {
-  try {
-    return (await hass.callWS({ type: "frontend/get_user_data", key: "pitterpatter.expert" }))?.value === true;
-  } catch { return false; }
-}
+export const savedExpert = expertFrom;
 
 export function uiMenu({ items, label = "More actions", icon = "mdi:dots-vertical" }) {
   // Opening one menu closes the others beside it, so two never overlap.

@@ -157,6 +157,9 @@ class FakeEntityRegistry:
         if not self.states.get(entity_id, {"restored": True}).get("restored"):
             raise ValueError("Only entities that haven't been loaded can be migrated")
         entry = self.entities[entity_id]
+        # As Home Assistant: a new unique id is looked up under the OLD platform, where the entity itself has it.
+        if new_unique_id and self.async_get_entity_id(entry.domain, entry.platform, new_unique_id):
+            raise ValueError("Unique id is already in use")
         entry.platform, entry.config_entry_id = new_platform, new_config_entry_id
         entry.unique_id = new_unique_id or entry.unique_id
         return entry

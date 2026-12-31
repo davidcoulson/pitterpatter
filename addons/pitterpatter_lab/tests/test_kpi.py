@@ -134,7 +134,7 @@ def test_kpi_metrics_match_the_command_line_tool():
     rows = [{"state": s, "last_changed": f"2026-09-17T05:{m:02d}:00+00:00"}
             for m, s in enumerate(["Kitchen", "Kitchen", "Office", "Kitchen", "unknown", "Office"])]
     assert kpi.compute_metrics(rows, 1.0) == flap_kpi.compute_metrics(rows, 1.0)
-    per = {"sensor.a_pitterpatter_zone": kpi.compute_metrics(rows, 1.0)}
+    per = {"sensor.a_sextant_zone": kpi.compute_metrics(rows, 1.0)}
     assert kpi.summarise(per) == flap_kpi.summarise(per)
     # Recorder rows come as objects or minimal dicts; both feed the metrics.
     objs = [types.SimpleNamespace(state="A", last_changed=datetime(2026, 9, 17, tzinfo=timezone.utc)), {"state": "B", "last_changed": "2026-09-17T00:10:00+00:00"}]
@@ -142,13 +142,21 @@ def test_kpi_metrics_match_the_command_line_tool():
 
 
 def test_kpi_deltas_compare_entities_and_summaries_present_on_both_sides():
-    current = {"entities": {"sensor.a_pitterpatter_zone": {"changes_per_hour": 4.0, "flip_ratio": 0.2, "median_dwell_s": 300.0, "dead": 0},
-                            "sensor.new_pitterpatter_zone": {"changes_per_hour": 1.0}},
-               "summary": {"pitterpatter_zone": {"changes_per_thing_hour": 5.0, "flip_ratio": 0.3, "median_of_median_dwell_s": 200.0}}}
-    baseline = {"entities": {"sensor.a_pitterpatter_zone": {"changes_per_hour": 10.0, "flip_ratio": 0.5, "median_dwell_s": 100.0, "dead": 1}},
-                "summary": {"pitterpatter_zone": {"changes_per_thing_hour": 8.0, "flip_ratio": 0.4, "median_of_median_dwell_s": 150.0}}}
+    current = {"entities": {"sensor.a_sextant_zone": {"changes_per_hour": 4.0, "flip_ratio": 0.2, "median_dwell_s": 300.0, "dead": 0},
+                            "sensor.new_sextant_zone": {"changes_per_hour": 1.0}},
+               "summary": {"sextant_zone": {"changes_per_thing_hour": 5.0, "flip_ratio": 0.3, "median_of_median_dwell_s": 200.0}}}
+    baseline = {"entities": {"sensor.a_sextant_zone": {"changes_per_hour": 10.0, "flip_ratio": 0.5, "median_dwell_s": 100.0, "dead": 1}},
+                "summary": {"sextant_zone": {"changes_per_thing_hour": 8.0, "flip_ratio": 0.4, "median_of_median_dwell_s": 150.0}}}
     d = kpi.deltas(current, baseline)
     # keys come back under the current names, whatever the recording called them
     assert d["entities"] == {"sensor.a_pitterpatter_room": {"changes_per_hour": -6.0, "flip_ratio": -0.3, "median_dwell_s": 200.0, "dead": -1}}
     assert d["summary"] == {"pitterpatter_room": {"changes_per_thing_hour": -3.0, "flip_ratio": -0.1, "median_of_median_dwell_s": 50.0}}
     assert kpi.deltas({}, None) == {"entities": {}, "summary": {}}
+
+
+def test_a_sensor_recorded_under_the_name_before_pitterpatter_is_the_same_sensor():
+    """Saved baselines keep the entity ids of their day: Sextant's, and Sextant's from before zones became rooms."""
+    for old, new in (("sensor.pepper_sextant_room", "sensor.pepper_pitterpatter_room"), ("sensor.pepper_sextant_zone", "sensor.pepper_pitterpatter_room"),
+                     ("sensor.pepper_sextant_floor", "sensor.pepper_pitterpatter_floor"), ("sensor.pepper_bps_zone", "sensor.pepper_pitterpatter_room"),
+                     ("sensor.pepper_pitterpatter_room", "sensor.pepper_pitterpatter_room"), ("sensor.my_sextant_zone_light", "sensor.my_sextant_zone_light")):
+        assert kpi.canonical(old) == new, old

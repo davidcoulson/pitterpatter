@@ -16,11 +16,13 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.storage import Store
 
-from .const import DOMAIN, FAMILY
+from .const import DOMAIN, FAMILY, LOG_ROOT
 
 _LOGGER = logging.getLogger(__name__)
 
 OLD = "sextant"
+OLD_LOG_ROOT = ".cache/sextant"
+LOG_KINDS = ("election", "person", "collar", "cycle", "watch")   # <config>/sextant_<kind>_log, before the cache
 # Besides every store in .storage: the folders under the configuration folder.
 FOLDERS = ("sextant_maps", "www/sextant_maps", "www/sextant_icons", ".storage/sextant_history")
 # What a saved value may start with that names one of those, or the old web paths.
@@ -91,6 +93,26 @@ def copy_files(config_dir: str, ids: dict) -> list[dict]:
                 shutil.rmtree(part, ignore_errors=True)
                 raise
             part.rename(new)
+    # The logs are moved: they are large, the old install does not need them, and a move within the disk costs nothing.
+    # Also from the configuration folder itself, where Sextant kept them before they went into the cache.
+    old_logs, new_logs = root / OLD_LOG_ROOT, root / LOG_ROOT
+    try:
+        cached = sorted(old_logs.iterdir()) if old_logs.is_dir() else []
+    except OSError as err:
+        _LOGGER.warning("%s cannot be read, so its logs stay there: %s", old_logs, err)
+        cached = []
+    for old in (*cached, *(root / f"{OLD}_{kind}_log" for kind in LOG_KINDS if (root / f"{OLD}_{kind}_log").is_dir())):
+        new = new_logs / (DOMAIN + old.name[len(OLD):] if old.name.startswith(OLD) else old.name)
+        try:
+            if not new.exists():
+                new_logs.mkdir(parents=True, exist_ok=True)
+                old.rename(new)
+        except OSError as err:   # another disk, or something in the way: logs are not worth stopping for
+            _LOGGER.warning("%s stays where it is, it could not be moved to %s: %s", old, new, err)
+    try:
+        old_logs.rmdir()   # only when empty
+    except OSError:
+        pass
     return stores
 
 
@@ -101,7 +123,14 @@ def move_registry(hass, old, new, domain: str) -> None:
     # The entities first: a device that changes its entry takes the old entry's entities on it out of the registry.
     for entry in list(er.async_entries_for_config_entry(ent_reg, old.entry_id)):
         entity_id = entry.entity_id
-        ent_reg.async_update_entity_platform(entity_id, domain, new_config_entry_id=new.entry_id, new_unique_id=renamed(entry.unique_id))
+        named = renamed(entry.unique_id)
+        if ent_reg.async_get_entity_id(entry.domain, domain, named):
+            # Two of one unique id under one platform, and Home Assistant loses track of one. This one goes with its entry.
+            _LOGGER.warning("%s is not taken over: %s has an entity of that unique id already", entity_id, domain)
+            continue
+        # A unique id without the old name in it stays: Home Assistant refuses a "new" one the entity has already.
+        unique_id = {"new_unique_id": named} if named != entry.unique_id else {}
+        ent_reg.async_update_entity_platform(entity_id, domain, new_config_entry_id=new.entry_id, **unique_id)
         if entry.disabled_by is er.RegistryEntryDisabler.CONFIG_ENTRY:   # the old entry was set aside (set_aside_addons)
             ent_reg.async_update_entity(entity_id, disabled_by=None)
         if (wanted := new_entity_id(entity_id)) != entity_id:
