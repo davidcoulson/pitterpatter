@@ -1080,6 +1080,9 @@ def test_a_name_that_only_changes_its_spelling_keeps_its_tail():
     given = {}
     _tails(given, ("Ground", "Hall"))
     assert _tails(given, ("GROUND", "HALL")) == {("GROUND", "HALL"): "ground_hall"}
+    before = dict(_tails(given, ("GROUND", "HALL"), ("GROUND", "HALL!")))
+    after = _tails(given, ("Ground", "HALL!"), ("Ground", "HALL"))      # the floor's spelling, and the rooms in another order
+    assert {room: tail for (_f, room), tail in after.items()} == {room: tail for (_f, room), tail in before.items()}
 
 
 def test_a_file_of_ids_that_cannot_be_read_is_not_written_over(hass, caplog):
@@ -1200,6 +1203,7 @@ def test_a_respelled_room_keeps_its_sensors(house, spot):
     after = house.edit(_plan(spot and "DESK", GROUND=["HALL", "Den"]))
     assert sorted(after.values()) == sorted(before.values())
     assert house.hass.data["sextant_room_sensors"][("GROUND", "HALL")] is sensor and sensor._attr_name == "HALL Sextant Occupancy"
+    assert house.hass.data["sextant_room_unlinked"] == {("GROUND", "HALL"), ("GROUND", "Den")}      # its area link was still to come
     assert house.restart(_plan(spot and "DESK", GROUND=["HALL", "Den"])) == after
 
 

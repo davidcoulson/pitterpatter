@@ -64,6 +64,10 @@ def _rekey(hass, scope, old, new):
         cache = hass.data.get(f"sextant_{name}") or {}
         if was in cache:
             cache[now] = cache.pop(was)
+    unlinked = hass.data.get("sextant_room_unlinked") or set()
+    if scope == "rooms" and old in unlinked:
+        unlinked.remove(old)
+        unlinked.add(new)
 
 
 def placed_ids(hass, layout):
