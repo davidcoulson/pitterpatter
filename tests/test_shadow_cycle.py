@@ -254,7 +254,8 @@ def test_a_thing_set_to_the_3d_model_is_published_where_its_shadow_was_and_the_t
     assert all(row["model"] == "3d" for row in live) and {row["floor"] for row in live} == {"F", "Up"}
     for was, now in zip(shadowed, live, strict=True):
         assert (now["floor"], now["zone"]) == (was["shadow"]["floor"], was["shadow"]["room"])
-        assert now["cords"] == pytest.approx(was["shadow"]["cords"], abs=0.02)
+        # Its first minute: it starts at the model's own first spot, where the shadow walked there from the standard fit's.
+        assert now["cords"] == pytest.approx(was["shadow"]["cords"], abs=0.02 if now["t"] - live[0]["t"] > 60 else 100.1)
         assert (now["shadow"]["floor"], now["shadow"]["room"]) == (was["floor"], was["zone"])
         assert now["shadow"]["cords"] == pytest.approx(was["cords"], abs=15)   # its filter started afresh, not from what was restored: a few cm apart on a walk
 

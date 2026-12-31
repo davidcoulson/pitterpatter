@@ -70,7 +70,8 @@ as they are of what is published.
 - A shadow starts with the live room and its lock. A lock it never earned itself is not handed to the published side.
 - Without a shadow (its class is off the list, the shadow was off) there is no state to take over. The filter and the room start
   afresh, as on a change of floor; the floor and its odds stay. Going to 3D, the standard state goes on beside it.
-- Set to 3D before the model is built, nothing changes hands until it is. A restart, and a model that fails, are no switch.
+- Set to 3D before the model is built, nothing changes hands until it is, and afresh is from its first spot, not before. When the
+  model fails, the standard fit starts afresh too. A restart is no switch: what is restored is taken to be of the model set.
 
 ## Names
 

@@ -226,6 +226,53 @@ def test_taken_off_the_shadows_classes_a_thing_on_3d_gets_the_standard_state_bac
     assert case.why == "class" and (state.zone_state["x"]["zone"], state.zone_state["x"]["locked"]) == ("Kitchen", True)
 
 
+def test_a_model_that_fails_does_not_leave_its_lock_on_the_standard_fit(running):
+    layout = {**ON, **BAGS}
+    _apart_in_rooms(running, layout)
+    runner, state, _clock = running
+    assert (state.zone_state["x"]["zone"], state.zone_state["x"]["locked"]) == ("Hall", True)
+    assert _live(running, layout=layout, answer=ValueError("no"), F=0.9)[0].why == "error"
+    _live(running, layout=layout, answer=None, F=0.9)
+    assert (state.zone_state["x"]["zone"], state.zone_state["x"]["locked"]) == ("Kitchen", False)
+    kept = state.zone_state["x"]
+    _live(running, layout={**layout, "thing_fit_models": {}}, answer=None, F=0.9)
+    assert state.zone_state["x"] is kept, "once"
+
+
+def test_what_the_standard_fit_locked_while_the_model_was_first_built_does_not_hold_the_model(running):
+    """Nothing was restored, so what there is by then is the standard model's; after a restart it is the 3D model's, and is kept."""
+    layout = {**ON, **BAGS}
+    runner, state, _clock = running
+    model, runner.model = runner.model, None
+    _apart_in_rooms(running, layout)
+    assert state.zone_state["x"]["locked"] and state.zone_state["x"]["zone"] == "Kitchen"
+    runner.model = model
+    _live(running, layout=layout, answer={}, F=0.9)
+    assert state.zone_state["x"]["locked"], "and stays while the model has no spot"
+    _live(running, layout=layout, answer=HALL, F=0.9)
+    assert (state.zone_state["x"]["zone"], runner.beside.zone_state["x"]["zone"], runner.beside.zone_state["x"]["locked"]) == ("Hall", "Kitchen", True)
+
+
+def test_a_restored_lock_is_the_models_the_thing_is_set_to(running):
+    layout = {**ON, **BAGS}
+    _apart_in_rooms(running, layout)
+    runner, state, _clock = running
+    kept, runner.led = state.zone_state["x"], {}
+    state.shadow.clear()
+    model, runner.model = runner.model, None
+    _live(running, layout=layout, answer=None, F=0.9)
+    runner.model = model
+    _live(running, layout=layout, answer=HALL, F=0.9)
+    assert state.zone_state["x"] is kept and kept["locked"]
+
+
+def test_a_shadow_starts_with_how_long_the_floor_has_been_dark(running):
+    runner, state, _clock = running
+    state.last_floor["x"], state.floor_dark_cycles["x"] = "F", 960.0
+    runner.enter(state, "x", "F", True)
+    assert state.shadow["x"].dark_since == 960.0
+
+
 def test_what_goes_wrong_at_a_switch_costs_the_thing_no_position(running, monkeypatch):
     _until_settled(running, layout=STANDARD)
     monkeypatch.setattr(shadow, "_exchange", lambda *_a: 1 / 0)
@@ -373,7 +420,7 @@ def test_the_match_shown_has_the_spot_it_was_blended_with(running):
     fp = {"fix": [1.0, 1.0], "geo": [100.0, 100.0], "x": 1.0, "y": 1.0}
     case, _fix = _live(running, fp=None, Up=0.9)
     case.solved["Up"]["fp"] = fp
-    shadow.Shadow.spot(case, "Up")
+    running[0].spot(case, "Up")
     assert case.solved["Up"]["fp"]["geo"] == [UP["Up"][1] * 100, UP["Up"][2] * 100] and fp["geo"] == [100.0, 100.0]
 
 

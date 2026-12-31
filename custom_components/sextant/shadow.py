@@ -130,7 +130,7 @@ class _Election:
         self.floor_probability_at = {entity: at} if (at := state.floor_probability_at.get(entity)) is not None else {}
         self.floor, self.since = incumbent, state.floor_since.get(entity)
         self.challenge = dict(state.floor_challenge.get(entity) or {}) or None
-        self.dark_since = None
+        self.dark_since = state.floor_dark_cycles.get(entity)
         self.incumbent = incumbent   # the live floor going into this cycle
         self.answer = {}             # the model's, this cycle
         self.frames = {}             # floor -> its frame in the house metres of that answer
@@ -221,6 +221,12 @@ def _exchange(state, beside, own, entity):
     own.lent, own.leads = None, not own.leads
 
 
+def _afresh(state, entity):
+    """Its position and room are worked out from nothing, as on another floor."""
+    for table in ("kf_position_state", "zone_state"):
+        getattr(state, table).pop(entity, None)
+
+
 def _floors(said):
     return said["published"].get("floor"), said["shadow"].get("floor")
 
@@ -233,7 +239,7 @@ class Shadow:
         self.frames = {}         # the floors' frames the model was made in
         self.beside = _beside()  # what the engine's steps keep of the shadow's positions and rooms: OWN and the doors
         self.quiet = set()       # things it went wrong for
-        self.led = {}            # thing -> whether it was on the 3D model last cycle; not kept over a restart
+        self.led = {}            # thing -> whether the published state is the 3D model's; not kept over a restart: what is restored is of the model it is set to
         self.answers = Answers()
         self.barometer = Barometer()   # read whether or not the shadow runs; here for its offsets, stored with the answers
         self._unmeasured = set()       # things that went wrong for
@@ -354,26 +360,23 @@ class Shadow:
     def switch(self, state, layout, entity):
         """At the start of the thing's cycle, before anything is read of it: set to the other model since the last one, what is published
         goes on from that model's own state, and its shadow from the one published until now. Without a shadow there was no other state:
-        the new model starts afresh, as on another floor, rather than be held by a room the other one locked."""
-        if layout is None or entity in self.quiet:   # a model that failed is no switch: the standard fit goes on from what there is
+        the new model starts afresh (to the 3D one: in ``spot``), as on another floor, rather than be held by a room the other one locked."""
+        if layout is None:
             return
         try:
-            to_3d = leads(layout, entity) and runs_for(layout, entity)
-            if to_3d and self.model is None:   # the standard fit is what is published until there is one
-                return
-            own, was = state.shadow.get(entity), self.led.get(entity)
-            self.led[entity] = to_3d
-            if own is not None and own.leads != to_3d:
+            to_3d = leads(layout, entity) and runs_for(layout, entity) and entity not in self.quiet
+            own = state.shadow.get(entity)
+            if not to_3d:
+                if own is not None and own.leads:
+                    _exchange(state, self.beside, own, entity)
+                elif self.led.get(entity):
+                    _afresh(state, entity)
+                self.led[entity] = False
+            elif own is not None and not own.leads and self.model is not None:   # until there is a model the standard fit is published
                 _exchange(state, self.beside, own, entity)
-            elif own is None and was is not None and was != to_3d:
-                if to_3d:   # the standard state goes on beside it
-                    kept = state.kf_position_state.get(entity)
-                    self.enter(state, entity, state.last_floor.get(entity), True)
-                    if kept is not None:
-                        self.beside.kf_position_state[entity] = kept
-                    state.shadow[entity].lent = None
-                for table in ("kf_position_state", "zone_state"):
-                    getattr(state, table).pop(entity, None)
+                self.led[entity] = True
+            elif entity not in self.led and entity not in state.zone_state:   # nothing restored: what comes to be before a first spot is the standard one's
+                self.led[entity] = False
         except Exception as e:  # noqa: BLE001 - never no position
             self._quieten(state, entity, e)
 
@@ -387,7 +390,7 @@ class Shadow:
                     getattr(self.beside, table).update(getattr(state, table))
             for table in OWN:
                 self._follow(state, entity, table, copy.deepcopy)
-            if leads:   # after a restart: where the 3D model had it is no place of the standard one's (started)
+            if leads and self.led.get(entity) is not False:   # after a restart: where the 3D model had it is no place of the standard one's (started)
                 self.beside.kf_position_state.pop(entity, None)
             own = state.shadow[entity] = _Election(state, entity, incumbent, leads)
             own.lent = (self.beside.zone_state.get(entity) or {}).get("park")
@@ -445,12 +448,14 @@ class Shadow:
             c.answer = {f: a for f, a in answer.items() if f in c.fixes or f not in c.solved} if c.fixes else None
             c.why = None if c.fixes else "no_spot"
 
-    @staticmethod
-    def spot(case, floor):
+    def spot(self, case, floor):
         """Once the live election has chosen ``floor``: the 3D model's fix there, None to publish the standard one."""
         fix = case.fixes.get(floor)
         if fix:
             case.model = "3d"
+            if self.led.get(case.entity) is False:   # its first, on what the standard fit left; that goes on beside it (enter)
+                _afresh(case.state, case.entity)
+            self.led[case.entity] = True
             if (elected := case.solved[floor])["fp"]:   # the map draws the match with the spot it was blended with
                 x, y = registration.from_house(case.state.shadow[case.entity].frames[floor], *case.answer[floor][1:3])
                 elected["fp"] = {**elected["fp"], "geo": [round(float(x), 1), round(float(y), 1)]}
