@@ -26,3 +26,12 @@ test("names that differ only in spacing or punctuation are flagged as sensor-id 
   assert.equal(slugTwin([a, { entity_id: "tree stand" }, b], a), "tree-stand!");  // an exact twin does not hide a third spelling
   assert.equal(slugTwin([{ entity_id: "!!" }, { entity_id: "Room" }], { entity_id: "!!" }), "Room");   // a name with no letters slugs to "room", as in rooms.slug
 });
+
+test("names in other alphabets are twins only when their letters are the same", () => {
+  const twin = (a, b) => slugTwin([{ entity_id: a }, { entity_id: b }], { entity_id: a });
+  assert.equal(twin("Küche", "Köche"), "");
+  assert.equal(twin("Кухня", "Спальня"), "");
+  assert.equal(twin("寝室", "Room"), "");
+  assert.equal(twin("Küche", "Kuche"), "Kuche");              // both kuche
+  assert.equal(twin("Гостевая комната", "гостевая-комната!"), "гостевая-комната!");
+});

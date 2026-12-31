@@ -132,7 +132,7 @@ def test_a_changed_answer_of_each_reader_of_the_registries_is_played_back(record
     assert names == {"Zed"} and not robot and not battery
 
 
-NEW = ("registry.battery", "registry.device_name", "registry.has", "store.shadow")
+NEW = ("registry.battery", "registry.device_name", "registry.has", "store.ids", "store.shadow")
 
 
 def older(recording, to):

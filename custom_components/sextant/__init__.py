@@ -72,6 +72,7 @@ from .storage import (
     load_fp_gains,
     load_fp_refs,
     load_habits,
+    load_ids,
     load_kpi_baselines,
     load_layout,
     load_runtime,
@@ -10728,7 +10729,7 @@ def _forget_setup(hass) -> None:
     hass.data.pop("sextant_initialized", None)
     hass.data.pop("sextant_sensors", None)
     hass.data.pop("sextant_add_entities", None)
-    for key in ("sextant_spot_sensors", "sextant_spot_keys", "sextant_class_sensors", "sextant_room_sensors", "sextant_room_people", "sextant_aggregate_sensors", "sextant_room_switches", "sextant_switch_add", "sextant_buttons", "sextant_button_add", "sextant_room_add", "sextant_room_keys", "sextant_room_unlinked",
+    for key in ("sextant_id_tails", "sextant_spot_sensors", "sextant_spot_keys", "sextant_class_sensors", "sextant_room_sensors", "sextant_room_people", "sextant_aggregate_sensors", "sextant_room_switches", "sextant_switch_add", "sextant_buttons", "sextant_button_add", "sextant_room_add", "sextant_room_keys", "sextant_room_unlinked",
                 # Kept, the person trackers were never added again after an options reload (2026-11-29).
                 "sextant_trackers", "sextant_tracker_add"):
         hass.data.pop(key, None)
@@ -10841,6 +10842,7 @@ async def _start_engine(hass):
     # Its own step: a failure above must not leave the saved references unread and overwritable.
     _set_pending_fp_refs(await load_fp_refs(hass))
     _engine.habits = habits_mod.clean(await load_habits(hass))
+    hass.data["sextant_id_tails"] = rooms_mod.tails_from(await load_ids(hass))   # before the platforms: they hand out what is not in it
     global _local_tz
     try:
         from homeassistant.util import dt as dt_util

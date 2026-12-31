@@ -109,6 +109,7 @@ def _json_response(data=None, status=200):
 class FakeEntityEntry:
     def __init__(self, entity_id, platform="sextant", unique_id=None, device_id=None):
         self.entity_id = entity_id
+        self.domain = entity_id.split(".")[0]
         self.platform = platform
         self.unique_id = unique_id
         self.device_id = device_id
@@ -135,7 +136,10 @@ class FakeEntityRegistry:
         # Taken by an entry, or by a state without one: Home Assistant refuses either.
         if new_entity_id and new_entity_id != entity_id and (new_entity_id in self.entities or new_entity_id in self.states):
             raise ValueError("Entity with this ID is already registered")
-        entry = self.entities.pop(entity_id)
+        entry = self.entities[entity_id]
+        if new_unique_id and self.async_get_entity_id(entry.domain, entry.platform, new_unique_id) not in (None, entity_id):
+            raise ValueError("Unique id is already in use")
+        del self.entities[entity_id]
         if new_unique_id:
             entry.unique_id = new_unique_id
         if new_entity_id:
@@ -438,6 +442,7 @@ def make_hass(config_dir=None):
         return func(*args)
 
     hass.async_add_executor_job = _executor
+    hass.async_create_task = lambda coro: coro.close()      # a test that needs the work done has its own
     # The services made after setup (api.register_service): {(domain, name): handler}. A test with its own replaces it.
     made = {}
     hass.services = types.SimpleNamespace(

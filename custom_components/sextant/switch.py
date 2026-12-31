@@ -13,8 +13,8 @@ from homeassistant.helpers.restore_state import RestoreEntity
 
 from . import world
 from .assist import expose
-from .binary_sensor import UNIQUE_PREFIX
-from .rooms import ids_for, room_keys, switch_ids
+from .binary_sensor import UNIQUE_PREFIX, _follow_ids, _sweep, placed_ids
+from .rooms import switch_ids
 from .storage import get_layout
 
 PARALLEL_UPDATES = 0  # nothing here is polled
@@ -30,7 +30,7 @@ class SextantForceOccupied(SwitchEntity, RestoreEntity):
         self.key = key
         self._attr_name = ids["name"]
         self._attr_unique_id = ids["unique_id"]
-        self.entity_id = ids["entity_id"]
+        self.entity_id = self.wanted_id = ids["entity_id"]      # wanted_id: see _follow_ids
         self._attr_is_on = False
         self.on_since = None     # for the auto-off (tuning room_force_max_secs), checked each time the rooms publish
         self._attr_device_info = DeviceInfo(
@@ -80,31 +80,18 @@ def ensure_room_switches(hass, layout):
     cache, add = hass.data.get("sextant_room_switches"), hass.data.get("sextant_switch_add")
     if cache is None or add is None:
         return
-    wanted = {key: (switch_ids(ids), ids) for key, ids in ids_for(room_keys(layout)).items()}
-    new = []
-    ent_reg = er.async_get(hass)
-    for key, (ids, room_ids) in wanted.items():
-        have = cache.get(key)
-        if have is not None and (have.entity_id != ids["entity_id"] or have._attr_unique_id != ids["unique_id"]):
-            # A room gained a namesake: its switch follows the room sensor's new ids (as ensure_room_sensors does).
-            changes = {}
-            if have.entity_id != ids["entity_id"] and ent_reg.async_get(ids["entity_id"]) is None:
-                changes["new_entity_id"] = ids["entity_id"]
-            if have._attr_unique_id != ids["unique_id"]:
-                changes["new_unique_id"] = ids["unique_id"]
-            if changes and ent_reg.async_get(have.entity_id) is not None:
-                ent_reg.async_update_entity(have.entity_id, **changes)
-            have.entity_id, have._attr_unique_id, have._attr_name = ids["entity_id"], ids["unique_id"], ids["name"]
-        if key not in cache:
-            cache[key] = SextantForceOccupied(key, ids, room_ids)
-            new.append(cache[key])
+    wanted = {key: (switch_ids(ids), ids) for key, ids in placed_ids(hass, layout).items()}
     for key in [k for k in cache if k not in wanted]:
         del cache[key]
-    uids = {ids["unique_id"] for ids, _r in wanted.values()}
-    for entry in list(ent_reg.entities.values()):
-        if (entry.platform == "sextant" and isinstance(entry.unique_id, str)
-                and entry.unique_id.startswith(SWITCH_PREFIX) and entry.unique_id not in uids):
-            ent_reg.async_remove(entry.entity_id)
+    ent_reg = er.async_get(hass)
+    _sweep(ent_reg, SWITCH_PREFIX, {ids["unique_id"] for ids, _r in wanted.values()}, "switch")
+    new = []
+    for key, (ids, room_ids) in wanted.items():
+        if key in cache:
+            _follow_ids(ent_reg, cache[key], ids)     # a room gained a namesake: its switch follows, as its sensors do
+        else:
+            cache[key] = SextantForceOccupied(key, ids, room_ids)
+            new.append(cache[key])
     if new:
         add(new, update_before_add=False)
 
