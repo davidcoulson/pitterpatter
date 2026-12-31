@@ -1,12 +1,12 @@
 /** The history sheet: a person's, pet's, room's or floor's last 24 hours as a timeline, up from the bottom
  *  on a phone, a panel on the right when wide. The Occupancy tab and the Where card open it. Read only. */
+import { said, connectionLost } from "./pitterpatter-addons.js";
 import { LitElement, html, css, nothing } from "./lit.js";
 import { sharedStyles, fmtAge, fmtLen, fmtDistance, classIcon, THING_CLASSES, thingName, mapUrlFor, subscribePositions } from "./pitterpatter-ui.js";
 import { chipDetail, WHERE_SOURCE, WHERE_ICON, trackedPeople, staysFromHistory, subjectHistory, joinRepeats, modeStays, modeEntityOf,
   awayPlace, clockAt, confidenceLevel, firstName, SHORT_VISIT_SECS, roomTime, hourModes, modeIcon, MODE_COLOR, personTime, awaySpans, emptySpells, partOfDay, thingGroups, ownName, occupancySensorOf, spotInRoom, heardNow } from "./pitterpatter-occupancy-data.js";
 import { thingColor, PitterPatterMap } from "./pitterpatter-map.js";
 import { fitSays } from "./pitterpatter-feedback.js";
-import { said, connectionLost } from "./pitterpatter-addons.js";
 
 export const HISTORY_HOURS = 24;
 const RECONNECT_MS = 3000;   // before the one more try, after a connection dropped under a read
