@@ -4398,6 +4398,10 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
                 "conf": round(elected["conf"], 3),
                 # The model this position is of, when not the standard one (shadow.fit).
                 **({"model": c.model} if c.model else {}),
+                # Shown with the place of a thing set to the 3D model: that model's, or why it is the standard one's.
+                # Neither (None) where the proxy it sits on or a radar gave the spot.
+                "fit_model": None if anchor or adjusted else c.model or (c.why and "standard"),
+                "fit_why": None if anchor or adjusted or c.model else c.why,
                 # This thing's learned range scale (applied only with range_auto_scale).
                 "range_scale": round(_range_scale.get(entity, 1.0), 3),
                 # Fingerprint fusion telemetry: which estimator ran, the
@@ -4453,9 +4457,7 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
         update_sextant_sensor_state(hass, f"sensor.{entity}_sextant_floor", lowest_floor_name, {**here, **u_floor})
         update_sextant_sensor_state(hass, f"sensor.{entity}_sextant_spot", sub_zone, {"room": parent_zone, **here, **u_spot})
         shut = _shut_attr(state, hass, layout, entity, lowest_floor_name, is_outside)
-        # For a thing set to the 3D model: whether this place is that model's, or why it is the standard one's.
-        fitted = {"fit_model": c.model} if c.model else {"fit_model": "standard", "fit_why": c.why} if c.why else {}
-        loc_attrs = {**loc_attrs, **here, **moving, **shut, **fitted}
+        loc_attrs = {**loc_attrs, **here, **moving, **shut}
         if (settled := rooms_mod.settled_conf_of(loc_attrs, row["updated"])) is not None:
             loc_attrs["settled_conf"] = settled
         else:
@@ -6321,7 +6323,7 @@ def _update_person_sensors(state, hass):
                     # At least the quiet wait: an opening during the wait must not fall outside the window.
                     _tuning(layout, "exit_door_secs") and max(_tuning(layout, "exit_door_secs"), exit_secs)))):
             _exit_out[person] = last_heard
-            held = {**held, "outside": True, "since": last_heard}
+            held = {**held, "outside": True, "since": last_heard, "fit_model": None, "fit_why": None}   # no model's word: the door's
         if people.ask(hass, layout, person, presence, best is not None, last_heard):
             # Saved now, not at the next periodic save: a crash in between
             # would ask again for the same spell.

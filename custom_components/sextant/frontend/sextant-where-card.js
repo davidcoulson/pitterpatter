@@ -56,6 +56,7 @@ import * as lit from "./lit.js";
 import { pictureEntities, slot, answered, drawn } from "./sextant-addons.js";
 import "./sextant-addon-box.js";
 import "./sextant-history.js";
+import { FIT_3D } from "./sextant-feedback.js";
 
 const SOURCE_ICONS = { ble: "mdi:bluetooth", wifi: "mdi:wifi", gps: "mdi:map-marker-radius" };
 const LAYOUTS = ["tiles", "rooms", "strip", "rings", "pets", "glance", "faces"];
@@ -235,10 +236,16 @@ class SextantWhereCard extends LitElement {
     const home = r.moving || (device && r.in_use === true) ? "" : device && r.in_use == null ? "var(--grey-color, #9e9e9e)" : "var(--blue-color, #2196f3)";
     const bc = !r.away ? home :r.zone ? "var(--blue-color, #2196f3)" : r.moving ? "var(--orange-color, #ff9800)" : "var(--red-color, #f44336)";
     const k = this._conf(r);
+    // The badges stack down the ring's right edge: the device at its place, then each of the others at the next one.
+    // shortcut: three places (.badge.r0 to .r2), add one below them for a fourth badge.
+    const below = [
+      mode && { cls: "mode", icon: modeIcon(mode), title: mode },
+      r.fit3d && !["sm", "xs"].includes(size) && { cls: "fit", icon: "mdi:test-tube", title: FIT_3D },
+    ].filter(Boolean);
     return html`<span class="ring ${k.cls} ${size}" style=${k.style} title=${k.title}>
       <span class="av">${r.picture ? html`<img src=${r.picture} alt="">` : fallback}</span>
-      ${badge && badgeIcon ? html`<span class="badge" style=${bc ? `background:${bc}` : ""}><ha-icon icon=${badgeIcon}></ha-icon></span>` : nothing}
-      ${mode ? html`<span class="badge mode" title=${mode}><ha-icon icon=${modeIcon(mode)}></ha-icon></span>` : nothing}
+      ${badge && badgeIcon ? html`<span class="badge r0" style=${bc ? `background:${bc}` : ""}><ha-icon icon=${badgeIcon}></ha-icon></span>` : nothing}
+      ${below.map((b, i) => html`<span class="badge r${i + 1} ${b.cls}" title=${b.title}><ha-icon icon=${b.icon}></ha-icon></span>`)}
       ${companyBadges(who).map((b, i) => html`<span class="pb k${i}" role="img" aria-label=${b.title} title=${b.title}>${b.text}</span>`)}${this._badges(r)}</span>`;
   }
 
@@ -456,9 +463,13 @@ class SextantWhereCard extends LitElement {
       background: var(--secondary-background-color); border: 2px solid var(--card-background-color, var(--ha-card-background));
       font-weight: 600; font-size: calc(var(--s) * .4); --mdc-icon-size: calc(var(--s) * .6); }
     .av img { width: 100%; height: 100%; object-fit: cover; }
-    .badge { position: absolute; right: -3px; top: -3px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
+    .badge { position: absolute; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
       background: var(--green-color, #4caf50); color: #fff; border: 2px solid var(--card-background-color, var(--ha-card-background)); --mdc-icon-size: 12px; }
-    .badge.mode { top: 19px; right: -12px; background: var(--purple-color, #926bc7); } /* the room's mode at 3 o'clock, as far out as the device badge (31px), purple as on the rooms layout */
+    /* Half past one, three and half past four: on the big face (rings) all 31px from its middle. Nearer on a tile, beside the name. */
+    .badge.r0 { right: -3px; top: -3px; } .badge.r1 { right: -8px; top: 50%; transform: translateY(-50%); } .badge.r2 { right: -3px; bottom: -3px; }
+    .ring.lg .badge.r1, .ring.xl .badge.r1 { right: -12px; }
+    .badge.mode { background: var(--purple-color, #926bc7); } /* the room's mode, purple as on the rooms layout */
+    .badge.fit { background: var(--cyan-color, #00bcd4); } /* the 3D fit model's, as its chip in the popup */
     .badge ha-icon { display: flex; } /* inline ha-icon sits on the text baseline, off centre */
     .stack { display: flex; flex: none; } .stack .ring + .ring { margin-left: -9px; }
     .fact { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px 1px 6px; border-radius: 999px; font-size: 12px; font-weight: 400;

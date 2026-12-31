@@ -50,7 +50,7 @@ def _live(tmp_path, mode):
 @pytest.fixture(scope="module")
 def evenings(tmp_path_factory):
     folder = tmp_path_factory.mktemp("shadow")
-    return {mode: _live(folder, mode) for mode in ("off", "3d", "upstairs", "enabled", "broken", "silent", "barometer", "upstairs-live", "broken-live", "silent-live", "off-live", "narrow", "narrow-live")}
+    return {mode: _live(folder, mode) for mode in ("off", "3d", "upstairs", "enabled", "broken", "silent", "barometer", "upstairs-live", "broken-live", "silent-live", "off-live", "anchored-live", "narrow", "narrow-live")}
 
 
 def _published(lines):
@@ -169,15 +169,15 @@ FIT, SAID = ("fit_model", "fit_why"), "extra_state_attributes"
 
 def _without_fit(lines, off):
     """The lines without what they say of the model. One that ``off`` has not was written for that alone, and is left out."""
-    kept, last, written = [], {}, {(line["i"], line["e"]) for line in off}
+    kept, last, fits, written = [], {}, {}, {(line["i"], line["e"]) for line in off}
     for line in lines:
-        rest = {k: v for k, v in line[SAID].items() if k not in FIT}
+        rest, fit = ({k: v for k, v in line[SAID].items() if (k in FIT) == want} for want in (False, True))
         said = line.get("state"), {k: v for k, v in rest.items() if k not in sextant.NOISY_ATTRIBUTES}
         if (line["i"], line["e"]) in written:
             kept.append({**line, SAID: rest})
         else:
-            assert said == last[line["e"]] and len(rest) < len(line[SAID]), line
-        last[line["e"]] = said
+            assert said == last[line["e"]] and fit != fits[line["e"]], line
+        last[line["e"]], fits[line["e"]] = said, fit
     return kept
 
 
@@ -192,7 +192,19 @@ def test_the_location_sensor_says_which_model_placed_a_thing_that_is_set_to_3d(e
     assert _fits(evenings["upstairs-live"]["lines"])[-2:] == [{"fit_model": "standard", "fit_why": "building"}, {"fit_model": "3d"}]
     for mode, why in {"off": "off", "broken": "error", "silent": "no_spot"}.items():
         assert _fits(evenings[f"{mode}-live"]["lines"])[-1] == {"fit_model": "standard", "fit_why": why}
-    assert not any(FIT[0] in line[SAID] for line in evenings["upstairs-live"]["lines"] if line.get("k") == "state" and not line["e"].endswith("_sextant_location"))
+    said = {line["e"] for line in evenings["upstairs-live"]["lines"] if line.get("k") == "state" and FIT[0] in line[SAID]}
+    assert all(e.endswith(("_sextant_location", "_sextant_person_location", "_sextant_pet_location")) for e in said)
+
+
+def test_a_place_that_is_the_proxys_it_sits_on_is_neither_models(evenings):
+    assert _fits(evenings["anchored-live"]["lines"]) == [{}]
+
+
+def test_a_persons_location_sensor_says_the_model_of_the_thing_that_speaks_for_them(evenings):
+    robin = "sensor.robin_sextant_person_location"
+    assert _fits(evenings["upstairs"]["lines"], robin) == [{}]
+    assert _fits(evenings["upstairs-live"]["lines"], robin)[-1] == {"fit_model": "3d"}
+    assert _fits(evenings["silent-live"]["lines"], robin)[-1] == {"fit_model": "standard", "fit_why": "no_spot"}
 
 
 @pytest.mark.parametrize("mode", ["off", "broken", "silent"])
@@ -357,7 +369,9 @@ if __name__ == "__main__":   # test_shadow_cycle.py <folder> <mode>: the evening
             return sorted(ranked(*a), key=lambda c: (c["name"] == "F") == (len(asked) > 10))
 
         sextant.extract_candidate_floors = _ranked
-    if mode in ("upstairs", "narrow", "enabled", "broken", "silent"):
+    if mode == "anchored":
+        sextant._elect_anchor = lambda *_a, **_kw: {"slug": "p", "x": 300.0, "y": 200.0}
+    if mode in ("upstairs", "narrow", "enabled", "broken", "silent", "anchored"):
         shadow.MODELS["3d"] = lambda *_a, **_kw: _Upstairs(mode)
     if mode == "barometer":   # a phone upstairs, whatever Sextant says
         barometer._reading = lambda _hass, entity_id: (100000.0 + (40 - 11.8 * 3 if entity_id == "sensor.phone" else 0), sextant.time.time())

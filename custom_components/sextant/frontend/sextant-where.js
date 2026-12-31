@@ -143,6 +143,7 @@ export function whereRows(states, entries, now) {
       distance: away && typeof a.distance_m === "number" ? a.distance_m : null,
       activity,
       battery: e.battery && /^\d+(\.\d+)?$/.test(states?.[e.battery]?.state ?? "") ? Number(states[e.battery].state) : null,
+      fit3d: !away && !!st && st.state !== "unavailable" && a.fit_model === "3d",   // placed by the 3D fit model at this moment
       steps: e.steps && /^\d+(\.\d+)?$/.test(states?.[e.steps]?.state ?? "") ? Number(states[e.steps].state) : null,
     });
   }
