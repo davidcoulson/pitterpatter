@@ -52,6 +52,14 @@ jobs:
               echo "::notice::The pre-release $ahead here is newer than PitterPatter's newest full release, $REF: nothing to publish"
               exit 0
             fi
+            # A release from before Sextant was renamed has this add-on under its old name, and its script refuses this
+            # repository: nothing to do until the next full release, so no failure a day. Only when the old name is
+            # seen there: anything else goes on, and fails as it did.
+            if [ "$DRY_RUN" != true ] && [[ "$REF" =~ $allowed ]] \
+              && gh api "repos/davidcoulson/pitterpatter/contents/addons/sextant_lab?ref=$REF" --silent 2> /dev/null; then
+              echo "::notice::PitterPatter's newest full release, $REF, is from before it was renamed: nothing to publish"
+              exit 0
+            fi
           fi
           [ "$DRY_RUN" != true ] || allowed='^[A-Za-z0-9][A-Za-z0-9._/-]*$'
           [[ "$REF" =~ $allowed ]] || { echo "::error::Not a PitterPatter release tag; a branch or a commit needs a dry run"; exit 1; }
