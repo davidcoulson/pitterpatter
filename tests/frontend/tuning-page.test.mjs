@@ -147,3 +147,21 @@ test("Tuning says which settings come with PitterPatter: Pets, until its own are
   el.data = null;
   assert.doesNotMatch(text(el._renderTuning()), /PitterPatter: Pets/, "nothing is known yet");
 });
+
+test("what is stored as changed is listed first, and what is only being typed stays where it is", () => {
+  const { el } = page(SPEC, { _tuning: { z_wait_s: 7, loose: 2 } });
+  el.data.layout = { tuning: { loose: 2, a_on: true } };   // a_on is stored at its default
+  assert.deepEqual(keys(el)[0], ["Changed", ["loose"]]);
+  assert.deepEqual(keys(el)[1], ["Zebras", ["z_wait_s", "z_bare"]]);
+});
+
+test("a map by class is shown, not edited", () => {
+  const spec = { by_class: { default: {}, type: "map", min: 0, max: 9, label: "By class", help: "set by service" } };
+  const drawn = (tuning) => groups(page(spec, { _tuning: tuning, data: { layout: { tuning }, tuning_spec: spec } }).el)[0];
+  assert.equal(drawn({ by_class: {} })[0], "Other");
+  assert.match(drawn({})[1][0][1], /none.*Default none\./);
+  const [name, [[, field]]] = drawn({ by_class: { phone: 5 } });
+  assert.equal(name, "Changed");
+  assert.match(field, /phone: 5/);
+  assert.doesNotMatch(field, /treset|<input|uiField/);
+});

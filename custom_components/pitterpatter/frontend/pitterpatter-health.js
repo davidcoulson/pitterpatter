@@ -27,6 +27,7 @@ function tuningMatches(key, label, help, q) {
 /** True when a tuning value differs from its default (an unset value is the default). */
 function tuningChanged(value, def) {
   if (value === "" || value == null) return false;
+  if (def?.constructor === Object) return Object.keys(value).length > 0;
   if (Array.isArray(def)) return !Array.isArray(value) || [...value].sort().join() !== [...def].sort().join();
   return typeof def === "number" ? Number(value) !== def : value !== def;
 }
@@ -36,7 +37,7 @@ const tuningText = (key, s) => [s?.label || key, s?.help || ""];
 function tuningHelpLine(key, help, def, imperial) {
   const ft = (m) => `${Math.round(m * 3.28084 * 10) / 10} ft`;
   const metric = key.endsWith("_m") && typeof def === "number";
-  const d = metric && imperial ? `${def} m (${ft(def)})` : Array.isArray(def) ? def.join(", ") || "none" : String(def) || "none";
+  const d = metric && imperial ? `${def} m (${ft(def)})` : Array.isArray(def) ? def.join(", ") || "none" : def?.constructor === Object ? "none" : String(def) || "none";
   return `${help ? help + " " : ""}Default ${d}.`;
 }
 
@@ -316,8 +317,13 @@ class PitterPatterHealth extends LitElement {
 
   _renderTuning() {
     const spec = this.data?.tuning_spec || {};
-    const groups = new Map();
-    for (const [key, s] of Object.entries(spec)) groups.set(s.group || "Other", [...(groups.get(s.group || "Other") || []), key]);
+    // What is stored as changed comes first. By the stored values, so a field does not jump while it is being typed in.
+    const saved = this.data?.layout?.tuning || {};
+    const groups = new Map([["Changed", []]]);
+    for (const [key, s] of Object.entries(spec)) {
+      const name = tuningChanged(saved[key], s.default) ? "Changed" : s.group || "Other";
+      groups.set(name, [...(groups.get(name) || []), key]);
+    }
     const field = (key) => {
       const s = spec[key];
       if (!s) return nothing;
@@ -327,7 +333,8 @@ class PitterPatterHealth extends LitElement {
       if (!tuningMatches(key, label, help, this._tfilter)) return nothing;
       const changed = tuningChanged(v, s.default);
       let control;
-      if (s.type === "bool") control = html`<span class="chips">${uiSwitch({ label, checked: v == null ? !!s.default : !!v, onChange: set })}</span>`;
+      if (s.type === "map") control = html`<span class="chips"><b>${label}</b> <span class="muted">${Object.entries(v || {}).map((e) => e.join(": ")).join(", ") || "none"}</span></span>`;   // set by service only
+      else if (s.type === "bool") control = html`<span class="chips">${uiSwitch({ label, checked: v == null ? !!s.default : !!v, onChange: set })}</span>`;
       else if (s.type === "list") {   // of thing classes
         const on = Array.isArray(v) ? v : s.default;
         control = html`<span class="chips"><b>${label}</b>${THING_CLASSES.filter(([cls]) => cls).map(([cls, name]) => uiSwitch({ label: name, checked: on.includes(cls), onChange: (yes) => set(yes ? [...on, cls] : on.filter((c) => c !== cls)) }))}</span>`;
@@ -337,7 +344,7 @@ class PitterPatterHealth extends LitElement {
       else control = uiField({ label, type: "number", step: s.type === "int" ? 1 : "any", min: s.min, max: s.max, placeholder: String(s.default), value: v == null ? "" : v, onChange: (val) => set(val === "" ? null : Number(val)), style: "width: 220px" });
       const reset = () => { const t = { ...this._tuning }; delete t[key]; this._tuning = t; };
       return html`<div class="tfield">${control}
-        <code class="hint">${key}${changed ? html` <span class="chg">changed</span> <a class="treset" href="#" @click=${(e) => { e.preventDefault(); reset(); }}>reset</a>` : nothing}</code>
+        <code class="hint">${key}${changed ? html` <span class="chg">changed</span>${s.type === "map" ? nothing : html` <a class="treset" href="#" @click=${(e) => { e.preventDefault(); reset(); }}>reset</a>`}` : nothing}</code>
         <span class="thelp">${tuningHelpLine(key, help, s.default, isImperial(this.hass))}${key === "election_log_hours" && this._logUse?.files ? ` On disk now: ${fmtNum(this._logUse.bytes / 1048576, 0)} MB in ${this._logUse.files} files.` : ""}</span></div>`;
     };
     const shown = (keys) => keys.filter((k) => spec[k] && tuningMatches(k, ...tuningText(k, spec[k]), this._tfilter));
@@ -354,7 +361,7 @@ class PitterPatterHealth extends LitElement {
         if (!vis.length) return nothing;
         const chg = vis.filter((k) => tuningChanged(this._tuning[k], spec[k].default)).length;
         // Closed until asked for: eighty-odd knobs at once hid the few anyone changes. A filter opens what it matches.
-        return html`<details class="tgroup" ?open=${!!this._tfilter}><summary><b>${name}</b> <span class="muted small">${vis.length} setting${vis.length === 1 ? "" : "s"}${chg ? html` · <span class="chg">${chg} changed</span>` : nothing}</span></summary><div class="row">${keys.map(field)}</div></details>`;
+        return html`<details class="tgroup" ?open=${!!this._tfilter || name === "Changed"}><summary><b>${name}</b> <span class="muted small">${vis.length} setting${vis.length === 1 ? "" : "s"}${chg ? html` · <span class="chg">${chg} changed</span>` : nothing}</span></summary><div class="row">${keys.map(field)}</div></details>`;
       })}
       <div class="row">${uiButton({ label: "Apply", kind: "primary", onClick: () => this._saveTuning() })}${uiButton({ label: "Restore defaults", kind: "text", onClick: () => this._resetTuning() })}</div>
     </section>`;
