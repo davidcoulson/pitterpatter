@@ -113,12 +113,15 @@ and units:
   thing or by **Rooms**: every room at a glance, with who is in it.
 - **[Household](docs/things.md)**, from **+** or Settings: choose what to track,
   give things names, colours and owners.
+- **[Is it working?](docs/live.md)**, the dot beside the gear: what needs a
+  look (a quiet proxy, a low battery, something not heard), with
+  **Show it on the map**.
 - **Settings** (the gear): [Edit floor plan](docs/edit.md) (draw rooms and
-  spots, place proxies and sensors), [Proxies](docs/proxies.md),
+  spots, place proxies and sensors),
   [Find My and Tiles](docs/bermuda.md), how the map looks, clearing history,
   the [add-ons](#add-ons), and the **Expert** switch.
-- **Expert tools**: [Tuning](docs/tuning.md), with Expert on, and the pages
-  some [add-ons](#add-ons) add.
+- **Expert tools**: [Proxies](docs/proxies.md), [Tuning](docs/tuning.md) with
+  Expert on, and the pages some [add-ons](#add-ons) add.
 
 <!-- SCREENSHOTS TO ADD: a small strip of Edit (drawing a room), Things
      (giving a tag an owner) and Advice. See "Shot list" in the PR description. -->

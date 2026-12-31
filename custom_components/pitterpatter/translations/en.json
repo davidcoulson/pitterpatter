@@ -87,6 +87,10 @@
       "title": "Sensor {name} needs a look",
       "description": "{name}, used by {where}, {problem}.\n\nThis repair clears itself when the sensor reads normally again. Take it off the room in PitterPatter if it is gone for good."
     },
+    "low_battery": {
+      "title": "{name}'s battery is low",
+      "description": "{name} last read {level}%. Charge it or change its battery: a tag with a flat battery looks exactly like one that has left.\n\nThis repair clears itself when the battery reads more than 25%."
+    },
     "dead_thing": {
       "title": "{name} has gone quiet",
       "description": "{name} has not been heard for {age}. It was last heard in {where}.{battery}{home}\n\nThis repair clears itself when {name} is heard again."

@@ -5596,6 +5596,22 @@ def _patch_sensor_attrs(hass, entity_id, attrs, drop=()):
 DEAD_AFTER_S = 86400.0
 DEAD_BATTERY_PCT = 10.0
 DEAD_ISSUE_PREFIX = "dead_thing_"
+BATTERY_ISSUE_PREFIX = "low_battery_"
+LOW_BATTERY_PCT = 20.0         # the panel's badge and status dot (BATTERY_LOW)
+LOW_BATTERY_CLEAR_PCT = 25.0   # one reading that hovers at 20 must not raise and drop the repair
+# Charged every day or so by whoever has them: their own battery sensor is no news. As pitterpatter-status.js.
+CHARGED_OFTEN = frozenset({"person", "man", "woman", "child", "phone", "watch", "headphones", "tablet", "laptop", "robot", "car"})
+
+
+def _battery_of(hass, ent, chosen):
+    """(level, sensor) from the Battery sensor set for a thing, else the one PitterPatter reads from its adverts;
+    (None, None) when neither has a number."""
+    for bid in (chosen, f"sensor.{ent}_pitterpatter_battery"):
+        try:
+            return float(world.state(hass, bid).state), bid
+        except (AttributeError, TypeError, ValueError):  # no sensor, or nothing to say
+            continue
+    return None, None
 
 
 def _dead_things(hass, layout, now):
@@ -5612,14 +5628,7 @@ def _dead_things(hass, layout, now):
         updated = seen.get("updated") if isinstance(seen, dict) else None
         if not isinstance(updated, (int, float)) or _presence_of(updated, now, layout) != "away":
             continue
-        level = None
-        # The Battery sensor set for it, else the one PitterPatter reads from its adverts.
-        for bid in (batteries.get(ent), f"sensor.{ent}_pitterpatter_battery"):
-            try:
-                level = float(world.state(hass, bid).state)
-                break
-            except (AttributeError, TypeError, ValueError):  # no sensor, or nothing to say
-                continue
+        level, _sensor = _battery_of(hass, ent, batteries.get(ent))
         age = now - updated
         flat = level is not None and level <= DEAD_BATTERY_PCT
         # Home for as long as away_after_secs, not just now: a phone back from
@@ -5665,6 +5674,10 @@ def _maintain_dead_issues(hass):
     except Exception as e:  # noqa: BLE001
         _LOGGER.warning("Dead-thing repairs not updated: %s", e)
     try:
+        _update_battery_issues(hass, layout if isinstance(layout, dict) else {})
+    except Exception as e:  # noqa: BLE001
+        _LOGGER.warning("Battery repairs not updated: %s", e)
+    try:
         _update_sensor_issues(hass, layout if isinstance(layout, dict) else {})
     except Exception as e:  # noqa: BLE001
         _LOGGER.warning("Room sensor repairs not updated: %s", e)
@@ -5683,6 +5696,41 @@ def _update_dead_issues(hass, layout):
         )
     for domain, issue_id in list(ir.async_get(hass).issues):
         if domain == DOMAIN and issue_id.startswith(DEAD_ISSUE_PREFIX) and issue_id[len(DEAD_ISSUE_PREFIX):] not in dead:
+            ir.async_delete_issue(hass, DOMAIN, issue_id)
+
+
+def _update_battery_issues(hass, layout):
+    """One repair per thing whose battery is low, under a stable id; gone once it reads above
+    LOW_BATTERY_CLEAR_PCT, is on its charger, or has the dead-thing repair, which quotes the level itself."""
+    from .ws import _thing_names  # noqa: PLC0415 - ws imports this module
+
+    chosen = layout.get("thing_battery_entity") or {}
+    classes = layout.get("thing_classes") or {}
+    chargers = layout.get("thing_charging_entity") or {}
+    issues = ir.async_get(hass).issues
+    low = set()
+    for ent in _last_seen:
+        issue_id = BATTERY_ISSUE_PREFIX + ent
+        if (DOMAIN, DEAD_ISSUE_PREFIX + ent) in issues:
+            continue
+        level, sensor = _battery_of(hass, ent, chosen.get(ent))
+        if level is None:   # unreadable: neither raised nor cleared
+            low.add(issue_id)
+            continue
+        if level > (LOW_BATTERY_CLEAR_PCT if (DOMAIN, issue_id) in issues else LOW_BATTERY_PCT):
+            continue
+        if sensor == chosen.get(ent) and classes.get(ent) in CHARGED_OFTEN:
+            continue
+        charger = world.state(hass, chargers[ent]) if chargers.get(ent) else None
+        if persons_mod.on_charger(getattr(charger, "state", None)):
+            continue
+        low.add(issue_id)
+        ir.async_create_issue(
+            hass, DOMAIN, issue_id, is_fixable=False, severity=ir.IssueSeverity.WARNING, translation_key="low_battery",
+            translation_placeholders={"name": _thing_names(hass, [ent], layout).get(ent) or ent, "level": f"{level:.0f}"},
+        )
+    for domain, issue_id in list(issues):
+        if domain == DOMAIN and issue_id.startswith(BATTERY_ISSUE_PREFIX) and issue_id not in low:
             ir.async_delete_issue(hass, DOMAIN, issue_id)
 
 

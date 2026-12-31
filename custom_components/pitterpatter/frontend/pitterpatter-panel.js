@@ -6,14 +6,15 @@
  * with every other page opened from it and a way back:
  *   live         the floor plan with things, trails, a history scrubber and who
  *                is where, listed by thing or by room (pitterpatter-occupancy)
+ *   status       "Is it working?", opened by the header's dot (pitterpatter-status)
  *   settings     the way to the pages below, and the Expert switch
  *   things       the household: what Bermuda tracks, and what it hears but does not
  *   edit         the floor-plan editor
- *   proxies      proxy health, grouped by floor and room
+ *   proxies      proxy health, grouped by floor and room (under Expert tools)
  *   bermuda      Find My and Tiles, and Bermuda's global options
  *   privacy      forgetting history
  *   extras       the add-ons: what each adds and whether it is installed
- *   tools        expert tools: Tuning and the add-ons' tabs
+ *   tools        expert tools: Proxies, Tuning and the add-ons' tabs
  *   tuning       live tuning
  * An add-on can add a mode, or take the place of one (pitterpatter-addons.js).
  */
@@ -29,6 +30,8 @@ import { spotInRoom, askStrimmer } from "./pitterpatter-occupancy-data.js";
 import { panelTabs, allowed, shown, tabTag, said, slot, guarded, answered, drawn } from "./pitterpatter-addons.js";
 import { otherModels, fittedBy } from "./pitterpatter-feedback.js";
 import "./pitterpatter-addon-box.js";
+import { statusOf } from "./pitterpatter-status.js";
+import { debugInfo, reportUrl, copyText } from "./pitterpatter-debug.js";
 
 // What this page is running: the version of the files it was loaded from
 // (pitterpatter-version.js), not the one in its URL - see that file.
@@ -46,6 +49,7 @@ const NO_SPOTS = Object.freeze([]);
 
 const MODES = [
   ["live", "Live", "mdi:map-marker-radius"],
+  ["status", "Is it working?", "mdi:heart-pulse"],
   ["settings", "Settings", "mdi:cog-outline"],
   ["things", "Household", "mdi:account-group-outline"],
   ["edit", "Edit floor plan", "mdi:vector-polygon"],
@@ -58,7 +62,7 @@ const MODES = [
 ];
 const CORE_MODES = new Set(MODES.map(([id]) => id));
 // The core's pages under Expert tools; add-ons' tabs with setup: true join them.
-const SETUP_MODES = ["tuning"];
+const SETUP_MODES = ["proxies", "tuning"];
 const EXPERT_MODES = ["tuning"];   // pages shown only in expert mode
 // The add-ons, for the Extras page: [domain, repository, name, what it adds].
 const EXTRAS = [
@@ -74,7 +78,7 @@ const EXTRAS = [
 ];
 const FLOOR_MODES = new Set(["live", "edit", "proxies"]);
 // Pages with no form to lose: they reload themselves into a new version (Edit too, with no draft).
-const AUTO_RELOAD_MODES = new Set(["live", "settings", "tools", "extras"]);
+const AUTO_RELOAD_MODES = new Set(["live", "status", "settings", "tools", "extras"]);
 const EDIT_RELOAD_MS = 15000;   // how long after the tab comes back Edit may still reload itself
 
 /** Reload into the installed version. Home Assistant's service worker answers
@@ -122,6 +126,7 @@ class PitterPatterPanel extends LitElement {
     _intervalMenu: { state: true }, // the countdown's refresh menu is open
     _floor: { state: true },
     _property: { state: true },   // Live shows the Property view (every floor on a map) instead of one floor
+    _show: { state: true },       // the status page's "Show it on the map", until Live has taken it
     _error: { state: true },
   };
 
@@ -144,6 +149,7 @@ class PitterPatterPanel extends LitElement {
     this._now = Date.now() / 1000;
     this._floor = null;
     this._unsub = null;
+    this._heard = {};   // when each thing was last in a cycle's rows: newer than the layout's last_seen
     this._error = null;
   }
 
@@ -225,6 +231,7 @@ class PitterPatterPanel extends LitElement {
     const data = await loadLayout(this);
     if (!data) return;
     this._data = data;
+    this._loadedAt = Date.now() / 1000;
     const floors = data.layout?.floor || [];
     if (!this._floor || !floors.some((f) => f.name === this._floor)) this._floor = floors[0]?.name || null;
     this._error = null;
@@ -235,6 +242,7 @@ class PitterPatterPanel extends LitElement {
       this,
       (payload) => {
         this._positions = payload;
+        for (const p of payload.positions || []) if (p.updated > 0) this._heard[p.ent] = p.updated;
         this._now = Date.now() / 1000;
       },
       (e) => { this._error = `live updates: ${e?.message || e}`; },
@@ -301,7 +309,7 @@ class PitterPatterPanel extends LitElement {
   }
 
   async _setMode(target) {
-    const { mode: wanted, thing, add, look } = typeof target === "string" ? { mode: target } : (target || {});
+    const { mode: wanted, thing, add, look, show } = typeof target === "string" ? { mode: target } : (target || {});
     const mode = shown(wanted, this._modes());
     if (this._mode === "edit" && mode !== "edit" && !(await this._mayLeaveEdit(`Leave the floor plan`))) return;
     this._awaited = null;
@@ -315,7 +323,10 @@ class PitterPatterPanel extends LitElement {
     this._openThing = mode === "things" ? thing || null : null;
     this._openAdd = mode === "things" && !!add;
     this._openLook = mode === "live" && !!look;
-    if (look) this._property = false;
+    this._show = mode === "live" ? show || null : null;
+    if (look || show) this._property = false;
+    if (this._show?.floor && (this._data?.layout?.floor || []).some((f) => f.name === this._show.floor)) this._floor = this._show.floor;
+    if (mode === "status") this._load();   // how long a proxy has been quiet is as of the last read
     if (mode !== "edit") this._spots = NO_SPOTS;
     try { localStorage.setItem("pitterpatter.mode", mode); } catch { /* private mode */ }
   }
@@ -325,7 +336,7 @@ class PitterPatterPanel extends LitElement {
   /** One page back: the one this was opened from, else (a remembered page) the one that lists it. */
   _back() {
     if (!this._trail.length) {
-      this._trail = this._mode === "settings" ? ["live"] : this._tabs().setup.includes(this._mode) ? ["live", "settings", "tools"] : ["live", "settings"];
+      this._trail = ["settings", "status"].includes(this._mode) ? ["live"] : this._tabs().setup.includes(this._mode) ? ["live", "settings", "tools"] : ["live", "settings"];
     }
     return this._setMode(this._trail.at(-1));
   }
@@ -350,9 +361,10 @@ class PitterPatterPanel extends LitElement {
     const page = (id, hint) => (has(id) ? this._navRow(open.get(id)[2], open.get(id)[1], addon.has(id) ? "" : hint, () => this._setMode(id)) : nothing);
     const installed = this._data?.addons;
     return html`<div class="page menu">
+      ${has("status") ? html`<div class="card">${page("status", "What needs a look, and reporting a problem")}</div>` : nothing}
       ${has("things") ? html`<div class="card">${page("things", "People, pets and things")}</div>` : nothing}
-      ${["edit", "proxies", "bermuda"].some(has) ? html`<div class="card"><h3>Home</h3>
-        ${page("edit", "Floors, rooms and spots")}${page("proxies", "Where they are and how they are doing")}${page("bermuda", "Find My accessories, Tiles and global settings")}</div>` : nothing}
+      ${["edit", "bermuda"].some(has) ? html`<div class="card"><h3>Home</h3>
+        ${page("edit", "Floors, rooms and spots")}${page("bermuda", "Find My accessories, Tiles and global settings")}</div>` : nothing}
       <div class="card">
         ${this._navRow("mdi:layers-outline", "Map look", "Labels, proxies, trails: what the map draws", () => this._setMode({ mode: "live", look: true }))}
         ${page("privacy", "Clear recorded positions")}
@@ -373,9 +385,60 @@ class PitterPatterPanel extends LitElement {
   _renderTools() {
     const { tools } = this._listed();
     return html`<div class="page menu"><div class="card">
-      ${tools.length ? tools.map(([id, label, icon]) => this._navRow(icon, label, id === "tuning" && !this._tabs().addon.has(id) ? "The positioning settings" : "", () => this._setMode(id)))
+      ${tools.length ? tools.map(([id, label, icon]) => this._navRow(icon, label, this._tabs().addon.has(id) ? "" : { proxies: "Where they are and how they are doing", tuning: "The positioning settings" }[id] || "", () => this._setMode(id)))
         : html`<div class="muted">Nothing here yet. Tuning appears with Expert on.</div>`}
     </div></div>`;
+  }
+
+  _status() {
+    return statusOf({ data: this._data, positions: this._positions, hass: this.hass, heard: this._heard,
+      now: this._now, loadedAt: this._loadedAt, error: this._error, version: PANEL_VERSION });
+  }
+
+  /** The header's dot: the way to "Is it working?", with how many things need somebody. */
+  _renderDot() {
+    const n = this._status().faults.length;
+    const label = `Is it working? ${n ? `${n} ${n === 1 ? "thing needs" : "things need"} you` : "All is well"}`;
+    return html`<button class="headbtn" title=${label} aria-label=${label} @click=${() => this._setMode("status")}><span class="statusdot ${n ? "warn" : ""}">${n || ""}</span></button>`;
+  }
+
+  /** The button that puts one fault right, when there is one for this user. */
+  _faultButton(fault) {
+    const button = (label, icon, onClick) => uiButton({ label, icon, kind: "outline", onClick });
+    if (fault.kind === "reload") return button("Reload", "mdi:reload", () => reloadFresh());
+    if (fault.kind === "restart") return this.hass?.user?.is_admin ? button("Restart", "mdi:restart", () => this._restartHa()) : nothing;
+    if (fault.kind === "setup") return this._isAdmin() ? button("Edit floor plan", "mdi:vector-polygon", () => this._setMode("edit")) : html`<span class="muted small">Ask an administrator.</span>`;
+    // A thing never placed on a floor is in the list all the same, so it can be shown.
+    return fault.show ? button("Show it on the map", "mdi:map-marker-radius", () => this._setMode({ mode: "live", show: fault.show })) : nothing;
+  }
+
+  _renderStatus() {
+    const { faults, proxies, things, lowBatteries } = this._status();
+    const open = new Set(this._modes().map(([id]) => id)), n = faults.length;
+    const row = (warn, label, hint, action = nothing) => html`<div class="statusrow"><span class="statusdot ${warn ? "warn" : ""}" aria-hidden="true"></span>
+      <span class="navtext"><span>${label}</span>${hint ? html`<span class="muted small">${hint}</span>` : nothing}</span>${action}</div>`;
+    const go = (mode, label) => (open.has(mode) ? uiButton({ label, kind: "text", onClick: () => this._setMode(mode) }) : nothing);
+    return html`<div class="page menu">
+      <div class="card">
+        <h3 class=${n ? "warntext" : ""}>${n ? `${n} ${n === 1 ? "thing needs" : "things need"} you` : "All is well"}</h3>
+        ${faults.map((f) => html`<div class="fault">${row(true, f.title, f.detail)}<div class="faultact">${this._faultButton(f)}</div></div>`)}
+      </div>
+      <div class="card">
+        ${proxies.placed ? row(proxies.quiet.length > 0, `${proxies.placed - proxies.quiet.length} of ${proxies.placed} proxies working`,
+          proxies.unplaced ? `${proxies.unplaced} more heard, not on the plan` : "", go("proxies", "All proxies")) : nothing}
+        ${things.total ? row(false, `${things.heard} of ${things.total} things heard lately`, things.heard < things.total ? "The others are away or switched off." : "") : nothing}
+        ${lowBatteries || !things.total ? nothing : row(false, "No battery needs attention", "")}
+        ${this._data?.addons?.includes("pitterpatter_calibration") && open.has("calibration") ? row(false, "Room accuracy", "Measure and correct the proxies", go("calibration", "Improve accuracy")) : nothing}
+      </div>
+      <div class="card">
+        <h3>Something wrong?</h3>
+        <div class="muted small">A report needs this browser's details, which Home Assistant's diagnostics file does not have, and that file too: Settings → Devices &amp; services → PitterPatter → ⋮ → Download diagnostics. It has counts and timings only, no names, addresses or plan.</div>
+        <div class="row">
+          ${uiButton({ label: "Report a problem", kind: "outline", icon: "mdi:github", onClick: () => window.open(reportUrl(debugInfo(this.hass, this._data)), "_blank", "noopener") })}
+          ${uiButton({ label: "Copy debug info", kind: "text", icon: "mdi:content-copy", onClick: async () => toast(this, (await copyText(debugInfo(this.hass, this._data))) ? "Debug info copied" : "Could not copy: use Report a problem") })}
+        </div>
+      </div>
+    </div>`;
   }
 
   _renderExtras() {
@@ -400,6 +463,7 @@ class PitterPatterPanel extends LitElement {
         <div class="spacer"></div>
         <div class="wide-only floorstamp">${this._renderFloorAndStamp(floors)}</div>
         ${this._expert ? this._renderExpert() : nothing}
+        ${home && mode && this._data ? this._renderDot() : nothing}
         ${!mode ? nothing : home
           ? html`<button class="headbtn" title="Settings" aria-label="Settings" @click=${() => this._setMode("settings")}><ha-icon icon="mdi:cog-outline"></ha-icon></button>`
           : html`<button class="headbtn" title="Back to the map" aria-label="Back to the map" @click=${() => this._setMode("live")}><ha-icon icon="mdi:close"></ha-icon></button>`}
@@ -559,6 +623,8 @@ class PitterPatterPanel extends LitElement {
                                      @layout-changed=${() => this._onLayoutChanged()} @show-spots=${this._onShowSpots}></pitterpatter-addon-tab>`;
     }
     switch (this._mode) {
+      case "status":
+        return this._data ? this._renderStatus() : html`<div class="empty">Loading…</div>`;
       case "settings":
         return this._renderSettings();
       case "tools":
@@ -586,7 +652,7 @@ class PitterPatterPanel extends LitElement {
                                         @layout-changed=${() => this._onLayoutChanged()}></pitterpatter-property>`;
         }
         if (!(this._data?.layout?.floor || []).length) return this._renderFirstRun();
-        return html`<pitterpatter-live .expert=${this._expert} .look=${this._openLook} @look-opened=${() => { this._openLook = false; }} .hass=${this.hass} .data=${this._data} .positions=${this._positions} .floor=${this._floor}
+        return html`<pitterpatter-live .expert=${this._expert} .look=${this._openLook} @look-opened=${() => { this._openLook = false; }} .show=${this._show} @map-shown=${() => { this._show = null; }} .hass=${this.hass} .data=${this._data} .positions=${this._positions} .floor=${this._floor}
                                   @layout-changed=${() => this._onLayoutChanged()} @floor-changed=${(e) => { this._floor = e.detail; }}
                                   @quick-nav=${(e) => this._setMode(e.detail)}></pitterpatter-live>`;
     }
@@ -613,6 +679,15 @@ class PitterPatterPanel extends LitElement {
     .navrow > ha-icon { flex: none; color: var(--secondary-text-color); }
     .navrow .navtext { display: flex; flex-direction: column; flex: 1; min-width: 0; }
     .spacer { flex: 1; }
+    /* The status dot: its colour, and a count so that colour is not all that says it. */
+    .statusdot { display: inline-flex; align-items: center; justify-content: center; flex: none; box-sizing: border-box; width: 12px; height: 12px; border-radius: 50%; background: var(--success-color, #43a047); color: #000; font-size: 11px; font-weight: 700; line-height: 1; }
+    .headbtn .statusdot { width: 18px; height: 18px; border: 2px solid var(--app-header-text-color, #fff); }
+    .statusdot.warn { background: var(--warning-color, #ffa600); }
+    .statusrow { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 4px; }
+    .statusrow .navtext { display: flex; flex-direction: column; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .fault { border-top: 1px solid var(--divider-color); padding-bottom: 8px; }
+    .faultact { padding-left: 28px; }
+    .warntext { color: var(--warning-color, #c77800); }
     /* Floors as one-click tabs rather than a dropdown: every floor is on
        screen, and switching is one click instead of two. A segmented control,
        so it reads as "which floor" and not as another page like the modes. */
@@ -716,6 +791,8 @@ class PitterPatterLive extends LitElement {
     _find: { state: true },
     _group: { state: true },       // the list: "who" (by thing) or "rooms"
     look: { type: Boolean },       // Settings' "Map look": open the map's options
+    show: { attribute: false },    // {thing} or {proxy: {slug, floor}} to show on the map
+    _spotlight: { state: true },   // the proxy shown: {slug, floor}, until something else is picked
     _timeline: { state: true },
     _timelineAll: { state: true },
     _models: { state: true },
@@ -728,6 +805,7 @@ class PitterPatterLive extends LitElement {
     // "That's wrong" on a phone: null, or {step, ent, result}. "where" is the
     // full-screen map with the ring, "done" the pin's evaluation. See _startPin.
     this._pin = null;
+    this._spotlight = null;
     this._links = null;
     this._marking = false;  // waiting for the click that says where the thing really is
     this._heatHours = 0;    // Activity window picked for the selected thing (0 = off)
@@ -833,7 +911,33 @@ class PitterPatterLive extends LitElement {
     this._hostResize?.disconnect();
   }
 
+  /** The status page's "Show it on the map". */
+  _showOnMap({ thing, proxy }) {
+    this._select(thing || null);
+    this._spotlight = thing ? null : proxy;
+    this._mapOpen = true;
+  }
+
+  /** Zoom to the proxy shown, draw and name it; or take that back. */
+  _pushSpotlight() {
+    const s = this._spotlight, f = this._floorObj();
+    const index = s && f?.name === s.floor ? (f.receivers || []).findIndex((r) => r.entity_id === s.slug) : -1;
+    const c = f?.receivers?.[index]?.cords;
+    if (s && !c) { this._spotlight = null; return; }   // another floor, or the proxy is gone: cleared at the next update
+    this._map.setOptions(this._shown());
+    if (!s) {
+      this._map.setSelection(null);
+      this._map.setFocusZone(null);
+      this._pushFocusRoom();
+      return;
+    }
+    const r = 3 * (f.scale > 0 ? f.scale : 50);   // about three metres round it
+    this._map.setSelection({ kind: "receiver", index });
+    this._map.setFocusZone(null, 0.15, [{ x: c.x - r, y: c.y - r }, { x: c.x + r, y: c.y + r }]);
+  }
+
   _select(ent) {
+    this._spotlight = null;
     if (ent !== this._selected) { this._truth = null; this._marking = false; this._blend = null; this._heat = null; this._models = null; }
     this._selected = ent;
     this._pushLayers();
@@ -1342,6 +1446,8 @@ class PitterPatterLive extends LitElement {
     if (changed.has("expert")) { this._map.expert = !!this.expert; this._pushLayers(); }
     if (["floor", "_marks", "_options", "expert"].some((k) => changed.has(k))) this._pushMarks();
     if (["_selected", "floor", "_pin"].some((k) => changed.has(k))) this._pushFocusRoom();
+    if (changed.has("show") && this.show) { this._showOnMap(this.show); this.dispatchEvent(new CustomEvent("map-shown")); }
+    if (changed.get("_spotlight") || (this._spotlight && (changed.has("_spotlight") || changed.has("floor") || changed.has("_selected")))) this._pushSpotlight();
     if (changed.has("floor") || changed.has("_heat") || changed.has("data")) this._pushHeat();
     if (changed.has("_options") || changed.has("expert")) this._map.setOptions(this._shown());
     if (changed.has("data")) this._map.setOptions({ staleAfter: this._staleAfter() });
@@ -1415,6 +1521,12 @@ class PitterPatterLive extends LitElement {
 
   /** The map's switches as they apply now: the measuring ones only in Expert. */
   _shown() {
+    // A proxy being shown is drawn and named whatever the switches say.
+    if (this._spotlight) return { ...this._simpleOptions(), receivers: true, labels: true };
+    return this._simpleOptions();
+  }
+
+  _simpleOptions() {
     if (this.expert) return this._options;
     // The 2.5D view draws access points itself: an add-on's expert switch is off for it too.
     const off = slot("layers").filter((r) => r.expert && r.toggle).map((r) => r.toggle.option);
@@ -1905,7 +2017,7 @@ class PitterPatterLive extends LitElement {
     // keeps the switches it can honour and adds its own. Placing a pin,
     // marking where a thing really is, and a thing's history (scrubbed or as a
     // heatmap) are done on the flat map (the picture shows live positions).
-    const deep = this._options.view === "3d" && !pinning && !this._marking && !this._history && !this._heat;
+    const deep = this._options.view === "3d" && !this._spotlight && !pinning && !this._marking && !this._history && !this._heat;
     const switches = [
       ["image", "Map image", "Show or hide the floor-plan drawing behind the rooms", "mdi:floor-plan"],
       ["labels", "Labels", "Room and thing names", "mdi:label-outline"],

@@ -20,31 +20,32 @@ const rows = (page) => [...text(page).matchAll(/<span class="navtext"><span>([^<
 const lab = { id: "lab", label: "Lab", icon: "mdi:flask", admin: true, setup: true, floors: false, load: () => "x-lab" };
 
 test("Settings lists an administrator's pages, and a non-admin's two", () => {
-  assert.deepEqual(rows(panel()._renderSettings()), ["Household", "Edit floor plan", "Proxies", "Find My and Tiles", "Map look", "Privacy and data", "Extras", "About"]);
-  assert.deepEqual(rows(panel({ admin: false })._renderSettings()), ["Map look", "About"]);
+  assert.deepEqual(rows(panel()._renderSettings()), ["Is it working?", "Household", "Edit floor plan", "Find My and Tiles", "Map look", "Privacy and data", "Extras", "About", "Expert tools"]);
+  assert.deepEqual(rows(panel({ admin: false })._renderSettings()), ["Is it working?", "Map look", "About"]);
   for (const admin of [true, false]) assert.match(text(panel({ admin })._renderSettings()), /> Expert<\/label>/, "anyone can switch Expert on");
 });
 
 test("Expert tools has Tuning only in Expert, and an add-on's tabs either way", () => {
   const el = panel();
-  assert.ok(!rows(el._renderSettings()).includes("Expert tools"));
+  assert.deepEqual(rows(el._renderTools()), ["Proxies"], "the proxies table needs no Expert switch");
+  assert.ok(!rows(panel({ admin: false })._renderSettings()).includes("Expert tools"));
   el._expert = true;
-  assert.deepEqual(rows(el._renderTools()), ["Tuning"]);
+  assert.deepEqual(rows(el._renderTools()), ["Proxies", "Tuning"]);
   globalThis.pitterpatterAddons = { interface: 1, pictures: [], tabs: [lab] };
   el._expert = false;
   assert.ok(rows(el._renderSettings()).includes("Expert tools"));
-  assert.deepEqual(rows(el._renderTools()), ["Lab"]);
+  assert.deepEqual(rows(el._renderTools()), ["Proxies", "Lab"]);
 });
 
 test("Back goes the way the page was reached, and by the page that lists it after a reload", async () => {
   const el = panel();
-  for (const mode of ["settings", "edit", "proxies", "edit"]) await el._setMode(mode);
+  for (const mode of ["settings", "edit", "privacy", "edit"]) await el._setMode(mode);
   assert.deepEqual([el._mode, el._trail], ["edit", ["live", "settings"]]);
   await el._back();
   assert.equal(el._mode, "settings");
   await el._back();
   assert.deepEqual([el._mode, el._trail], ["live", []]);
-  for (const [remembered, parent] of [["proxies", "settings"], ["tuning", "tools"], ["settings", "live"]]) {
+  for (const [remembered, parent] of [["proxies", "tools"], ["status", "live"], ["privacy", "settings"], ["tuning", "tools"], ["settings", "live"]]) {
     const again = panel();
     again._expert = true;
     again._mode = remembered;
@@ -54,7 +55,7 @@ test("Back goes the way the page was reached, and by the page that lists it afte
 });
 
 test("Back after a reload ends at the map, not between a page and its parent", async () => {
-  for (const [remembered, way] of [["proxies", ["settings", "live"]], ["tuning", ["tools", "settings", "live"]]]) {
+  for (const [remembered, way] of [["proxies", ["tools", "settings", "live"]], ["status", ["live"]], ["tuning", ["tools", "settings", "live"]]]) {
     const el = panel(), went = [];
     el._expert = true;
     el._mode = remembered;

@@ -12,7 +12,6 @@ import * as lit from "./lit.js";
 import * as ui from "./pitterpatter-ui.js";
 import { Sections } from "./pitterpatter-settings.js";
 import { pointInPolygon } from "./pitterpatter-map.js";
-import { debugInfo, reportUrl, copyText } from "./pitterpatter-debug.js";
 import { absent, slot, tabs } from "./pitterpatter-addons.js";
 import { sharedStyles, widgetStyles, fmtAge, fmtNum, toast, callWS, confirmAsync, uiField, uiSelect, uiSwitch, uiButton, sortFloors, thingName, proxyName, fmtLen, isImperial, THING_CLASSES } from "./pitterpatter-ui.js";
 import { pressureSensors } from "./pitterpatter-option-pressure.js";
@@ -164,7 +163,7 @@ class PitterPatterHealth extends LitElement {
         return html`<div class="page"><div class="cols">${this._renderHistory()}</div></div>`;
       default: {
         const lab = tabs().some((t) => t.id === "lab"), more = slot("proxySections");
-        return html`<div class="page"><div class="cols">${this._renderReceivers()}${this._renderProblem()}
+        return html`<div class="page"><div class="cols">${this._renderReceivers()}
           <details class="fold" ?hidden=${!this.expert || (lab && !more.length)}><summary>Diagnostics${more.some((r) => r.id === "wifi_rooms") ? ": Wi-Fi signal by room" : ""}</summary>${withLab("The proxy self-test and the report on proxies against real fixes")}<div class="cols">${this._sections.render(this._isAdmin())}</div></details></div></div>`;
       }
     }
@@ -295,19 +294,6 @@ class PitterPatterHealth extends LitElement {
   }
 
   _isAdmin() { return this.hass?.user?.is_admin !== false; }
-
-  // --- Reporting a problem --------------------------------------------------------
-
-  _renderProblem() {
-    return html`<section class="card">
-      <h3>Something wrong?</h3>
-      <div class="muted small">A report needs this browser's details, which HA's diagnostics file does not have, and that file too: Settings → Devices &amp; services → PitterPatter → ⋮ → Download diagnostics. It has counts and timings only, no names, addresses or plan.</div>
-      <div class="row">
-        ${uiButton({ label: "Report a problem", kind: "outline", icon: "mdi:github", onClick: () => window.open(reportUrl(debugInfo(this.hass, this.data)), "_blank", "noopener") })}
-        ${uiButton({ label: "Copy debug info", kind: "text", icon: "mdi:content-copy", onClick: async () => toast(this, (await copyText(debugInfo(this.hass, this.data))) ? "Debug info copied" : "Could not copy: use Report a problem") })}
-      </div>
-    </section>`;
-  }
 
   // --- Tuning --------------------------------------------------------------------
 
