@@ -122,7 +122,7 @@ def test_no_id_of_a_thing_reaches_the_add_on_or_what_it_writes(house, monkeypatc
     private = types.SimpleNamespace(entry_id="ipad", data={"irk": SECRET})
     house.hass.config_entries.async_entries = lambda domain, **how: [private] if domain == "private_ble_device" else before(domain, **how)
     monkeypatch.setattr(er, "async_get", lambda hass: types.SimpleNamespace(async_get=lambda entity: None))
-    monkeypatch.setattr(er, "async_entries_for_config_entry", lambda registry, entry: [types.SimpleNamespace(entity_id=tracker)], raising=False)
+    monkeypatch.setattr(er, "async_entries_for_config_entry", lambda registry, entry: [types.SimpleNamespace(entity_id=tracker, unique_id="ipad")], raising=False)
     for name, call in list(vars(sextant_people_apple.SOURCE).items()):
         monkeypatch.setattr(sextant_people_apple.SOURCE, name, lambda *args, call=call: seen.append(args) or call(*args))
     house.install()

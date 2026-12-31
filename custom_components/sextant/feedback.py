@@ -8,6 +8,7 @@ card shows what every model says, and the tap keeps the true place with what eac
 A place is {"floor", "room"}: the room None where there is none, the floor OUTSIDE for a thing in no room of the house. A truth
 may leave the floor None too, and has "none": True when the person said that no answer on the card was right.
 """
+import secrets
 import time
 
 from . import registration
@@ -18,7 +19,9 @@ NAMED = ("standard", "tie_breaker")   # the two of which one is "published" and 
 STALE_SECS = 300.0   # an answer to what was shown longer ago than this is about another moment
 # shortcut: the oldest answers of each source fall off, and out of the counts; keep running totals once a house answers this many.
 KEEP = 2000
-SOURCES = (None, "witness")   # who answered: a person on the card, or a room's witness
+VALID_SECS = 90   # an answer to a question of ask_where, from the placing it is about: who has walked on since would mark a right model wrong
+SOURCES = (None, "witness", "asked")   # who answered: a person on the card, a room's witness, or a person sextant.ask_where had asked
+STORED = {"card": None, "witness": "witness", "asked_where": "asked"}   # what the store calls each source's answers
 
 
 def place(floor, room):
@@ -56,6 +59,21 @@ def score(model, said, truth):
     return floor_ok, False if truth.get("none") or floor_ok is False else None
 
 
+def answers(said):
+    """The distinct answers with their labels, as the card has a button for each: answers() of frontend/sextant-feedback.js."""
+    out = []
+    for model in (m for m in MODELS if m in said):
+        at = said[model]
+        same = [a for a in out if a["floor"] == at["floor"] and (model == "barometer" or a["room"] == at["room"])]
+        for a in same or [{**at, "models": []}]:
+            a["models"].append(model)
+            if not same:
+                out.append(a)
+    floors = {a["floor"] for a in out}
+    return [{"answer": str(n), "label": f"{a['room']}, {a['floor']}" if a["room"] and len(floors) > 1 else a["room"] or a["floor"], **a}
+            for n, a in enumerate(out, 1)]
+
+
 def _tally(answers):
     out = {"answers": len(answers)}
     for model in (*MODELS, *NAMED):
@@ -85,12 +103,13 @@ def _display(a):
 
 class Feedback:
     """The models' answers now, and the people's: {"id", "t", "thing", "shown": the ``t`` of what was on the card, "truth", "said"},
-    with "model": "3d" when the published one was the 3D model's, and a witness's with its "source" and "entity"."""
+    with "model": "3d" when the published one was the 3D model's, and for what is no tap its "source" and, a witness's, "entity"."""
 
     def __init__(self):
         self.now = {}        # thing -> {"t", "said": {model: place}, "at": {model: {"floor", "cords"}} of those with a position, "model": "3d" when that was published, "why" when it should have been}, as the last cycle that placed it left them
         self.answers = []    # oldest first
-        self.tally = self.witnessed = _tally([])   # of the card's, and of the witnesses'
+        self.tally = self.witnessed = self.asked = _tally([])   # of the card's, of the witnesses' and of those asked for
+        self.questions = {}  # id -> {"thing", "asked": the thing or person it was put about, "shown", "said", "valid_for", "by": what its answer is kept with}, until it expires
         self._undone = set()   # taken back before the store they may be in was read
         self._last_id = 0
 
@@ -114,8 +133,24 @@ class Feedback:
         if at:
             self.now[thing]["at"] = at
 
+    def ask(self, thing, asked, shown, said, valid_for, t, **by) -> int:
+        """Keep what is ``said`` of a thing as a question put at ``t``, ``by`` the "model" that is published when not the standard one. -> its id."""
+        self.questions = {n: q for n, q in self.questions.items() if self.question(n, t)}
+        number = 1 + secrets.randbelow(2 ** 53 - 1)   # not to be guessed from another; a page and a template keep it whole
+        self.questions[number] = {"thing": thing, "asked": asked, "shown": shown, "said": said, "valid_for": valid_for, "by": by}
+        return number
+
+    def question(self, number, t):
+        """The question of that id while it can be answered, or None."""
+        question = self.questions.get(number)
+        return question if question and abs(t - question["shown"]) <= question["valid_for"] else None
+
+    def forget(self, thing):
+        self.now.pop(thing, None)
+        self.questions = {n: q for n, q in self.questions.items() if q["thing"] != thing}
+
     def add(self, thing, shown, said, truth, t, **by):
-        """Keep an answer, ``by`` the "model" that was published when not the standard one, and the "source" and "entity" of a witness's. -> (it, the id of the one it takes the place
+        """Keep an answer, ``by`` the "model" that was published when not the standard one, and the "source" of what is no tap with a witness's "entity". -> (it, the id of the one it takes the place
         of: another tap on the same display)."""
         self._last_id = max(self._last_id + 1, int(t * 1000))
         answer = {"id": self._last_id, "t": t, "thing": thing, "shown": shown, "truth": truth, "said": said, **by}
@@ -140,8 +175,8 @@ class Feedback:
         self._last_id = max([self._last_id, *(a["id"] for a in self.answers)])
 
     def stored(self):
-        """The witnesses' under a name of their own: a Sextant from before them would take them for taps."""
-        return {"card": [a for a in self.answers if not a.get("source")], "witness": [a for a in self.answers if a.get("source")]}
+        """Each source's under a name of its own: a Sextant from before it would take them for taps."""
+        return {name: [a for a in self.answers if a.get("source") == source] for name, source in STORED.items()}
 
     def unsaved(self) -> bool:
         return bool(self.answers or self._undone)
@@ -149,7 +184,7 @@ class Feedback:
     def _keep(self, answers):
         of = {source: [a for a in answers if a.get("source") == source][-KEEP:] for source in SOURCES}
         self.answers = sorted((a for some in of.values() for a in some), key=lambda a: a["id"])
-        self.tally, self.witnessed = _tally(of[None]), _tally(of["witness"])
+        self.tally, self.witnessed, self.asked = (_tally(of[source]) for source in SOURCES)
 
 
 def refusal(layout, msg, now):

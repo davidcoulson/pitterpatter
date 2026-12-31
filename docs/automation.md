@@ -85,7 +85,7 @@ out why a location or an arrival was wrong.
 | `presence` | as for things: the most present of the person's things |
 | `via`, `considered` | the thing that placed them, and every thing that was in the running: `thing`, `where`, `here_since` (when it arrived there, UTC), `on_charger`, and for a watch `worn` (true when on a wrist and unlocked, false when locked, missing when unknown, as it always is without the add-on [Sextant: Apple Devices](https://github.com/davidcoulson/sextant-people-apple)) |
 | `with` | only while a phone beside their worn watch places them: that watch. `via` is the phone |
-| `watches` | with the add-on [Sextant: Apple Devices](https://github.com/davidcoulson/sextant/blob/main/addons/sextant_people_apple/README.md#where-you-see-it): which watches are worn (it also adds `phones`, `screens` and the times) |
+| `watches` | with the add-on [Sextant: Apple Devices](https://github.com/davidcoulson/sextant/blob/main/addons/sextant_people_apple/README.md#where-you-see-it): which watches are worn (it also adds `phones`, `screens` and the times). For automations each device has a binary sensor of its own, `binary_sensor.<thing>_sextant_in_use` or `_unlocked` |
 | `zone`, `latitude`, `longitude`, `gps_accuracy`, `tracker` | the GPS side, carried whichever source is speaking |
 | `distance_m` | from Home Assistant's home location, when there are coordinates |
 | `gps_ignored` | `[{entity, reason}, …]` |
@@ -257,7 +257,9 @@ the attribute `card`: `answers`, and for `published`, `shadow` (the other of the
 `standard`, `tie_breaker`, `raw` (the 3D model alone) and `barometer` how often each was right and wrong,
 as `floor_right`, `floor_wrong`, `room_right` and `room_wrong` (the barometer
 has floors only). The attribute `witness` has the same for the visits named by
-a [room's witness](voice.md#per-room-timing-other-sensors-a-door).
+a [room's witness](voice.md#per-room-timing-other-sensors-a-door), and
+`asked_where` for the answers to
+[questions an automation put](#asking-whether-a-phone-is-in-the-right-room).
 
 Where a thing usually is at this hour (its routine, the same counts the
 habit pulls use) is on its floor, room and spot sensors: `usual_floor` on
@@ -347,6 +349,8 @@ adds the calibration services, `sextant.start_calibration` and the rest.
 | `sextant.set_tuning` | `settings`, `reset` | any [tuning key](tuning.md#tuning-reference); an unknown key or out-of-range value is refused with the allowed range |
 | `sextant.release` | `thing` (the slug before `_sextant_room`) | let a thing go from a room or floor it is wrongly held in (a stationary lock, or shut in behind a door Sextant never saw open); the next update places it afresh. Each thing's device has a **Release** button (`button.<thing>_sextant_release`) that does the same |
 | `sextant.shadow_answer` | `thing` (as the event gives it), `answer` (`published`, `shadow` or `neither`), `question` (optional, as the event gives it; otherwise the last one about the thing) | say which floor a thing was really on, after `sextant_shadow_disagrees`; the answer is kept with what both said then. Refused when there is nothing to answer, or that question is no longer kept |
+| `sextant.ask_where` | `thing` (as Sextant names it, or a person: then the thing that speaks for them now), `valid_for` (optional, 90 seconds; 10 to 300) | returns what the [feedback card](recipes.md#which-model-is-right) would ask about it now: `answers`, the distinct answers of the models (each with `answer`, `label`, `floor`, `room` and `models`, the published one first), the `question` they belong to, and until when it can be answered: `expires`, and `expires_in` seconds, which is `valid_for` counted from when the thing was last placed. While the thing is not placed, or was placed more than half of `valid_for` ago, `question` is null and `word` says why. See [the example](#asking-whether-a-phone-is-in-the-right-room) |
+| `sextant.answer_where` | `question`, `thing` (the one asked about, or the person), `answer` (one of the returned ones, or `none`), and with `none` optionally `floor` and `room` | keep the answer; each model is scored on what it said when the question was asked. A second answer to a question replaces the first. Refused once the question has expired, when it was about another thing, or after a restart |
 | `sextant.record_cycles` | `hours` (24), `max_mb` (4096), `stop` | write down what the positioning reads, for a set time; see [recording cycles](tuning.md#recording-cycles) |
 | `sextant.get_map` | `floor` (optional) | returns the plan in metres (rooms with outlines, areas, neighbours, spots and proxies; no-go areas; access points; mmWave) and who and what is where now: every person and pet, and every thing with its room, spot, position and confidence. A floor with no scale yet comes back in pixels. For scripts, templates and an LLM that wants the house as data |
 
@@ -425,3 +429,81 @@ actions:
       thing: "{{ trigger.event.data.action.split('|')[2] }}"
       question: "{{ trigger.event.data.action.split('|')[3] }}"
 ```
+
+## Asking whether a phone is in the right room
+
+People tap the [feedback card](recipes.md#which-model-is-right) mostly when something looks wrong, so its counts lean towards the times the models differ. A question that comes on a timer has no such lean. With `shadow_model` on, the first of these automations asks at most every 30 minutes, and only while the phone is in use and its owner is home. The buttons are the card's answers. *Somewhere else* records that none was right and, on an iPhone, opens the dashboard with the card, where you can say where the phone is.
+
+- An answer counts for where the phone was when it was asked about. A minute and a half after it was placed there (`valid_for`) the notification goes away and an answer is no longer taken: by then you may be in another room.
+- *In use* can lag by about two minutes, so now and then a question reaches a phone that was just put down.
+- When there is nothing to ask, because the phone is not placed just then, that try still uses up the half hour.
+- Android shows three buttons at most. *Somewhere else* is therefore never later than the third, and what an Android phone may miss is a third answer.
+
+Put in your own thing, notify action, person and dashboard. Whether the phone is in use comes from the add-on [Sextant: Apple Devices](https://github.com/davidcoulson/sextant/blob/main/addons/sextant_people_apple/README.md#where-you-see-it).
+
+```yaml
+alias: Ask whether the phone is in the right room
+mode: single
+triggers:
+  - trigger: time_pattern
+    minutes: "/1"
+conditions:
+  - condition: state
+    entity_id: binary_sensor.robin_phone_sextant_in_use
+    state: "on"
+  - condition: state
+    entity_id: person.robin
+    state: home
+  - condition: template
+    value_template: "{{ not this.attributes.last_triggered or now() - this.attributes.last_triggered >= timedelta(minutes=30) }}"
+actions:
+  - action: sextant.ask_where
+    data:
+      thing: robin_phone
+    response_variable: where
+  - condition: template   # nothing to ask while the phone is not placed
+    value_template: "{{ where.question is not none }}"
+  - action: notify.mobile_app_robin_phone
+    data:
+      title: Sextant
+      message: "Is your phone in {{ where.answers[0].label }}?"
+      data:
+        tag: sextant-where
+        actions: >-
+          {% set ns = namespace(buttons=[]) %}
+          {% for a in where.answers %}
+            {% set ns.buttons = ns.buttons + [{'action': 'SEXTANT_WHERE|' ~ where.question ~ '|' ~ a.answer, 'title': a.label}] %}
+          {% endfor %}
+          {% set other = {'action': 'SEXTANT_WHERE|' ~ where.question ~ '|none', 'title': 'Somewhere else', 'uri': '/lovelace/sextant'} %}
+          {{ ns.buttons[:2] + [other] + ns.buttons[2:] }}
+  - delay:
+      seconds: "{{ where.expires_in }}"
+  - action: notify.mobile_app_robin_phone
+    data:
+      message: clear_notification
+      data:
+        tag: sextant-where
+```
+
+The second hands the button to Sextant. Its condition takes only a button pressed by the phone's owner, whose Home Assistant user the person has to have. `thing` keeps the answers of two people apart: a question about one phone is not answered for another.
+
+```yaml
+alias: Keep the answer about the phone's room
+mode: queued
+triggers:
+  - trigger: event
+    event_type: mobile_app_notification_action
+conditions:
+  - condition: template
+    value_template: "{{ trigger.event.data.action.startswith('SEXTANT_WHERE|') }}"
+  - condition: template
+    value_template: "{{ trigger.event.context.user_id is not none and trigger.event.context.user_id == state_attr('person.robin', 'user_id') }}"
+actions:
+  - action: sextant.answer_where
+    data:
+      question: "{{ trigger.event.data.action.split('|')[1] }}"
+      thing: robin_phone
+      answer: "{{ trigger.event.data.action.split('|')[2] }}"
+```
+
+These answers are counted under `asked_where` on `sensor.sextant_shadow_answers`, apart from the taps on the card.

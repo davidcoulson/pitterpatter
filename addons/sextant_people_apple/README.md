@@ -8,8 +8,8 @@ pets and things are, in Home Assistant.
   knows which of a person's devices to follow.
 - **iPhone, iPad and Mac:** whether it is in use.
 
-These are attributes of the person's Sextant location sensor. There are no
-entities or settings of its own. Without it the lock state of every watch is
+Each device gets a binary sensor for it, and the person's Sextant location sensor
+has it in its attributes. There are no settings. Without it the lock state of every watch is
 unknown, and so is whether an iPhone is in use: movement and the charger sensors
 decide which device speaks for a person ([People](https://github.com/davidcoulson/sextant/blob/main/docs/things.md#people)).
 
@@ -91,9 +91,24 @@ Its `considered` list, which names every thing that was in the running, also
 shows `worn` for a watch and `in_use` for a phone when known. (`considered` can
 be the snapshot from when a held place was set.)
 
+For automations each device has a binary sensor, on its own Sextant device:
+
+| Entity | On while |
+|---|---|
+| `binary_sensor.<thing>_sextant_in_use` | the iPhone, iPad or Mac is unlocked and in use |
+| `binary_sensor.<thing>_sextant_unlocked` | the Apple Watch is on a wrist and unlocked |
+
+- One appears the first time the device is heard saying so, so a device that never
+  does has none. It has to belong to a person in Sextant.
+- An unlock shows within seconds. A lock can show later: about a minute on an
+  iPhone. A Mac was seen to show an unlock over two minutes late.
+- It is `unknown` once the device has not been heard for two minutes.
+- `status_byte`, `flags_byte` and `last_heard` are what the device sent, and when,
+  at the last change. They are not updated in between.
+
 ## While it is not loaded
 
-The attributes above are no longer published. Sextant goes by what it last knew
+The attributes above are no longer published and the binary sensors are unavailable. Sextant goes by what it last knew
 for five minutes. After that it does not know whether a watch is worn or a phone
 is in use, and the rules that need to know stay off: a watch left at home can
 then make its owner read home. Since when each was so is counted anew

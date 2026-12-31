@@ -320,7 +320,7 @@ What it gives:
 - A `shadow` field in the [election log](tuning.md#tuning-reference), which has the shadow's room too.
 - The event `sextant_shadow_disagrees`, once each time the two floors have differed for five minutes. A thing that is outside is not asked about, nor one whose [barometer](#the-barometer-floor) has settled on one of the two: that is an answer by itself, counted apart as `barometer_published_right` or `barometer_shadow_right`.
 - The action `sextant.shadow_answer`, which keeps what you say, and `sensor.sextant_shadow_answers`, which counts it and is there while the shadow is on. [Automation](automation.md#asking-which-floor-is-right) has a notification to copy.
-- The [feedback card](recipes.md#which-model-is-right), which shows what each model says at any time, and takes your word for which is right. Its answers do not wait for a disagreement, cover rooms too, and are counted apart.
+- The [feedback card](recipes.md#which-model-is-right), which shows what each model says at any time, and takes your word for which is right. Its answers do not wait for a disagreement, cover rooms too, and are counted apart. An automation can [ask the same on a timer](automation.md#asking-whether-a-phone-is-in-the-right-room), with a count of its own.
 
 An answer goes with the question it names, or else with the last one about the thing; a second answer to the same question replaces the first, unless it names none and the two floors now say something else, which it then answers. Saving a truth pin is an answer too, when the shadow has placed the thing within the last minute and an update interval; a pin on the floor both chose counts apart, as `both_right`. Deleting the pin takes its answer back.
 

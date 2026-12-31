@@ -84,6 +84,16 @@ def test_device_stays_while_a_foreign_entity_still_lives_on_it(tmp_path):
     assert dr.async_get(hass).async_get_device(identifiers={("sextant", "phone")}) is not None
 
 
+def test_what_an_add_on_has_on_the_things_device_goes_with_it(tmp_path):
+    hass = _house(tmp_path)
+    reg = er.async_get(hass)
+    reg.add("binary_sensor.phone_sextant_in_use", platform="sextant_people_apple", unique_id="phone_in_use", device_id="dev_phone")
+    reg.add("binary_sensor.tile_1_sextant_in_use", platform="sextant_people_apple", unique_id="tile_1_in_use", device_id="dev_tile_1")
+    assert sn.remove_sensors_for_things(hass, ["phone"]) == len(sn.SENSOR_KINDS) + 1
+    assert "binary_sensor.phone_sextant_in_use" not in reg.entities and "dev_phone" not in dr.async_get(hass).devices
+    assert "binary_sensor.tile_1_sextant_in_use" in reg.entities
+
+
 def test_prune_acts_only_on_a_tracked_set_reported_twice(tmp_path):
     hass = _house(tmp_path)
     # First sighting of the set: remembered, nothing removed yet.
@@ -127,4 +137,4 @@ def test_device_lookup_uses_the_per_entry_api_when_the_core_has_it(tmp_path):
     hass.config_entries = types.SimpleNamespace(async_entries=lambda domain: [types.SimpleNamespace(entry_id="entry-1")])
     assert sn.remove_sensors_for_things(hass, ["phone"]) == len(sn.SENSOR_KINDS)
     devs = dr.async_get(hass)
-    assert devs.by_identifier_calls == 1 and "dev_phone" not in devs.devices
+    assert devs.by_identifier_calls and "dev_phone" not in devs.devices

@@ -9,7 +9,9 @@ from conftest import make_hass
 from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange, ConfigEntryState
 from homeassistant.core import CoreState
 from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
+from sextant_people_apple import binary_sensor
 from sextant_people_apple.const import DOMAIN, PARENT, PEOPLE
 
 APPLE = 0x004C
@@ -92,8 +94,37 @@ class House:
         hass.state, hass.config.components = CoreState.running, {PARENT, PEOPLE}
         hass.loop = types.SimpleNamespace(call_later=self._later)
         hass.async_add_executor_job = lambda job, *args: Done(job(*args))
-        hass.config_entries = types.SimpleNamespace(async_entries=self._entries, async_schedule_reload=self.reloads.append)
+        hass.config_entries = types.SimpleNamespace(async_entries=self._entries, async_schedule_reload=self.reloads.append,
+                                                    async_forward_entry_setups=self._forward, async_unload_platforms=self._unload)
+        self.sensors, self.kept, self.intervals = {}, [], []   # by entity id; the registry entries from before a restart; the timers' callbacks
+        monkeypatch.setattr(er, "async_entries_for_config_entry", lambda _registry, _entry_id: self.kept, raising=False)
+        monkeypatch.setattr(binary_sensor, "async_track_time_interval", self._every)
         self.logs = tmp_path / "sextant_watch_log"
+
+    async def _forward(self, entry, platforms):
+        assert platforms == ["binary_sensor"]
+        await binary_sensor.async_setup_entry(self.hass, entry, self._add)
+
+    async def _unload(self, entry, platforms):
+        self.sensors.clear()
+        return True
+
+    def _add(self, sensors):
+        for sensor in sensors:
+            assert sensor.entity_id not in self.sensors
+            self.sensors[sensor.entity_id] = sensor
+            er.async_get(self.hass).add(sensor.entity_id, platform=DOMAIN, unique_id=sensor._attr_unique_id, device_id=sensor.device_entry.id)
+            sensor.hass, sensor.written = self.hass, []
+            sensor.async_write_ha_state = lambda sensor=sensor: sensor.written.append((sensor.is_on, dict(sensor.extra_state_attributes)))
+            sensor.async_write_ha_state()
+
+    def _every(self, _hass, action, _interval):
+        self.intervals.append(action)
+        return lambda: self.intervals.remove(action)
+
+    def tick(self):
+        for action in list(self.intervals):
+            action(None)
 
     def _listen(self, event, target, event_filter=None):
         self.heard[event] = target

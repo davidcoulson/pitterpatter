@@ -247,10 +247,12 @@ def remove_sensors_for_things(hass, things, reason="untracked"):
     removed = 0
     for thing in things:
         removed += sum(_remove_sensor(hass, f"sensor.{thing}_{suffix}", f"{suffix}_{thing}") for suffix, _label in EVERY_KIND)
-        # Its Release button (button.py) goes with it, found by unique_id: it may have been renamed.
+        # Its Release button (button.py) goes with it, found by unique_id: it may have been renamed. So does what an add-on has on its device.
+        device = _sextant_device(hass, dr.async_get(hass), thing)
         (hass.data.get("sextant_buttons") or {}).pop(thing, None)
         for entry in [e for e in ent_reg.entities.values()
-                      if e.platform == "sextant" and e.unique_id == f"sextant_release_{thing}"]:
+                      if (e.platform == "sextant" and e.unique_id == f"sextant_release_{thing}")
+                      or (device is not None and e.device_id == device.id and e.platform.startswith("sextant_"))]:
             ent_reg.async_remove(entry.entity_id)
             removed += 1
         _remove_sextant_device(hass, thing)

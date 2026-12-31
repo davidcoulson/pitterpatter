@@ -358,6 +358,46 @@
           "description": "Which question this answers, as the event gives it in question. Without it the answer goes with the last question asked about the thing."
         }
       }
+    },
+    "ask_where": {
+      "name": "Ask where a thing is",
+      "description": "What the Which Model card would ask about a thing now, for an automation to put to somebody: the distinct answers of the models with their labels, and the question they belong to. Hand the choice to sextant.answer_where before it expires. There is no question when the thing was not placed lately.",
+      "fields": {
+        "thing": {
+          "name": "Thing",
+          "description": "The thing's name as Sextant knows it, or a person: then it is the thing that speaks for them now."
+        },
+        "valid_for": {
+          "name": "Valid for",
+          "description": "How long after the thing was placed there an answer is taken. An answer that comes when somebody has walked on marks a right model wrong."
+        }
+      }
+    },
+    "answer_where": {
+      "name": "Answer where a thing is",
+      "description": "Keep the answer to a question of sextant.ask_where: each model is scored on what it said when that was asked. Counted apart from the taps on the card, in asked_where on sensor.sextant_shadow_answers. Refused once the question has expired.",
+      "fields": {
+        "question": {
+          "name": "Question",
+          "description": "The question, as sextant.ask_where returned it."
+        },
+        "thing": {
+          "name": "Thing",
+          "description": "The thing or person that was asked about. Refused when the question was about another."
+        },
+        "answer": {
+          "name": "Answer",
+          "description": "The answer of one of the returned answers (1, 2 and so on), or none when it is in none of those places."
+        },
+        "floor": {
+          "name": "Floor",
+          "description": "With none: the floor it is really on, if known. Outside when it is out of the house."
+        },
+        "room": {
+          "name": "Room",
+          "description": "With none and a floor: the room it is really in, if known."
+        }
+      }
     }
   },
   "exceptions": {
@@ -438,6 +478,12 @@
     },
     "recording_needs_reload": {
       "message": "sextant.record_cycles: Sextant cannot reload now; try again in a minute, or restart Home Assistant"
+    },
+    "ask_unknown_thing": {
+      "message": "sextant.ask_where: Sextant does not track a thing or person called {thing}"
+    },
+    "answer_where_error": {
+      "message": "sextant.answer_where: {error}"
     }
   }
 }

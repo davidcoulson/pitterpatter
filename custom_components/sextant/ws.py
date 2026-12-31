@@ -707,28 +707,22 @@ def _person_says(hass, person):
     return says.get("via") if says.get("source") in ("ble", "held") else None, "away" if away else "not heard"
 
 
-@websocket_api.websocket_command({
-    vol.Required("type"): "sextant/feedback/get",
-    vol.Optional("things", default=list): [str],
-    vol.Optional("classes", default=list): [str],
-})
-@websocket_api.async_response
-async def ws_feedback_get(hass, connection, msg):
-    """What each model says of these things, persons (person.*) and classes of things, from memory."""
+def _feedback_rows(hass, wanted, of_classes=()):
+    """The card's lines: what each model says of these things, persons (person.*) and classes of things, from memory."""
     core, layout, now = _core(), get_layout(hass), time.time()
     layout = layout if isinstance(layout, dict) else {}   # none is saved yet
     heard, owned, classes = core._shadow_floor.feedback.now, persons_mod.owners(layout), layout.get("thing_classes") or {}
     pets = persons_mod.pet_persons(owned, classes)
     # What can stand for each person, and what of it is heard: a suitcase left at home says nothing of its owner.
-    theirs = {p: [t for t in owned.get(p, ()) if persons_mod.locates_owner(layout, t, classes.get(t))] for p in msg["things"] if p.startswith("person.")}
+    theirs = {p: [t for t in owned.get(p, ()) if persons_mod.locates_owner(layout, t, classes.get(t))] for p in wanted if p.startswith("person.")}
     # Heard by too few proxies, or just after a start, a thing is not placed, so not in `heard`.
     seen = lambda t: max((heard.get(t) or {}).get("t") or 0, (core._last_seen.get(t) or {}).get("updated") or 0) or None
     lines = {p: [t for t in things if core._presence_of(seen(t), now, layout) != "away"] for p, things in theirs.items()}
     under, of_persons = {t for things in lines.values() for t in things}, {t for things in theirs.values() for t in things}
-    of_class = [t for t in heard if t not in of_persons and core.spot_accepts(msg["classes"], classes.get(t) or "")] if msg["classes"] else []
-    names = _thing_names(hass, {*under, *of_class, *(t for t in msg["things"] if t not in theirs)}, layout)
+    of_class = [t for t in heard if t not in of_persons and core.spot_accepts(of_classes, classes.get(t) or "")] if of_classes else []
+    names = _thing_names(hass, {*under, *of_class, *(t for t in wanted if t not in theirs)}, layout)
     by_name, asked, words = lambda t: names.get(t, t).lower(), [], {}   # asked: [(thing or None, person or None)]
-    for key in msg["things"]:
+    for key in wanted:
         if key in theirs:
             words[key] = _person_says(hass, key)
             asked += [(t, key) for t in sorted(lines[key], key=by_name)] or [(None, key)]
@@ -756,7 +750,60 @@ async def ws_feedback_get(hass, connection, msg):
             "said": {model: p for model, p in at["said"].items() if shadowed or model not in ("shadow", "raw")},
             "at": at.get("at") if shadowed else None,
             "model": at.get("model"), "why": at.get("why")})   # "3d" when that is the published one, or why it is not
-    connection.send_result(msg["id"], {"rows": list(rows.values()), "floors": feedback_mod.plan(layout), "tally": core._shadow_floor.feedback.tally})
+    return list(rows.values())
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "sextant/feedback/get",
+    vol.Optional("things", default=list): [str],
+    vol.Optional("classes", default=list): [str],
+})
+@websocket_api.async_response
+async def ws_feedback_get(hass, connection, msg):
+    connection.send_result(msg["id"], {"rows": _feedback_rows(hass, msg["things"], msg["classes"]), "floors": feedback_mod.plan(get_layout(hass)),
+                                       "tally": _core()._shadow_floor.feedback.tally})
+
+
+def ask_where(hass, key, valid_for=feedback_mod.VALID_SECS):
+    """sextant.ask_where: a question an automation can put about a thing, or about the one that speaks for a person now, answered
+    within ``valid_for`` seconds of its placing. None for one Sextant does not know."""
+    core, layout = _core(), get_layout(hass)
+    kept, person = core._shadow_floor.feedback, key if key.startswith("person.") else None
+    if not (person in persons_mod.owners(layout if isinstance(layout, dict) else {}) if person
+            else key in kept.now or f"sensor.{key}_sextant_room" in (hass.data.get("sextant_sensors") or {})):
+        return None
+    rows = _feedback_rows(hass, [key])
+    row = next((r for r in rows if r["speaks"] or not person), None)
+    if row is None:   # the card has the phone they left at home, which does not say where they are
+        row = {**rows[0], "thing": None, "fresh": False, "word": _person_says(hass, person)[1]}
+    now = time.time()
+    question = until = None
+    if row["fresh"] and now - row["t"] <= valid_for / 2:   # an older place leaves too little time to answer
+        question = kept.ask(row["thing"], key, row["t"], row["said"], valid_for, now, **({"model": row["model"]} if row["model"] else {}))
+        until = row["t"] + valid_for
+    return {"question": question, "thing": row["thing"], "person": person, "name": row["name"], "word": None if question else row["word"] or "not placed",
+            "expires": until, "expires_in": int(until - now) if question else None,
+            "answers": feedback_mod.answers(row["said"]) if question else []}
+
+
+async def answer_where(hass, number, thing, answer, floor=None, room=None):
+    """sextant.answer_where: keep an answer to a question of ``ask_where`` about ``thing``, on what was said then. -> its id; ValueError with why not."""
+    shadow = _core()._shadow_floor
+    question = shadow.feedback.question(number, time.time())
+    if question is None:
+        raise ValueError("that was asked too long ago, or before Sextant was started")
+    if thing not in (question["thing"], question["asked"]):   # whoever was asked about one thing does not answer for another
+        raise ValueError(f"that question was not about {thing!r}")
+    none = answer == "none"
+    if (floor or room) and not none:
+        raise ValueError("a floor and a room go only with none")
+    chosen = {"floor": floor, "room": room} if none else next((a for a in feedback_mod.answers(question["said"]) if a["answer"] == answer), None)
+    if chosen is None:
+        raise ValueError(f"{answer!r} is not one of the answers")
+    truth = {**feedback_mod.place(chosen["floor"], chosen["room"]), "none": none}
+    if why := feedback_mod.refusal(get_layout(hass), {"t": question["shown"], "said": question["said"], "truth": truth, "none": none}, time.time()):
+        raise ValueError(why)
+    return await shadow.tapped(hass, question["thing"], question["shown"], question["said"], truth, source="asked", **question["by"])
 
 
 @websocket_api.websocket_command({

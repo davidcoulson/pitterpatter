@@ -31,7 +31,7 @@ from . import bermuda_source, election_log, model3d, registration, world
 from .barometer import Barometer
 from .const import SHADOW_ANSWERS_ENTITY_ID
 from .engine_state import EngineState
-from .feedback import Feedback, named, place
+from .feedback import STORED, Feedback, named, place
 from .storage import load_shadow, save_shadow
 from .witness import Witnesses, who
 
@@ -311,7 +311,7 @@ class Shadow:
     def forget(self, entity):
         """The thing is gone, or goes by another name now: what was said and asked of it is not the next one's of that name."""
         self.said.pop(entity, None)
-        self.feedback.now.pop(entity, None)
+        self.feedback.forget(entity)
         self.quiet.discard(entity)
         self.answers.questions = [q for q in self.answers.questions if q.get("thing") != entity]
 
@@ -574,7 +574,7 @@ class Shadow:
 
     def show(self, hass):
         """The counts, on their sensor."""
-        counts = {**self.answers.counts(), "card": self.feedback.tally, "witness": self.feedback.witnessed}
+        counts = {**self.answers.counts(), "card": self.feedback.tally, "witness": self.feedback.witnessed, "asked_where": self.feedback.asked}
         _core().update_sextant_sensor_state(hass, SHADOW_ANSWERS_ENTITY_ID, counts.pop("asked"), counts)
 
     # --- What people say ---
@@ -592,7 +592,7 @@ class Shadow:
             new = self.answers.asked or self.answers.answers or self._deleted or self.barometer.stored() or self.feedback.unsaved()
             self.answers.load(stored)
             self.barometer.load(stored.get("barometer"))
-            self.feedback.load([a for kept in ("card", "witness") if isinstance(stored.get(kept), list) for a in stored[kept]])
+            self.feedback.load([a for kept in STORED if isinstance(stored.get(kept), list) for a in stored[kept]])
             self.answers.answers = [a for a in self.answers.answers if a.get("pin") not in self._deleted]
             self._unread = False
         except Exception:  # noqa: BLE001 - Sextant starts without them
@@ -696,7 +696,7 @@ class Shadow:
                 _LOGGER.exception("The rooms' witnesses could not be read")
 
     async def tapped(self, hass, thing, shown, said, truth, **by):
-        """Keep an answer from the dashboard card (feedback.py), or ``by`` a room's witness; ``by`` has the "model" that was published when
+        """Keep an answer from the dashboard card (feedback.py), or ``by`` another "source"; ``by`` has the "model" that was published when
         not the standard one. -> its id."""
         answer, replaced = self.feedback.add(thing, shown, said, truth, time.time(), **by)
         log = election_log.get(hass)

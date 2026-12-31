@@ -583,9 +583,13 @@ def test_a_non_admin_s_service_call_never_reaches_the_add_on(tmp_path):
     for name in ADDON_SERVICES:
         api.get(hass).register_service(name, handler)
 
+    async def get_user(user_id):
+        return types.SimpleNamespace(is_admin=user_id == "boss")
+    hass.auth = types.SimpleNamespace(async_get_user=get_user)
+
     def call(name, is_admin):
         made = _Call(**CALLS[name])
-        made.user = types.SimpleNamespace(is_admin=is_admin)
+        made.context = types.SimpleNamespace(user_id="boss" if is_admin else "guest")
         asyncio.run(services[name](made))
 
     for name in CALLS:

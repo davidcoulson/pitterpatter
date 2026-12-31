@@ -533,6 +533,8 @@ foot of the card and in [the counts sensor](automation.md#sensors-card-services-
 A litter box or a feeder that names its visitor can answer too: set it as the
 room's witness on the [Edit page](voice.md#per-room-timing-other-sensors-a-door). Those are counted apart, in the
 sensor only.
+To be asked on your phone instead, see
+[Asking whether a phone is in the right room](automation.md#asking-whether-a-phone-is-in-the-right-room).
 
 ### A room at a glance
 
