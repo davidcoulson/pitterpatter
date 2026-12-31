@@ -247,7 +247,7 @@ def remove_sensors_for_things(hass, things, reason="untracked"):
     ent_reg = er.async_get(hass)
     removed = 0
     for thing in things:
-        _shadow_floor.forget(thing)   # the next one of that name is not asked about by what was said of this one
+        _shadow_floor.feedback.forget(thing)   # the next one of that name is not asked about by what was said of this one
         removed += sum(_remove_sensor(hass, f"sensor.{thing}_{suffix}", f"{suffix}_{thing}") for suffix, _label in EVERY_KIND)
         # Its Release button (button.py) goes with it, found by unique_id: it may have been renamed. So does what an add-on has on its device.
         device = _sextant_device(hass, dr.async_get(hass), thing)

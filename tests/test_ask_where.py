@@ -141,7 +141,9 @@ def test_a_thing_untracked_since_is_neither_asked_about_nor_answered_about(actio
     """Another device may go by its name next."""
     call, runner, _clock, hass = actions
     asked = call("ask_where", thing="collar")
+    runner.answers.questions = [{"thing": "collar"}]
     remove_sensors_for_things(hass, ["collar"])
+    assert runner.answers.questions, "the shadow's own stay: a tag Bermuda has yet to hear after a restart is taken off too"
     with pytest.raises(HomeAssistantError, match="too long ago"):
         call("answer_where", question=asked["question"], answer="1")
     with pytest.raises(HomeAssistantError, match="does not track"):

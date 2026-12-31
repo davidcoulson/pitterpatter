@@ -11,7 +11,7 @@ from . import engine, watch_adverts
 from .const import DOMAIN, PARENT
 
 _CHECK = timedelta(seconds=5)
-# Sextant asks every cycle while the thing is someone's and of a class that has the bit, and not while it is not placed.
+# Sextant asks every cycle while the thing is someone's and of a class that has the bit; an older Sextant not while a phone is not placed.
 _ASKED_FOR = 900.0
 # kind -> its icon, and its bit in [status, action, flags].
 KINDS = {"in_use": ("mdi:cellphone", lambda ni: bool(ni[0] & watch_adverts.IN_USE)),
