@@ -3,9 +3,10 @@
 # The install repository's own Publish workflow (addons/<addon>/.github/workflows/publish.yaml) runs it. This checkout
 # of Sextant must be at <ref>, with its history, and <install checkout> is the install repository's main, with its tags.
 # The build is left in ./build, which must not exist yet: the tree, and the zip beside it.
-# A publish is one commit pushed there and a release holding the zip. It needs GH_TOKEN, a full Sextant release as
-# <ref>, and the commit that was approved as that release. A dry run takes any ref and needs no token: it builds and
-# says what a publish would do.
+# A publish is one commit pushed there and a release holding the zip. It needs GH_TOKEN, a Sextant release as <ref>, and
+# the commit that was approved as that release. A dry run takes any ref and needs no token: it builds and says what a
+# publish would do.
+# From a Sextant pre-release the release there is a pre-release too, until a full Sextant release has the same add-on.
 # A publish can break off anywhere. Each run looks at what is there and does what is missing, so running it again is
 # always the way to finish.
 set -euo pipefail
@@ -13,6 +14,14 @@ set -euo pipefail
 fail() { echo "::error::$*" >&2; exit 1; }
 # By number, field by field: 2026.12.10.1 is newer than 2026.12.9.1.
 is_last() { [ "$(printf '%s\n' "$1" "$2" | sort -V | tail -n 1)" = "$1" ]; }
+
+# The Marketplace gives people the newest full release, and looks for it among the newest 30. Where it finds none it gives
+# everybody the main branch, so there a pre-release would reach them all. 29 when $version has yet to take its place.
+check_full_release() {
+  [ "$pre" = false ] || [ "$(gh api "repos/$repo/releases?per_page=30" \
+    --jq "(if any(.[]; .tag_name == \"$version\") then . else .[:29] end) | any(.[]; (.draft or .prerelease) | not)")" = true ] \
+    || fail "$repo has no full release among its newest, so everybody would get this pre-release: publish a full Sextant release there first"
+}
 
 [[ $# -eq 4 && "$4" =~ ^([0-9a-f]{40}|--dry-run)$ ]] \
   || fail "usage: tools/publish_addon.sh <addon> <ref> <install checkout> <commit>|--dry-run"
@@ -50,8 +59,11 @@ if [ -z "$dry_run" ]; then
   [ "$(git -C "$root" rev-parse --verify --quiet "refs/tags/$ref^{commit}")" = "$commit" ] \
     || fail "This checkout of Sextant is not at the tag $ref"
   git -C "$root" diff --quiet HEAD -- || fail "This checkout of Sextant has uncommitted changes"
-  [ "$(gh release view "$ref" -R davidcoulson/sextant --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease')" = false ] \
-    || fail "$ref is not a full Sextant release"
+  case "$(gh release view "$ref" -R davidcoulson/sextant --json isDraft,isPrerelease --jq '"\(.isDraft) \(.isPrerelease)"')" in
+    "false false") pre=false ;;
+    "false true") pre=true ;;
+    *) fail "$ref is not a published Sextant release" ;;
+  esac
 fi
 
 # A warning only: the token may not push workflows, so a person has to copy them.
@@ -78,6 +90,7 @@ if [ -n "$pushed" ] && [[ "$source" =~ ^[0-9a-f]{40}$ ]] && git -C "$root" merge
   echo "Nothing new to publish: $addon has not changed since $pushed"
   [ -z "$dry_run" ] || exit 0
   version="$pushed"   # its release may still be missing
+  check_full_release
 else
   if [ "$version" = "$newest" ] || ! is_last "$version" "$newest"; then
     fail "$version is not newer than $newest, which $repo has already"
@@ -89,6 +102,7 @@ else
     echo "Dry run: $addon would be published from $ref ($commit); its newest release is ${newest:-none}"
     exit 0
   fi
+  check_full_release   # before anything is pushed
   # Everything but .github is replaced, so a file the add-on dropped goes from here too.
   git rm -rq --ignore-unmatch -- . ':!.github'
   cp -r "$build/tree/." .
@@ -108,15 +122,19 @@ zip="$build/$addon.zip"
 git archive --format=zip -o "$zip" "$made:$code"   # from the commit, which may be of an earlier run than this build
 # From the list, which has drafts too and is empty when there is none, so an error is never taken for "none".
 release="$(gh api --paginate "repos/$repo/releases" --jq ".[] | select(.tag_name == \"$version\")
-  | \"\(.draft) \(any(.assets[]; .name == \"$addon.zip\" and .state == \"uploaded\"))\"" | sort | sed -n 1p)"
-case "$release" in   # "<draft> <has its zip>"
-  "false true") echo "$version is published already" ;;
-  "false false") gh release upload "$version" "$zip" -R "$repo" --clobber ;;
+  | \"\(.draft) \(.prerelease == true) \(any(.assets[]; .name == \"$addon.zip\" and .state == \"uploaded\"))\"" | sort | sed -n 1p)"
+case "$release" in   # "<draft> <pre-release> <has its zip>"
+  "false "*" true") echo "$version is published already" ;;
+  "false "*) gh release upload "$version" "$zip" -R "$repo" --clobber ;;
   "true "*)   # its zip may be of another try
     gh release upload "$version" "$zip" -R "$repo" --clobber
-    gh release edit "$version" -R "$repo" --draft=false --target "$made" ;;
-  *) gh release create "$version" "$zip" -R "$repo" --target "$made" \
+    gh release edit "$version" -R "$repo" --draft=false --prerelease="$pre" --target "$made" ;;
+  *) gh release create "$version" "$zip" -R "$repo" --target "$made" --prerelease="$pre" \
     --title "$version" --notes "Built from https://github.com/davidcoulson/sextant/releases/tag/$version" ;;
 esac
+# This full Sextant release has the add-on that was published as a pre-release. Never the other way round.
+if [ "$pre" = false ] && [[ "$release" == "false true "* ]]; then
+  gh release edit "$version" -R "$repo" --prerelease=false
+fi
 echo "commit=$made" >> "${GITHUB_OUTPUT:-/dev/null}"   # for the workflow, which validates it
 echo "$repo has $addon $version"

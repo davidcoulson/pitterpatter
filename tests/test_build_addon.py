@@ -127,7 +127,7 @@ def test_only_the_publish_from_a_release_tag_can_write():
     found = jobs(PUBLISH)
     assert list(found) == ["choose", "dry-run", "publish", "validate"]
     assert [name for name, job in found.items() if "contents: write" in job] == ["publish"]
-    assert "if: ${{ inputs.dry_run }}\n" in found["dry-run"] and "if: ${{ !inputs.dry_run }}\n" in found["publish"]
+    assert "if: ${{ inputs.dry_run }}\n" in found["dry-run"] and "if: ${{ !inputs.dry_run && needs.choose.outputs.ref }}\n" in found["publish"]
     assert "GH_TOKEN" not in found["dry-run"] and '"$REF" install --dry-run\n' in found["dry-run"]
     # The commit that was approved, not a name that can move between the two jobs.
     assert "ref: ${{ needs.choose.outputs.commit }} " in found["publish"] and "ref: ${{ needs.choose.outputs.ref }}" not in found["publish"]
@@ -213,6 +213,11 @@ def upload(release, path):
     release["assets"][0]["state"] = "uploaded"
     save("upload")
 
+def mark():   # left alone when the caller does not say
+    for value in ("true", "false"):
+        if f"--prerelease={value}" in args:
+            release["prerelease"] = value == "true"
+
 def publish(release, target):
     release["draft"] = False
     if not (root / "sextant-pets-toybox.git/refs/tags" / release["tag_name"]).exists():
@@ -222,7 +227,8 @@ def publish(release, target):
 if args[:2] == ["release", "create"]:
     if stop == "push":
         sys.exit(1)
-    release = {"tag_name": args[2], "draft": True, "assets": []}
+    release = {"tag_name": args[2], "draft": True, "prerelease": False, "assets": []}
+    mark()
     mine.append(release)
     save("draft")
     upload(release, args[3])
@@ -232,8 +238,9 @@ elif args[:2] in (["release", "upload"], ["release", "edit"]):
     if args[1] == "upload":
         assert "--clobber" in args or not release["assets"]
         upload(release, args[3])
-    elif "--draft=false" in args:
-        publish(release, option("--target"))
+    else:
+        mark()
+        publish(release, option("--target")) if "--draft=false" in args else save("mark")
 elif args[:2] == ["release", "view"]:
     answer(json.loads((root / "release.json").read_text()))
 elif args[0] == "api":
@@ -245,7 +252,8 @@ elif args[0] == "api":
         found = subprocess.run(["git", "-C", root / "sextant", "rev-parse", f"refs/{tag}^{{commit}}"], capture_output=True, text=True)
         answer({"sha": found.stdout.strip()})
     elif path.startswith("repos/davidcoulson/sextant-pets-toybox/releases"):
-        answer(mine)
+        page = path.partition("per_page=")[2]
+        answer(mine[::-1][:int(page)] if page else mine)
     else:
         sys.exit(1)
 '''
@@ -359,8 +367,13 @@ class _Publisher:
         output = self.root / "output"
         output.write_text("")
         done = subprocess.run(["bash", "-e", "-c", run_blocks(PUBLISH.read_text())[0]], cwd=self.root, capture_output=True, text=True,
-                              env={**self.env, "REF": ref, "DRY_RUN": dry_run, "GITHUB_OUTPUT": str(output)})
+                              env={**self.env, "REF": ref, "DRY_RUN": dry_run, "GITHUB_REPOSITORY": "davidcoulson/sextant-pets-toybox",
+                                   "GITHUB_OUTPUT": str(output)})
         return done, output.read_text()
+
+    def pre(self):
+        """The versions whose release is marked a pre-release."""
+        return [r["tag_name"] for r in self.releases() if r.get("prerelease")]
 
     def files(self):
         return self.git("ls-tree", "-r", "--name-only", "HEAD", cwd=self.remote).splitlines()
@@ -564,7 +577,7 @@ def refused(publisher, done, reason):
     assert publisher.state() == publisher.seeded and publisher.released() == []
 
 
-def test_only_a_full_release_is_published(publisher):
+def test_only_a_published_release_is_published(publisher):
     publisher.make_install_repository()
     commit = publisher.git("rev-parse", "HEAD", cwd=publisher.sextant)
     for ref in ("main", commit, "v2026.12.1.1", "2026.12.1", "3.4.1", "2026.012.1.1", "2026.12.01.1", "2026.12.1.01"):
@@ -572,12 +585,11 @@ def test_only_a_full_release_is_published(publisher):
     publisher.git("branch", "2026.12.1.1", cwd=publisher.sextant)   # it looks like a tag
     refused(publisher, publisher.script("2026.12.1.1"), "is not at the tag 2026.12.1.1")
     publisher.git("tag", "2026.12.2.1", cwd=publisher.sextant)
-    publisher.sextant_release(pre=True)
-    refused(publisher, publisher.script("2026.12.2.1"), "not a full Sextant release")
-    publisher.sextant_release(draft=True)
-    refused(publisher, publisher.script("2026.12.2.1"), "not a full Sextant release")
+    for pre in (False, True):
+        publisher.sextant_release(draft=True, pre=pre)
+        refused(publisher, publisher.script("2026.12.2.1"), "not a published Sextant release")
     (publisher.root / "release.json").unlink()   # a tag that was never released
-    refused(publisher, publisher.script("2026.12.2.1"), "not a full Sextant release")
+    refused(publisher, publisher.script("2026.12.2.1"), "not a published Sextant release")
     publisher.sextant_release()
     with (publisher.sextant / "LICENSE").open("a") as file:
         file.write("edited")
@@ -585,6 +597,107 @@ def test_only_a_full_release_is_published(publisher):
     publisher.git("checkout", "-q", "--", ".", cwd=publisher.sextant)
     publisher.change("README.md")   # the checkout has moved on from the tag
     refused(publisher, publisher.script("2026.12.2.1"), "is not at the tag 2026.12.2.1")
+
+
+def after_a_full_release(publisher):
+    """An install repository with a full release, and a change in the add-on that is in none yet."""
+    publisher.make_install_repository()
+    assert publisher.publish("2026.12.1.1").returncode == 0
+    publisher.change(f"{CODE}/const.py")
+
+
+def test_a_pre_release_is_published_as_one(publisher):
+    after_a_full_release(publisher)
+    publisher.sextant_release(pre=True)
+    done = publisher.publish("2026.12.2.1")
+    assert done.returncode == 0, done.stderr
+    assert publisher.released() == ["2026.12.1.1", "2026.12.2.1"] and publisher.pre() == ["2026.12.2.1"]
+    complete(publisher, "2026.12.2.1", publisher.git("rev-parse", "main", cwd=publisher.remote))
+
+
+def test_a_pre_release_leaves_what_a_full_one_published(publisher):
+    publisher.make_install_repository()
+    assert publisher.publish("2026.12.1.1").returncode == 0
+    publisher.change("README.md")
+    publisher.sextant_release(pre=True)
+    assert publisher.publish("2026.12.2.1").returncode == 0
+    assert publisher.released() == ["2026.12.1.1"] and publisher.pre() == []
+
+
+@pytest.mark.parametrize("before", [[], [("2026.12.1.1", True)], [("2026.11.1.1", False)] + [(f"2026.12.1.{n}", True) for n in range(29)]],
+                         ids=["no release", "only a pre-release", "a full one too far back"])
+def test_a_pre_release_needs_a_full_one_the_marketplace_sees(publisher, before):
+    """Without one among the newest 30 releases the Marketplace gives everybody the main branch."""
+    publisher.make_install_repository()
+    publisher.releases([{"tag_name": tag, "draft": False, "prerelease": pre, "assets": []} for tag, pre in before])
+    publisher.sextant_release(pre=True)
+    refused(publisher, publisher.publish("2026.12.2.1"), "has no full release")
+    publisher.sextant_release()   # a full one goes there as ever
+    assert publisher.publish("2026.12.2.1").returncode == 0
+    assert publisher.released() == ["2026.12.2.1"] and "2026.12.2.1" not in publisher.pre()
+
+
+def with_the_full_one_at(publisher, place):
+    """An install repository whose only full release is this far back, behind pre-releases."""
+    publisher.make_install_repository()
+    zipped = [{"name": f"{ADDON}.zip", "state": "uploaded"}]
+    publisher.releases([{"tag_name": f"2026.12.1.{n}", "draft": False, "prerelease": n > 1, "assets": zipped} for n in range(1, place + 1)])
+    publisher.sextant_release(pre=True)
+
+
+@pytest.mark.parametrize("later", [False, True], ids=["the same release", "a later release"])
+@pytest.mark.parametrize("step", ["draft", "half an upload", "upload", "publish"])
+def test_a_pre_release_that_has_its_place_already_needs_no_other(publisher, step, later):
+    with_the_full_one_at(publisher, 29)
+    interrupted(publisher, "2026.12.2.1", step)   # the full one is now the 30th
+    if later:
+        publisher.change("README.md")
+    done = publisher.publish("2026.12.3.1" if later else "2026.12.2.1")
+    assert done.returncode == 0, done.stderr
+    complete(publisher, "2026.12.2.1", publisher.git("rev-parse", "main", cwd=publisher.remote))
+
+
+@pytest.mark.parametrize("new", [False, True], ids=["finished", "new"])
+def test_a_pre_release_never_takes_the_full_ones_place(publisher, new):
+    with_the_full_one_at(publisher, 29)
+    interrupted(publisher, "2026.12.2.1", "draft" if new else "push")
+    if new:   # the draft's place is not one for another version
+        publisher.change(f"{CODE}/const.py")
+    else:   # pushed, but without a release yet, and one more came
+        publisher.releases([*publisher.releases(), {"tag_name": "2026.12.1.30", "draft": False, "prerelease": True, "assets": []}])
+    before = publisher.state(), publisher.releases()
+    done = publisher.publish("2026.12.3.1" if new else "2026.12.2.1")
+    assert done.returncode != 0 and "has no full release" in done.stderr, done.stderr
+    assert (publisher.state(), publisher.releases()) == before
+
+
+@pytest.mark.parametrize("version", ["2026.12.2.1", "2026.12.3.1"], ids=["made full", "a later one"])
+def test_a_full_release_makes_the_pre_release_with_the_same_add_on_full(publisher, version):
+    """Else people on full releases would never be offered it: there is nothing new to publish."""
+    after_a_full_release(publisher)
+    publisher.sextant_release(pre=True)
+    assert publisher.publish("2026.12.2.1").returncode == 0
+    before = publisher.state()
+    if version != "2026.12.2.1":
+        publisher.change("README.md")
+    publisher.sextant_release()
+    done = publisher.publish(version)
+    assert done.returncode == 0, done.stderr
+    assert publisher.released() == ["2026.12.1.1", "2026.12.2.1"] and publisher.pre() == []
+    assert publisher.state() == before
+
+
+@pytest.mark.parametrize("full", [False, True], ids=["by the pre-release", "by a full release"])
+@pytest.mark.parametrize("step", STEPS)
+def test_an_interrupted_pre_release_is_finished(publisher, step, full):
+    after_a_full_release(publisher)
+    publisher.sextant_release(pre=True)
+    interrupted(publisher, "2026.12.2.1", step)
+    publisher.sextant_release(pre=not full)
+    done = publisher.publish("2026.12.2.1")
+    assert done.returncode == 0, done.stderr
+    complete(publisher, "2026.12.2.1", publisher.git("rev-parse", "main", cwd=publisher.remote))
+    assert publisher.pre() == ([] if full else ["2026.12.2.1"])
 
 
 def test_only_the_approved_commit_is_published(publisher):
@@ -688,6 +801,22 @@ def test_a_hostile_ref_is_refused(publisher, ref):
     assert not list(publisher.root.rglob("pwned"))
 
 
+def test_a_daily_run_waits_while_a_pre_release_is_ahead(publisher):
+    """The newest full release would be refused as older, every day until the next one."""
+    (publisher.root / "latest.json").write_text('{"tag_name": "2026.12.9.1"}')
+    publisher.git("tag", "2026.12.9.1", cwd=publisher.sextant)
+    chosen = f"commit={publisher.git('rev-parse', 'HEAD', cwd=publisher.sextant)}\nref=2026.12.9.1\n"
+    full = {"tag_name": "2026.12.8.1", "prerelease": False}
+    for newest, output in (("2026.12.10.1", ""), ("2026.12.9.1", chosen), ("2026.12.8.2", chosen)):
+        publisher.releases([full, {"tag_name": newest, "prerelease": True}])
+        done, out = publisher.choose("")
+        assert done.returncode == 0 and out == output, newest
+        assert publisher.choose("2026.12.9.1")[1] == chosen   # by its name: the script answers
+        assert publisher.choose("", "true")[1] == "ref=2026.12.9.1\n"
+    publisher.releases([full, {"tag_name": "2026.12.10.1", "prerelease": False}])
+    assert publisher.choose("")[1] == chosen
+
+
 def test_the_workflow_chooses_the_newest_full_release(publisher):
     (publisher.root / "latest.json").write_text('{"tag_name": "2026.12.5.1"}')
     commits = {}
@@ -708,9 +837,11 @@ def test_the_workflow_chooses_the_newest_full_release(publisher):
     done, output = publisher.choose("pets-toybox")
     assert done.returncode != 0 and output == ""
     assert publisher.choose("pets-toybox", "true")[1] == "ref=pets-toybox\n"
-    publisher.sextant_release(pre=True)   # refused before any of its code runs
+    publisher.sextant_release(pre=True)   # by its name alone
+    assert publisher.choose("2026.12.4.1")[1] == f"commit={commits['2026.12.4.1']}\nref=2026.12.4.1\n"
+    publisher.sextant_release(draft=True)   # refused before any of its code runs
     done, output = publisher.choose("2026.12.4.1")
-    assert done.returncode != 0 and output == "" and "not a full Sextant release" in done.stdout
+    assert done.returncode != 0 and output == "" and "not a published Sextant release" in done.stdout
     assert publisher.choose("2026.12.4.1", "true")[1] == "ref=2026.12.4.1\n"
     (publisher.root / "latest.json").write_text('{"tag_name": "$(touch pwned)"}')
     done, output = publisher.choose("")
