@@ -4017,8 +4017,8 @@ async def update_trilateration_and_zone(state, hass, new_global_data, entity):
     global apitricords
 
     layout = _layout_for(new_global_data, entity)
-    _shadow_floor.switch(state, layout, entity)
     _start_released(state, entity, time.time())
+    _shadow_floor.switch(state, layout, entity)
 
     candidates = extract_candidate_floors(new_global_data, entity)
 

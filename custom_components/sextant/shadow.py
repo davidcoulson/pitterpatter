@@ -239,7 +239,7 @@ class Shadow:
         self.frames = {}         # the floors' frames the model was made in
         self.beside = _beside()  # what the engine's steps keep of the shadow's positions and rooms: OWN and the doors
         self.quiet = set()       # things it went wrong for
-        self.led = {}            # thing -> whether the published state is the 3D model's; not kept over a restart: what is restored is of the model it is set to
+        self.led = {}            # thing -> whether the published state is the 3D model's; not kept over a restart: what is restored is of the model it is set to. None: there is no state yet
         self.answers = Answers()
         self.barometer = Barometer()   # read whether or not the shadow runs; here for its offsets, stored with the answers
         self._unmeasured = set()       # things that went wrong for
@@ -305,11 +305,11 @@ class Shadow:
     def question(self, state, layout, entity, incumbent, replay_in):
         """What to ask the model about ``entity`` this cycle, for the executor; None when it has no shadow."""
         core = _core()
-        if self.model is None or entity in self.quiet:
-            return None
         if not runs_for(layout, entity):
             state.shadow.pop(entity, None)
             self.said.pop(entity, None)
+            return None
+        if self.model is None or entity in self.quiet:
             return None
         try:
             raw, quality = (replay_in["raw"], replay_in.get("q")) if replay_in is not None else core._raw_readings(layout)
@@ -335,6 +335,7 @@ class Shadow:
         """The thing is not placed any more: neither is it here, for the rules that look at other things."""
         for table in (*OWN, "floor_probability"):
             getattr(self.beside, table).pop(entity, None)
+        self.led.pop(entity, None)
 
     def moved(self, state, floor):
         """The floor's plan is in another frame: what is on the old one is no place any more, and the model is made again."""
@@ -352,7 +353,6 @@ class Shadow:
         self.said.pop(entity, None)
         self.feedback.forget(entity)
         self.quiet.discard(entity)
-        self.led.pop(entity, None)
         self.answers.questions = [q for q in self.answers.questions if q.get("thing") != entity]
 
     # --- The election ---
@@ -364,19 +364,20 @@ class Shadow:
         if layout is None:
             return
         try:
-            to_3d = leads(layout, entity) and runs_for(layout, entity) and entity not in self.quiet
+            is_set = leads(layout, entity) and runs_for(layout, entity)
+            to_3d = is_set and entity not in self.quiet
             own = state.shadow.get(entity)
             if not to_3d:
                 if own is not None and own.leads:
                     _exchange(state, self.beside, own, entity)
-                elif self.led.get(entity):
+                elif self.led.get(entity, is_set):   # is_set: restored, and the model failed before its first spot
                     _afresh(state, entity)
                 self.led[entity] = False
             elif own is not None and not own.leads and self.model is not None:   # until there is a model the standard fit is published
                 _exchange(state, self.beside, own, entity)
                 self.led[entity] = True
-            elif entity not in self.led and entity not in state.zone_state:   # nothing restored: what comes to be before a first spot is the standard one's
-                self.led[entity] = False
+            elif entity not in self.led and not (state.zone_state.get(entity) or {}).get("zone"):   # nothing restored
+                self.led[entity] = None
         except Exception as e:  # noqa: BLE001 - never no position
             self._quieten(state, entity, e)
 
@@ -390,10 +391,11 @@ class Shadow:
                     getattr(self.beside, table).update(getattr(state, table))
             for table in OWN:
                 self._follow(state, entity, table, copy.deepcopy)
-            if leads and self.led.get(entity) is not False:   # after a restart: where the 3D model had it is no place of the standard one's (started)
+            its_own = leads and self.led.get(entity) is False   # the standard fit was published until now, and its state goes on here
+            if leads and not its_own:   # after a restart: where the 3D model had it is no place of the standard one's (started)
                 self.beside.kf_position_state.pop(entity, None)
             own = state.shadow[entity] = _Election(state, entity, incumbent, leads)
-            own.lent = (self.beside.zone_state.get(entity) or {}).get("park")
+            own.lent = None if its_own else (self.beside.zone_state.get(entity) or {}).get("park")
         own.incumbent = incumbent
 
     def _follow(self, state, entity, table, take=lambda kept: kept):
@@ -450,10 +452,12 @@ class Shadow:
 
     def spot(self, case, floor):
         """Once the live election has chosen ``floor``: the 3D model's fix there, None to publish the standard one."""
-        fix = case.fixes.get(floor)
+        fix, led = case.fixes.get(floor), self.led.get(case.entity, True)
+        if not fix and led is None:   # what comes to be before a first spot is the standard fit's
+            self.led[case.entity] = False
         if fix:
             case.model = "3d"
-            if self.led.get(case.entity) is False:   # its first, on what the standard fit left; that goes on beside it (enter)
+            if led is False:   # its first, on what the standard fit left; that goes on beside it (enter)
                 _afresh(case.state, case.entity)
             self.led[case.entity] = True
             if (elected := case.solved[floor])["fp"]:   # the map draws the match with the spot it was blended with

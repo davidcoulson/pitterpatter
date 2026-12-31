@@ -266,6 +266,61 @@ def test_a_restored_lock_is_the_models_the_thing_is_set_to(running):
     assert state.zone_state["x"] is kept and kept["locked"]
 
 
+def test_a_restored_lock_of_a_model_that_then_fails_is_not_the_standard_fits(running):
+    layout = {**ON, **BAGS}
+    _apart_in_rooms(running, layout)
+    runner, state, _clock = running
+    runner.led = {}
+    state.shadow.clear()
+    _live(running, layout=layout, answer=ValueError("no"), F=0.9)
+    _live(running, layout=layout, answer=None, F=0.9)
+    assert (state.zone_state["x"]["zone"], state.zone_state["x"]["locked"]) == ("Kitchen", False)
+
+
+def test_a_lock_the_standard_model_took_along_is_its_own_when_it_is_published_again(running):
+    before = {**STANDARD, **BAGS, "tuning": {**BAGS["tuning"], "shadow_classes": ["cat"]}}
+    _apart_in_rooms(running, before)
+    runner, state, _clock = running
+    _live(running, layout={**ON, **BAGS}, answer=HALL, F=0.9)
+    park = runner.beside.zone_state["x"]["park"]
+    runner.switch(state, {**STANDARD, **BAGS}, "x")
+    assert state.zone_state["x"]["locked"] and state.zone_state["x"]["park"] is park
+
+
+@pytest.mark.parametrize("first", ["the model's", "the standard fit's"])
+def test_a_thing_let_go_of_starts_with_no_models_state(running, monkeypatch, first):
+    """Its next cycle's blank state (_start_released) is kept; what the standard fit then makes of it is not the 3D model's."""
+    layout = {**ON, **BAGS}
+    _apart_in_rooms(running, layout)
+    runner, state, _clock = running
+    monkeypatch.setattr(sextant, "_engine", state)
+    sextant._forget_thing_state("x", keep_sighting=True)
+    blank = state.zone_state["x"] = sextant._new_zone_state(None, 1000.0)
+    if first == "the model's":
+        found, elect = [], sextant._room_this_cycle
+        monkeypatch.setattr(sextant, "_room_this_cycle", lambda s, *a, **kw: found.append(s.zone_state.get("x")) or elect(s, *a, **kw))
+        _live(running, layout=layout, answer=HALL, F=0.9)
+        assert found[0] is blank, "so the room election sees a thing arriving, not one seen for the first time"
+    else:
+        _apart_in_rooms(running, layout, cycles=1)
+        sextant._forget_thing_state("x", keep_sighting=True)
+        for _ in range(30):
+            _live(running, layout=layout, answer={}, F=0.9)
+        assert (state.zone_state["x"]["zone"], state.zone_state["x"]["locked"]) == ("Kitchen", True)
+        _live(running, layout=layout, answer=HALL, F=0.9)
+        assert (state.zone_state["x"]["zone"], state.zone_state["x"]["locked"]) == ("Hall", False)
+
+
+def test_a_shadow_of_before_its_class_was_taken_off_is_not_published(running):
+    """Also with the model gone meanwhile (it could not be made again)."""
+    before = {**STANDARD, **BAGS}
+    _apart_in_rooms(running, before)
+    runner, state, _clock = running
+    runner.model = None
+    _live(running, layout={**before, "tuning": {**BAGS["tuning"], "shadow_classes": ["cat"]}}, answer=None, F=0.9)
+    assert "x" not in state.shadow
+
+
 def test_a_shadow_starts_with_how_long_the_floor_has_been_dark(running):
     runner, state, _clock = running
     state.last_floor["x"], state.floor_dark_cycles["x"] = "F", 960.0
