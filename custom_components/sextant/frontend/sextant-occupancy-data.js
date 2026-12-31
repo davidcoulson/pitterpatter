@@ -14,6 +14,8 @@ export function modeIcon(mode) {
   for (const w of String(mode).toLowerCase().split(/[^a-z0-9]+/)) { const hit = MODE_ICONS.find(([re]) => re.test(w)); if (hit) return hit[1]; }
   return "mdi:tag";
 }
+/** A room's mode, on the Occupancy page and as the Where card's badge. */
+export const MODE_COLOR = "var(--accent-color, #ff9800)";
 
 /** A room is active when it is on or in a mode. */
 export const isActive = (r) => Boolean(r.on || r.mode);

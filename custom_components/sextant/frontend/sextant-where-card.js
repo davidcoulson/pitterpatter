@@ -47,11 +47,11 @@
  *
  * Resource: /sextant/v/<version>/sextant-where-card.js (module); see docs/recipes.md.
  */
-import { LitElement, html, css, nothing } from "./lit.js";
+import { LitElement, html, css, unsafeCSS, nothing } from "./lit.js";
 import { classIcon } from "./sextant-ui.js";
 import { whereRows, groupRooms, roomMode, stripChips, fmtStay, normEntry, withPerson, preciseWhere, petCompany, roomCompany, ownRoom, spotIn, joinNames, companyBadges, dropState, fmtDistance, balancedCols, floorColor, daySpans, dayTrips, tripLine } from "./sextant-where.js";
 import { forwardHaContext, loadHaEditors, entityOptions } from "./sextant-ha-editors.js";
-import { spotInRoom, trackedPeople, firstName, modeIcon, askStrimmer } from "./sextant-occupancy-data.js";
+import { spotInRoom, trackedPeople, firstName, modeIcon, MODE_COLOR, askStrimmer } from "./sextant-occupancy-data.js";
 import * as lit from "./lit.js";
 import { pictureEntities, slot, answered, drawn } from "./sextant-addons.js";
 import "./sextant-addon-box.js";
@@ -467,7 +467,7 @@ class SextantWhereCard extends LitElement {
     /* Half past one, three and half past four: on the big face (rings) all 31px from its middle. Nearer on a tile, beside the name. */
     .badge.r0 { right: -3px; top: -3px; } .badge.r1 { right: -8px; top: 50%; transform: translateY(-50%); } .badge.r2 { right: -3px; bottom: -3px; }
     .ring.lg .badge.r1, .ring.xl .badge.r1 { right: -12px; }
-    .badge.mode { background: var(--purple-color, #926bc7); } /* the room's mode, purple as on the rooms layout */
+    .badge.mode { background: ${unsafeCSS(MODE_COLOR)}; color: #23272e; } /* the room's mode, as on the Occupancy page; white is 2:1 on its orange */
     .badge.fit { background: var(--purple-color, #926bc7); } /* the 3D fit model's, as its chip in the popup */
     .badge ha-icon { display: flex; } /* inline ha-icon sits on the text baseline, off centre */
     .stack { display: flex; flex: none; } .stack .ring + .ring { margin-left: -9px; }

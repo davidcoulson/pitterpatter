@@ -1,8 +1,8 @@
 /** Occupancy tab: floors stacked like the house, a row per room with who is in it and why it is on,
  *  the empty rooms on one line. Tapping a person, pet, room or floor opens its last 24 hours. Read only. */
-import { LitElement, html, css, nothing, repeat } from "./lit.js";
+import { LitElement, html, css, unsafeCSS, nothing, repeat } from "./lit.js";
 import { sharedStyles, classIcon } from "./sextant-ui.js";
-import { occupancyByFloor, isActive, outsideNow, chipDetail, firstName, spotInRoom, SOURCE_ICON, SOURCE_LABEL, modeIcon, clockAt } from "./sextant-occupancy-data.js";
+import { occupancyByFloor, isActive, outsideNow, chipDetail, firstName, spotInRoom, SOURCE_ICON, SOURCE_LABEL, modeIcon, MODE_COLOR, clockAt } from "./sextant-occupancy-data.js";
 import { HISTORY_HOURS, detailStyles, details } from "./sextant-history.js";
 
 class SextantOccupancy extends LitElement {
@@ -45,12 +45,12 @@ class SextantOccupancy extends LitElement {
     /* The left edge says why: solid occupied, faint pets only, orange a mode (which also tints the row). */
     .row.on { box-shadow: inset 3px 0 0 var(--primary-color); padding-left: 10px; }
     .row.pets { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--primary-color) 45%, transparent); padding-left: 10px; }
-    .row.mode { box-shadow: inset 3px 0 0 var(--accent-color, #ff9800); padding-left: 10px; background: color-mix(in srgb, var(--accent-color, #ff9800) 8%, transparent); }
+    .row.mode { box-shadow: inset 3px 0 0 ${unsafeCSS(MODE_COLOR)}; padding-left: 10px; background: color-mix(in srgb, ${unsafeCSS(MODE_COLOR)} 8%, transparent); }
     .rn { grid-area: n; font-size: 13px; font-weight: 500; min-width: 0; overflow-wrap: anywhere; }
-    .rn .ml { color: var(--accent-color, #ff9800); font-weight: 400; font-size: 12px; margin-left: 6px; }
+    .rn .ml { color: ${unsafeCSS(MODE_COLOR)}; font-weight: 400; font-size: 12px; margin-left: 6px; }
     .src { grid-area: i; display: flex; align-items: center; gap: 4px; color: var(--secondary-text-color); }
     .src ha-icon { --mdc-icon-size: 16px; }
-    .src .mi { --mdc-icon-size: 18px; color: var(--accent-color, #ff9800); }
+    .src .mi { --mdc-icon-size: 18px; color: ${unsafeCSS(MODE_COLOR)}; }
     .w { grid-area: w; display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
     .since { display: none; }
     /* Wide: one line per room, with when it last turned on or off. */

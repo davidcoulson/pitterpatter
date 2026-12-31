@@ -3,7 +3,7 @@
 import { LitElement, html, css, nothing } from "./lit.js";
 import { sharedStyles, fmtAge, fmtLen, fmtDistance, classIcon, THING_CLASSES, thingName, mapUrlFor, subscribePositions } from "./sextant-ui.js";
 import { chipDetail, WHERE_SOURCE, WHERE_ICON, trackedPeople, staysFromHistory, subjectHistory, joinRepeats, modeStays, modeEntityOf,
-  awayPlace, clockAt, confidenceLevel, firstName, SHORT_VISIT_SECS, roomTime, hourModes, modeIcon, personTime, awaySpans, emptySpells, partOfDay, thingGroups, ownName, occupancySensorOf, spotInRoom, heardNow } from "./sextant-occupancy-data.js";
+  awayPlace, clockAt, confidenceLevel, firstName, SHORT_VISIT_SECS, roomTime, hourModes, modeIcon, MODE_COLOR, personTime, awaySpans, emptySpells, partOfDay, thingGroups, ownName, occupancySensorOf, spotInRoom, heardNow } from "./sextant-occupancy-data.js";
 import { thingColor, SextantMap } from "./sextant-map.js";
 import { fitSays } from "./sextant-feedback.js";
 
@@ -591,7 +591,7 @@ class SextantHistory extends LitElement {
         <div class="faces">${here.length ? faces : html`<span class="face none"><ha-icon icon="mdi:door-open"></ha-icon></span>`}</div>
         <div><div class="place">${here.length ? "Occupied" : "Empty"} ${fmtAge(now - since)}</div>
           <div class="floorname">${here.length ? `${here.map(who).join(", ")} · ` : ""}since ${clockAt(since, now)}</div>
-          <div class="facts">${mode ? html`<span class="fact" style=${`--c: ${amber}`}><ha-icon icon="mdi:tune-variant"></ha-icon>${mode}</span>` : nothing}
+          <div class="facts">${mode ? html`<span class="fact" style=${`--c: ${MODE_COLOR}`}><ha-icon icon="mdi:tune-variant"></ha-icon>${mode}</span>` : nothing}
             <span class="fact" style="--c: var(--primary-color)"><ha-icon icon="mdi:account-group"></ha-icon>${all.each.length} here today</span></div></div>
       </div>
       ${this._pages(pages)}`;
