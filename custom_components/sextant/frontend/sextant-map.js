@@ -737,7 +737,7 @@ export class SextantMap {
         resolveImageUrl(imageUrl, this.authFetch).then((src) => { if (this.imageUrl === imageUrl) img.src = src; }).catch(() => this.invalidate());
       }
     }
-    if (changed) { this.selection = null; this.draft = null; }
+    if (changed) { this.selection = null; this.draft = null; if (this._drag) this._drag.pick = null; }   // a hit found on the other floor means nothing here
     this.invalidate();
   }
 
@@ -962,25 +962,26 @@ export class SextantMap {
       return;
     }
     const point = !!hit && this._isLayerKind(hit.kind);
-    if (hit && e.button === 0 && this.mode !== "edit" && (hit.kind === "thing" || hit.kind === "receiver" || point)) {
-      // A proxy is worth a click outside the editor too: the host shows what
-      // it is and what it is doing. An access point is selected on the map
-      // only, so a tap names it on a phone, where nothing hovers.
-      this.selection = hit.kind === "thing" || point ? hit : null;
-      if (this.host.onSelect) this.host.onSelect(hit);
-    } else if (this.mode !== "edit" && this.host.onSelect && (!hit || e.button === 0)) {
-      // Outside the editor a room or a spot is not something to select, so a
-      // click on one means the same as a click on the floor: nothing here.
-      this.selection = null;
-      this.host.onSelect(null);
-    } else if (this.mode === "edit" && !hit) {
+    if (this.mode === "edit" && !hit) {
       this.selection = null;
       if (this.host.onSelect) this.host.onSelect(null);
     }
     // On the error map a proxy's hit region may cover a whole 1 m square: the square wins.
     const onThing = !this.errorMap && hit && (hit.kind === "thing" || hit.kind === "receiver" || point);
     const planClick = e.button === 0 && this.mode !== "edit" && !onThing ? this.toMap(p) : null;
-    this._drag = { kind: "pan", start: p, view: { ...this.view }, moved: false, slop: e.pointerType === "touch" ? 10 : 3, planClick };
+    // Outside the editor a press picks when it lifts without having moved (see _up): a pan or a pinch leaves the pick alone.
+    const pick = e.button === 0 && this.mode !== "edit" ? { hit: hit && (hit.kind === "thing" || hit.kind === "receiver" || point) ? hit : null } : null;
+    this._drag = { kind: "pan", start: p, view: { ...this.view }, moved: false, slop: e.pointerType === "touch" ? 10 : 3, planClick, pick };
+  }
+
+  /** A click outside the editor, on ``hit`` or on nothing: a room or a spot is
+   * not something to select, so one there means the same as on the floor. */
+  _pick(hit) {
+    // A proxy is worth a click too: the host shows what it is and what it is
+    // doing. An access point is selected on the map only, so a tap names it
+    // on a phone, where nothing hovers.
+    if (hit || this.host.onSelect) this.selection = hit && hit.kind !== "receiver" ? hit : null;
+    if (this.host.onSelect) this.host.onSelect(hit);
   }
 
   /** A second finger landed: undo what the first one started, then pinch. */
@@ -1203,6 +1204,7 @@ export class SextantMap {
     if (placed) this.host.onMapClick(d.place);
     const edge = d?.kind === "pan" && d.edge && !d.moved && e.type === "pointerup";
     if (edge) this._closeCircle(d.edge);
+    if (d?.pick && !d.moved && e.type === "pointerup") this._pick(d.pick.hit);
     if (d?.kind === "pan" && d.planClick && !d.moved && e.type === "pointerup" && this.host.onPlanClick) this.host.onPlanClick(d.planClick);
     this._snap = null;
     this._pinSnap = null;
@@ -1236,6 +1238,7 @@ export class SextantMap {
 
   _wheel(e) {
     e.preventDefault();
+    if (this._drag) this._drag.pick = null;   // the button is down to hold on, not to click
     const p = this._local(e);
     const factor = Math.exp(-e.deltaY * 0.0015);
     const k = Math.max(0.05, Math.min(MAX_ZOOM, this.view.k * factor));
