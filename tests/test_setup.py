@@ -134,7 +134,7 @@ def test_setup_and_unload_round_trip(tmp_path, monkeypatch):
     assert run(pitterpatter.async_unload_entry(hass, entry)) is True
     assert entry.unloaded == [["sensor", "binary_sensor", "switch", "device_tracker", "button"]] and len(entry.on_unload) == 7   # the icon set's and the feedback card's modules, options, config entry changes, Bermuda reload, Home Assistant started and Marketplace repair listeners
     assert hass.tasks[-1].cancelled
-    for undo in entry.on_unload[:1]:
+    for undo in entry.on_unload[:2]:
         undo()
     assert loaded == []
     for key in ("pitterpatter_initialized", "pitterpatter_sensors", "pitterpatter_add_entities", "pitterpatter_update_task",
