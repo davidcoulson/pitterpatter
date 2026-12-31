@@ -1,3 +1,5 @@
+[PitterPatter](../README.md) › [Docs](README.md) › Coming from Sextant
+
 # Coming from Sextant
 
 PitterPatter is the new name of Sextant. Home Assistant cannot rename an integration, so PitterPatter takes your

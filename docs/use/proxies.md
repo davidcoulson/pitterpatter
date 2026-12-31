@@ -1,8 +1,8 @@
-[PitterPatter](../README.md) › Proxies
+[PitterPatter](../../README.md) › [Docs](../README.md) › Proxies
 
 # Proxies
 
-![The Proxies page: every proxy grouped by floor and room with a health count per group](../img/screenshots/pitterpatter-proxies.png)
+![The Proxies page: every proxy grouped by floor and room with a health count per group](../../img/screenshots/pitterpatter-proxies.png)
 
 Every placed proxy grouped by floor and room, with a count per group of
 online, quiet (no reading for two minutes), offline and unmatched (placed

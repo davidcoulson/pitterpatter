@@ -11,7 +11,7 @@ pets and things are, in Home Assistant.
 Each device gets a binary sensor for it, and the person's PitterPatter location sensor
 has it in its attributes. There are no settings. Without it the lock state of every watch is
 unknown, and so is whether an iPhone is in use: movement and the charger sensors
-decide which device speaks for a person ([People](https://github.com/davidcoulson/pitterpatter/blob/main/docs/things.md#people)).
+decide which device speaks for a person ([People](https://github.com/davidcoulson/pitterpatter/blob/main/docs/use/things.md#people)).
 
 ## What it needs
 
@@ -67,11 +67,11 @@ bit shows an unlock at once but a lock up to a minute late, which is why a worn
 watch still comes first.
 
 The settings named here are
-[PitterPatter's own](https://github.com/davidcoulson/pitterpatter/blob/main/docs/tuning.md#tuning-reference).
+[PitterPatter's own](https://github.com/davidcoulson/pitterpatter/blob/main/docs/expert/tuning.md#tuning-reference).
 
 ## Where you see it
 
-- On the [Live](https://github.com/davidcoulson/pitterpatter/blob/main/docs/live.md) page a locked watch has a lock badge on its disc. A
+- On the [Live](https://github.com/davidcoulson/pitterpatter/blob/main/docs/use/live.md) page a locked watch has a lock badge on its disc. A
   watch's details say **Worn** or **Locked** and since when; an iPhone's, iPad's
   or Mac's say **In use** or **Locked**.
 - While the phone and the watch place you together, both have a combined-shapes

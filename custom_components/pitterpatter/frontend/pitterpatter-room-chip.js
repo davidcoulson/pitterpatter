@@ -8,7 +8,7 @@
  *   time: people                # how long the people here have been in it (none with only pets), or empty
  *                               # since the last person left; anyone: the room's own time, pets included
  *
- * Resource: /pitterpatter/v/<version>/pitterpatter-room-chip.js (module); see docs/recipes.md.
+ * Resource: /pitterpatter/v/<version>/pitterpatter-room-chip.js (module); see docs/automate/recipes.md.
  *
  * A tap opens the room's last 24 hours (who came and went), else more-info behind Strimmer.
  *

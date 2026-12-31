@@ -45,7 +45,7 @@
  * person's or pet's last 24 hours (their room and floor sensors' recorder
  * history) when hass.states has those sensors, else the more-info dialog.
  *
- * Resource: /pitterpatter/v/<version>/pitterpatter-where-card.js (module); see docs/recipes.md.
+ * Resource: /pitterpatter/v/<version>/pitterpatter-where-card.js (module); see docs/automate/recipes.md.
  */
 import { LitElement, html, css, unsafeCSS, nothing } from "./lit.js";
 import { classIcon } from "./pitterpatter-ui.js";

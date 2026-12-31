@@ -22,12 +22,12 @@ Some parts need more:
 | Part | Also needs |
 |---|---|
 | Proxy self-test, and the measured half of the Advice page | the samples of the add-on [PitterPatter: Calibration](https://github.com/davidcoulson/pitterpatter-calibration) |
-| Accuracy, Location pins | location pins made on PitterPatter's [Live page](https://github.com/davidcoulson/pitterpatter/blob/main/docs/live.md#location-pins) |
+| Accuracy, Location pins | location pins made on PitterPatter's [Live page](https://github.com/davidcoulson/pitterpatter/blob/main/docs/use/live.md#location-pins) |
 | Try a room setting, Proxies against real fixes | PitterPatter's election log, see below |
 
 The **election log** is PitterPatter's record of each floor decision. It is off to
 start with. Turn on **Expert mode** in PitterPatter, set **Election log (hours)**
-above 0 on the [Tuning page](https://github.com/davidcoulson/pitterpatter/blob/main/docs/tuning.md),
+above 0 on the [Tuning page](https://github.com/davidcoulson/pitterpatter/blob/main/docs/expert/tuning.md),
 and let it record for a while.
 
 ## Install
@@ -188,7 +188,7 @@ Proxies that are heard but sit on no floor are listed at the top, each with one
 of the suggested spots, neediest first, for as long as there are spots left. If you leave one off the plan on purpose (a kiosk, a
 test board, an outdoor proxy), press **Ignore** next to it, and **Un-ignore** to
 list it again. That is PitterPatter's own list, which its
-[Proxies page](https://github.com/davidcoulson/pitterpatter/blob/main/docs/proxies.md)
+[Proxies page](https://github.com/davidcoulson/pitterpatter/blob/main/docs/use/proxies.md)
 uses too.
 
 ### Error map
@@ -219,7 +219,7 @@ least two different hours, so one bad moment does not paint a square. People
 and pets count the same, and pets find the problems sooner: they move around
 more. Flips and jumps come from the position history, so a longer
 `history_hours` on the
-[Tuning page](https://github.com/davidcoulson/pitterpatter/blob/main/docs/tuning.md)
+[Tuning page](https://github.com/davidcoulson/pitterpatter/blob/main/docs/expert/tuning.md)
 finds more.
 
 **Stars** are where one more proxy would shrink the error most, at most two a

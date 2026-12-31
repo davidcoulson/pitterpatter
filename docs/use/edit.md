@@ -1,8 +1,8 @@
-[PitterPatter](../README.md) › Edit
+[PitterPatter](../../README.md) › [Docs](../README.md) › Edit
 
 # Edit
 
-![The Edit page: rooms, spots, proxies, alignment anchors and an mmWave sensor's field of view on the plan, with padlocks per layer and undo](../img/screenshots/pitterpatter-edit.png)
+![The Edit page: rooms, spots, proxies, alignment anchors and an mmWave sensor's field of view on the plan, with padlocks per layer and undo](../../img/screenshots/pitterpatter-edit.png)
 
 A room can be linked to a **Home Assistant area** (and a floor to a Home
 Assistant floor): pick it on the selected room, or press **Link rooms to
@@ -105,7 +105,7 @@ Pinch to zoom on a phone or tablet. Set the scale
 by measuring a known distance. Give a floor a *level* (0 ground, -1
 basement, 1 above) for ordering and an election *bias* (1.15 gives the
 ground floor a standing head start; where one number for the whole floor
-is too blunt, see [bias fields](positioning.md)). **Show floor bias**
+is too blunt, see [bias fields](../expert/positioning.md)). **Show floor bias**
 under the floor's settings colours the plan by where its election prior
 leans against a neighbouring floor's, at the same place in the house: grey
 where the two are even, green where a thing leans to the other floor, red

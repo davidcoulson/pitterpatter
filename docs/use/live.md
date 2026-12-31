@@ -1,4 +1,4 @@
-[PitterPatter](../README.md) › Live
+[PitterPatter](../../README.md) › [Docs](../README.md) › Live
 
 # Live
 
@@ -6,7 +6,7 @@ Until the plan has a floor, Live shows a short welcome card instead of a
 map: what PitterPatter needs (a floor image, the proxies placed on it, and
 Bermuda tracking some devices), a **Draw the floor plan** button for an
 administrator, and links to [Edit](edit.md) and
-[positioning](positioning.md).
+[positioning](../expert/positioning.md).
 
 The floor plan with every tracked thing drawn as an avatar in its own colour, the
 same colour as its row in the list. Click a thing (row or avatar) to
@@ -53,7 +53,7 @@ drawing that is black on white becomes white on black, and the labels take
 a dark plate. Nothing to set - it reads the page's own background.
 
 **Heard, late, away.** A thing moves through three states, each with its
-own timer on the [Tuning](tuning.md) page:
+own timer on the [Tuning](../expert/tuning.md) page:
 
 | State | When | On the map | In the list |
 | --- | --- | --- | --- |
@@ -73,10 +73,10 @@ about it while it is heard: *3D fit* and *Raw 3D* (floor and room, with `shadow_
 the thing's class in `shadow_classes`) and *Barometer* (a floor, for a thing
 with a pressure sensor). A row that differs from the published floor or room is
 amber. The names are those of the
-[feedback card](recipes.md#which-model-is-right), where you say which is right;
+[feedback card](../automate/recipes.md#which-model-is-right), where you say which is right;
 here they are only shown, to everyone who can see the page.
 
-For a thing [set to the 3D model](positioning.md#publishing-the-3d-model-for-a-thing)
+For a thing [set to the 3D model](../expert/positioning.md#publishing-the-3d-model-for-a-thing)
 the two change places: *3D fit (published)* under *Floor*, and a *Standard* row
 and mark. When the 3D model could not fit it, *Standard (published)* is followed by
 the reason.
@@ -170,7 +170,7 @@ opened and shut again between two updates is never seen open, so a pet that
 slipped out can stay "in" that room. An administrator's **Release** button beside
 the room lets go of both, and the next update places the thing afresh. The same
 is the `pitterpatter.release` action and each thing's Release button in Home
-Assistant ([automation](automation.md#services)).
+Assistant ([automation](../automate/automation.md#services)).
 
 ## Grouped by person
 
@@ -333,7 +333,7 @@ Drag to pan, scroll, pinch or use **+**/**−** to zoom (past the map's last til
 ## Rooms
 
 The list beside the map (under it on a phone) goes by thing (**Who**) or by
-**Rooms**, and the browser remembers which. Rooms is read-only: floors stacked top to bottom, and on each floor a row per room with something going on (alphabetical), then one line naming the empty ones ("Empty: Pepper's Room"; "Nobody:" when the whole floor is empty). A row shows the room's name, its mode if it has one ("Sleep"), the people and pets in it as chips, and icons for why the room is on (Bluetooth, media playing, radar, door held; hover for the name; see [How occupancy works](occupancy.md)). The row's left edge says what kind of on it is: solid for people, faint for pets only, orange (with a tinted row) for a room in a mode. The chips sit under the room's name. It reads the room sensors, so it follows them live.
+**Rooms**, and the browser remembers which. Rooms is read-only: floors stacked top to bottom, and on each floor a row per room with something going on (alphabetical), then one line naming the empty ones ("Empty: Pepper's Room"; "Nobody:" when the whole floor is empty). A row shows the room's name, its mode if it has one ("Sleep"), the people and pets in it as chips, and icons for why the room is on (Bluetooth, media playing, radar, door held; hover for the name; see [How occupancy works](../automate/occupancy.md)). The row's left edge says what kind of on it is: solid for people, faint for pets only, orange (with a tinted row) for a room in a mode. The chips sit under the room's name. It reads the room sensors, so it follows them live.
 
 A person's chip shows their first name (the full name is in the details), and a chip names the spot when the person or pet is in one ("Pepper · Cafe"). A chip's icon is grey while a locked iPhone is what tracks the person: a locked phone is heard less and is less sure than one in use (needs the add-on [PitterPatter: Apple Devices](https://github.com/davidcoulson/pitterpatter-people-apple)). With a mouse, hover a chip for a short summary: the room and spot, the floor, and icons for how long they have been in the room (a spot's own time is in brackets after it, "Robin's Room · Bedside Table (8m)"), when they were last heard (and by Bluetooth, Wi-Fi or GPS), how sure PitterPatter is of the room (crosshairs: Confident in green from 70%, Likely in amber from 40%, else Unsure in red; hover it for the percentages) and what tracks them. On a phone, tap the chip: the same summary heads its history, with the percentages written out.
 

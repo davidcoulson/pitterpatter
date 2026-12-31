@@ -113,7 +113,7 @@ content: |
 
 ## Pictures on the where card
 
-PitterPatter's [where card](https://github.com/davidcoulson/pitterpatter/blob/main/docs/recipes.md#where-everyone-is)
+PitterPatter's [where card](https://github.com/davidcoulson/pitterpatter/blob/main/docs/automate/recipes.md#where-everyone-is)
 takes the same three pictures, for each person or pet:
 
 ```yaml

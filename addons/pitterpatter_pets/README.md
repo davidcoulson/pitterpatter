@@ -37,7 +37,7 @@ The settings and the points so far are the ones PitterPatter already has.
 ## Outside
 
 PitterPatter reads something **Outside** when its position stays well beyond every
-room (see [How positioning works](https://github.com/davidcoulson/pitterpatter/blob/main/docs/positioning.md)).
+room (see [How positioning works](https://github.com/davidcoulson/pitterpatter/blob/main/docs/expert/positioning.md)).
 This add-on changes that for pets, on the ground floor:
 
 - **A dog** often still lands in a room while it is in the garden, because there
@@ -50,7 +50,7 @@ This add-on changes that for pets, on the ground floor:
 ## Shut doors
 
 A room with a door contact keeps what was inside when its door shut (see
-[How occupancy works](https://github.com/davidcoulson/pitterpatter/blob/main/docs/occupancy.md#settings-that-change-this)).
+[How occupancy works](https://github.com/davidcoulson/pitterpatter/blob/main/docs/automate/occupancy.md#settings-that-change-this)).
 A pet (class cat, dog or paw) walking about should not stay shut in a room it has
 left, so it is let out when all of this is true over `door_pet_out_secs`:
 
@@ -75,7 +75,7 @@ PitterPatter keeps the points; the cat board that shows them is in
 [PitterPatter: Pets Toybox](https://github.com/davidcoulson/pitterpatter-pets-toybox).
 The `activity` attribute on a pet's sensors is PitterPatter's own and is there
 without this add-on (see
-[Sensors, card, services and API](https://github.com/davidcoulson/pitterpatter/blob/main/docs/automation.md)).
+[Sensors, card, services and API](https://github.com/davidcoulson/pitterpatter/blob/main/docs/automate/automation.md)).
 
 ## Settings
 

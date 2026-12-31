@@ -7,7 +7,7 @@
  *   disagreeing: true                  # start with only the things whose models disagree
  *
  * No resource to add: PitterPatter has the frontend load it (_load_feedback_card in __init__.py). As that is on every page, this
- * file imports little, and the rest when a card is drawn. See docs/recipes.md.
+ * file imports little, and the rest when a card is drawn. See docs/automate/recipes.md.
  */
 import { LitElement, html, css, nothing, repeat } from "./lit.js";
 import { answers, answerMessage, noneMessage, placeText, tallyLine, ago, shownGroups, emptyText, deviceName, who } from "./pitterpatter-feedback.js";

@@ -1,4 +1,4 @@
-[PitterPatter](../README.md) › Installing PitterPatter
+[PitterPatter](../../README.md) › [Docs](../README.md) › Installing PitterPatter
 
 # Installing PitterPatter
 
@@ -60,11 +60,11 @@ positioning interval (15 s by default, 1 to 300).
 
 ### Coming from Sextant
 
-PitterPatter is the new name of Sextant, and takes a Sextant install over as it is: see [Coming from Sextant](from-sextant.md).
+PitterPatter is the new name of Sextant, and takes a Sextant install over as it is: see [Coming from Sextant](../from-sextant.md).
 
 ### Upgrading from a PitterPatter without add-ons
 
-Earlier versions did by themselves what [add-ons](../README.md#add-ons) do
+Earlier versions did by themselves what [add-ons](../../README.md#extras) do
 now. To keep what you had, install the ones you used: People (and Apple
 Devices), Pets (and Pets Toybox), Vacuums, Radar, Wi-Fi, Calibration or Lab.
 Your settings and history stay. Add-ons need Home Assistant 2026.10 or
@@ -86,7 +86,7 @@ Find My and Tiles, Proxies, Tuning, Privacy and data, the add-ons' pages, the
 pin buttons on the map and every `pitterpatter.*` service are for
 administrators only, and Home Assistant refuses them for anyone else. The one
 exception is a room's
-[force occupied switch](occupancy.md), an ordinary Home Assistant switch
+[force occupied switch](../automate/occupancy.md), an ordinary Home Assistant switch
 that any user can turn on and off. On the map,
 where things have been (**Trails**, the heat map and history) is for
 administrators too.

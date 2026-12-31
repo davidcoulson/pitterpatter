@@ -15,7 +15,7 @@
  * The viewer's person is the person.* whose user_id is the viewing user; their place is
  * sensor.<person>_pitterpatter_person_location's room and floor. Away matches no room or floor.
  *
- * Resource: /pitterpatter/v/<version>/pitterpatter-conditional-card.js (module); see docs/recipes.md.
+ * Resource: /pitterpatter/v/<version>/pitterpatter-conditional-card.js (module); see docs/automate/recipes.md.
  *
  * Behind Strimmer the person and location entities are not in the card's config, so the card
  * asks for them.

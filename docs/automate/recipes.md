@@ -1,4 +1,4 @@
-[PitterPatter](../README.md) › Recipes: automations and dashboards
+[PitterPatter](../../README.md) › [Docs](../README.md) › Recipes: automations and dashboards
 
 # Recipes: automations and dashboards
 
@@ -271,7 +271,7 @@ often before it goes `away` is a battery on its way out.
 
 Needs the add-on [PitterPatter: Vacuums](https://github.com/davidcoulson/pitterpatter-vacuums)
 (the second example below does not). A robot placed on the plan
-([Robot vacuums](things.md#robot-vacuums)) has
+([Robot vacuums](../use/things.md#robot-vacuums)) has
 the same room sensor as anything else, and its location sensor carries the
 vacuum's own state. Stuck under the dining table for twenty minutes:
 
@@ -430,7 +430,7 @@ reduce motion keeps it still. Away has no glow.
   controller for Gaming). `mode_in_pill: true` puts the icon in the time
   pill instead.
 - `tiles`, `rings` and `pets` put a test tube on the photo's right edge, at the top or under any badge
-  already there, while its floor is [the 3D fit model's](positioning.md#publishing-the-3d-model-for-a-thing).
+  already there, while its floor is [the 3D fit model's](../expert/positioning.md#publishing-the-3d-model-for-a-thing).
 - `pets`: the pets only. Each dog gets a card of its own: the spot or room and
   the time there, with a dot in the floor's colour, in amber when she is outside,
   purple when away; the collar's address when away (pick its
@@ -481,7 +481,7 @@ entry's `place` sensor without it.
 
 ### Which model is right
 
-With the [shadow floor](positioning.md#the-shadow-floor) on, the feedback card
+With the [shadow floor](../expert/positioning.md#the-shadow-floor) on, the feedback card
 shows what each floor model says of a person, a pet or a thing at this moment,
 and takes your word for which is right:
 
@@ -512,7 +512,7 @@ Each row has the distinct answers as buttons, with the models that give them:
 *standard* (PitterPatter's usual fit), *3D fit* (the floor and the room
 with the 3D model breaking ties), *raw 3D* (the 3D model alone) and *barometer* (a floor only).
 The one that every sensor and card shows has *(published)* after it: the
-standard one, or the 3D fit for a thing [set to the 3D model](positioning.md#publishing-the-3d-model-for-a-thing).
+standard one, or the 3D fit for a thing [set to the 3D model](../expert/positioning.md#publishing-the-3d-model-for-a-thing).
 The counts at the foot of the card are per model, whichever was published.
 Models that agree share a button, and there is one to confirm when all agree.
 Tap the right one. *None of them* opens a floor and a room to choose; leave them
@@ -533,7 +533,7 @@ hide a row whose floor and room you are choosing.
 The answers are counted per model, floors and rooms apart, in the line at the
 foot of the card and in [the counts sensor](automation.md#sensors-card-services-and-api).
 A litter box or a feeder that names its visitor can answer too: set it as the
-room's witness on the [Edit page](voice.md#per-room-timing-other-sensors-a-door). Those are counted apart, in the
+room's witness on the [Edit page](../use/voice.md#per-room-timing-other-sensors-a-door). Those are counted apart, in the
 sensor only.
 To be asked on your phone instead, see
 [Asking whether a phone is in the right room](automation.md#asking-whether-a-phone-is-in-the-right-room).

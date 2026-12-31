@@ -1,4 +1,4 @@
-[PitterPatter](../README.md) › Where PitterPatter fits
+[PitterPatter](../../README.md) › [Docs](../README.md) › Where PitterPatter fits
 
 # Where PitterPatter fits
 
@@ -46,7 +46,7 @@ on a floor plan.
 
 ✅ yes · 🟡 partly · ❌ no. Based on each project's own README in November
 2026, and for BPS on the release notes of its 0.3.0 beta as well. Some of what
-PitterPatter does here comes from its [add-ons](../README.md#add-ons): mmWave
+PitterPatter does here comes from its [add-ons](../../README.md#extras): mmWave
 sensors, for one.
 
 Left out on purpose:
@@ -102,10 +102,10 @@ where people are. What it adds, and what PitterPatter has in its place:
 
 | BPS 0.3.0 beta | PitterPatter |
 |---|---|
-| Persons: several trackers per person, the best one first | [People](things.md#people): things with an owner, with Wi-Fi (the add-on PitterPatter: Wi-Fi) and GPS (the add-on PitterPatter: People) to fall back on |
-| A count of known and unknown people per zone | A [room sensor](occupancy.md) that names the people, pets and things in the room, and counts the radar targets in it that no device accounts for (`unknown`) |
-| Presence sensors and camera person counts linked to a zone | Radars (the add-on PitterPatter: Radar), presence, motion, door and media sensors and number tests [per room](occupancy.md#every-kind-of-sensor-a-room-can-use) |
-| Follow me: music moves with a person, after asking | Not built in. [A recipe](recipes.md#music-follows-a-person) does it with an automation |
+| Persons: several trackers per person, the best one first | [People](../use/things.md#people): things with an owner, with Wi-Fi (the add-on PitterPatter: Wi-Fi) and GPS (the add-on PitterPatter: People) to fall back on |
+| A count of known and unknown people per zone | A [room sensor](../automate/occupancy.md) that names the people, pets and things in the room, and counts the radar targets in it that no device accounts for (`unknown`) |
+| Presence sensors and camera person counts linked to a zone | Radars (the add-on PitterPatter: Radar), presence, motion, door and media sensors and number tests [per room](../automate/occupancy.md#every-kind-of-sensor-a-room-can-use) |
+| Follow me: music moves with a person, after asking | Not built in. [A recipe](../automate/recipes.md#music-follows-a-person) does it with an automation |
 | Suggestions that ask before changing lights, and learn from the answers | Not built in. PitterPatter says who is where and leaves acting on it to your automations |
 | Proxy placement from a model of the expected error, weighted by where people spend time | [Advice](https://github.com/davidcoulson/pitterpatter-lab) (with the add-on PitterPatter: Lab) from the measured error and how well the proxies cover each room, with each room's share of people's time beside it |
 | Administrators only by default, with a switch to open it to everyone | Everyone can look and administrators change things: [who can see and change what](install.md#who-can-see-and-change-what) |
@@ -144,7 +144,7 @@ where people are. What it adds, and what PitterPatter has in its place:
 - Rooms as sensors: an occupancy binary per room that names the people,
   pets and things in it, ready for an aggregator such as Area Occupancy
   Detection, and a count of the people home. See
-  [How occupancy works](occupancy.md).
+  [How occupancy works](../automate/occupancy.md).
 - Five sensors per thing, a map card, services and a websocket push per
   cycle. Pure numpy, no SciPy.
 

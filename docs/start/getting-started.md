@@ -1,4 +1,4 @@
-[PitterPatter](../README.md) › Getting started
+[PitterPatter](../../README.md) › [Docs](../README.md) › Getting started
 
 # Getting started
 
@@ -28,7 +28,7 @@ You need these four. The first two are the ones people skip.
 4. **A floor plan image for each floor**: a PNG or JPEG, ideally drawn to
    scale. A builder's plan full of hatching and dimensions works but is
    noisy; `tools/clean_floorplan.py` strips it back to walls
-   ([how](edit.md#a-busier-plan-than-the-map-needs)).
+   ([how](../use/edit.md#a-busier-plan-than-the-map-needs)).
 
 Measure one long distance on each floor while you are at it: a wall you
 can run a tape along, or an outside dimension from the plans. It sets the
@@ -76,7 +76,7 @@ trimmed to that room on Save; measure the furniture and use **Set size**
 rather than drawing it by eye; and if a proxy sits on the furniture itself
 (a nightstand, a desk), pick it under **Proxies on this spot** - a thing that
 proxy hears close by counts as on the spot however wide the position
-estimate is ([Edit](edit.md)).
+estimate is ([Edit](../use/edit.md)).
 
 ## 3. Track something
 
@@ -92,7 +92,7 @@ what PitterPatter tracks.
 - **AirTags, AirPods and other Find My accessories** need their pairing
   keys exported from Apple, which is the awkward part:
   [the walkthrough](https://github.com/davidcoulson/bermuda/blob/main/docs/findmy.md).
-- **A Tile**: bind it on the [Find My and Tiles page](bermuda.md).
+- **A Tile**: bind it on the [Find My and Tiles page](../use/bermuda.md).
 
 Within a cycle (15 seconds) it appears on the map.
 
@@ -119,7 +119,7 @@ in the wrong room:
   or pinch. PitterPatter re-solves the last few minutes under every setting and
   offers the ones that would have put it there, and the pin becomes a
   reference for placing that thing there again
-  ([Location pins](live.md#location-pins)).
+  ([Location pins](../use/live.md#location-pins)).
 - **See where it has been.** **Activity** colours the plan by where
   the selected thing spent the last hours - a quick check that the
   couch it sat on all evening is where the colour is. History keeps 6 hours
@@ -142,7 +142,7 @@ Add each floor the same way. Then two things matter that did not with one:
   pin that is on the wrong corner - delete it rather than nudge it; a pin
   does not have to exist on every floor. If the pins say the floor's scale
   is off, take their word for it (**Use the pins' scale**), then re-run
-  calibration on that floor. [More on pins](edit.md#lining-the-floors-up).
+  calibration on that floor. [More on pins](../use/edit.md#lining-the-floors-up).
 
 ## 6. Use it
 
@@ -150,7 +150,7 @@ Every tracked thing gets a set of sensors. The one to read is
 `sensor.<thing>_pitterpatter_location`: the spot when the thing is in one, the
 room when it is not, with `kind`, `room`, `spot` and `floor` as attributes,
 plus `area_id` and `floor_id` when the room is linked to a Home Assistant
-area ([Edit](edit.md)).
+area ([Edit](../use/edit.md)).
 One entity per thing, whatever resolution you want:
 
 ```yaml
@@ -171,17 +171,8 @@ value_template: "{{ state_attr('sensor.biscuit_pitterpatter_location', 'room') =
 ```
 
 The other sensors, the map card for dashboards, the services and the API
-are in [Sensors, card, services and API](automation.md).
+are in [Sensors, card, services and API](../automate/automation.md).
 
 ## When something is off
 
-| Symptom | Look at |
-|---|---|
-| A thing reads the floor above or below | Its floor odds under **Confidence** on Live (switch on **Expert** in Settings to see it). An open landing or double-height room is the usual cause. **Show floor bias** under **Floor setup** on Edit (also Expert mode) shows where each floor's prior leans; raising `floor_proximity_weight` (Tuning) trusts the nearest proxies more, and [bias fields](positioning.md) shape it place by place. |
-| A thing sits a metre off the table it is on | A proxy near it may carry a calibration stretch; see [close range](positioning.md#close-range). If the proxy is on the furniture, link it to the spot. |
-| A thing flips between two rooms | It is on the boundary. The room holds against small challenges by design; if it still flips, see [Tuning](tuning.md). A spot drawn over the boundary (a sofa against a wall) often fixes it. |
-| Nothing is placed at all | Fewer than three proxies hear it, or Bermuda is not tracking it. Check the proxy list on the map and the Household page. |
-| A proxy shows orange on Edit | Bermuda does not report it any more: renamed, offline, or its address changed. |
-| Everything on one floor is a little off | That floor's scale. Pins will tell you if it is. |
-
-If none of that helps, or the page itself looks wrong, use **Report a problem** under **Settings → Proxies**. It opens a GitHub issue with this browser's details already filled in: versions, window size and scaling, theme, and any errors PitterPatter hit in this browser. **Copy debug info** copies the same text instead. Attach HA's diagnostics file too (Settings → Devices & services → PitterPatter → ⋮ → Download diagnostics). It has counts and timings only, no names, addresses or plan: whether the positioning cycle runs and how long it takes, its last error, and how long since each kind of thing was heard and last moved.
+See [Something is wrong](../fix/something-is-wrong.md).

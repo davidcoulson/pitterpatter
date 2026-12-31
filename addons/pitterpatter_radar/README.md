@@ -141,7 +141,7 @@ With its tracks, a placed sensor does four things:
 - **Fills the room sensors.** A room with a track in it is occupied
   (`binary_sensor.<room>_pitterpatter_occupancy`) whether or not the person
   carries anything, and stays so through the hold: see
-  [Rooms](https://github.com/davidcoulson/pitterpatter/blob/main/docs/automation.md#rooms) and [How occupancy works](https://github.com/davidcoulson/pitterpatter/blob/main/docs/occupancy.md).
+  [Rooms](https://github.com/davidcoulson/pitterpatter/blob/main/docs/automate/automation.md#rooms) and [How occupancy works](https://github.com/davidcoulson/pitterpatter/blob/main/docs/automate/occupancy.md).
 
 `mmwave_fusion`, `mmwave_auto_pins` and `mmwave_rooms` on the Tuning page
 turn the first, the second and the fourth off without removing the sensor.
@@ -186,7 +186,7 @@ thing accounts for. Someone two sensors both see counts once.
 | `targets` | each one's `room`, `floor` and `radar` (the sensors that see it), a 3D sensor's `posture` (lying, sitting or standing), and `held` while a sensor has lost them but the hold has not run out |
 
 The `radar`, `unknown` and `held` attributes of PitterPatter's room occupancy sensors come from what this add-on reads; see
-[Rooms](https://github.com/davidcoulson/pitterpatter/blob/main/docs/automation.md#rooms).
+[Rooms](https://github.com/davidcoulson/pitterpatter/blob/main/docs/automate/automation.md#rooms).
 
 ## Update without a restart
 
