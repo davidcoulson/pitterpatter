@@ -100,6 +100,10 @@ def test_in_use_reads_the_iphone_status_bit(monkeypatch):
     monkeypatch.setattr(comps, "bluetooth", bluetooth, raising=False)
     hass = NS(states=NS(get={"device_tracker.p": NS(attributes={"current_address": "AA"})}.get))
     assert wa.in_use_now(hass, "p", 60) is True
+    info.raw = b"\x02\x01\x06"   # its data is from an earlier packet, its time is this one's
+    assert wa.in_use_now(hass, "p", 60) is None
+    info.raw = b"\x0a\xff\x4c\x00" + info.manufacturer_data[wa.APPLE]
+    assert wa.in_use_now(hass, "p", 60) is True
     info.time -= 120
     assert wa.in_use_now(hass, "p", 60) is None
 

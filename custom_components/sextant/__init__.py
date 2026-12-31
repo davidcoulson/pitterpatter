@@ -6197,6 +6197,8 @@ def _update_person_sensors(state, hass):
                 state.worn_read[ent] = (worn, now)   # this reading, not the last known one
             if worn is False:
                 locked.add(ent)
+            # Before the row: the add-on's sensor of a phone goes by what is asked, and one heard by too few proxies has none.
+            in_use = _advert(state, "in_use", hass, ent, stale) if classes.get(ent) == "phone" else None
             row = rows.get(ent)
             if not row:
                 continue
@@ -6223,7 +6225,7 @@ def _update_person_sensors(state, hass):
                 "area": room_area(layout, row.get("floor"), row.get("zone")),
                 "on_charger": charging,
                 "worn": worn,
-                "in_use": _advert(state, "in_use", hass, ent, stale) if classes.get(ent) == "phone" else None,
+                "in_use": in_use,
             })
         # Their watches' lock state this cycle; not the held place's snapshot in considered.
         watches_now = {c["ent"]: c["worn"] for c in candidates if c.get("worn") is not None}

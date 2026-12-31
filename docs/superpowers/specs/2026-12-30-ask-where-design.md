@@ -11,7 +11,7 @@ automation's; Sextant gives it the question, takes the answer, and says when the
     {question: 5120934417283941, thing: robin_phone, name: Robin, expires: 1798639288.1, expires_in: 88, word: null,
      answers: [{answer: "1", label: Kitchen, floor: Ground, room: Kitchen, models: [published, raw]}, …]}
 
-- The answers are grouped and labelled as the card's buttons, in their order: the published one is the first. The Python that groups
+- The answers are grouped and labelled as the card's buttons, with the published one first (the card has the standard model's first, also where the 3D model is published). The Python that groups
   them and the page's are held together by one table of cases that both are tested on.
 - For a person it is the thing that speaks for them now.
 - Where the card would show no button there is no question: `question` is null, `answers` is empty and `word` says why (*not heard*,

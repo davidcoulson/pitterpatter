@@ -253,6 +253,15 @@ def test_a_locked_watch_heard_at_home_does_not_keep_them_home(tmp_path, monkeypa
     assert cycle() == ("away", "none", None, LEFT)
 
 
+def test_a_phone_that_is_not_placed_is_asked_whether_it_is_in_use(tmp_path, monkeypatch):
+    """The add-on's sensor of it goes by what Sextant asks."""
+    asked = []
+    apple_addon.says(monkeypatch, in_use=lambda _hass, ent, *_: asked.append(ent))
+    _states, cycle = _house(tmp_path, monkeypatch)
+    cycle()
+    assert asked == ["phone"]
+
+
 def test_a_locked_watch_still_counts_when_it_is_all_they_have(tmp_path, monkeypatch):
     """Someone whose watch is their only thing would be away each time it locked."""
     apple_addon.says(monkeypatch, worn=lambda *a: False)
