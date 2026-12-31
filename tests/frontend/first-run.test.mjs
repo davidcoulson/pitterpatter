@@ -129,7 +129,13 @@ test("rooms held for 'others': only the selected one has corners and moves", () 
   assert.equal(map.hitTest({ x: 100, y: 100 }).vertex, 0);
   map.setSelection(null);
   assert.equal(map.hitTest({ x: 400, y: 400 }).kind, "pin");
+  map.pinsFirst = false;   // the editor's, outside the Anchor tool
   assert.equal(map.hitTest({ x: 100, y: 100 }).kind, "receiver");
+  // A proxy on an anchor: the proxy, except with the Anchor tool.
+  map.floor.receivers[0].cords = { x: 400, y: 400 };
+  assert.equal(map.hitTest({ x: 400, y: 400 }).kind, "receiver");
+  map.pinsFirst = true;   // the Anchor tool
+  assert.equal(map.hitTest({ x: 400, y: 400 }).kind, "pin");
 });
 
 test("a room's sensors are one list, and its timings and No-go area are Expert's", () => {

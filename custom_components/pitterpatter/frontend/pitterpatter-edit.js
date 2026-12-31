@@ -283,6 +283,7 @@ class PitterPatterEdit extends LitElement {
     this._map.setOptions({ labels: true, subzones: true, receivers: true, trails: false });
     // A room is moved only once selected, so placing a proxy cannot drag a wall.
     this._map.setLocks({ zone: "others" });
+    this._map.pinsFirst = false;
     this._autosaveTimer = setInterval(() => this._autosaveTick(), 1000);
     this._syncDraft(first);
     // A rebuilt map starts blank: give it what updated() would only push on a
@@ -689,6 +690,7 @@ class PitterPatterEdit extends LitElement {
     if (tool !== this._tool && tool !== this._tap?.reg.id) this._tap = null;   // its own tool keeps it
     this._tool = tool;
     this._map?.setLocks?.({ zone: tool === "select" ? "others" : true });   // only Select drags a room
+    if (this._map) this._map.pinsFirst = tool === "pin";
     this._measure = null;
     if (tool !== "receiver") this._placing = null;
     if (tool !== "select" && mapTool(tool) === "select") this._map.setTool("select");

@@ -1319,15 +1319,13 @@ export class PitterPatterMap {
       for (let v = 0; v < pts.length; v++) { const d = Math.hypot(pts[v].x - m.x, pts[v].y - m.y); if (d <= best) { best = d; near = v; } }
       if (near >= 0) return { kind: sel.kind, index: sel.index, id: item.entity_id, vertex: near };
     }
-    if (edit && !this.locks.pin) {
-      // Pins first: they sit on corners, where walls and proxies also are,
-      // and a pin under a proxy would otherwise be unreachable. The reverse
-      // is what the Pins padlock is for: lock them and the proxy is reachable.
-      for (let i = (f.pins || []).length - 1; i >= 0; i--) {
-        const q = f.pins[i].cords;
-        if (q && Math.hypot(q.x - m.x, q.y - m.y) <= slop + PIN_SIZE / this.view.k) return { kind: "pin", index: i, id: f.pins[i].name };
-      }
+    // Anchors sit on corners, where proxies also are. The editor turns pinsFirst off outside the Anchor tool, so the proxy wins there.
+    let pin = null;
+    for (let i = (f.pins || []).length - 1; edit && !this.locks.pin && !pin && i >= 0; i--) {
+      const q = f.pins[i].cords;
+      if (q && Math.hypot(q.x - m.x, q.y - m.y) <= slop + PIN_SIZE / this.view.k) pin = { kind: "pin", index: i, id: f.pins[i].name };
     }
+    if (pin && this.pinsFirst !== false) return pin;
     const rs = ((edit ? RECEIVER_SIZE_EDIT : RECEIVER_SIZE) + (edit ? 6 : 0)) / this.view.k;
     // Proxies that are not drawn are not clickable either.
     if (!(edit && this.locks.receiver) && (edit || this.options.receivers !== false)) {
@@ -1336,6 +1334,7 @@ export class PitterPatterMap {
         if (r.cords && Math.abs(r.cords.x - m.x) <= slop + rs && Math.abs(r.cords.y - m.y) <= slop + rs) return { kind: "receiver", index: i, id: r.entity_id };
       }
     }
+    if (pin) return pin;
     if (item) {
       for (let v = 0; v < pts.length; v++) {
         const a = pts[v], b = pts[(v + 1) % pts.length];
