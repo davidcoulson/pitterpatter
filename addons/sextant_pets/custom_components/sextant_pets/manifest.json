@@ -2,6 +2,7 @@
   "domain": "sextant_pets",
   "name": "Sextant: Pets",
   "after_dependencies": ["sextant"],
+  "categories": ["pets", "presence_location"],
   "codeowners": ["@davidcoulson"],
   "config_flow": true,
   "documentation": "https://github.com/davidcoulson/sextant",

@@ -10,6 +10,8 @@ from homeassistant.helpers.event import async_track_time_interval
 from . import engine, watch_adverts
 from .const import DOMAIN, PARENT
 
+PARALLEL_UPDATES = 0  # nothing here is polled
+
 _CHECK = timedelta(seconds=5)
 # Sextant asks every cycle while the thing is someone's and of a class that has the bit; an older Sextant not while a phone is not placed.
 _ASKED_FOR = 900.0

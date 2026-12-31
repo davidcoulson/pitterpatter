@@ -12,6 +12,8 @@ from . import _parent_entries, core
 from .board import cat_board, holiday
 from .const import CORE_DEVICE, DOMAIN
 
+PARALLEL_UPDATES = 0  # nothing here is polled
+
 
 async def async_setup_entry(hass, entry, async_add_entities) -> None:
     """Make both sensors. entry.runtime_data says how it ended; left alone, it failed (__init__.py)."""

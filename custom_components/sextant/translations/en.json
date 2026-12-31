@@ -5,10 +5,6 @@
         "title": "Sextant",
         "description": "Set up Sextant, which places Bluetooth things and people in your rooms. Nothing needs configuring here; draw your floors and place your proxies in the Sextant panel afterwards."
       }
-    },
-    "abort": {
-      "already_configured": "Sextant is already set up. Only one instance is allowed.",
-      "already_in_progress": "Sextant is already being set up."
     }
   },
   "options": {

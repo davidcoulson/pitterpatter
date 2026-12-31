@@ -11,6 +11,8 @@ from . import _parent_entries
 from .calibration import get_state
 from .const import CORE_DEVICE, DOMAIN, ENTITY_ID, UNIQUE_ID
 
+PARALLEL_UPDATES = 0  # nothing here is polled
+
 _CHECK = timedelta(seconds=5)
 
 

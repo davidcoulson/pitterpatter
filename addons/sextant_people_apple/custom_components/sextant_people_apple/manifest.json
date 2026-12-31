@@ -2,6 +2,7 @@
   "domain": "sextant_people_apple",
   "name": "Sextant: Apple Devices",
   "after_dependencies": ["bluetooth", "sextant", "sextant_people"],
+  "categories": ["presence_location.phones_companion_apps"],
   "codeowners": ["@davidcoulson"],
   "config_flow": true,
   "documentation": "https://github.com/davidcoulson/sextant",

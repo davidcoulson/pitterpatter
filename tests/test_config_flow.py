@@ -2,32 +2,21 @@
 import asyncio
 import types
 
-import pytest
-
 import sextant  # noqa: F401
 from sextant import config_flow as cf
 from sextant.const import DOMAIN
-
-from homeassistant import config_entries
 
 
 def run(coro):
     return asyncio.new_event_loop().run_until_complete(coro)
 
 
-def test_user_step_creates_the_single_entry():
+def test_user_step_creates_the_entry():
+    """The manifest's single_config_entry refuses a second one (test_manifests.py)."""
     flow = cf.SextantConfigFlow()
-    flow.hass = types.SimpleNamespace(configured_unique_ids=set())
     result = run(flow.async_step_user())
     assert result["type"] == "create_entry" and result["title"] == "Sextant" and result["data"] == {}
-    assert flow.unique_id == DOMAIN and cf.SextantConfigFlow.domain == DOMAIN
-
-
-def test_second_entry_is_refused():
-    flow = cf.SextantConfigFlow()
-    flow.hass = types.SimpleNamespace(configured_unique_ids={DOMAIN})
-    with pytest.raises(config_entries.AbortFlow):
-        run(flow.async_step_user())
+    assert flow.unique_id is None and cf.SextantConfigFlow.domain == DOMAIN
 
 
 def test_options_flow_shows_the_form_then_stores_the_choices():

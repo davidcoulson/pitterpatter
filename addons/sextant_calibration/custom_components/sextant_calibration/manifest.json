@@ -2,6 +2,7 @@
   "domain": "sextant_calibration",
   "name": "Sextant: Calibration",
   "after_dependencies": ["sextant"],
+  "categories": ["presence_location"],
   "codeowners": ["@davidcoulson"],
   "config_flow": true,
   "dependencies": ["frontend", "http"],

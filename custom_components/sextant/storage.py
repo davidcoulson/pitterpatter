@@ -24,8 +24,6 @@ from pathlib import Path
 import os
 import shutil
 
-import aiofiles
-import aiofiles.os
 from homeassistant.helpers.storage import Store
 
 _LOGGER = logging.getLogger(__name__)
@@ -591,8 +589,7 @@ async def save_runtime(hass, data: dict) -> None:
 async def _read_legacy(path: Path):
     """Read a legacy file. Returns (content, existed)."""
     try:
-        async with aiofiles.open(path, "r") as f:
-            return await f.read(), True
+        return await asyncio.to_thread(path.read_text), True
     except FileNotFoundError:
         return None, False
     except OSError as e:
@@ -604,7 +601,7 @@ async def _remove_legacy(path: Path) -> None:
     if not await asyncio.to_thread(path.exists):
         return
     try:
-        await aiofiles.os.remove(path)
+        await asyncio.to_thread(path.unlink)
         _LOGGER.info("Removed legacy file %s (data now lives in .storage)", path.name)
     except OSError as e:
         _LOGGER.error(

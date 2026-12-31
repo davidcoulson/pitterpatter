@@ -19,6 +19,8 @@ from . import world
 from .persons import device_model, owners, pet_persons
 from .storage import get_layout
 
+PARALLEL_UPDATES = 0  # nothing here is polled
+
 _LOGGER = logging.getLogger(__name__)
 
 UNIQUE_PREFIX = "sextant_person_tracker_"

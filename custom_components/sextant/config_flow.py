@@ -10,14 +10,12 @@ from .const import DOMAIN, DEFAULT_UPDATE_INTERVAL, OPTION_SHOW_SIDEBAR_PANEL, O
 _LOGGER = logging.getLogger(__name__)
 
 class SextantConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
-    """Handle a config flow for Sextant."""
+    """The manifest's single_config_entry refuses a second one."""
 
     VERSION = 1
 
     async def async_step_user(self, user_input=None):
         """Handle the initial step."""
-        await self.async_set_unique_id(DOMAIN)
-        self._abort_if_unique_id_configured()
         return self.async_create_entry(title="Sextant", data={})
 
     @staticmethod

@@ -1,5 +1,3 @@
-import aiofiles
-import aiofiles.os
 import collections
 import contextlib
 import copy
@@ -10600,7 +10598,7 @@ async def async_setup(hass, config):
         thing_icons_dir = os.path.join(config_path, "www", "sextant_icons")
 
         try:
-            await aiofiles.os.makedirs(target_dir, exist_ok=True)
+            await asyncio.to_thread(os.makedirs, target_dir, exist_ok=True)
             _LOGGER.info(f"Folder {target_dir} has been created or already existed")
         except Exception as e:
             _LOGGER.error(f"Could not create the folder {target_dir}: {e}")
@@ -10609,7 +10607,7 @@ async def async_setup(hass, config):
         await migrate_maps_out_of_www(hass)
 
         try:
-            await aiofiles.os.makedirs(thing_icons_dir, exist_ok=True)
+            await asyncio.to_thread(os.makedirs, thing_icons_dir, exist_ok=True)
             _LOGGER.info(f"Folder {thing_icons_dir} has been created or already existed")
         except Exception as e:
             _LOGGER.error(f"Could not create the folder {thing_icons_dir}: {e}")
@@ -11290,8 +11288,7 @@ class SextantSaveAPIText(HomeAssistantView):
             if await hass.async_add_executor_job(_map_taken, maps_path, map_target.name):
                 return web.Response(status=409, text=f"A map named {map_target.name} is already there: pick another floor name")
             try:
-                async with aiofiles.open(map_target, "wb") as f:
-                    await f.write(map_bytes)
+                await hass.async_add_executor_job(map_target.write_bytes, map_bytes)
             except Exception as e:
                 _LOGGER.error(f"Failed to save maps: {e}")
                 return web.Response(status=500, text="Failed to save maps")
@@ -11378,10 +11375,9 @@ class SextantUploadThingIconAPI(HomeAssistantView):
 
         icons_path = hass.config.path("www/sextant_icons")
         try:
-            await aiofiles.os.makedirs(icons_path, exist_ok=True)
+            await asyncio.to_thread(os.makedirs, icons_path, exist_ok=True)
             target_path = Path(icons_path) / safe_name
-            async with aiofiles.open(target_path, "wb") as f:
-                await f.write(icon_bytes)
+            await hass.async_add_executor_job(target_path.write_bytes, icon_bytes)
         except Exception as e:
             _LOGGER.error(f"Failed to upload thing icon: {e}")
             return web.Response(status=500, text="Failed to upload icon")

@@ -2,6 +2,7 @@
   "domain": "sextant_people",
   "name": "Sextant: People",
   "after_dependencies": ["sextant"],
+  "categories": ["presence_location"],
   "codeowners": ["@davidcoulson"],
   "config_flow": true,
   "dependencies": ["frontend", "http"],
