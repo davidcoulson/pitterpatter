@@ -3580,8 +3580,8 @@ def _scanner_linking(hass, coordinates_json):
     return {"placed": rows, "unplaced": unplaced}
 
 
-def _beacon_links(hass):
-    """Debug view: for every tracked device (beacon), the receivers currently
+def _beacon_links(hass, only=None):
+    """Debug view: for every tracked device (beacon), or ``only`` one, the receivers currently
     detecting it, sorted closest -> farthest. The inverse of _scanner_linking
     (grouped by the tracked device instead of by the scanner). Distances are
     normalized to metres only for sorting — Bermuda reports per-entity feet or
@@ -3596,6 +3596,8 @@ def _beacon_links(hass):
         # or, with create_scanner_entities=False, never created. The API
         # reports distance in metres always, so no unit conversion is needed.
         for (device_slug, scanner_slug), reading in readings.items():
+            if only is not None and device_slug != only:
+                continue
             beacons.setdefault(device_slug, [])
             distance = reading.get("distance")
             if distance is None:
@@ -3614,6 +3616,8 @@ def _beacon_links(hass):
                 continue
             device_part, slug = eid.split("_distance_to_", 1)
             device = device_part[len("sensor."):] if device_part.startswith("sensor.") else device_part
+            if only is not None and device != only:
+                continue
             beacons.setdefault(device, [])
             if st.state in _NO_DISTANCE_STATES:
                 continue
@@ -9502,7 +9506,8 @@ SIGNAL_BPS_UPDATE = "pitterpatter_positions_updated"
 # The row fields a map-only subscriber (pitterpatter-map-card with circles off)
 # reads; ``pitterpatter/subscribe`` with ``detail: false`` sends only these.
 SLIM_ROW_KEYS = ("ent", "cords", "zone", "sub_zone", "floor", "conf", "updated", "outside", "presence", "kind", "class", "heading",
-                 "since", "spot_since")   # the time in the room or spot on each dot's label (the card and list)
+                 "since", "spot_since",   # the time in the room or spot on each dot's label (the card and list)
+                 "floor_cands")   # only there when asked for (_wire_row)
 
 
 def _round_floats(value, places=2):
@@ -9514,12 +9519,15 @@ def _round_floats(value, places=2):
     return value
 
 
-def _wire_row(row):
+def _wire_row(row, floor_cands=False):
     """A copy of a stored position row for the websocket: ``cords`` and
-    ``radii`` rounded to 2 decimals. The stored row is left alone."""
+    ``radii`` rounded to 2 decimals, and ``floor_cands`` left out unless asked
+    for. The stored row is left alone."""
     if not isinstance(row, dict):
         return row
     out = dict(row)
+    if not floor_cands:
+        out.pop("floor_cands", None)
     for key in ("cords", "radii"):
         if key in out:
             out[key] = _round_floats(out[key])
@@ -9552,6 +9560,9 @@ def _push_payload(hass):
     # False: slim position rows (SLIM_ROW_KEYS), for a map that draws no
     # circles or fingerprint marks.
     vol.Optional("detail", default=True): bool,
+    # True: rows keep floor_cands, each contending floor's fix and score.
+    # About half of a push, and no page reads it (tools/floor_capture.py does).
+    vol.Optional("floor_cands", default=False): bool,
 })
 @websocket_api.async_response
 async def _ws_subscribe(hass, connection, msg):
@@ -9568,8 +9579,11 @@ async def _ws_subscribe(hass, connection, msg):
     def _forward(payload):
         # A radar-only event ({"radar": True, "radar_targets"}) carries no
         # rows: the client lays it over the last full payload.
-        if not detail and not payload.get("radar"):
-            payload = _slim_payload(payload)
+        if not payload.get("radar"):
+            if msg.get("floor_cands"):   # sent within the cycle that stored these rows
+                payload = {**payload, "positions": [_wire_row(r, True) for r in hass.data[DOMAIN].get("apitricords") or []]}
+            if not detail:
+                payload = _slim_payload(payload)
         connection.send_message(websocket_api.event_message(msg["id"], payload))
 
     connection.subscriptions[msg["id"]] = async_dispatcher_connect(hass, SIGNAL_BPS_UPDATE, _forward)

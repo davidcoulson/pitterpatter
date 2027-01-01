@@ -48,6 +48,7 @@ class PitterPatterDevices extends LitElement {
     hass: { attribute: false },
     data: { attribute: false },
     positions: { attribute: false },
+    heard: { attribute: false },   // when and where the stream last had each thing: newer than data.last_seen
     section: { type: String },
     openThing: { attribute: false },
     openAdd: { attribute: false },   // the map's "+": open the guided add at once
@@ -1197,10 +1198,13 @@ class PitterPatterDevices extends LitElement {
     const layout = this.data?.layout || {}, slug = d.slug, name = thingName(this.data, slug);
     const cls = layout.thing_classes?.[slug], icon = layout.thing_icons?.[slug], color = thingColor(slug, layout.thing_colors?.[slug]);
     const p = (this.positions?.positions || []).find((x) => x.ent === slug);
+    const last = this.heard?.[slug] || this.data?.last_seen?.[slug];   // what Live goes by; Bermuda forgets a thing long gone
+    const room = last?.zone && last.zone !== "unknown" ? `in ${last.zone}` : null;
     const where = p ? `${p.zone}${p.sub_zone && p.sub_zone !== "unknown" ? ` · ${p.sub_zone}` : ""} · ${p.floor}`
-      : d.last_seen_age != null ? `no position, seen ${fmtAge(d.last_seen_age)} ago` : "not heard yet";
+      : d.last_seen_age != null ? `no position${room ? `, last ${room}` : ""}, seen ${fmtAge(d.last_seen_age)} ago`
+      : last?.updated > 0 ? `away · last ${room ? `${room},` : "heard"} ${fmtAge(Date.now() / 1000 - last.updated)} ago` : "not heard yet";
     const estimator = this.expert && layout.thing_estimators?.[slug];
-    return html`<button class="hrow thing" aria-label=${`Edit ${name}`} title="Edit ${name}" @click=${() => this._openWizard(slug, address)}>
+    return html`<button class="hrow thing" title="Edit ${name}" @click=${() => this._openWizard(slug, address)}>
       ${icon ? html`<img class="icon round" src=${icon} alt="" style="box-shadow: 0 0 0 2px ${color}">` : html`<ha-icon class="icon" icon=${classIcon(cls) || "mdi:tag-outline"} style="color: ${color}"></ha-icon>`}
       <span class="grow"><b class="name">${name}</b><br>
         <span class="muted small">${where}${estimator ? ` · ${estimator} only` : ""}</span></span>

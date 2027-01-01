@@ -321,6 +321,8 @@ file in `config/pitterpatter_maps/`) overrides the floor's plan.
   `sub_zone`, `floor`, `conf`, `updated`, `outside`, `presence`, `kind`,
   `class`, `heading`), enough to draw a map without the solver circles:
   a few kilobytes a cycle instead of tens.
+  Each contending floor's fix and score (`floor_cands`) is left out unless you
+  add `floor_cands: true`; it about doubles the size.
 - Websocket commands, all request/response: `layout/get`, `layout/save`,
   `receivers`, `scanner_linking`, `beacon_links`, `adjust_zones`,
   `history/index`,

@@ -318,6 +318,13 @@ export function longStays(stays, min = SHORT_VISIT_SECS) {
   return out;
 }
 
+/** Since when a thing has been in ``room`` (on ``floor``, when given), as {since, over} (over: longer than is kept), or null when the newest stay is
+ *  not there. Its spots count as the room, and short stays elsewhere are left out as in the list. */
+export function roomSince(stays, room, floor = null) {
+  const last = longStays(longStays(stays.map((s) => ({ ...s, spot: null })), 0)).pop();
+  return last && !last.unheard && last.room === room && (floor == null || last.floor === floor) ? { since: last.start, over: !!last.partial } : null;
+}
+
 /** [[start, end]] spans joined where they overlap or are under ``gap`` seconds apart, oldest first. */
 export function mergeSpans(spans, gap = HANDOVER_SECS) {
   const out = [];

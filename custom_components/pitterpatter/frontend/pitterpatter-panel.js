@@ -28,7 +28,7 @@ import { markShapes, MARK_VIEWBOX } from "./pitterpatter-icons.js";
 import { shownConf } from "./pitterpatter-where.js";
 import { beings, face, locationOf, petBattery, PET_CLASSES } from "./pitterpatter-groups.js";
 import { batteryLevel, BATTERY_LOW, BATTERY_CRITICAL } from "./pitterpatter-live-battery.js";
-import { spotInRoom, askStrimmer, firstName, longStays, SHORT_VISIT_SECS } from "./pitterpatter-occupancy-data.js";
+import { spotInRoom, askStrimmer, firstName, longStays, roomSince, SHORT_VISIT_SECS } from "./pitterpatter-occupancy-data.js";
 import { panelTabs, allowed, shown, tabTag, said, slot, guarded, answered, drawn } from "./pitterpatter-addons.js";
 import { otherModels, fittedBy } from "./pitterpatter-feedback.js";
 import "./pitterpatter-addon-box.js";
@@ -83,7 +83,7 @@ const EXTRAS = [
   ["pitterpatter_calibration", "pitterpatter-calibration", "Calibration", "Measures and corrects how far each proxy reads long or short"],
   ["pitterpatter_lab", "pitterpatter-lab", "Lab", "Accuracy figures, trying a setting, and where one more proxy would help"],
 ];
-const FLOOR_MODES = new Set(["live", "edit", "proxies"]);
+const FLOOR_MODES = new Set(["live", "edit"]);
 // Pages with no form to lose: they reload themselves into a new version (Edit too, with no draft).
 const AUTO_RELOAD_MODES = new Set(["live", "status", "settings", "tools", "extras"]);
 const EDIT_RELOAD_MS = 15000;   // how long after the tab comes back Edit may still reload itself
@@ -783,7 +783,7 @@ class PitterPatterPanel extends LitElement {
                                   @layout-changed=${() => this._onLayoutChanged()} @floor-changed=${(e) => { this._floor = e.detail; }}></pitterpatter-edit>`;
       case "things":
       case "bermuda":
-        return html`<pitterpatter-devices .expert=${this._isAdmin()} .hass=${this.hass} .data=${this._data} .positions=${this._positions} .section=${this._mode}
+        return html`<pitterpatter-devices .expert=${this._isAdmin()} .hass=${this.hass} .data=${this._data} .heard=${this._heard} .positions=${this._positions} .section=${this._mode}
                                      .openThing=${this._openThing} .openAdd=${this._openAdd}
                                      @layout-changed=${() => this._onLayoutChanged()}
                                      @thing-opened=${() => { this._openThing = null; }}
@@ -1036,7 +1036,7 @@ class PitterPatterLive extends LitElement {
     });
     this._map.isAdmin = this._isAdmin();
     this._map.expert = this._isAdmin();
-    this._linksTimer = setInterval(() => { if (this._selected) this._loadLinks(); }, 10000);
+    this._linksTimer = setInterval(() => this._refreshLinks(), 10000);
     this._pushFloor();
     this._pushThings();
   }
@@ -1104,7 +1104,7 @@ class PitterPatterLive extends LitElement {
     // The card opens at the top of the list's column.
     if (ent) this.updateComplete.then(() => this.renderRoot.querySelector(".side")?.scrollTo({ top: 0 }));
     this._map?.setOptions({ focus: ent });
-    if (ent) { this._loadLinks(); this._loadModels(ent); this._loadMarks(ent); this._loadTimeline(ent); if (this._heatHours) this._loadHeat(ent, this._heatHours); } else { this._links = null; this._marks = []; this._map?.setMarks([]); this._timeline = null; }
+    if (ent) { this._refreshLinks(); this._loadModels(ent); this._loadMarks(ent); this._loadTimeline(ent); if (this._heatHours) this._loadHeat(ent, this._heatHours); } else { this._links = null; this._marks = []; this._map?.setMarks([]); this._timeline = null; }
   }
 
   /** Seconds unheard before a thing is shown as a ghost (tuning stale_after_secs). */
@@ -1537,9 +1537,20 @@ class PitterPatterLive extends LitElement {
     if (r) { this._blend = null; this.dispatchEvent(new CustomEvent("layout-changed")); }
   }
 
+  /** The proxies that hear the picked thing are under Details: asked for only while that is open. */
+  _refreshLinks() { if (this._selected && this._detailsOpen) this._loadLinks(); }
+
+  /** Also fires when the card is drawn with Details already open, where _select has asked. */
+  _detailsToggled(open) {
+    const was = this._detailsOpen;
+    this._detailsOpen = open;
+    if (!was) this._refreshLinks();
+  }
+
   async _loadLinks() {
-    const r = await callWS(this, this.hass, { type: "pitterpatter/beacon_links" });
-    if (r) this._links = r.beacons || [];
+    const ent = this._selected;
+    const r = await callWS(this, this.hass, { type: "pitterpatter/beacon_links", device: ent });
+    if (r && ent === this._selected) this._links = { ent, receivers: (r.beacons || []).find((b) => b.device === ent)?.receivers || [] };
   }
 
   /** HA replaces `hass` on every state change, many times a second, and Live
@@ -1863,8 +1874,11 @@ class PitterPatterLive extends LitElement {
   }
 
   /** How long a thing has been where it is, from its own location sensor
-   * (which changes when its room or spot does), as (short, exact) or null. */
+   * (which changes when its room or spot does), as (short, exact) or null.
+   * In the room, the picked one's timeline is asked first: its card says the same. */
   _hereFor(p) {
+    const stay = p.sub_zone && p.sub_zone !== "unknown" ? null : roomSince(this._stays(p) || [], p.zone, p.floor);
+    if (stay) return [longAge(Math.max(0, Date.now() / 1000 - stay.since)), this._since(stay.since)];
     // PitterPatter's own answer first: it survives a restart, where the sensor's
     // last_changed is the restart itself. The spot when it is in one.
     const own = p.sub_zone && p.sub_zone !== "unknown" ? (p.spot_since ?? p.since) : p.since;
@@ -1979,6 +1993,14 @@ class PitterPatterLive extends LitElement {
       .map((b) => ({ ...b, name: name(b) })).sort((a, b) => a.name.localeCompare(b.name));
   }
 
+  /** Those of _beings that Find's text names, or that are in the room it names; else which of their things do, each as a row of its own. */
+  _found(everyone, find) {
+    const has = (...words) => words.join(" ").toLowerCase().includes(find);
+    return everyone.flatMap((b) => has(b.name, b.lead.zone || "") ? [b]
+      : b.list.filter((p) => has(this._label(p.ent), p.ent, p.zone || ""))
+        .map((p) => (!b.person ? b : { person: null, list: [p], lead: p, name: `${this._label(p.ent)} · ${b.name}` })));
+  }
+
   /** "People", "Pets" or "Other" (a robot, a bag, a loose tag), for one of _beings. */
   _kind(b) {
     const layout = this.data?.layout;
@@ -2031,9 +2053,10 @@ class PitterPatterLive extends LitElement {
               ${(() => {
                 const here = st.away || st.ghost ? null : this._hereFor(p);
                 const spot = p.sub_zone && p.sub_zone !== "unknown" ? p.sub_zone : null;
+                const atSpot = spot && here && typeof p.spot_since === "number";   // else the time is the room's
                 const parts = [
                   st.away && this._since(p.updated) ? `since ${this._since(p.updated)}` : st.ghost && st.age ? `seen ${shortAge(st.age)} ago` : null,
-                  p.floor, spot, here ? `for ${here[0]}` : null,
+                  p.floor, atSpot ? `${spot} for ${here[0]}` : spot, here && !atSpot ? `for ${here[0]}` : null,
                 ].filter(Boolean);
                 return html`<span class="muted small floorline" title=${here ? `Here since ${here[1]}` : ""}>${parts.join(" · ")}</span>`;
               })()}
@@ -2228,7 +2251,7 @@ class PitterPatterLive extends LitElement {
     this._badgeRegs = this._slot("liveBadges");   // once for all the rows
     const rows = this._allRows(), everyone = this._beings(rows);
     const find = everyone.length > 8 ? (this._find || "").trim().toLowerCase() : "";   // no box, no filter
-    const shown = find ? everyone.filter((b) => `${b.name} ${b.list.map((p) => `${this._label(p.ent)} ${p.ent} ${p.zone || ""}`).join(" ")}`.toLowerCase().includes(find)) : everyone;
+    const shown = find ? this._found(everyone, find) : everyone;
     // Owners none of whose things may locate them still get a row, with their own state.
     const owners = [...new Set(everyone.map((b) => b.of).filter(Boolean))];
     const nobody = owners.map((person) => ({ person, list: everyone.filter((b) => b.of === person).map((b) => b.lead) }))
@@ -2447,17 +2470,10 @@ class PitterPatterLive extends LitElement {
     const name = this._label(sel.ent), pn = this._pn(sel.ent), st = this._state(sel);
     const spot = sel.sub_zone && sel.sub_zone !== "unknown" ? sel.sub_zone : null;
     const room = sel.zone && sel.zone !== "unknown" ? sel.zone : null;
-    let since = null, over = false;
     const stays = st.away ? null : this._stays(sel);
-    if (stays) {
-      let i = stays.length - 1;
-      // The recorder can trail the published room by a few seconds; until it catches up it is "just arrived".
-      if (stays[i] && !stays[i].unheard && stays[i].room === sel.zone) {
-        const floor = stays[i].floor;
-        for (; i >= 0 && !stays[i].unheard && stays[i].room === sel.zone && stays[i].floor === floor; i--) { since = stays[i].start; over = !!stays[i].partial; }
-      }
-    }
-    const how = !stays ? "" : since === null ? "just arrived" : `for ${over && Date.now() / 1000 - since >= 60 ? "over " : ""}${longAge(Date.now() / 1000 - since)}`;
+    // The recorder can trail the published room by a few seconds; until it catches up it is "just arrived".
+    const stay = stays && roomSince(stays, sel.zone, sel.floor), ago = stay && Date.now() / 1000 - stay.since;
+    const how = !stays ? "" : !stay ? "just arrived" : `for ${stay.over && ago >= 60 ? "over " : ""}${longAge(ago)}`;
     const heardAt = typeof sel.updated === "number" && sel.updated > 0 ? `last heard ${longAge(Math.max(0, Date.now() / 1000 - sel.updated))} ago` : "not heard since the last restart";
     const where = st.away ? [heardAt, spot || room, sel.floor] : [spot, sel.floor];
     const low = this._battery(sel.ent);
@@ -2493,7 +2509,7 @@ class PitterPatterLive extends LitElement {
     // The other fit stays beside "Fitted by"; raw 3D and the barometer are for troubleshooting.
     const others = models ? otherModels(models.said, models.model) : [], spare = (m) => m.model === "raw" || m.model === "barometer";
     const modelRow = (m) => html`<dt>${m.label}</dt><dd class=${m.differs ? "warn" : ""} title=${m.differs ? "Not where PitterPatter shows it" : ""}>${m.text}${models.at?.[m.model] && models.at[m.model].floor !== this.floor ? html`<br><span class="muted small">its mark is on that floor's map</span>` : nothing}</dd>`;
-    return html`<details class="telemetry more" ?open=${this._detailsOpen} @toggle=${(e) => { this._detailsOpen = e.target.open; }}>
+    return html`<details class="telemetry more" ?open=${this._detailsOpen} @toggle=${(e) => this._detailsToggled(e.target.open)}>
       <summary>Details <span class="muted small">${own ? "heard, battery" : "how it was found, battery"}</span></summary>
       <dl>
         <dt>Last heard</dt><dd>${typeof sel.updated === "number" && sel.updated > 0 ? `${fmtAge(Date.now() / 1000 - sel.updated)} ago` : html`<span class="muted">not since the last restart</span>`}</dd>
@@ -2632,13 +2648,13 @@ class PitterPatterLive extends LitElement {
   }
 
   _renderLinks(ent) {
-    const row = (this._links || []).find((b) => b.device === ent);
-    if (!row) return html`<div class="muted small">Loading proxies…</div>`;
+    if (this._links?.ent !== ent) return html`<div class="muted small">Loading proxies…</div>`;
+    const everything = this._links.receivers;
+    if (!everything.length) return html`<div class="muted small">No proxy hears it now.</div>`;
     // Only proxies placed on a floor plan take part in positioning; the rest (a kiosk, a test board) are noise here.
     const placedSlugs = new Set((this.data?.layout?.floor || []).flatMap((f) => (f.receivers || []).map((r) => r.entity_id)));
     const placedAddr = new Set((this.data?.layout?.floor || []).flatMap((f) => (f.receivers || []).map((r) => String(r.address || "").toLowerCase())));
     const addrOf = (slug) => Object.entries(this.data?.scanners || {}).find(([, s]) => s.slug === slug)?.[0];
-    const everything = row.receivers || [];
     const recs = everything.filter((r) => placedSlugs.has(r.scanner) || placedAddr.has(String(addrOf(r.scanner) || "").toLowerCase()));
     const dropped = everything.length - recs.length;
     return html`<details class="links">

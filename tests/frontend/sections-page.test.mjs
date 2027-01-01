@@ -21,7 +21,7 @@ const Page = runInNewContext(frontend("pitterpatter-devices.js").replace(/^impor
   LitElement: class { connectedCallback() {} disconnectedCallback() {} }, customElements: { get: () => true, define() {} },
   window: { addEventListener() {}, removeEventListener() {} }, setInterval: () => 0, clearInterval() {}, setTimeout, clearTimeout,
   CustomEvent: class { constructor(type) { this.type = type; } },
-  pickedStyle: "", sharedStyles: "", widgetStyles: "", thingColor: () => "", thingName: (data, slug) => slug, classIcon: () => null, pronounKey: () => "it", lenUnit: () => "m",
+  pickedStyle: "", sharedStyles: "", widgetStyles: "", thingColor: () => "", thingName: (data, slug) => slug, fmtAge: (s) => `${Math.round(s)}s`, classIcon: () => null, pronounKey: () => "it", lenUnit: () => "m",
   toDisplayLen: (v) => v ?? "", fromDisplayLen: Number, THING_CLASSES: [["", "No class"], ["person", "Person"], ["cat", "Cat"], ["tag", "Tag"]], PET_CLASSES: ["cat", "dog", "paw"],
 });
 
@@ -230,4 +230,17 @@ test("Stop tracking is offered only for a thing Bermuda tracks, and takes the de
   page._trackedAddress(open);
   page._tracked = { CC: { slug: "tag" } };
   assert.equal(page._trackedAddress(open), "BB", "the list changed under the dialog: still the one it was opened for");
+});
+
+test("Household says where a thing was last, as Live does, before it says never heard", () => {
+  const page = Object.assign(new Page(), { hass: { user: { is_admin: true }, states: {} }, positions: { positions: [] },
+    data: { layout: {}, last_seen: { tag: { updated: Date.now() / 1000 - 90, zone: "Hall" }, old: { updated: Date.now() / 1000 - 90, zone: null } } } });
+  const row = (slug, more = {}) => said(page._renderThing("AA", { slug, ...more }));
+  assert.match(row("tag"), /away · last in Hall, 90s ago/);
+  assert.match(row("old"), /away · last heard 90s ago/);
+  assert.match(row("new"), /not heard yet/);
+  assert.match(row("tag", { last_seen_age: 5 }), /no position, last in Hall, seen 5s ago/);
+  assert.match(row("old", { last_seen_age: 5 }), /no position, seen 5s ago/);
+  page.heard = { tag: { updated: Date.now() / 1000 - 20, zone: "Study" } };
+  assert.match(row("tag"), /away · last in Study, 20s ago/, "what the stream said since the layout was read");
 });

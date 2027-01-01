@@ -706,3 +706,73 @@ test("Details says in plain words whose location a phone shows; tuning is an adm
   assert.match(card(true), /<summary>Troubleshooting .*<dt>Estimator<\/dt>/);
   assert.doesNotMatch(card(false), /Troubleshooting|<dt>Estimator<\/dt>/);
 });
+
+// ---- A thing's card: how long here, which proxies hear it, and Find
+
+const agoS = (secs) => Date.now() / 1000 - secs;
+
+test("the headline, the list row and the timeline agree on how long it has been in the room", () => {
+  const el = live({ selected: "phone", row: { since: agoS(10), zone: "Office" } });
+  const stay = (room, from, to) => ({ room, floor: "Ground", start: agoS(from), end: agoS(to) });
+  el._timeline = { ent: "phone", stays: [stay("Hall", 9000, 2100), stay("Office", 2100, 30), stay("Hall", 30, 10), stay("Office", 10, 0)] };
+  assert.match(flat(el._renderHere(el.positions.positions[0])), /<b>Office<\/b> · for 35 min/);
+  assert.match(rowOf(el), /Ground · for 35 min/);
+  assert.match(flat(el._renderTimeline(el.positions.positions[0])), /now · 35m/);
+});
+
+test("a row's time is the spot's when it says so, else the room's", () => {
+  assert.match(rowOf(live({ row: { since: agoS(7200), sub_zone: "Desk", spot_since: agoS(370) } })), />Ground · Desk for 6 min</);
+  assert.match(rowOf(live({ row: { since: agoS(7200), sub_zone: "Desk" } })), />Ground · Desk · for 2 h</);
+  assert.match(rowOf(live({ row: { since: agoS(7200) } })), />Ground · for 2 h</);
+});
+
+test("the proxies that hear a thing are asked for by name, and only while they are on show", async () => {
+  const el = live({ selected: "phone", expert: false }), asked = [];
+  const answer = { beacons: [{ device: "phone", receivers: [{ scanner: "hall", distance: 2, unit: "m" }] }] };
+  el.hass = hass({ callWS: async (m) => { asked.push(m); return answer; } });
+  el.data.layout = { floor: [{ name: "Ground", receivers: [{ entity_id: "hall" }] }] };
+  el._refreshLinks();
+  assert.deepEqual(asked, [], "Details is shut");
+  el._detailsOpen = true;
+  assert.match(flat(el._renderLinks("phone")), /Loading proxies/);
+  await el._loadLinks();
+  assert.deepEqual(asked, [{ type: "pitterpatter/beacon_links", device: "phone" }]);
+  assert.match(flat(el._renderLinks("phone")), /Heard by 1 placed proxy/);
+  el._refreshLinks();
+  assert.equal(asked.length, 2, "and again while it stays open");
+  assert.match(flat(el._renderLinks("wallet")), /Loading proxies/, "another thing's answer is not this one's");
+  el._detailsToggled(true);
+  assert.equal(asked.length, 2, "drawn open: picking it has asked already");
+  el._detailsToggled(false);
+  assert.equal(asked.length, 2);
+  el._detailsToggled(true);
+  assert.equal(asked.length, 3, "opened again, the old answer is not left standing");
+});
+
+test("a thing nothing hears says so once the answer is in, and is asked about again", async () => {
+  const el = live({ selected: "phone", row: { away: true } }), asked = [];
+  el.hass = hass({ callWS: async (m) => { asked.push(m); return { beacons: [] }; } });
+  el._detailsOpen = true;
+  await el._loadLinks();
+  const said = flat(el._renderLinks("phone"));
+  assert.match(said, /No proxy hears it now/);
+  assert.doesNotMatch(said, /Loading/);
+  el._refreshLinks();
+  assert.equal(asked.length, 2);
+});
+
+test("Find lists the thing that matched, not its owner", () => {
+  const el = live({ states: { "person.robin": { state: "home", attributes: { friendly_name: "Robin" } } },
+    layout: { thing_owners: { phone: "person.robin", wallet: "person.robin" }, thing_classes: { phone: "phone" } } });
+  const row = (ent, zone) => ({ ent, zone, floor: "Ground", updated: Date.now() / 1000 });
+  el.data.names = { phone: "Phone", wallet: "Wallet" };
+  el.positions = { positions: [row("phone", "Office"), row("wallet", "Study"), ...[..."abcdefgh"].map((c) => row(`tag_${c}`, "Hall"))] };
+  const found = (q) => { el._find = q; return [...flat(el.render()).matchAll(/<span class="name">(.*?)<\/span><span class="where">(?:<ha-icon[^>]*><\/ha-icon>)?(.*?)<\/span>/g)].map((m) => `${m[1]} @ ${m[2]}`); };
+  assert.deepEqual(found("wallet"), ["Wallet · Robin @ Study"]);
+  assert.deepEqual(found("robin"), ["Robin @ Office"]);
+  assert.deepEqual(found("study"), ["Wallet · Robin @ Study"]);
+  assert.deepEqual(found("office"), ["Robin @ Office"]);
+  assert.equal(found("hall").length, 8);
+  assert.deepEqual(found("phone"), ["Phone · Robin @ Office"], "the thing they are read from too");
+  assert.deepEqual(found("tag_a"), ["Tag A @ Hall"], "a thing nobody owns is its own row");
+});
