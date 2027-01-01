@@ -13,7 +13,8 @@ when there is a floor plan. See [Edit](edit.md) and
 The floor plan with every tracked thing drawn as an avatar in its own colour, the
 same colour as its row in the list. Click a thing (row or avatar) to
 focus it: the map zooms to its room, the other things fade and lose their names,
-it is drawn on top with a halo, the panel switches to its
+it is drawn on top inside a confidence ring (the where card's green, amber and
+red bands, filled over the same range), the panel switches to its
 floor, and the side panel shows its room, spot, floor, how long it has been
 there, its battery and its timeline. A thing with no fix shows *seen 40s
 ago* rather than a blank. **Edit** (administrators) opens the

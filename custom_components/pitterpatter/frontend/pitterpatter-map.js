@@ -13,6 +13,7 @@
  */
 
 import { slot, answered, guarded } from "./pitterpatter-addons.js";
+import { confLevel, ringFill } from "./pitterpatter-where.js";
 
 export const PX_PER_M_FALLBACK = 40; // an unscaled floor: 2000 px frame at ~50 m
 
@@ -2541,14 +2542,10 @@ export class PitterPatterMap {
         continue;
       }
       const r = (focused ? radius * 1.6 : faint ? radius * 0.6 : radius) / k;
-      if (focused) {
-        // A halo that does not scale with zoom, so the focused thing is findable at any zoom level.
-        ctx.beginPath(); ctx.arc(t.cords[0], t.cords[1], r * 2.6, 0, Math.PI * 2);
-        ctx.strokeStyle = paint(0.9, true); ctx.lineWidth = 3 / k; ctx.setLineDash([8 / k, 5 / k]); ctx.stroke(); ctx.setLineDash([]);
-      }
-      // Confidence ring: the published conf in (0,1] as the ring's alpha.
-      // A ghost has no current confidence to show.
-      if (!ghost && !faint && !seats?.has(t.ent)) {
+      // The picked thing wears a dial of how sure this is; a ghost has no current confidence, so an empty one.
+      if (focused) this._drawDial(ctx, t.cords, r, ghost ? null : t.sure !== undefined ? t.sure : t.conf);
+      // The others: the published conf in (0,1] as a disc's alpha.
+      else if (!ghost && !faint && !seats?.has(t.ent)) {
         ctx.beginPath(); ctx.arc(t.cords[0], t.cords[1], r * 1.9, 0, Math.PI * 2);
         ctx.fillStyle = paint(0.08 + 0.22 * (t.conf ?? 0.5)); ctx.fill();
       }
@@ -2557,7 +2554,8 @@ export class PitterPatterMap {
       if (look && !ghost && !faint) { ctx.save(); ctx.shadowColor = color; ctx.shadowBlur = look.halo * (window.devicePixelRatio || 1); ctx.fill(); ctx.restore(); }
       else ctx.fill();
       if (ghost) ctx.setLineDash([4 / k, 3 / k]);
-      ctx.lineWidth = (selected || look ? 3 : 2) / k; ctx.strokeStyle = selected ? "#ffd166" : look && !ghost ? color : "#ffffff"; ctx.stroke();
+      // The focused one's edge is white: yellow, or a colour of its own, would read as a band beside the dial.
+      ctx.lineWidth = (selected || look ? 3 : 2) / k; ctx.strokeStyle = focused ? "#ffffff" : selected ? "#ffd166" : look && !ghost ? color : "#ffffff"; ctx.stroke();
       ctx.setLineDash([]);
       const glyph = t.mdi ? mdiPath(t.mdi, () => this.invalidate()) : null;
       const pictured = isPictured(t);
@@ -2579,7 +2577,7 @@ export class PitterPatterMap {
       // With one thing picked out, the others keep their faded dots and lose their names.
       // A calm map lets a picture say who it is, until zoomed right in.
       if (focused || (!focus && (this.options.labels || ghost) && !(this.options.calm && pictured && !close) && seats?.get(t.ent)?.[2] !== false)) {
-        this._label(ctx, label, t.cords[0], t.cords[1] + r + 9 / k, focused ? 13 : 11, 0.9, null,
+        this._label(ctx, label, t.cords[0], t.cords[1] + r + (focused ? 22 : 9) / k, focused ? 13 : 11, 0.9, null,
                     focused ? LABEL_PRIO.focus : LABEL_PRIO.thing);
       }
       // Where the dot ended up, so a proxy hidden underneath it can come back
@@ -2588,6 +2586,25 @@ export class PitterPatterMap {
       ctx.restore();
     }
     for (const c of clusters) this._drawCluster(ctx, c, focus);
+  }
+
+  /** The cards' confidence ring round a thing on the map: their green, amber and red bands, filled over the same
+   * range, glowing. An empty grey ring without a confidence. */
+  _drawDial(ctx, [x, y], r, conf) {
+    const k = this.view.k, ring = r + 8 / k, level = confLevel(conf);
+    const [, name, fallback] = /var\((--[\w-]+),\s*(#\w+)\)/.exec(level?.color || "var(--disabled-color, #8a94a1)");
+    const colour = getComputedStyle(this.canvas).getPropertyValue(name).trim() || fallback;
+    const arc = (sweep) => { ctx.beginPath(); ctx.arc(x, y, ring, -Math.PI / 2, -Math.PI / 2 + sweep); ctx.stroke(); };
+    ctx.save();
+    ctx.strokeStyle = colour; ctx.lineWidth = 5 / k; ctx.lineCap = "round";
+    ctx.globalAlpha *= 0.25; arc(Math.PI * 2);
+    ctx.restore();
+    const fill = level ? ringFill(conf) / 100 : 0;
+    if (!fill) return;
+    ctx.save();
+    ctx.strokeStyle = colour; ctx.lineWidth = 5 / k; ctx.lineCap = "round";
+    ctx.shadowColor = colour; ctx.shadowBlur = 12 * (window.devicePixelRatio || 1); arc(Math.PI * 2 * fill);
+    ctx.restore();
   }
 
   /** One marker for several things in one place: a dot in the first member's
