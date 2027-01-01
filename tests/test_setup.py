@@ -277,23 +277,20 @@ def test_a_failed_setup_leaves_nothing_behind_and_the_next_try_starts(tmp_path, 
     run(pitterpatter.async_unload_entry(hass, entry))
 
 
-@pytest.mark.parametrize("case", ["as imported", "a newer download", "a requirement waits for a restart"])
-def test_setup_notes_the_files_it_runs_from(tmp_path, monkeypatch, case):
-    """reload_code compares them: not noted, it does the whole reload."""
+def test_the_running_version_is_told_without_a_sidebar_panel_too(tmp_path, monkeypatch):
     entry = _Entry()
+    entry.options = {pitterpatter.OPTION_SHOW_SIDEBAR_PANEL: False}
     hass = _full_hass(tmp_path, entry)
-    monkeypatch.setattr(ws, "RUNNING_CODE", None)
-    monkeypatch.setattr(ws, "RUNNING_FILES", None)
-    if case == "a newer download":
-        monkeypatch.setattr(pitterpatter, "_CODE_VERSION", "older")
-    elif case == "a requirement waits for a restart":
-        hass.data["pitterpatter_started_requirements"] = "older"
+    monkeypatch.setattr(ws, "RUNNING_VERSION", None)
     hass.data["pitterpatter"] = {}
     run(st.save_layout(hass, {"floor": [], "tuning": {}}))
     assert run(pitterpatter.async_setup_entry(hass, entry)) is True
-    files = ws.files_signature(Path(pitterpatter.__file__).parent)
-    assert files and ws.RUNNING_FILES == (files if case == "as imported" else None)
+    assert ws.RUNNING_VERSION == pitterpatter._CODE_VERSION
     run(pitterpatter.async_unload_entry(hass, entry))
+
+
+def test_the_files_are_fingerprinted_at_import():
+    assert pitterpatter._CODE_FILES and pitterpatter._CODE_FILES == pitterpatter._files_signature(Path(pitterpatter.__file__).parent)
 
 
 def test_one_failing_step_does_not_stop_the_rest_of_the_clean_up(tmp_path, caplog):

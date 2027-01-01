@@ -123,9 +123,6 @@ RUNNING_VERSION = None
 # only when this differs from the files on disk does Home Assistant have to
 # restart, and the panel says so.
 RUNNING_CODE = None
-# files_signature() of the same moment: while the files on disk still give it, pitterpatter.reload_code has only
-# a new frontend to serve. None = unknown, so it does the whole reload.
-RUNNING_FILES = None
 
 
 _signature_cache = [None, None]  # [(name, mtime_ns, size) per file, digest]
@@ -154,26 +151,6 @@ def code_signature() -> str | None:
         reqs = hashlib.sha256(json.dumps(sorted(json.loads(manifest.read_text()).get("requirements") or [])).encode())
         _signature_cache[:] = [key, f"{digest.hexdigest()}|{reqs.hexdigest()}"]
         return _signature_cache[1]
-    except (OSError, ValueError):
-        return None
-
-
-def files_signature(folder) -> str | None:
-    """sha256 over every file of the package but its frontend, and but the version in the manifest, which each
-    release changes: what the running integration may have loaded (blocking: call in the executor)."""
-    import hashlib  # noqa: PLC0415
-
-    try:
-        digest = hashlib.sha256()
-        for path in sorted(folder.rglob("*")):
-            name = path.relative_to(folder)
-            if name.parts[0] == "frontend" or "__pycache__" in name.parts or not path.is_file():
-                continue
-            body = path.read_bytes()
-            if str(name) == "manifest.json":
-                body = json.dumps({**json.loads(body), "version": None}, sort_keys=True).encode()
-            digest.update(f"{name}|{len(body)}|".encode() + body)
-        return digest.hexdigest()
     except (OSError, ValueError):
         return None
 

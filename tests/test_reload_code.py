@@ -1277,6 +1277,7 @@ def _frontend_house(tmp_path, monkeypatch):
 
     def release(version, requirements=()):
         write("manifest.json", json.dumps({"version": version, "requirements": list(requirements)}))
+        write("frontend/pitterpatter-version.js", f"// {version}")
         write("frontend/pitterpatter-where-card.js", f"// {version}")
         repairs["marketplace", f"restart_required_1_tags/{version}"] = types.SimpleNamespace(issue_domain="reloadme")
 
@@ -1292,11 +1293,18 @@ def _frontend_house(tmp_path, monkeypatch):
             return real(entry_id)
         monkeypatch.setattr(hass.config_entries, name, watch)
 
+    async def rescan(_hass):
+        found = {"reloadme": types.SimpleNamespace(version=json.loads((pkg / "manifest.json").read_text())["version"])}
+        for land in house.after_rescan:
+            land()
+        return found
+
     async def register_panel(_hass, frontend_url_path, module_url, **_kw):
         assert frontend_url_path not in panels["frontend_panels"]   # Home Assistant refuses a second one
         panels["frontend_panels"][frontend_url_path] = module_url
 
     entry.options = {}
+    monkeypatch.setattr(pitterpatter, "async_get_custom_components", rescan)
     monkeypatch.setattr(pitterpatter.panel_custom, "async_register_panel", register_panel)
     monkeypatch.setattr(pitterpatter, "async_remove_panel", lambda _hass, name: panels["frontend_panels"].pop(name))
     monkeypatch.setattr(pitterpatter, "add_extra_js_url", lambda _hass, url: modules.append(url))
@@ -1306,7 +1314,11 @@ def _frontend_house(tmp_path, monkeypatch):
     monkeypatch.setattr(pitterpatter.ir, "async_delete_issue", lambda _hass, domain, issue: repairs.pop((domain, issue)), raising=False)
     monkeypatch.setattr(pitterpatter, "_CODE_VERSION", "1.0")
     monkeypatch.setattr(ws, "RUNNING_VERSION", "1.0")
-    monkeypatch.setattr(ws, "RUNNING_FILES", ws.files_signature(pkg))
+    monkeypatch.setattr(pitterpatter, "_CODE_FILES", pitterpatter._files_signature(pkg))
+    monkeypatch.setattr(ws, "__file__", str(pkg / "ws.py"))
+    monkeypatch.setattr(ws, "RUNNING_CODE", ws.code_signature())
+    hass._store_backing, hass._store_saves, hass._store_delay_saves, hass._store_raise_on_load = {}, [], [], set()
+    hass.config = types.SimpleNamespace(path=lambda *p: str(tmp_path.joinpath(*p)))
     cards = _Resources([{"id": "a", "url": "/pitterpatter/v/1.0/pitterpatter-where-card.js"}])
     hass.data["lovelace"] = types.SimpleNamespace(resources=cards)
     hass.data["reloadme"] = {"api": types.SimpleNamespace(release="1.0")}
@@ -1318,8 +1330,9 @@ def _frontend_house(tmp_path, monkeypatch):
         assert len(urls) == 4
         return {u.split("/")[3] for u in urls} | {ws.RUNNING_VERSION, pitterpatter._CODE_VERSION, hass.data["reloadme"]["api"].release}
 
-    return types.SimpleNamespace(hass=hass, entry=entry, calls=calls, release=release, write=write, served=served, repairs=repairs,
-                                 call=lambda **kw: asyncio.run(pitterpatter.reload_code(hass, "ctx", **kw)))
+    house = types.SimpleNamespace(after_rescan=[], modules=modules, cards=cards, hass=hass, entry=entry, calls=calls, release=release, write=write, served=served, repairs=repairs,
+                                  call=lambda **kw: asyncio.run(pitterpatter.reload_code(hass, "ctx", **kw)))
+    return house
 
 
 def test_a_frontend_only_release_unloads_nothing_and_moves_every_url(tmp_path, monkeypatch):
@@ -1329,7 +1342,7 @@ def test_a_frontend_only_release_unloads_nothing_and_moves_every_url(tmp_path, m
         house.call()
         assert house.calls == [] and house.entry.state is pitterpatter.ConfigEntryState.LOADED
         assert house.served() == {version} and house.repairs == {}
-        assert house.hass.data[pitterpatter.DATA_INTEGRATIONS] == {"reloadme": "new-record"}
+        assert house.hass.data[pitterpatter.DATA_INTEGRATIONS]["reloadme"].version == version
         assert house.hass.events.pop() == ("hot_reload", {
             "domain": "reloadme", "name": "PitterPatter", "ok": True, "version": version, "previous_version": before,
             "error": None, "frontend_only": True}, "ctx")
@@ -1343,16 +1356,107 @@ def test_a_frontend_only_release_unloads_nothing_and_moves_every_url(tmp_path, m
 
 
 def test_no_sidebar_panel_is_made_when_the_options_turn_it_off(tmp_path, monkeypatch):
+    from pitterpatter import ws
+
     house = _frontend_house(tmp_path, monkeypatch)
     house.entry.options = {pitterpatter.OPTION_SHOW_SIDEBAR_PANEL: False}
     house.hass.data["frontend_panels"].clear()
     house.release("1.1")
     house.call()
     assert house.calls == [] and house.hass.data["frontend_panels"] == {}
+    assert ws.RUNNING_VERSION == "1.1"   # what layout/get reports
+
+
+def test_a_download_that_lands_after_the_rescan_waits_for_the_next_call(tmp_path, monkeypatch):
+    house = _frontend_house(tmp_path, monkeypatch)
+    house.release("1.1")
+    house.after_rescan.append(lambda: house.release("1.2"))
+    house.call()
+    assert house.calls == [] and house.served() == {"1.1"}   # as Home Assistant's own record says
+    assert house.hass.data[pitterpatter.DATA_INTEGRATIONS]["reloadme"].version == "1.1"
+    house.after_rescan.clear()
+    house.call()
+    assert house.calls == [] and house.served() == {"1.2"}
+
+
+@pytest.mark.parametrize("broken", ["panel", "card", "repair", "cancelled"])
+def test_a_frontend_only_reload_that_fails_is_taken_back_and_becomes_the_whole_reload(tmp_path, monkeypatch, broken):
+    import asyncio
+
+    house = _frontend_house(tmp_path, monkeypatch)
+    house.release("1.1")
+    seen = []
+
+    async def fail(*_a, **_kw):
+        raise asyncio.CancelledError if broken == "cancelled" else RuntimeError("no luck")
+
+    def fail_now(*_a, **_kw):
+        raise RuntimeError("no luck")
+
+    if broken == "card":
+        monkeypatch.setattr(house.cards, "async_update_item", fail)
+    elif broken == "repair":
+        monkeypatch.setattr(pitterpatter.ir, "async_delete_issue", fail_now, raising=False)
+    else:
+        monkeypatch.setattr(pitterpatter.panel_custom, "async_register_panel", fail)
+    real = house.hass.config_entries.async_unload
+
+    def unload(entry_id):   # the whole reload begins where the old version left off: a rollback has to find that
+        seen.append((pitterpatter._CODE_VERSION, sorted(house.modules)[0], house.hass.data[pitterpatter.DATA_INTEGRATIONS]["reloadme"]))
+        return real(entry_id)
+
+    monkeypatch.setattr(house.hass.config_entries, "async_unload", unload)
+    if broken == "cancelled":
+        with pytest.raises(asyncio.CancelledError):
+            house.call()
+        assert house.calls == [] and pitterpatter._CODE_VERSION == "1.0"   # so the next call tries again
+        return
+    house.call()
+    assert seen == [("1.0", "/pitterpatter/v/1.0/pitterpatter-feedback-card.js", "old-record")]
+    assert house.calls == ["async_unload", "async_setup"]
+    assert house.hass.events[-1][1]["frontend_only"] is False
+
+
+def test_a_recording_asked_for_meanwhile_still_gets_its_engine_start(tmp_path, monkeypatch):
+    """Its own reload is refused as busy, and leaves the window for the reload under way to begin it."""
+    import asyncio
+
+    from pitterpatter import cycle_recorder
+
+    house = _frontend_house(tmp_path, monkeypatch)
+    house.release("1.1")
+    hass, register = house.hass, pitterpatter.panel_custom.async_register_panel
+
+    async def scenario():
+        go = asyncio.Event()
+
+        async def executor(fn, *args):
+            if fn is cycle_recorder._refuse_full:   # past the check for a reload under way
+                await go.wait()
+                return None
+            return fn(*args)
+
+        async def register_panel(*a, **kw):
+            go.set()
+            for _ in range(20):
+                await asyncio.sleep(0)
+            return await register(*a, **kw)
+
+        hass.async_add_executor_job = executor
+        hass.async_create_task = asyncio.get_running_loop().create_task
+        monkeypatch.setattr(pitterpatter.panel_custom, "async_register_panel", register_panel)
+        asked = asyncio.create_task(cycle_recorder.async_request(hass, {}, lambda: pitterpatter.reload_code(hass, full=True)))
+        await asyncio.sleep(0)
+        await pitterpatter.reload_code(hass)
+        await asked
+
+    asyncio.run(scenario())
+    assert [d["ok"] for _e, d, _c in hass.events] == [False, True]   # its own was refused
+    assert hass._store_backing[cycle_recorder.STORE_KEY] and house.calls == ["async_unload", "async_setup"]
 
 
 @pytest.mark.parametrize("change", ["python", "requirement", "translations", "services", "new file", "nothing",
-                                    "unknown", "not loaded", "asked for"])
+                                    "waiting requirement", "not loaded", "asked for"])
 def test_anything_else_is_the_whole_reload(tmp_path, monkeypatch, change):
     from pitterpatter import ws
 
@@ -1367,8 +1471,8 @@ def test_anything_else_is_the_whole_reload(tmp_path, monkeypatch, change):
         house.write("services.yaml", "x:")
     elif change == "new file":
         house.write("icons.json", "{}")
-    elif change == "unknown":   # not known what the running code was loaded from
-        monkeypatch.setattr(ws, "RUNNING_FILES", None)
+    elif change == "waiting requirement":   # Home Assistant started with others
+        monkeypatch.setattr(ws, "RUNNING_CODE", ws.RUNNING_CODE.split("|")[0] + "|older")
     elif change == "not loaded":
         house.entry.state = pitterpatter.ConfigEntryState.SETUP_RETRY
     house.call(full=change == "asked for")   # as record_cycles does
