@@ -126,6 +126,17 @@ def test_a_thing_keeps_the_target_it_has_while_it_stays_near():
     assert radars.pair(targets, [("phone", (1.0, 0.0))], radius=5.0, held={"a": "watch", "gone": "phone"})[0] == {"a": "phone"}, "a thing or target that left holds nothing"
 
 
+def test_a_target_out_of_view_gives_its_thing_to_a_nearer_one_in_view_that_nobody_has():
+    targets = [("old", (0.0, 0.0)), ("new", (2.0, 0.0))]
+    held = {"old": "phone"}
+    assert radars.pair(targets, [("phone", (2.0, 0.0))], radius=3.0, held=held)[0] == {"old": "phone"}, "both in view: kept"
+    assert radars.pair(targets, [("phone", (2.0, 0.0))], radius=3.0, held=held, lost={"old"})[0] == {"new": "phone"}, "they showed up again a step away"
+    assert radars.pair(targets, [("phone", (0.5, 0.0))], radius=3.0, held=held, lost={"old"})[0] == {"old": "phone"}, "still nearer where they were"
+    # Someone else has the one in view: the still person's watch stays with them.
+    things = [("watch", (1.2, 0.0)), ("phone", (2.1, 0.0))]
+    assert radars.pair(targets, things, radius=3.0, held={"old": "watch", "new": "phone"}, lost={"old"})[0] == {"old": "watch", "new": "phone"}
+
+
 def test_the_things_of_one_person_take_one_target_between_them():
     targets = [("a", (0.0, 0.0)), ("b", (10.0, 0.0))]
     things = [("watch", (1.0, 0.0)), ("phone", (9.0, 0.0)), ("guest", (12.0, 0.0))]

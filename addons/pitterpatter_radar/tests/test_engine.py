@@ -38,8 +38,21 @@ def test_a_newcomer_nearer_the_target_does_not_take_it_from_the_thing_that_has_i
     assert engine._radar_held == {}, "nothing is kept over a new setup"
 
 
+def test_someone_lost_and_seen_again_a_step_away_takes_their_phone_along(tmp_path):
+    hass, core, states = house(tmp_path)
+    core.tuned["mmwave_pair_m"] = 3.0
+    t0 = 1_800_000_000.0
+    core.rows = [fix("phone", (520, 815), at=t0)]
+    _cycle(hass, t0)
+    states["sensor.t1y"] = state(39.37 * 3, "in")   # two metres on: past the tracker's reach, so a new track
+    core.rows = [fix("phone", (520, 610), at=t0 + 2)]
+    _cycle(hass, t0 + 2)
+    assert {t["state"]: t["thing"] for t in engine._radar_frame["targets"]} == {"held": None, "live": "phone"}
+
+
 def test_one_person_s_phone_and_watch_take_one_target_between_them(tmp_path):
     hass, core, states = house(tmp_path)
+    core.layout["thing_owners"] = {"watch": "unknown", "phone": "unknown"}   # no person: each for itself
     states.update({"sensor.t2x": state(0, "in"), "sensor.t2y": state(118.1, "in")})   # someone else, two metres on
     core.rows = [fix("watch", (510, 805), cls="watch"), fix("phone", (510, 610)), fix("guest", (560, 640))]
     _cycle(hass)

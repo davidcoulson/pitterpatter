@@ -40,7 +40,7 @@ def owners(hass):
     version = api.layout_version()
     if _owners[0] is not api or _owners[1] != version:
         stored = api.sections("thing_owners").get("thing_owners")
-        _owners = api, version, {t: p for t, p in (stored if isinstance(stored, dict) else {}).items() if isinstance(p, str) and p}
+        _owners = api, version, {t: p for t, p in (stored if isinstance(stored, dict) else {}).items() if isinstance(p, str) and p.startswith("person.")}
     return _owners[2]
 
 

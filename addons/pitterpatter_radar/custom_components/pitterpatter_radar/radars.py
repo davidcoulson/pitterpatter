@@ -327,7 +327,7 @@ def merge(targets, radius):
         a["rooms"] |= b["rooms"]
 
 
-def pair(targets, things, radius, held=None, owner=None):
+def pair(targets, things, radius, held=None, owner=None, lost=()):
     """One-to-one pairs of targets and things, nearest first, within ``radius``.
 
     ``targets`` is [(key, (x, y))], ``things`` [(key, (x, y))], both in the
@@ -340,6 +340,12 @@ def pair(targets, things, radius, held=None, owner=None):
     cannot tell two people a couple of metres apart, so without this someone
     walking in takes the target of whoever is already there whenever their
     fix lands the nearer of the two.
+
+    ``lost`` are the target keys the radar no longer sees (a track in its
+    hold). Such a target keeps its thing only while no target the radar does
+    see, and nobody has kept, is nearer to that thing: someone who sat still,
+    dropped out of view and shows up again a step away is a new target, and
+    their phone goes with it.
 
     ``owner`` is {thing key: its person}: the things of one person take one
     target between them, since a person is one body. A phone left on the
@@ -355,10 +361,15 @@ def pair(targets, things, radius, held=None, owner=None):
         if hk in owner:
             used.update(k for k, who in owner.items() if who == owner[hk])
 
-    for tk, hk in (held or {}).items():
-        if tk in t_at and hk in h_at and hk not in used \
-                and math.hypot(t_at[tk][0] - h_at[hk][0], t_at[tk][1] - h_at[hk][1]) <= radius:
-            take(tk, hk)
+    def apart(tk, hk):
+        return math.hypot(t_at[tk][0] - h_at[hk][0], t_at[tk][1] - h_at[hk][1])
+
+    for tk, hk in sorted((held or {}).items(), key=lambda kv: kv[0] in lost):   # the targets in view first
+        if tk not in t_at or hk not in h_at or hk in used or (d := apart(tk, hk)) > radius:
+            continue
+        if tk in lost and any(o not in lost and o not in by_target and apart(o, hk) < d for o in t_at):
+            continue
+        take(tk, hk)
     cand = sorted(
         (math.hypot(tp[0] - hp[0], tp[1] - hp[1]), tk, hk)
         for tk, tp in targets for hk, hp in things

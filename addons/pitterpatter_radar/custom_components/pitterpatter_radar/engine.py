@@ -341,7 +341,8 @@ async def _radar_cycle(hass, now=None):
                   if r.get("floor") == floor and (r.get("raw") or r.get("cords"))
                   and (r.get("robot") or class_of[r["ent"]] in RADAR_CLAIM_CLASSES)]
         held = {i: _radar_held[tracks[i]["id"]] for i, _ in mine if tracks[i]["id"] in _radar_held}
-        pairs, _free = radars_mod.pair(mine, things, radius_m * scale, held, owner_of)
+        pairs, _free = radars_mod.pair(mine, things, radius_m * scale, held, owner_of,
+                                        {i for i, _ in mine if tracks[i]["state"] == "held"})
         for i, ent in pairs.items():
             tracks[i]["thing"] = ent
     _radar_held.clear()
