@@ -107,6 +107,9 @@ class House:
         self.down(name)
         del self.entries[name]
         asyncio.run(ADDON[name][0].async_remove_entry(self.hass, entry))
+        registry = er.async_get(self.hass)
+        for left in [e.entity_id for e in registry.entities.values() if e.config_entry_id == entry.entry_id]:
+            registry.async_remove(left)   # as Home Assistant does next
         pitterpatter._sync_addons(self.hass)
 
     def old_entry(self, platform):
@@ -261,6 +264,43 @@ def test_a_night_reads_unknown_at_its_first_cycle_only_then_the_room_and_through
     house.now, house.place = house.now + 16 * 3600, ("Kitchen", "Ground")
     house.cycle()
     assert house.says(PET_SLEEP) == "Den"
+
+
+def test_removing_this_add_on_deletes_none_of_them_also_one_that_waits_for_people(house):
+    house.cycle()
+    house.old_entry("pitterpatter")
+    house.up(DOMAIN)
+    house.cycle()
+    house.is_a("phone")   # and nobody makes a person's
+    house.cycle()
+    house.remove(DOMAIN)
+    assert house.sleepers() == {PET_SLEEP: "pitterpatter"}
+    house.up(PEOPLE)
+    house.cycle()
+    assert er.async_get(house.hass).entities[PET_AS_PERSON] is house.entry and house.entry.platform == PEOPLE
+
+
+def test_removed_after_an_unload_that_was_refused_it_hands_them_back_too(house, monkeypatch):
+    house.up(DOMAIN)
+    house.cycle()
+    asyncio.run(pitterpatter_pets.async_remove_entry(house.hass, house.up_now[DOMAIN]))
+    house.cycle()
+    assert house.sleepers() == {PET_SLEEP: "pitterpatter"} and house.says(PET_SLEEP) is None
+
+
+@pytest.mark.parametrize("name, entity_id", [(PEOPLE, SLEEP), (DOMAIN, PET_SLEEP)])
+def test_with_the_night_lost_in_a_restart_by_day_it_reads_what_was_recorded_last(house, monkeypatch, name, entity_id):
+    house.layout["tuning"].update(dict.fromkeys(ALL_DAY, 0.0))   # outside the night: nothing starts a new one
+    last = {"night": "2027-01-10", "floor": "Up", "tonight": True, "minutes": {"Den (Up)": 400}}
+    monkeypatch.setattr(ADDON[name][1].SleptInSensor, "_test_last_state", types.SimpleNamespace(state="Den", attributes=last), raising=False)
+    house.up(name)
+    house.cycle()
+    (made,) = house.platform[name].live
+    assert house.says(entity_id) == "Den" and made._attr_extra_state_attributes == {**last, "tonight": False}
+    house.layout["tuning"].update(ALL_DAY)
+    house.place = None
+    house.cycle()
+    assert house.says(entity_id) == "unknown", "a new night with no room yet is no lost one"
 
 
 def test_a_setup_whose_sensors_fail_leaves_nothing_and_an_unload_refused_keeps_all(house, monkeypatch):

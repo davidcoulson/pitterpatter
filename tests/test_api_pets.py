@@ -367,3 +367,23 @@ def test_a_pet_s_night_stands_while_nobody_counts_it(cat, monkeypatch, how):
     _serve(monkeypatch, pets={"nobody": None, "late": pitterpatter._PETS_LATE}.get(how, api._shown_pets(ADDON_WIFI, source)))
     cycle(), cycle()
     assert _kept(hass)[PERSON] == NIGHT and rest == []
+
+
+def test_without_pets_the_source_is_told_so_and_no_night_is_read(cat, monkeypatch):
+    hass, cycle, _rest = cat
+    asked, source = [], _source(api.PET_CALLS)
+    source.nights = lambda *args: asked.append(args[2:4]) or {}
+    _serve(monkeypatch, pets=api._shown_pets(ADDON_WIFI, source))
+    monkeypatch.setattr(pitterpatter, "_people_state", lambda *args: pytest.fail("every person's night was copied"))
+    pitterpatter._count_pet_nights(hass, pitterpatter._engine, {"person.sam": []}, (), 0.0)
+    assert asked == [({}, {})]
+
+
+def test_a_malformed_night_does_not_take_the_place_of_a_good_one(cat, monkeypatch):
+    hass, cycle, _rest = cat
+    hass.data[pitterpatter._PEOPLE_SECTION] = {}   # nobody else has it
+    answers, source = iter([LATER, {"night": "bad"}]), _source(api.PET_CALLS)
+    source.nights = lambda *args: {PERSON: next(answers)}
+    _serve(monkeypatch, people=None, pets=api._shown_pets(ADDON_WIFI, source))
+    cycle(), cycle()
+    assert _kept(hass) == {PERSON: LATER}

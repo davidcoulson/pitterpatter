@@ -1420,10 +1420,11 @@ def _people_state(hass, engine) -> dict:
 
 def _count_pet_nights(hass, engine, by_person, pets, now) -> None:
     """The pets' nights, kept here: an older PitterPatter: People counted them before PitterPatter: Pets did."""
-    had = _people_state(hass, engine)["sleep"]
+    had = _people_state(hass, engine)["sleep"] if pets else {}
     had = {pet: had.get(pet) for pet in pets}
-    said = _pets(engine).nights(hass, by_person, {pet: _person_places.get(pet) for pet in pets}, had, now) or {}
-    hass.data[_PET_NIGHTS] = runtime_mod.clean_sleep({pet: said.get(pet) or had[pet] for pet in pets})
+    said = _pets(engine).nights(hass, by_person, {pet: _person_places.get(pet) for pet in pets}, had, now)
+    said = runtime_mod.clean_sleep(said)   # first: a malformed night must not stand in for the one kept
+    hass.data[_PET_NIGHTS] = {pet: night for pet in pets if (night := said.get(pet) or had[pet])}
 
 
 def _pets(engine):

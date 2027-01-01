@@ -126,8 +126,9 @@ Delete the **PitterPatter: Pets** entry under Settings > Devices & services, the
 the download in the Marketplace. The rules end with it: a cat or dog is then placed
 like any other thing, so a cat near an outside wall can read Outside and a dog in
 the garden can read a room, a pet that walks about is no longer let out of a shut
-room, collars earn no more points, and the Slept In sensors are deleted. The settings,
-the points and the nights so far stay stored, and are used again if you add it again.
+room, collars earn no more points, and the Slept In sensors stop. Those stay listed under
+PitterPatter as no longer provided until you add this again, or delete them. The settings, the
+points and the nights so far stay stored, and are used again if you add it again.
 
 ## Problems and source
 

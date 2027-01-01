@@ -1,12 +1,15 @@
 """The night for a "Slept In" sensor: the time in each room, what the sensor says of it, and the sensors' registry entries.
 
 The same file in PitterPatter: People, for the people, and PitterPatter: Pets, for the pets: neither needs the other."""
+import logging
 from datetime import datetime, timedelta
 
 from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
 
-from .const import SLEEP
+from .const import DOMAIN, PARENT, SLEEP
+
+_LOGGER = logging.getLogger(__name__)
 
 SLEEP_MAX_STEP_S = 300.0   # a longer gap between cycles (a restart) counts no more than this
 
@@ -56,3 +59,31 @@ def registered(hass, platform: str) -> list:
     """This integration's entries of the sensors, whatever the user renamed them to."""
     return [entry for entry in er.async_get(hass).entities.values()
             if entry.platform == platform and isinstance(entry.unique_id, str) and entry.unique_id.startswith(f"{SLEEP}_")]
+
+
+@callback
+def move(hass, entries, new: str, entry_id: str) -> None:
+    """Each is tried; then the first error is raised."""
+    error = None
+    for entry in entries:
+        try:
+            er.async_get(hass).async_update_entity_platform(entry.entity_id, new, new_config_entry_id=entry_id)
+        except Exception as err:  # noqa: BLE001 - raised below
+            error = error or err
+    if error is not None:
+        raise error
+
+
+async def give_back(hass) -> None:
+    """Before this add-on's config entry goes: make them PitterPatter's again, where they wait for who makes them next."""
+    # Home Assistant removes the entry whatever its unload said, and the registry does not move a loaded entity.
+    # A step that fails must not skip the hand-back: Home Assistant deletes what is still this entry's afterwards.
+    for sensor in list((hass.data.pop(f"{DOMAIN}_sensors", None) or {}).values()):
+        try:
+            if sensor.hass is not None:   # one disabled was never added
+                await sensor.async_remove()
+        except Exception:
+            _LOGGER.exception("Could not remove a Slept In sensor cleanly")
+    # Without a PitterPatter entry they stay, and Home Assistant deletes them with this one's.
+    for parent in hass.config_entries.async_entries(PARENT)[:1]:
+        move(hass, registered(hass, DOMAIN), PARENT, parent.entry_id)

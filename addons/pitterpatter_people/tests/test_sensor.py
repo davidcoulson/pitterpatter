@@ -125,4 +125,4 @@ def test_it_comes_back_with_its_last_state(house, last, expected):
     made.device_entry = _device(hass, "robin")
     made._test_last_state = types.SimpleNamespace(state=last, attributes={**DEN[1], "friendly_name": "Robin Slept In"})
     platform.add([made])
-    assert made._attr_native_value == expected and made._attr_extra_state_attributes == (DEN[1] if expected == "Den" else {})
+    assert made._attr_native_value == expected and made._attr_extra_state_attributes == ({**DEN[1], "tonight": False} if expected == "Den" else {})

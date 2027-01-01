@@ -89,6 +89,8 @@ class Nights:
         """Make the old entry this add-on's, with its id, history and the user's changes, whoever has it. False: not yet."""
         registry, unique_id = er.async_get(self._hass), f"{SLEEP}_{slug}"
         self._unload(self._hass.data.get(f"{OTHER}_sensors") or {}, slug)   # was of the other kind, or that add-on is older
+        # shortcut: a pet made a person (or back) while the other add-on is from before this hand-over gets a second entry
+        # there, and the first stays; merge the two if that is ever met. docs/install.md says to update all three first.
         for platform in (OTHER, PARENT):
             if registry.async_get_entity_id("sensor", DOMAIN, unique_id):
                 break
@@ -120,6 +122,8 @@ class SleptInSensor(SensorEntity, RestoreEntity):
 
     @callback
     def show(self, state, attributes) -> None:
+        if attributes["night"] is None:
+            return   # no night is known: what was recorded last stands
         if self._told and (state, attributes) == (self._attr_native_value, self._attr_extra_state_attributes):
             return
         self._told = True
@@ -136,3 +140,4 @@ class SleptInSensor(SensorEntity, RestoreEntity):
         if last is not None and last.state not in ("unknown", "unavailable"):
             self._attr_native_value = last.state
             self._attr_extra_state_attributes = {key: last.attributes[key] for key in _ATTRIBUTES if key in last.attributes}
+            self._attr_extra_state_attributes["tonight"] = False   # or the night would be known

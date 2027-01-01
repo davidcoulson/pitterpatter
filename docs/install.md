@@ -80,7 +80,9 @@ card itself.
 
 A pet's Slept In sensor comes from PitterPatter: Pets now, no longer from
 PitterPatter: People. Update PitterPatter and both add-ons, in any order. The
-sensors keep their entity ids, names, areas and history.
+sensors keep their entity ids, names, areas and history. Update all three before you
+make a pet's tags a person's or the other way round: in between, that one can get a
+second sensor and its history is split.
 
 - **You have People and not Pets:** the pets' sensors are no longer provided.
   They stay listed under PitterPatter: People until you install PitterPatter: Pets, which

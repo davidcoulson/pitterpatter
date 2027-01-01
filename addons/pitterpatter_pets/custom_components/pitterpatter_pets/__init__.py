@@ -14,7 +14,7 @@ from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
-from . import engine, link, requires
+from . import engine, link, requires, sleep
 from .const import DOMAIN, INTERFACES, MIN_PITTERPATTER, PARENT, PARENT_NAME, PARENT_URL
 
 _LOGGER = logging.getLogger(__name__)
@@ -137,5 +137,11 @@ async def async_unload_entry(hass, entry) -> bool:
 
 
 async def async_remove_entry(hass, entry) -> None:
-    """Drop its notice, which one removed while it waited would leave until a restart."""
+    """Drop its notice, which one removed while it waited would leave until a restart, and give the sensors back."""
     ir.async_delete_issue(hass, DOMAIN, f"needs_{PARENT}")
+    if DOMAIN in hass.data:   # its unload was refused
+        try:
+            _stop(hass)
+        except Exception:
+            _LOGGER.exception("Could not stop Pets while removing it")
+    await sleep.give_back(hass)
