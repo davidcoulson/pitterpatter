@@ -326,3 +326,20 @@ test("Who lists people, then pets, then everything else", () => {
     [["People", ["watch", "tag", "person.robin"]], ["Pets", ["pepper"]], ["Other", ["rover", "spare"]]]);
   assert.deepEqual(live._groupedRows([being("rover")], []), [["Other", ["rover"]]], "an empty group has no heading");
 });
+
+test("in the whole house a floor's tab lights that floor, again puts them all back", () => {
+  const live = Object.create(customElements.get("pitterpatter-live").prototype, Object.fromEntries(Object.entries({
+    _options: { view: "3d", house: true }, _lit: null, _selected: "pepper", positions: { positions: [{ ent: "pepper", floor: "Upstairs" }] },
+    _shown: () => ({ house: true }),
+  }).map(([k, value]) => [k, { value, writable: true }])));
+  const picked = [];
+  live._select = (ent) => picked.push(ent);
+  live._lightFloor("Ground");
+  assert.deepEqual([live._lit, picked], ["Ground", [null]], "someone picked on another floor is let go");
+  live._lightFloor("Ground");
+  assert.equal(live._lit, null);
+  live._lit = "Ground";
+  live._options = { view: "2d" };
+  live._lightFloor("Upstairs");
+  assert.equal(live._lit, null, "not kept for the next look at the whole house");
+});

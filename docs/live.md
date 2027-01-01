@@ -44,8 +44,13 @@ its spot and the room someone is in tinted and named. The walls, windows and
 garage doors are read from your floor plan images, so a side of a room with no
 wall drawn stays open (a floor with no walls in its drawing gets its room
 outlines stood up instead; a room with *garage* in its name gets garage doors
-where its wide windows would be). Drag to turn and tilt it. Click a floor above
-the map to see that floor alone. **Map look** opens a sheet of switches for the plan image, the labels,
+where its wide windows would be). A floor covers whatever is below it, except
+the one you picked; a hole (a hall open to above) shows through. Drag to turn
+and tilt it, and pinch or scroll to zoom. On a phone the only button is Fit; a
+wider screen also has turn, tilt and zoom buttons. Tap a floor, in the picture or
+in the tabs above it, and the others go to outlines with nothing on them; tap
+it again, or beside the house, to bring them back. For one floor alone, turn
+off **Whole house**. **Map look** opens a sheet of switches for the plan image, the labels,
 the trails (administrators), the spots and the proxies; in 3D, the walls, the
 whole house and how far apart its floors sit. Labels names the rooms and the things (and whichever proxy you
 point at); a room's name sits in its top-left corner. Proxies (off by default) draws the

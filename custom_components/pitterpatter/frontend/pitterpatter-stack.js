@@ -118,6 +118,7 @@ class PitterPatterStack extends LitElement {
     data: { attribute: false },
     positions: { attribute: false },
     floor: { attribute: false },     // the floor to draw; every floor with options.all_floors
+    lit: { attribute: false },       // of every floor, the one standing; the others are outlines
     options: { attribute: false },   // the Live page's switches: image, labels, calm, receivers, access_points, walls, house, spread
     focus: { attribute: false },     // the selected thing's entity, or null
     staleAfter: { attribute: false },  // seconds unheard before a thing is drawn as a ghost
@@ -157,7 +158,7 @@ class PitterPatterStack extends LitElement {
     // Another floor, or the stack instead of one floor, is another picture: fit it.
     const scene = `${this._all() ? "*" : this.floor}|${this._spread()}`;
     if (this._geo && scene !== this._scene) { this._scene = scene; this._fit(); }
-    if (themed || ["positions", "data", "floor", "options", "focus", "staleAfter", "_geo"].some((k) => changed.has(k))) this._draw();
+    if (themed || ["positions", "data", "floor", "lit", "options", "focus", "staleAfter", "_geo"].some((k) => changed.has(k))) this._draw();
   }
 
   // --- the switches ----------------------------------------------------------------
@@ -390,12 +391,13 @@ class PitterPatterStack extends LitElement {
     const line = dark ? "rgba(232,234,237," : "rgba(27,31,36,";
     const opt = this.options || {};
     const focus = this.focus || null;
+    const lit = floors.some((f) => f.name === this.lit) ? this.lit : null;
 
     // Every thing with a fix on a floor that is drawn; far ones first, so a near one is drawn over them.
     const byName = new Map(floors.map((f) => [f.name, f]));
     const heights = this.data?.layout?.thing_heights || {}, classes = this.data?.layout?.thing_classes || {};
     const occupied = new Map();   // room -> the tint of who is in it
-    const placed = (this.positions?.positions || []).filter((t) => frames[t.floor] && byName.has(t.floor) && Array.isArray(t.cords)).map((t) => {
+    const placed = (this.positions?.positions || []).filter((t) => frames[t.floor] && byName.has(t.floor) && Array.isArray(t.cords) && (!lit || t.floor === lit || t.ent === focus)).map((t) => {
       const f = byName.get(t.floor), z = this._z(f);
       const [hx, hy] = this._house(frames[t.floor], t.cords[0], t.cords[1]);
       const focused = !!focus && t.ent === focus, { ghost } = staleness(t, this.staleAfter ?? 120);
@@ -408,31 +410,9 @@ class PitterPatterStack extends LitElement {
       return { t, hx, hy, z, sx, sy, focused, ghost, small, faint };
     }).sort((a, b) => a.sy - b.sy);
 
-    for (const f of floors) {
-      const frame = frames[f.name];
-      if (!frame) continue;
-      const z = this._z(f);
-      this._paintFloor(ctx, f, frame, z, W, H, dpr, dark, line, floors.length === 1, occupied);
-      // Proxies and access points stand on the floor, on a stem.
-      const mounts = this._proxyHeights(f.name);
-      for (const p of opt.receivers === false ? [] : f.proxies) {
-        const h = mounts.get(p.slug) ?? PROXY_M;
-        this._stem(ctx, p.x, p.y, z, h, line);
-        const [sx, sy] = this._project(p.x, p.y, z + h);
-        ctx.save(); ctx.translate(sx, sy); ctx.rotate(Math.PI / 4);
-        ctx.fillStyle = p.outdoor ? "#1f7a8c" : "#2a9d8f"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.2;
-        ctx.fillRect(-4, -4, 8, 8); ctx.strokeRect(-4, -4, 8, 8); ctx.restore();
-      }
-      for (const a of opt.access_points === false ? [] : f.access_points) {
-        const [sx, sy] = this._project(a.x, a.y, z + 0.05);
-        ctx.beginPath(); ctx.arc(sx, sy, 4, 0, Math.PI * 2);
-        ctx.fillStyle = "#4f5bd5"; ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 1; ctx.stroke();
-      }
-    }
-
-    // The things go over all the floors: a person downstairs is not hidden by the floor above.
-    const labels = [];
-    for (const { t, hx, hy, z, sx, sy, focused, ghost, small, faint } of placed) {
+    // A floor's things are drawn with it, so a floor above covers them. The
+    // picked one goes over everything: it is the one being looked for.
+    const dot = ({ t, hx, hy, z, sx, sy, focused, ghost, small, faint }, labels) => {
       ctx.save();
       if (focus && !focused) ctx.globalAlpha = 0.16;
       if (ghost || faint) ctx.globalAlpha *= 0.45;
@@ -460,21 +440,76 @@ class PitterPatterStack extends LitElement {
       const name = t.label || thingName(this.data, t.ent);
       // Labels off still names the picked thing: it is the one being looked at. A picture says who it is.
       if (focused || (!focus && opt.labels !== false && !small && !(opt.calm && isPictured(t)))) labels.push([name, sx, sy - r - (focused ? 20 : 11), focused]);
-      this._hits.push({ x: sx, y: sy, r: r + 4, ent: t.ent });
+      this._hits.push({ x: sx, y: sy, r: r + 4, ent: t.ent, under: [] });
+    };
+    const names = (labels) => {
+      ctx.font = "600 11px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      const taken = [];
+      for (const [text, x, y, focused] of labels) {
+        const w = ctx.measureText(text).width + 8;
+        const box = [x - w / 2, y - 8, x + w / 2, y + 8];
+        if (!focused && taken.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue;
+        taken.push(box);
+        ctx.globalAlpha = focus && !focused ? 0.4 : 1;
+        ctx.fillStyle = dark ? "rgba(20,24,30,0.8)" : "rgba(255,255,255,0.85)";
+        ctx.fillRect(x - w / 2, y - 8, w, 16);
+        ctx.fillStyle = dark ? "#e8eaed" : "#1b1f24"; ctx.fillText(text, x, y);
+      }
+    };
+    for (const f of floors) {
+      const frame = frames[f.name];
+      if (!frame) continue;
+      const z = this._z(f);
+      if (lit && f.name !== lit) { this._outlineFloor(ctx, f, frame, z, line); continue; }
+      this._paintFloor(ctx, f, frame, z, W, H, dpr, dark, line, floors.length === 1, occupied);
+      // What was drawn before is behind this floor now, and can't be tapped through it.
+      for (const h of this._hits) if (h.ent !== focus) h.under.push([f, frame, z]);
+      // Proxies and access points stand on the floor, on a stem.
+      const mounts = this._proxyHeights(f.name);
+      for (const p of opt.receivers === false ? [] : f.proxies) {
+        const h = mounts.get(p.slug) ?? PROXY_M;
+        this._stem(ctx, p.x, p.y, z, h, line);
+        const [sx, sy] = this._project(p.x, p.y, z + h);
+        ctx.save(); ctx.translate(sx, sy); ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = p.outdoor ? "#1f7a8c" : "#2a9d8f"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.2;
+        ctx.fillRect(-4, -4, 8, 8); ctx.strokeRect(-4, -4, 8, 8); ctx.restore();
+      }
+      for (const a of opt.access_points === false ? [] : f.access_points) {
+        const [sx, sy] = this._project(a.x, a.y, z + 0.05);
+        ctx.beginPath(); ctx.arc(sx, sy, 4, 0, Math.PI * 2);
+        ctx.fillStyle = "#4f5bd5"; ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 1; ctx.stroke();
+      }
+      const here = [];
+      for (const p of placed) if (p.t.floor === f.name && !p.focused) dot(p, here);
+      names(here);
     }
-    ctx.font = "600 11px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    const taken = [];
-    for (const [text, x, y, focused] of labels) {
-      const w = ctx.measureText(text).width + 8;
-      const box = [x - w / 2, y - 8, x + w / 2, y + 8];
-      if (!focused && taken.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue;
-      taken.push(box);
-      ctx.globalAlpha = focus && !focused ? 0.4 : 1;
-      ctx.fillStyle = dark ? "rgba(20,24,30,0.8)" : "rgba(255,255,255,0.85)";
-      ctx.fillRect(x - w / 2, y - 8, w, 16);
-      ctx.fillStyle = dark ? "#e8eaed" : "#1b1f24"; ctx.fillText(text, x, y);
-    }
+    const picked = [];
+    for (const p of placed) if (p.focused) dot(p, picked);
+    names(picked);
     ctx.globalAlpha = 1;
+  }
+
+  /** A floor that is not being looked at: where its rooms are, and nothing on them. */
+  _outlineFloor(ctx, f, frame, z, line) {
+    ctx.strokeStyle = line + "0.3)"; ctx.lineWidth = 1;
+    for (const ring of this._footprint(f, frame)) {
+      ctx.beginPath();
+      ring.forEach(([x, y], i) => { const [sx, sy] = this._project(x, y, z); i ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); });
+      ctx.closePath(); ctx.stroke();
+    }
+  }
+
+  /** The floor under a tap: the one standing if it is there, else the topmost. */
+  _floorAt(p) {
+    const frames = this._geo?.frames || {};
+    const at = this._floors().filter((f) => frames[f.name] && this._covered(f, frames[f.name], this._z(f), p));
+    return (at.find((f) => f.name === this.lit) || at.at(-1))?.name ?? null;
+  }
+
+  /** Is this point of the screen behind this floor's slab (not seen through one of its holes)? */
+  _covered(f, frame, z, point) {
+    const inside = (ring) => pointInPolygon(point, ring.map(([x, y]) => { const [sx, sy] = this._project(x, y, z); return { x: sx, y: sy }; }));
+    return this._footprint(f, frame).some(inside) && !(f.no_go || []).some((n) => inside(n.points));
   }
 
   /** Who a dot is: their picture, else the thing's icon, else their initial. */
@@ -769,9 +804,15 @@ class PitterPatterStack extends LitElement {
     this._startGesture();
   }
 
+  /** The dot under the pointer; the one on top was drawn last. A floor above hides the part of it that it covers. */
+  _hitAt(p) {
+    return [...this._hits].reverse().find((h) => Math.hypot(h.x - p.x, h.y - p.y) <= h.r && !h.under.some(([f, frame, z]) => this._covered(f, frame, z, p)));
+  }
+
   _click(p) {
-    // The nearest dot under the pointer; the one on top was drawn last.
-    const hit = [...this._hits].reverse().find((h) => Math.hypot(h.x - p.x, h.y - p.y) <= h.r);
+    const hit = this._hitAt(p);
+    // A tap on no one, with no one picked, is a tap on a floor.
+    if (!hit && !this.focus && this._all()) { this.dispatchEvent(new CustomEvent("floor-tapped", { detail: this._floorAt(p) })); return; }
     this.focus = hit && hit.ent !== this.focus ? hit.ent : null;
     this.dispatchEvent(new CustomEvent("thing-selected", { detail: this.focus }));
   }
@@ -869,13 +910,13 @@ class PitterPatterStack extends LitElement {
           : nothing}
         <div class="hint">Drag to turn and tilt · shift-drag to move · wheel to zoom · click someone to pick them out</div>
         <div class="zoom">
-          <button title="Turn left: the near side swings to the left" aria-label="Turn left" @click=${() => this._turn(15)}><ha-icon icon="mdi:rotate-left"></ha-icon></button>
-          <button title="Turn right: the near side swings to the right" aria-label="Turn right" @click=${() => this._turn(-15)}><ha-icon icon="mdi:rotate-right"></ha-icon></button>
-          <button title="Tilt up (more plan)" aria-label="Tilt up" @click=${() => this._tilt(-10)}><ha-icon icon="mdi:angle-acute"></ha-icon></button>
-          <button title="Tilt down (more side)" aria-label="Tilt down" @click=${() => this._tilt(10)}><ha-icon icon="mdi:angle-obtuse"></ha-icon></button>
+          <button class="wide" title="Turn left: the near side swings to the left" aria-label="Turn left" @click=${() => this._turn(15)}><ha-icon icon="mdi:rotate-left"></ha-icon></button>
+          <button class="wide" title="Turn right: the near side swings to the right" aria-label="Turn right" @click=${() => this._turn(-15)}><ha-icon icon="mdi:rotate-right"></ha-icon></button>
+          <button class="wide" title="Tilt up (more plan)" aria-label="Tilt up" @click=${() => this._tilt(-10)}><ha-icon icon="mdi:angle-acute"></ha-icon></button>
+          <button class="wide" title="Tilt down (more side)" aria-label="Tilt down" @click=${() => this._tilt(10)}><ha-icon icon="mdi:angle-obtuse"></ha-icon></button>
           <button title=${this._all() ? "Show the whole house" : "Fit the whole floor into view"} aria-label="Fit into view" @click=${() => this._fit()}><ha-icon icon="mdi:fit-to-screen-outline"></ha-icon></button>
-          <button title="Zoom in" aria-label="Zoom in" @click=${() => this._zoomBy(1.4)}><ha-icon icon="mdi:plus"></ha-icon></button>
-          <button title="Zoom out" aria-label="Zoom out" @click=${() => this._zoomBy(1 / 1.4)}><ha-icon icon="mdi:minus"></ha-icon></button>
+          <button class="wide" title="Zoom in" aria-label="Zoom in" @click=${() => this._zoomBy(1.4)}><ha-icon icon="mdi:plus"></ha-icon></button>
+          <button class="wide" title="Zoom out" aria-label="Zoom out" @click=${() => this._zoomBy(1 / 1.4)}><ha-icon icon="mdi:minus"></ha-icon></button>
         </div>
       </div>`;
   }
@@ -892,6 +933,8 @@ class PitterPatterStack extends LitElement {
     .zoom { position: absolute; right: var(--pitterpatter-stack-zoom-right, 10px); bottom: var(--pitterpatter-stack-zoom-bottom, 10px); display: flex; gap: 2px; padding: 4px; border-radius: 12px; background: var(--card-background-color); box-shadow: var(--ha-card-box-shadow, 0 2px 6px rgba(0,0,0,0.25)); }
     .zoom button { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--primary-text-color); cursor: pointer; }
     @media (max-width: 600px) { .hint { display: none; } }
+    /* A phone turns, tilts and zooms with fingers: only Fit has no gesture. */
+    @media (max-width: 720px) { .zoom button.wide { display: none; } }
   `];
 }
 
