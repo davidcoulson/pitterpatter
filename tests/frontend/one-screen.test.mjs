@@ -264,6 +264,22 @@ test("a replay of the selected thing leaves its owner's marker, worn as the othe
   assert.deepEqual(live._markers().map((m) => m.ent), ["watch"]);
 });
 
+test("the map names a person by first name, or in full while anyone else tracked shares it, home or not", () => {
+  const live = new (elements.get("pitterpatter-live"))();
+  const named = { "person.sam": "Sam Reed", "person.robin": "Robin Reed", "person.pepper": "Pepper Pot" };
+  const labels = (names) => {
+    const things = Object.keys(names).map((p) => [p.slice(7), p]), pet = (ent) => ent === "pepper";
+    Object.assign(live, { performUpdate() {}, requestUpdate() {},
+      hass: { user: { is_admin: true }, states: Object.fromEntries(Object.entries(names).map(([p, n]) => [p, { attributes: { friendly_name: n } }])) },
+      positions: { positions: ["sam", "robin", "pepper"].map((ent) => ({ ent, floor: "F", zone: "Hall", cords: [1, 1] })) },   // nobody else is home
+      data: { layout: { floor: [], thing_owners: { ...Object.fromEntries(things), bag: "none" }, thing_classes: Object.fromEntries(things.map(([e]) => [e, pet(e) ? "cat" : "watch"])) } } });
+    return live._markers().map((m) => m.label);
+  };
+  assert.deepEqual(labels(named), ["Sam", "Robin", "Pepper Pot"]);
+  assert.deepEqual(labels({ ...named, "person.sam_2": "sam Hill" }), ["Sam Reed", "Robin", "Pepper Pot"]);
+  assert.deepEqual(labels({ ...named, "person.cat": "Robin" }), ["Sam", "Robin Reed", "Pepper Pot"]);
+});
+
 test("a watch that locks, or a charger, redraws the map with nothing selected", () => {
   const live = new (elements.get("pitterpatter-live"))();
   Object.assign(live, { performUpdate() {}, requestUpdate() {}, _group: "who", _selected: null,

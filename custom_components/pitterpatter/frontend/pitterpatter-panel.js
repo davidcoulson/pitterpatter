@@ -28,7 +28,7 @@ import { markShapes, MARK_VIEWBOX } from "./pitterpatter-icons.js";
 import { shownConf } from "./pitterpatter-where.js";
 import { beings, face, locationOf, petBattery, PET_CLASSES } from "./pitterpatter-groups.js";
 import { batteryLevel, BATTERY_LOW, BATTERY_CRITICAL } from "./pitterpatter-live-battery.js";
-import { spotInRoom, askStrimmer, longStays, SHORT_VISIT_SECS } from "./pitterpatter-occupancy-data.js";
+import { spotInRoom, askStrimmer, firstName, longStays, SHORT_VISIT_SECS } from "./pitterpatter-occupancy-data.js";
 import { panelTabs, allowed, shown, tabTag, said, slot, guarded, answered, drawn } from "./pitterpatter-addons.js";
 import { otherModels, fittedBy } from "./pitterpatter-feedback.js";
 import "./pitterpatter-addon-box.js";
@@ -1650,12 +1650,16 @@ class PitterPatterLive extends LitElement {
     // The confidence their card shows; without a sensor the map keeps the position's own.
     const sure = (st) => (!st ? undefined : st.state === "unavailable" ? null : shownConf(st.attributes));
     const own = (ent) => sure(this.hass?.states?.[`sensor.${ent}_pitterpatter_location`]);
+    const nameOf = (person) => this.hass?.states?.[person]?.attributes?.friendly_name || person.slice(7);
+    // Everyone who owns a thing, home or not: a label does not change as the other Sam comes and goes.
+    const everyone = [...new Set(Object.values(this.data?.layout?.thing_owners || {}))].filter((o) => typeof o === "string" && o.startsWith("person."));
+    const short = (person, name) => (everyone.some((o) => o !== person && firstName(nameOf(o)).toLowerCase() === firstName(name).toLowerCase()) ? name : firstName(name));
     return leadsOf(this.positions?.positions || [], this.data, this.hass).flatMap((b) => {
       if (!b.person) return [{ ...b.lead, sure: own(b.lead.ent), color: colors[b.lead.ent] || null, label: this._label(b.lead.ent), small: calm && this._kind(b) === "Other" }];
       const f = face(b, this.data?.layout, this.hass);
       // Not the one being replayed: its marker is taken off, and its owner's would go with it.
       const shown = b.list.find((p) => p.ent === this._selected && !b.apart.has(p.ent) && !(this._scrub != null && this._history?.ent === p.ent)) || b.lead;
-      return [{ ...shown, sure: sure(locationOf(this.hass, b.person)), key: b.person, color: f.color, label: f.name, picture: f.picture, initial: f.pet || f.picture ? null : f.name.slice(0, 1).toUpperCase() },
+      return [{ ...shown, sure: sure(locationOf(this.hass, b.person)), key: b.person, color: f.color, label: f.pet ? f.name : short(b.person, f.name), picture: f.picture, initial: f.pet || f.picture ? null : f.name.slice(0, 1).toUpperCase() },
         ...b.list.filter((p) => b.apart.has(p.ent)).map((p) => ({ ...p, sure: own(p.ent), key: b.person, color: f.color, label: this._label(p.ent), faint: true, small: calm }))];
     });
   }

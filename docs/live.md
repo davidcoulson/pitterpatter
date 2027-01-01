@@ -53,7 +53,8 @@ it again, or beside the house, to bring them back. For one floor alone, turn
 off **Whole house**. **Map look** opens a sheet of switches for the plan image, the labels,
 the trails (administrators), the spots and the proxies; in 3D, the walls, the
 whole house and how far apart its floors sit. Labels names the rooms and the things (and whichever proxy you
-point at); a room's name sits in its top-left corner. Proxies (off by default) draws the
+point at); a room's name sits in its top-left corner. A person goes by their
+first name, or their full name when someone else with a tracked thing shares the first. Proxies (off by default) draws the
 points themselves, which a busy plan is often better without.
 
 For administrators the sheet also has, under **Advanced**, signal lines, all lines, the solver's distance
