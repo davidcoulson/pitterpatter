@@ -92,8 +92,13 @@ def test_the_poller_tells_a_guess_from_a_proxy_bermuda_has_dropped(monkeypatch):
     monkeypatch.setattr(pitterpatter, "_build_device_availability", lambda h: ({}, {}))
     monkeypatch.setattr(src, "async_get_scanner_ages", lambda h: {"hall_proxy": 2.0})
     monkeypatch.setattr(src, "async_get_scanner_directory", lambda h: {"aa:bb:cc:00:00:09": {"slug": "hall_proxy", "last_seen_age": 2.0}})
+    clock = [T0]
+    monkeypatch.setattr(pitterpatter.time, "time", lambda: clock[0])
     asyncio.run(pitterpatter.update_receiver_liveness(hass))
     dom = hass.data[pitterpatter.DOMAIN]
+    assert dom["rl_offline"] == [], "a short gap is nobody's business"
+    clock[0] += pitterpatter.RECEIVER_OFFLINE_SECS
+    asyncio.run(pitterpatter.update_receiver_liveness(hass))
     assert dom["rl_offline"] == ["attic_proxy", "garage_proxy"]
     assert dom["rl_offline_guessed"] == ["attic_proxy"]
     # Before Bermuda has loaded there is no list to be missing from: both are guesses.
@@ -111,3 +116,29 @@ def test_device_availability_ignores_pitterpatters_own_devices(monkeypatch):
     monkeypatch.setattr(pitterpatter.er, "async_get", lambda h: D(entities={}))
     slug_to_device, _ = pitterpatter._build_device_availability(None)
     assert list(slug_to_device.values()) == ["proxy"]  # the stubbed slugify may not lowercase
+
+
+def test_a_proxy_is_offline_once_unheard_for_a_quarter_of_an_hour(monkeypatch):
+    hass = make_hass()
+    hass.states = types.SimpleNamespace(get=lambda eid: None)
+    src = pitterpatter.bermuda_source
+
+    async def _no_resolve(h):
+        return None
+
+    monkeypatch.setattr(pitterpatter, "async_resolve_receiver_addresses", _no_resolve)
+    monkeypatch.setattr(pitterpatter, "get_layout", lambda h: {"floor": []})
+    monkeypatch.setattr(pitterpatter, "_scanner_slugs_and_readings", lambda h: ({"briefly", "long_gone"}, set()))
+    monkeypatch.setattr(src, "async_get_scanner_ages", lambda h: {"briefly": 120.0, "long_gone": 1200.0})
+    monkeypatch.setattr(src, "async_get_scanner_directory", lambda h: {})
+    asyncio.run(pitterpatter.update_receiver_liveness(hass))
+    assert hass.data[pitterpatter.DOMAIN]["rl_offline"] == ["long_gone"]
+
+
+def test_an_ignored_warning_takes_the_repair_away():
+    hass = _hass(["garage_proxy"])
+    pitterpatter._update_receiver_issues(hass, LAYOUT, T0)
+    pitterpatter._update_receiver_issues(hass, LAYOUT, T0 + 7300)
+    assert KEY in hass.data["issues"]
+    pitterpatter._update_receiver_issues(hass, {**LAYOUT, "ignored_warnings": ["proxy:aa:bb:cc:00:00:01"]}, T0 + 7400)
+    assert not hass.data["issues"]

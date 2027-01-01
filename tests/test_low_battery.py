@@ -63,3 +63,12 @@ def test_charging_clears_it_with_no_reading_and_nan_is_no_reading():
     held["sensor.tag"] = types.SimpleNamespace(state="nan")
     _level(held, "50")
     assert pitterpatter._battery_of(hass, "primrose", "sensor.tag") == (50.0, OWN)
+
+
+def test_not_for_an_ignored_warning():
+    hass, held = _setup()
+    _level(held, "5")
+    pitterpatter._update_battery_issues(hass, {})
+    assert KEY in hass.data["issues"]
+    pitterpatter._update_battery_issues(hass, {"ignored_warnings": ["battery:primrose"]})
+    assert not hass.data["issues"]

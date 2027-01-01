@@ -108,8 +108,8 @@ PitterPatter adds its own page to the Home Assistant sidebar, in your theme
 and units:
 
 - **[The map](docs/live.md)**: everything on the plan, with each thing's room,
-  spot, floor and history. The list beside it (under it on a phone) goes by
-  thing or by **Rooms**: every room at a glance, with who is in it.
+  spot, floor and history. The list beside it (under it on a phone) has people,
+  pets and other things; the **Rooms** tab shows every room with who is in it.
 - **[Household](docs/things.md)**, from **+** or Settings: add people, pets and
   things, with names, colours and owners.
 - **[Is it working?](docs/live.md)**, under Settings: what needs a

@@ -558,3 +558,13 @@ test("a thing still here is not called unheard for the minutes between two write
   assert.equal(heardNow(400, "here"), false);
   assert.equal(heardNow(200, "quiet"), false);
 });
+
+test("a card's list leaves short stays out, keeps the newest, and joins what is then one place", async () => {
+  const { longStays } = await import("../../custom_components/pitterpatter/frontend/pitterpatter-occupancy-data.js");
+  const s = (room, start, end, more) => ({ floor: "g", room, start, end, ...more });
+  const out = longStays([s("Kitchen", 0, 600), s("Hall", 600, 640), s("Kitchen", 640, 900), s("Hall", 900, 1200),
+    s("Office", 1200, 1210), s("Hall", 1210, 1220)]);
+  assert.deepEqual(out.map((r) => [r.room, r.start, r.end]), [["Kitchen", 0, 900], ["Hall", 900, 1220]]);
+  assert.deepEqual(longStays([s("Hall", 0, 10)]).length, 1);   // the newest stays however short
+  assert.equal(longStays([s("Hall", 0, 600), s("Hall", 600, 900, { unheard: true })]).length, 2);
+});

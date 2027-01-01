@@ -286,3 +286,43 @@ test("a proxy card put away stays away when its question then fails", async () =
   await asked;
   assert.equal(live._proxy, null);
 });
+
+test("Rooms is a tab beside the floors: the list without the map, until a floor or a pick brings it back", async () => {
+  const el = panel(), floors = [{ name: "Ground" }], calls = [];
+  el._data.layout.floor = [{ name: "Ground", scale: 100, receivers: [{ cords: { x: 1, y: 1 } }], zones: [] }];
+  Object.assign(el, { _skipSetup: true, _mode: "live", _floor: "Ground" });
+  const live = new (elements.get("pitterpatter-live"))();
+  Object.assign(live, { performUpdate() {}, requestUpdate() {}, _group: "who" });
+  live._select = (ent) => calls.push(["select", ent]);
+  live._loadHistory = (ent) => calls.push(["history", ent]);
+  el.renderRoot = { querySelector: () => live };
+  assert.match(text(el._renderFloorAndStamp(floors)), />Rooms<\/button>/);
+  el._pickRooms();
+  assert.deepEqual([live._group, calls], ["rooms", [["select", null], ["history", null]]]);
+  assert.equal(live._roomsView(), true);
+  for (const open of [{ _selected: "pepper" }, { _spotlight: {} }, { _optionsOpen: true }, { _history: {} }, { _pin: {} }]) {
+    Object.assign(live, open);
+    assert.equal(live._roomsView(), false, Object.keys(open)[0]);
+    for (const key of Object.keys(open)) live[key] = null;
+  }
+  el._rooms = true;
+  const bar = text(el._renderFloorAndStamp(floors));
+  assert.match(bar, /class=active aria-selected=[^>]*title="Rooms/);
+  assert.equal(bar.match(/class=active/g).length, 1, "the floor is not the tab shown");
+  await el._pickFloor("Ground");
+  assert.equal(live._group, "who", "the same floor's tab goes back to its map");
+  el._mode = "edit";
+  assert.doesNotMatch(text(el._renderFloorAndStamp(floors)), />Rooms</, "Live's tab only");
+});
+
+test("Who lists people, then pets, then everything else", () => {
+  const live = new (elements.get("pitterpatter-live"))();
+  Object.assign(live, { performUpdate() {}, requestUpdate() {}, data: { layout: { thing_classes: { rover: "robot", pepper: "cat", spare: "phone", tag: "person" } } }, hass: { states: {} } });
+  live._renderRow = (p) => p.ent;
+  live._renderNobody = (o) => o.person;
+  const being = (ent) => ({ person: null, lead: { ent }, list: [{ ent }] });
+  const owned = { person: "person.sam", lead: { ent: "watch" }, list: [{ ent: "watch" }] };
+  assert.deepEqual(live._groupedRows([being("pepper"), being("rover"), owned, being("spare"), being("tag")], [{ person: "person.robin", list: [{ ent: "bag" }] }]),
+    [["People", ["watch", "tag", "person.robin"]], ["Pets", ["pepper"]], ["Other", ["rover", "spare"]]]);
+  assert.deepEqual(live._groupedRows([being("rover")], []), [["Other", ["rover"]]], "an empty group has no heading");
+});

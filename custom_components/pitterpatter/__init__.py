@@ -193,9 +193,10 @@ async def _wait_for_next_cycle():
             await asyncio.wait_for(_cycle_wake.wait(), timeout=left)
         except asyncio.TimeoutError:
             pass
-# A scanner Bermuda hasn't heard for this long is treated as offline; the
-# liveness is polled from dump_devices every RECEIVER_DUMP_INTERVAL seconds.
-RECEIVER_OFFLINE_SECS = 30
+# A scanner unheard (or disconnected) for this long is treated as offline: a
+# shorter gap comes back by itself and is nobody's business. The liveness is
+# polled from dump_devices every RECEIVER_DUMP_INTERVAL seconds.
+RECEIVER_OFFLINE_SECS = 900
 RECEIVER_DUMP_INTERVAL = 15
 apitricords = []
 # A thing not detected by any receiver for this long disappears from the
@@ -3734,6 +3735,16 @@ async def update_receiver_liveness(hass):
     # a repair (_update_receiver_issues): see the two places that add to it.
     guessed = set()
 
+    # A link state or a missing reading does not say since when, so it has to
+    # stand as long as an age would.
+    was, since, now = dom.get("rl_down_since") or {}, {}, time.time()
+
+    def settled(slug, up):
+        if up:
+            return True
+        since[slug] = was.get(slug, now)
+        return now - since[slug] < RECEIVER_OFFLINE_SECS
+
     def is_online(slug):
         address = placed_address.get(slug)
         if address and address in directory:
@@ -3747,10 +3758,10 @@ async def update_receiver_liveness(hass):
             return (age + elapsed) <= RECEIVER_OFFLINE_SECS
         st = world.state(hass, f"binary_sensor.{slug}_status")
         if st and st.attributes.get("device_class") == "connectivity":
-            return _state_looks_online(st.state)
+            return settled(slug, _state_looks_online(st.state))
         resolved = device_online(slug)
         if resolved is not None:
-            return resolved
+            return settled(slug, resolved)
         # tier 4: distance heuristic (last resort). Matches the card: a receiver
         # here is online only while some thing reads a distance through it.
         # No reading says little: nothing tracked may be near. Unless Bermuda
@@ -3758,9 +3769,10 @@ async def update_receiver_liveness(hass):
         # proxy that is down.
         if not (address and directory and address not in directory):
             guessed.add(slug)
-        return slug in with_reading
+        return settled(slug, slug in with_reading)
 
     dom["rl_offline"] = sorted(s for s in receivers if not is_online(s))
+    dom["rl_down_since"] = since
     dom["rl_offline_guessed"] = sorted(guessed)
     try:
         _update_receiver_issues(hass, layout if isinstance(layout, dict) else {}, time.time())
@@ -3782,20 +3794,20 @@ def _update_receiver_issues(hass, layout, now):
     (ignored_scanners) or off the plan. Unplaced receivers never get one, nor
     does one whose offline is only a guess (rl_offline_guessed): a proxy with
     no tag near it and no device to ask is not known to be down."""
-    from .ws import ignored_scanners  # noqa: PLC0415 - ws imports this module
+    from .ws import ignored_scanners, ignored_warnings  # noqa: PLC0415 - ws imports this module
 
     dom = hass.data.setdefault(DOMAIN, {})
     was = dom.get("rl_offline_since") or {}
     offline = set(dom.get("rl_offline") or []) - set(dom.get("rl_offline_guessed") or [])
     since = dom["rl_offline_since"] = {slug: was.get(slug, now) for slug in offline}
-    ignored = ignored_scanners(layout)
+    ignored, muted = ignored_scanners(layout), ignored_warnings(layout)
     directory = bermuda_source.async_get_scanner_directory(hass) or {}
     dead = {}
     for floor in layout.get("floor") or []:
         for rx in (floor.get("receivers") or []) if isinstance(floor, dict) else []:
             slug = rx.get("entity_id") if isinstance(rx, dict) else None
             address = str(rx.get("address") or "").lower() if slug else ""
-            if not isinstance(slug, str) or address in ignored or now - since.get(slug, now) < DEAD_RECEIVER_AFTER_S:
+            if not isinstance(slug, str) or address in ignored or f"proxy:{address or slug}" in muted or now - since.get(slug, now) < DEAD_RECEIVER_AFTER_S:
                 continue
             info = directory.get(address) or {}
             dead[slug] = {
@@ -4863,11 +4875,15 @@ async def carry_renamed_thing_settings(hass, tracked, ids):
     tracked = set(tracked) | set(ids)
     shared = {u for u in ids.values() if u and list(ids.values()).count(u) > 1}
 
+    from .ws import ignored_warnings  # noqa: PLC0415 - ws imports this module
+
     def plan(layout):
         """(identities to remember, {receiver: donors}) for this layout."""
         # shortcut: thing_ids keeps every slug ever seen and never shrinks; prune it if a layout ever nears MAX_ITEMS_PER_LIST-sized tables.
         known = {s: u for s, u in (layout.get("thing_ids") or {}).items() if isinstance(s, str) and isinstance(u, str)}
         seated = {ent for table in _thing_settings_tables(layout).values() for ent in table}
+        # An ignored warning is a setting too: a thing with nothing else still takes it along.
+        seated |= {k.partition(":")[2] for k in ignored_warnings(layout) if k.startswith(("thing:", "battery:"))}
         # A slug still holding another device's settings keeps that device's
         # identity until they have moved: relabelling it would hand them to the newcomer.
         fresh = {slug: uid for slug, uid in ids.items()
@@ -4932,6 +4948,10 @@ async def carry_renamed_thing_settings(hass, tracked, ids):
                 _forget_thing_state(donor)
             _LOGGER.info("%s is a device Bermuda renamed (%s); its settings followed it across",
                          receiver, ", ".join(donors))
+        muted = layout.get("ignored_warnings")
+        if isinstance(muted, list):
+            renamed = {f"{kind}:{d}": f"{kind}:{r}" for r, donors in moves.items() for d in donors for kind in ("thing", "battery")}
+            layout["ignored_warnings"] = sorted({renamed.get(k, k) for k in muted})
         await save_layout(hass, layout)
     if moves:
         # Its pins are the same device's too.
@@ -4989,6 +5009,11 @@ async def forget_thing_settings(hass, ents):
                     if key.startswith("thing_") and key != "thing_ids" and isinstance(table, dict) and ent in table:
                         del table[ent]
                         dropped.append(key)
+            muted = layout.get("ignored_warnings")
+            gone = {f"{kind}:{ent}" for ent in ents for kind in ("thing", "battery")}
+            if isinstance(muted, list) and any(k in gone for k in muted):
+                layout["ignored_warnings"] = [k for k in muted if k not in gone]
+                dropped.append("ignored_warnings")
             if dropped:
                 await save_layout(hass, layout)
     return dropped
@@ -5702,7 +5727,10 @@ def _maintain_dead_issues(hass):
 def _update_dead_issues(hass, layout):
     """One repair per dead thing, under a stable id; gone again as soon as the
     thing is heard or forgotten."""
-    dead = _dead_things(hass, layout, time.time())
+    from .ws import ignored_warnings  # noqa: PLC0415 - ws imports this module
+
+    muted = ignored_warnings(layout)
+    dead = {ent: v for ent, v in _dead_things(hass, layout, time.time()).items() if f"thing:{ent}" not in muted}
     for ent, placeholders in dead.items():
         if placeholders is None:  # unsure: neither raised nor cleared
             continue
@@ -5718,8 +5746,11 @@ def _update_dead_issues(hass, layout):
 def _update_battery_issues(hass, layout):
     """One repair per thing whose battery is low, under a stable id; gone once it reads above
     LOW_BATTERY_CLEAR_PCT, is on its charger, or has the dead-thing repair, which quotes the level itself."""
-    from .ws import _thing_names  # noqa: PLC0415 - ws imports this module
+    from .ws import _thing_names, ignored_warnings  # noqa: PLC0415 - ws imports this module
 
+    muted = ignored_warnings(layout)
+    # An ignored "not heard" covers the level its card would have quoted.
+    hushed = {e for e, v in _dead_things(hass, layout, time.time()).items() if v and f"thing:{e}" in muted} if muted else set()
     chosen = layout.get("thing_battery_entity") or {}
     classes = layout.get("thing_classes") or {}
     chargers = layout.get("thing_charging_entity") or {}
@@ -5727,7 +5758,7 @@ def _update_battery_issues(hass, layout):
     low = set()
     for ent in _last_seen:
         issue_id = BATTERY_ISSUE_PREFIX + ent
-        if (DOMAIN, DEAD_ISSUE_PREFIX + ent) in issues:
+        if (DOMAIN, DEAD_ISSUE_PREFIX + ent) in issues or f"battery:{ent}" in muted or ent in hushed:
             continue
         charger = world.state(hass, chargers[ent]) if chargers.get(ent) else None
         if persons_mod.on_charger(getattr(charger, "state", None)):
