@@ -35,13 +35,13 @@ const DETAIL_PX_PER_M = 30;
 const CLOSE_PX_PER_M = 50;
 // The calm map's look: rooms on paper (on a dark theme, at night), the plan's linework in one ink, and each
 // person's and pet's own colour glowing where they are. `reach` is the glow's radius in metres.
-const LOOKS = {
+export const LOOKS = {
   light: { bg: "#f4ecdd", room: "#fbf6ea", wall: "#3b2f22", wallAlpha: 0.42, ink: "44,31,16", plate: "251,246,234", glow: 0.36, reach: 4, blend: "multiply", fade: "rgba(255,255,255,0)", halo: 11, wash: true },
   dark: { bg: "#0b0d14", room: "#141824", wall: "#aab4cc", wallAlpha: 0.35, ink: "255,255,255", plate: "11,13,20", glow: 0.5, reach: 3.5, blend: "lighter", fade: "rgba(0,0,0,0)", halo: 15, wash: false },
 };
 const WASH = ["#c9d8b6", "#e8c9b0", "#bfd3dd", "#e6d9a8", "#d9c3d4", "#cfe0d6"];   // an occupied room with no colour of its own
 const FACE_RADIUS = 15;
-const SANS = '"PitterPatter Sans", system-ui, sans-serif';
+export const SANS = '"PitterPatter Sans", system-ui, sans-serif';
 // IBM Plex Sans (ibm-plex-OFL.txt), served beside this file.
 const sans = globalThis.FontFace && globalThis.document?.fonts
   ? new FontFace("PitterPatter Sans", `url("${new URL("./ibm-plex-sans-600.woff2", import.meta.url)}")`, { weight: "600" }) : null;
@@ -56,6 +56,25 @@ const LABEL_PRIO = { focus: 4, thing: 3, place: 2, other: 2, proxy: 1 };
 const CORE_KINDS = { thing: null, receiver: "receivers", pin: "pins", remark: "remarks", zone: null, subzone: null };
 /** A signal level's colour: red at -80 dBm and below, through amber, to green
  * from -50 dBm up. Shared with the Live page's legend. */
+/** The cards' confidence ring round a thing: their green, amber and red bands, filled over the same range,
+ * glowing. An empty grey ring without a confidence. ``ring`` and ``width`` are in the context's units. */
+export function drawDial(ctx, canvas, x, y, ring, width, conf) {
+  const level = confLevel(conf);
+  const [, name, fallback] = /var\((--[\w-]+),\s*(#\w+)\)/.exec(level?.color || "var(--disabled-color, #8a94a1)");
+  const colour = globalThis.getComputedStyle?.(canvas).getPropertyValue(name).trim() || fallback;
+  const arc = (sweep) => { ctx.beginPath(); ctx.arc(x, y, ring, -Math.PI / 2, -Math.PI / 2 + sweep); ctx.stroke(); };
+  ctx.save();
+  ctx.strokeStyle = colour; ctx.lineWidth = width; ctx.lineCap = "round";
+  ctx.globalAlpha *= 0.25; arc(Math.PI * 2);
+  ctx.restore();
+  const fill = level ? ringFill(conf) / 100 : 0;
+  if (!fill) return;
+  ctx.save();
+  ctx.strokeStyle = colour; ctx.lineWidth = width; ctx.lineCap = "round";
+  ctx.shadowColor = colour; ctx.shadowBlur = 12 * (globalThis.window?.devicePixelRatio || 1); arc(Math.PI * 2 * fill);
+  ctx.restore();
+}
+
 export function signalColour(dbm, alpha = 1) {
   const t = Math.max(0, Math.min(1, (Number(dbm) + 80) / 30));
   return `hsla(${Math.round(t * 125)}, 72%, 46%, ${alpha})`;
@@ -142,7 +161,7 @@ export function placeLabels(labels, tries = LABEL_TRIES, clear = []) {
  * centre is within `radius`, else starts one; `skip` names the things to
  * leave out (the one you clicked stays its own marker). Returns clusters of
  * two or more, with the centroid and the members in input order. */
-const isPictured = (t) => !!(t.icon && t.icon.complete && t.icon.naturalWidth);
+export const isPictured = (t) => !!(t.icon && t.icon.complete && t.icon.naturalWidth);
 
 /** A name on one line, or on two when it is wider than `max`, split where they come out most even. */
 function nameLines(ctx, text, max) {
@@ -2588,23 +2607,9 @@ export class PitterPatterMap {
     for (const c of clusters) this._drawCluster(ctx, c, focus);
   }
 
-  /** The cards' confidence ring round a thing on the map: their green, amber and red bands, filled over the same
-   * range, glowing. An empty grey ring without a confidence. */
   _drawDial(ctx, [x, y], r, conf) {
-    const k = this.view.k, ring = r + 8 / k, level = confLevel(conf);
-    const [, name, fallback] = /var\((--[\w-]+),\s*(#\w+)\)/.exec(level?.color || "var(--disabled-color, #8a94a1)");
-    const colour = getComputedStyle(this.canvas).getPropertyValue(name).trim() || fallback;
-    const arc = (sweep) => { ctx.beginPath(); ctx.arc(x, y, ring, -Math.PI / 2, -Math.PI / 2 + sweep); ctx.stroke(); };
-    ctx.save();
-    ctx.strokeStyle = colour; ctx.lineWidth = 5 / k; ctx.lineCap = "round";
-    ctx.globalAlpha *= 0.25; arc(Math.PI * 2);
-    ctx.restore();
-    const fill = level ? ringFill(conf) / 100 : 0;
-    if (!fill) return;
-    ctx.save();
-    ctx.strokeStyle = colour; ctx.lineWidth = 5 / k; ctx.lineCap = "round";
-    ctx.shadowColor = colour; ctx.shadowBlur = 12 * (window.devicePixelRatio || 1); arc(Math.PI * 2 * fill);
-    ctx.restore();
+    const k = this.view.k;
+    drawDial(ctx, this.canvas, x, y, r + 8 / k, 5 / k, conf);
   }
 
   /** One marker for several things in one place: a dot in the first member's

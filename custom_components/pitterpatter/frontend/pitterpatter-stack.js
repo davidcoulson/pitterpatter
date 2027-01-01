@@ -1,8 +1,10 @@
 /**
- * The 2.5D picture of the Live page: the floor drawn with depth, the rooms'
- * walls standing up, the things and proxies standing on it on stems - or,
- * with every floor shown, the whole house as a stack, lowest first, each
- * floor at its elevation.
+ * The dollhouse on the Live page: the whole house as a stack of floors,
+ * lowest first, or one floor, drawn with depth. Walls, windows and garage
+ * doors are read from each floor's plan image (pitterpatter-walls.js), so an
+ * open side of a room stays open; a floor with no walls drawn in its plan
+ * stands its room outlines up instead. People, pets and things float above
+ * their spot.
  *
  * It is driven by the Live page's own switches (``options``): which floor,
  * or all of them; the plan image, labels, proxies and access points on or
@@ -20,18 +22,19 @@
  * and each floor's plan->house transform for live positions.
  */
 import { LitElement, html, css, nothing } from "./lit.js";
-import { MAP_FRAME_WIDTH, thingColor, thingRgba, staleness } from "./pitterpatter-map.js";
+import { MAP_FRAME_WIDTH, thingColor, thingRgba, staleness, drawDial, isPictured, mdiPath, pointInPolygon, LOOKS, SANS } from "./pitterpatter-map.js";
+import { readWalls } from "./pitterpatter-walls.js";
 import { sharedStyles, thingName, mapUrlFor } from "./pitterpatter-ui.js";
 
 const DEG = Math.PI / 180;
 const SLAB_M = 0.18;          // how thick a floor slab is drawn
-const WALL_M = 0.45;          // how high the rooms' walls are drawn
+const WALL_M = 0.45;          // how high the room outlines stand, where the plan has no walls
+const CUT_M = 1.1;            // where the plan's walls are cut off, so the inside shows
+const FACE_M = 2;             // a person or pet floats above the walls
 // The light: from the upper left of the screen, whichever way the house is
 // turned, so a wall's shadow falls down and right on the screen this many
-// times the wall's height long, and a floor's shadow lands on the one below
-// offset this fraction of the drop.
+// times the wall's height long.
 const SHADOW_K = 0.8;
-const DROP_K = 0.12;
 // Faces lit from the upper left of the screen: how bright a face is from the
 // direction its edge runs on the screen.
 const LIGHT = [-0.6, -0.8];
@@ -45,14 +48,18 @@ const MIN_K = 4, MAX_K = 400; // screen px per house metre
 // depth (metres) that each get their own affine fit, which is seamless at
 // this strength.
 const EYE_M = 70;
-// How far off the canvas a shape is drawn so only its shadow shows: beyond
-// any screen point of a floor at the closest zoom.
-const FAR = 1e5;
 const BAND_M = 1.5;
 const RETRY_MS = 30000;       // how long after a plan failed to load before it is asked for again
 // Spread: how far apart the floors sit, as a multiple of their real elevation
-// difference. Real is 1; more pulls them apart so what is under a slab shows.
-const SPREADS = { real: 1, apart: 1.8, exploded: 3 };
+// difference. Real is 1; apart is enough to see into the floor below.
+const SPREADS = { real: 1, apart: 5.5, exploded: 8 };
+// Each theme's floor, wall (hue, saturation, lightness of a side), wall top, garage door and window.
+const SOLID = {
+  dark: { floor: "#1b2133", wall: [224, 27, 40], top: "#c4cfec", door: [225, 10, 52], doorTop: "#b4b9c8", slat: "rgba(0,0,0,0.35)", glass: "rgba(120,215,255,0.16)", glassTop: "#78d7ff", ink: [128, 145, 190, 150] },
+  light: { floor: "#fbf6ea", wall: [36, 24, 64], top: "#6b5a45", door: [30, 8, 55], doorTop: "#55504a", slat: "rgba(0,0,0,0.3)", glass: "rgba(70,160,205,0.22)", glassTop: "#4a9cc4", ink: [44, 31, 16, 110] },
+};
+const shade = ([h, s, l], lit) => `hsl(${h}, ${s}%, ${l - 6 + 12 * lit}%)`;
+const READS = new Map(); // floor name -> {key, done, solid}: each plan is read once per page load
 
 const OBJECT_URLS = new Map(); // authenticated image path -> object URL, per page load
 
@@ -103,7 +110,7 @@ class PitterPatterStack extends LitElement {
     data: { attribute: false },
     positions: { attribute: false },
     floor: { attribute: false },     // the floor to draw; every floor with options.all_floors
-    options: { attribute: false },   // the Live page's switches: image, labels, receivers, access_points, walls, all_floors, spread
+    options: { attribute: false },   // the Live page's switches: image, labels, calm, receivers, access_points, walls, house, spread
     focus: { attribute: false },     // the selected thing's entity, or null
     staleAfter: { attribute: false },  // seconds unheard before a thing is drawn as a ghost
     _geo: { state: true },
@@ -147,7 +154,7 @@ class PitterPatterStack extends LitElement {
 
   // --- the switches ----------------------------------------------------------------
 
-  _all() { return !!this.options?.all_floors; }
+  _all() { return this.options?.house !== false; }
   _plans() { return this.options?.image !== false; }
   _walls() { return this.options?.walls !== false; }
   _spread() { const s = this.options?.spread; return s in SPREADS ? s : "apart"; }
@@ -217,6 +224,49 @@ class PitterPatterStack extends LitElement {
     cx.drawImage(img, 0, 0);
     this._planCache.set(floorName, { image: img, canvas: c });
     return c;
+  }
+
+  // --- the walls --------------------------------------------------------------------
+
+  /** The floor's walls, windows and garage doors (rings in house metres) and its linework, read from the plan.
+   * Null while they are being read; undefined for a floor with no plan, or no walls drawn in it. */
+  _read(f, frame) {
+    const img = this._image(f.name);
+    if (!img) { const wanted = this._images.get(f.name); return wanted && !wanted.failedAt ? null : undefined; }
+    const key = `${img.url}|${frame.scale}|${JSON.stringify(f.rooms.map((r) => [r.name, r.points]))}`;
+    const hit = READS.get(f.name);
+    if (hit?.key === key) return hit.done ? hit.solid : null;
+    const entry = { key, done: false };
+    READS.set(f.name, entry);
+    this._readPlan(f, frame, img)
+      .then((solid) => { entry.solid = solid; }, (err) => console.error("PitterPatter: could not read the walls of a plan", err))
+      .then(() => { entry.done = true; this._draw(); });
+    return null;
+  }
+
+  async _readPlan(f, frame, img) {
+    const w = Math.min(img.naturalWidth, MAP_FRAME_WIDTH), h = Math.round(img.naturalHeight * w / img.naturalWidth), k = w / MAP_FRAME_WIDTH;
+    const canvas = document.createElement("canvas");
+    canvas.width = w; canvas.height = h;
+    const cx = canvas.getContext("2d", { willReadFrequently: true });
+    cx.fillStyle = "#fff"; cx.fillRect(0, 0, w, h); cx.drawImage(img, 0, 0, w, h);
+    const rooms = f.rooms.map((r) => ({ name: r.name, points: r.points.map(([x, y]) => this._plan(frame, x, y).map((v) => v * k)) }));
+    const found = await readWalls(cx.getImageData(0, 0, w, h).data, w, h, frame.scale * k, rooms);
+    if (!found.walls.length) return undefined;
+    const house = (set) => set.map((ring) => ring.map(([x, y]) => this._house(frame, x / k, y / k)));
+    return { walls: house(found.walls), glass: house(found.glass), doors: house(found.doors), ink: found.ink, w, h };
+  }
+
+  /** The plan's dark lines alone (stairs, counters, doors), in the theme's ink, to lie flat on the floor. */
+  _linework(solid, dark) {
+    const name = dark ? "dark" : "light";
+    if (solid[name]) return solid[name];
+    const canvas = document.createElement("canvas");
+    canvas.width = solid.w; canvas.height = solid.h;
+    const cx = canvas.getContext("2d"), pixels = cx.createImageData(solid.w, solid.h);
+    for (let i = 0; i < solid.ink.length; i++) if (solid.ink[i]) pixels.data.set(SOLID[name].ink, 4 * i);
+    cx.putImageData(pixels, 0, 0);
+    return (solid[name] = canvas);
   }
 
   // --- projection ------------------------------------------------------------------
@@ -313,7 +363,7 @@ class PitterPatterStack extends LitElement {
     const ctx = cv.getContext("2d");
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const dark = this._dark;
-    ctx.fillStyle = dark ? "#1b1f24" : "#e9ecef";
+    ctx.fillStyle = LOOKS[dark ? "dark" : "light"].bg;
     ctx.fillRect(0, 0, W, H);
     this._hits = [];
     const geo = this._geo;
@@ -321,17 +371,34 @@ class PitterPatterStack extends LitElement {
     const frames = geo.frames || {}, floors = this._floors();
     const line = dark ? "rgba(232,234,237," : "rgba(27,31,36,";
     const opt = this.options || {};
+    const focus = this.focus || null;
+
+    // Every thing with a fix on a floor that is drawn; far ones first, so a near one is drawn over them.
+    const byName = new Map(floors.map((f) => [f.name, f]));
+    const heights = this.data?.layout?.thing_heights || {}, classes = this.data?.layout?.thing_classes || {};
+    const occupied = new Map();   // room -> the tint of who is in it
+    const placed = (this.positions?.positions || []).filter((t) => frames[t.floor] && byName.has(t.floor) && Array.isArray(t.cords)).map((t) => {
+      const f = byName.get(t.floor), z = this._z(f);
+      const [hx, hy] = this._house(frames[t.floor], t.cords[0], t.cords[1]);
+      const focused = !!focus && t.ent === focus, { ghost } = staleness(t, this.staleAfter ?? 120);
+      const small = !!t.small && !focused, faint = !!t.faint && !focused, robot = classes[t.ent] === "robot";
+      let h = Number.isFinite(heights[t.ent]) ? Math.max(0.1, heights[t.ent]) : robot ? ROBOT_M : WALK_M;
+      if (!small && !faint && !robot) h = Math.max(h, focused ? FACE_M + 0.6 : FACE_M);
+      const room = !small && !faint && !ghost && (!focus || focused) && f.rooms?.find((r) => pointInPolygon({ x: hx, y: hy }, r.points.map(([x, y]) => ({ x, y }))));
+      if (room && (focused || !occupied.has(room))) occupied.set(room, thingRgba(t.key || t.ent, t.color || null, focused ? 0.42 : 0.28));
+      const [sx, sy] = this._project(hx, hy, z + h);
+      return { t, hx, hy, z, sx, sy, focused, ghost, small, faint };
+    }).sort((a, b) => a.sy - b.sy);
 
     for (const f of floors) {
       const frame = frames[f.name];
       if (!frame) continue;
       const z = this._z(f);
-      const above = floors.find((g) => g !== f && frames[g.name] && this._z(g) > z);
-      this._paintFloor(ctx, f, frame, z, W, H, dpr, dark, line, floors.length === 1, above ? { polys: this._footprint(above, frames[above.name]), holes: (above.no_go || []).map((n) => n.points), dz: this._z(above) - z } : null);
+      this._paintFloor(ctx, f, frame, z, W, H, dpr, dark, line, floors.length === 1, occupied);
       // Proxies and access points stand on the floor, on a stem.
-      const heights = this._proxyHeights(f.name);
+      const mounts = this._proxyHeights(f.name);
       for (const p of opt.receivers === false ? [] : f.proxies) {
-        const h = heights.get(p.slug) ?? PROXY_M;
+        const h = mounts.get(p.slug) ?? PROXY_M;
         this._stem(ctx, p.x, p.y, z, h, line);
         const [sx, sy] = this._project(p.x, p.y, z + h);
         ctx.save(); ctx.translate(sx, sy); ctx.rotate(Math.PI / 4);
@@ -345,52 +412,36 @@ class PitterPatterStack extends LitElement {
       }
     }
 
-    // Every thing with a fix, on whichever floor, over all the slabs: a
-    // person downstairs is not hidden by the floor above.
-    const byName = new Map(floors.map((f) => [f.name, f]));
-    const heights = this.data?.layout?.thing_heights || {}, classes = this.data?.layout?.thing_classes || {};
+    // The things go over all the floors: a person downstairs is not hidden by the floor above.
     const labels = [];
-    const focus = this.focus || null;
-    const rows = (this.positions?.positions || []).filter((t) => frames[t.floor] && byName.has(t.floor) && Array.isArray(t.cords));
-    // Far things first, so a near one is drawn over them.
-    const placed = rows.map((t) => {
-      const f = byName.get(t.floor), fr = frames[t.floor], z = this._z(f);
-      const [hx, hy] = this._house(fr, t.cords[0], t.cords[1]);
-      const h = Number.isFinite(heights[t.ent]) ? Math.max(0.1, heights[t.ent]) : classes[t.ent] === "robot" ? ROBOT_M : WALK_M;
-      const [sx, sy] = this._project(hx, hy, z + h);
-      return { t, hx, hy, z, h, sx, sy };
-    }).sort((a, b) => a.sy - b.sy);
-    for (const { t, hx, hy, z, h, sx, sy } of placed) {
-      const focused = focus && t.ent === focus;
-      const { ghost } = staleness(t, this.staleAfter ?? 120);
+    for (const { t, hx, hy, z, sx, sy, focused, ghost, small, faint } of placed) {
       ctx.save();
       if (focus && !focused) ctx.globalAlpha = 0.16;
-      const faint = t.faint && !focused;
       if (ghost || faint) ctx.globalAlpha *= 0.45;
       const hue = t.key || t.ent, own = t.color || null;
-      const small = t.small && !focused;
       const color = small ? "#8a94a1" : thingColor(hue, own);
       // The stem and the shadow on the floor say where on the plan it is;
-      // the dot floats at its height.
+      // the picture floats above.
       const [fx, fy] = this._project(hx, hy, z);
-      ctx.beginPath(); ctx.ellipse(fx, fy, 6, 6 * Math.cos(this._view.pitch * DEG), 0, 0, Math.PI * 2);
-      ctx.fillStyle = thingRgba(hue, own, 0.35); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(fx, fy, 8, 8 * Math.cos(this._view.pitch * DEG), 0, 0, Math.PI * 2);
+      ctx.fillStyle = thingRgba(hue, own, 0.6); ctx.fill();
       ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(sx, sy);
-      ctx.strokeStyle = thingRgba(hue, own, 0.7); ctx.lineWidth = 1.5; ctx.stroke();
-      const r = focused ? 10 : faint || small ? 4.5 : 7;
-      if (!ghost && !faint && !small) {
-        ctx.beginPath(); ctx.arc(sx, sy, r * 1.8, 0, Math.PI * 2);
-        ctx.fillStyle = thingRgba(hue, own, 0.08 + 0.22 * (t.conf ?? 0.5)); ctx.fill();
-      }
+      ctx.strokeStyle = thingRgba(hue, own, 0.8); ctx.lineWidth = 2; ctx.stroke();
+      const r = focused ? 19 : faint || small ? 4.5 : 13;
       ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2);
-      ctx.fillStyle = color; ctx.fill();
+      ctx.fillStyle = color;
+      if (!ghost && !faint && !small) { ctx.save(); ctx.shadowColor = color; ctx.shadowBlur = 16 * dpr; ctx.fill(); ctx.restore(); }
+      else ctx.fill();
+      if (!small && !faint) this._face(ctx, t, sx, sy, r - 2);
+      ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2);
       if (ghost) ctx.setLineDash([4, 3]);
-      ctx.strokeStyle = focused ? "#ffd166" : "#fff"; ctx.lineWidth = 2; ctx.stroke();
+      ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke();
       ctx.setLineDash([]);
+      if (focused) drawDial(ctx, cv, sx, sy, r + 6, 4, ghost ? null : t.sure !== undefined ? t.sure : t.conf);
       ctx.restore();
       const name = t.label || thingName(this.data, t.ent);
-      // Labels off still names the picked thing: it is the one being looked at.
-      if (focused || (!focus && opt.labels !== false && !small)) labels.push([name, sx, sy - r - 9, focused]);
+      // Labels off still names the picked thing: it is the one being looked at. A picture says who it is.
+      if (focused || (!focus && opt.labels !== false && !small && !(opt.calm && isPictured(t)))) labels.push([name, sx, sy - r - (focused ? 20 : 11), focused]);
       this._hits.push({ x: sx, y: sy, r: r + 4, ent: t.ent });
     }
     ctx.font = "600 11px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
@@ -408,11 +459,31 @@ class PitterPatterStack extends LitElement {
     ctx.globalAlpha = 1;
   }
 
+  /** Who a dot is: their picture, else the thing's icon, else their initial. */
+  _face(ctx, t, x, y, r) {
+    if (isPictured(t)) {
+      ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.clip();
+      ctx.drawImage(t.icon, x - r, y - r, 2 * r, 2 * r); ctx.restore();
+      return;
+    }
+    // A picture still on its way is drawn when it lands.
+    if (t.icon && !t.icon.complete && !(this._waiting ??= new WeakSet()).has(t.icon)) { this._waiting.add(t.icon); t.icon.addEventListener("load", () => this._draw(), { once: true }); }
+    const glyph = t.mdi ? mdiPath(t.mdi, () => this._draw()) : null;
+    if (glyph) {
+      ctx.save(); ctx.translate(x - r * 0.75, y - r * 0.75); ctx.scale((r * 1.5) / 24, (r * 1.5) / 24);
+      ctx.fillStyle = "#fff"; ctx.fill(glyph); ctx.restore();
+    } else {
+      ctx.fillStyle = "#fff"; ctx.font = `600 ${Math.round(r)}px ${SANS}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(t.initial || (t.label || t.ent).slice(0, 2).toUpperCase(), x, y);
+    }
+  }
+
   /** One floor: its slab (the rooms' footprint, or the plan's edge when no
-   * room is drawn), the plan image clipped to that footprint, the room
-   * outlines (and walls), with the no-go areas punched out. Drawn on an
+   * room is drawn), the rooms someone is in tinted, the plan (its linework
+   * under the walls read from it, else the whole image) and the walls, with
+   * the no-go areas punched out. Drawn on an
    * offscreen canvas so the punching takes nothing from the floors below. */
-  _paintFloor(ctx, f, frame, z, W, H, dpr, dark, line, lone, above) {
+  _paintFloor(ctx, f, frame, z, W, H, dpr, dark, line, lone, occupied) {
     const polys = this._footprint(f, frame);
     if (!polys.length) return;
     const off = this._off ??= document.createElement("canvas");
@@ -447,8 +518,14 @@ class PitterPatterStack extends LitElement {
     o.lineWidth = 0.8;
     sides(polys, z, z - SLAB_M, (lit) => (dark ? `hsl(215, 12%, ${22 + 16 * lit}%)` : `hsl(215, 10%, ${56 + 18 * lit}%)`), line + "0.3)");
     union(polys, z);
-    // The top is a mid grey on a dark page, not black: a shadow has to show on it.
-    o.fillStyle = dark ? "hsl(215, 10%, 34%)" : "rgba(255,255,255,0.96)"; o.fill();
+    const look = SOLID[dark ? "dark" : "light"];
+    const solid = this._walls() ? this._read(f, frame) : undefined;
+    o.fillStyle = look.floor; o.fill();
+    for (const r of f.rooms) {
+      if (!occupied.has(r)) continue;
+      path(r.points.map(([x, y]) => this._project(x, y, z)));
+      o.fillStyle = occupied.get(r); o.fill();
+    }
     const img = this._plans() ? this._image(f.name) : null;
     const size = img ? this._planSize(f.name) : null;
     if (img && size) {
@@ -457,11 +534,11 @@ class PitterPatterStack extends LitElement {
       // own three corners and clipped to its own four.
       o.save();
       union(polys, z); o.clip();
-      const plan = dark ? this._darkPlan(f.name, img) : img;
-      const px = img.naturalWidth / size[0];   // image px per plan px
+      const plan = solid ? this._linework(solid, dark) : dark ? this._darkPlan(f.name, img) : img;
+      const px = (plan.naturalWidth || plan.width) / size[0];   // image px per plan px
       // On a dark page the inverted plan is light lines on black: screened
-      // onto the grey top, the lines lighten it and the black leaves it be.
-      if (dark) { o.globalCompositeOperation = "screen"; o.globalAlpha = 0.8; } else { o.globalAlpha = 0.9; }
+      // onto the floor, the lines lighten it and the black leaves it be.
+      if (!solid) { if (dark) { o.globalCompositeOperation = "screen"; o.globalAlpha = 0.8; } else { o.globalAlpha = 0.9; } }
       for (const band of this._bands(polys)) {
         // The band's corners in plan px, through the frame backwards.
         const corners = band.map(([hx, hy]) => this._plan(frame, hx, hy));
@@ -481,35 +558,11 @@ class PitterPatterStack extends LitElement {
       }
       o.restore();
     }
-    // Shadows on this floor: a soft one from the floor above, and, with walls
-    // up, a sharp one along every wall. Both stay on the slab (clipped), and
-    // each is one union fill so overlaps do not double up.
-    o.save();
-    union(polys, z); o.clip();
-    if (above?.polys.length) {
-      const off = above.dz * DROP_K;
-      // Drawn far off the canvas with its shadow brought back: a blurred
-      // shadow of the shape without the shape itself.
-      o.save();
-      o.shadowColor = dark ? "rgba(0,0,0,0.5)" : "rgba(0,0,0,0.28)"; o.shadowBlur = 18;
-      o.shadowOffsetX = FAR * dpr; o.shadowOffsetY = 0;
-      o.translate(-FAR, 0);
-      // The rooms all wound one way and the no-go holes the other, so a
-      // stairwell lets the light through (nonzero winding).
-      o.beginPath();
-      const [ux, uy] = this._shadowDir();
-      const ring = (poly, ccw) => {
-        const pts = (signedArea(poly) < 0) === ccw ? [...poly].reverse() : poly;
-        pts.forEach(([x, y], i) => { const p = this._project(x + off * ux, y + off * uy, z); i ? o.lineTo(p[0], p[1]) : o.moveTo(p[0], p[1]); });
-        o.closePath();
-      };
-      for (const poly of above.polys) ring(poly, false);
-      for (const poly of above.holes || []) ring(poly, true);
-      o.fillStyle = "#000"; o.fill();
-      o.restore();
-    }
-    if (this._walls()) {
+    // Without walls from the plan, the room outlines stand in, with a sharp shadow along each.
+    const outlines = this._walls() && solid === undefined;
+    if (outlines) {
       const len = WALL_M * SHADOW_K, [ux, uy] = this._shadowDir(), dx = len * ux, dy = len * uy;
+      o.save(); union(polys, z); o.clip();
       o.beginPath();
       for (const r of f.rooms) for (let i = 0; i < r.points.length; i++) {
         const a = r.points[i], b = r.points[(i + 1) % r.points.length];
@@ -518,35 +571,19 @@ class PitterPatterStack extends LitElement {
         o.closePath();
       }
       o.fillStyle = dark ? "rgba(0,0,0,0.42)" : "rgba(0,0,0,0.22)"; o.fill();
+      o.restore();
     }
-    o.restore();
-    union(polys, z); o.strokeStyle = line + "0.5)"; o.lineWidth = 1; o.stroke();
+    union(polys, z); o.strokeStyle = line + (solid ? "0.15)" : "0.5)"); o.lineWidth = 1; o.stroke();
     for (const r of f.rooms) {
       path(r.points.map(([x, y]) => this._project(x, y, z)));
-      if (!img) { o.fillStyle = "rgba(79, 91, 213, 0.14)"; o.fill(); }
-      o.strokeStyle = "rgba(79, 91, 213, 0.75)"; o.lineWidth = 1.2; o.stroke();
-    }
-    if (this.options?.labels !== false) {
-      // Each room's name, lying on its floor at its middle.
-      o.font = "500 11px system-ui, sans-serif"; o.textAlign = "center"; o.textBaseline = "middle";
-      o.fillStyle = dark ? "rgba(232,234,237,0.6)" : "rgba(27,31,36,0.6)";
-      for (const r of f.rooms) {
-        if (!r.name || r.points.length < 3) continue;
-        const [cx, cy] = centroid(r.points);
-        const [sx, sy] = this._project(cx, cy, z);
-        o.fillText(r.name, sx, sy);
-      }
-    }
-    if (this._walls()) {
-      // A short wall along every edge, lit from the upper left of the screen,
-      // so the rooms read as rooms and not lines on a slab.
-      o.lineWidth = 0.7;
-      sides(f.rooms.map((r) => r.points), z + WALL_M, z, (lit) => (dark ? `hsla(232, 18%, ${26 + 24 * lit}%, 0.75)` : `hsla(232, 25%, ${66 + 26 * lit}%, 0.8)`), "rgba(79, 91, 213, 0.45)");
+      if (!img && !solid) { o.fillStyle = "rgba(79, 91, 213, 0.14)"; o.fill(); }
+      o.strokeStyle = solid ? line + "0.12)" : "rgba(79, 91, 213, 0.75)"; o.lineWidth = solid ? 1 : 1.2; o.stroke();
     }
     // The no-go areas (a void over the hall, a stairwell) are cut right
     // through the slab.
     const holes = (f.no_go || []).map((n) => n.points);
-    if (holes.length) {
+    const punch = () => {
+      if (!holes.length) return;
       o.globalCompositeOperation = "destination-out";
       o.fillStyle = "#000";
       sides(holes, z, z - SLAB_M);
@@ -556,6 +593,32 @@ class PitterPatterStack extends LitElement {
       o.save(); union(polys, z); o.clip();
       for (const h of holes) { path(h.map(([x, y]) => this._project(x, y, z))); o.strokeStyle = line + "0.3)"; o.lineWidth = 0.8; o.setLineDash([3, 3]); o.stroke(); o.setLineDash([]); }
       o.restore();
+    };
+    // Outlines follow the rooms, so a hole cuts them too; the plan's walls stand where they were drawn.
+    if (solid) { punch(); this._extrude(o, solid, z, look); }
+    else {
+      if (outlines) {
+        o.lineWidth = 0.7;
+        sides(f.rooms.map((r) => r.points), z + WALL_M, z, (lit) => (dark ? `hsla(232, 18%, ${26 + 24 * lit}%, 0.75)` : `hsla(232, 25%, ${66 + 26 * lit}%, 0.8)`), "rgba(79, 91, 213, 0.45)");
+      }
+      punch();
+    }
+    if (this.options?.labels !== false) {
+      // Room names at their middle, clear of the picture above it. Less clutter, or a picked thing, names only
+      // the rooms someone is in.
+      o.font = `600 10px ${SANS}`; o.textAlign = "center"; o.textBaseline = "middle";
+      o.letterSpacing = "1.2px";
+      for (const r of f.rooms) {
+        if (!r.name || r.points.length < 3 || ((this.options.calm || this.focus) && !occupied.has(r))) continue;
+        const [cx, cy] = centroid(r.points);
+        const [sx, sy] = this._project(cx, cy, z);
+        const text = r.name.toUpperCase(), w = o.measureText(text).width + 12;
+        o.fillStyle = dark ? "rgba(8,10,16,0.72)" : "rgba(251,246,234,0.85)";
+        o.fillRect(sx - w / 2, sy + 7, w, 17);
+        o.fillStyle = dark ? "#dfe5f5" : "#2c1f10";
+        o.fillText(text, sx, sy + 16);
+      }
+      o.letterSpacing = "0px";
     }
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(off, 0, 0); ctx.restore();
     // The floor's name on its near corner, when there is more than one
@@ -565,6 +628,35 @@ class PitterPatterStack extends LitElement {
     ctx.font = "600 12px system-ui, sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "top";
     ctx.fillStyle = line + "0.85)";
     ctx.fillText(f.name + (f.registered ? "" : " (not lined up)"), corner[0] + 6, corner[1] + 4);
+  }
+
+  /** The plan's walls, windows and garage doors, stood up to the cut: sides far to near, then the tops. */
+  _extrude(o, solid, z, look) {
+    const faces = [];
+    for (const [kind, set] of [["wall", solid.walls], ["glass", solid.glass], ["door", solid.doors]])
+      for (const ring of set) for (let i = 0; i < ring.length; i++) {
+        const a = ring[i], b = ring[(i + 1) % ring.length];
+        faces.push([this._eye((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, z)[2], kind, a, b]);
+      }
+    faces.sort((p, q) => p[0] - q[0]);
+    const at = (pt, up) => this._project(pt[0], pt[1], z + up);
+    const path = (pts) => pts.forEach(([x, y], i) => (i ? o.lineTo(x, y) : o.moveTo(x, y)));
+    for (const [, kind, a, b] of faces) {
+      const p = at(a, 0), q = at(b, 0);
+      o.beginPath(); path([p, q, at(b, CUT_M), at(a, CUT_M)]); o.closePath();
+      o.fillStyle = kind === "glass" ? look.glass : shade(kind === "door" ? look.door : look.wall, this._lit(p, q));
+      o.fill();
+      // A hairline of its own colour closes the seam to the next face.
+      if (kind !== "glass") { o.strokeStyle = o.fillStyle; o.lineWidth = 0.6; o.stroke(); }
+      if (kind === "door") for (const up of [CUT_M / 3, (2 * CUT_M) / 3]) {
+        o.beginPath(); path([at(a, up), at(b, up)]); o.strokeStyle = look.slat; o.lineWidth = 1; o.stroke();
+      }
+    }
+    for (const [set, fill] of [[solid.walls, look.top], [solid.glass, look.glassTop], [solid.doors, look.doorTop]]) {
+      o.beginPath();
+      for (const ring of set) { path(ring.map((p) => at(p, CUT_M))); o.closePath(); }
+      o.fillStyle = fill; o.fill("evenodd");
+    }
   }
 
   /** Which way, in house metres, a shadow falls on a floor: down and right
@@ -756,7 +848,7 @@ class PitterPatterStack extends LitElement {
           : !floors.length ? html`<div class="note">No floors yet: draw one in Edit.</div>`
           : unregistered.length && floors.length > 1 ? html`<div class="note">${unregistered.join(", ")} ${unregistered.length === 1 ? "is" : "are"} not lined up with the other floors (Edit → Anchor), so ${unregistered.length === 1 ? "it is" : "they are"} drawn on ${unregistered.length === 1 ? "its" : "their"} own frame.</div>`
           : nothing}
-        <div class="hint">Drag to turn and tilt · shift-drag to move · wheel to zoom · click a thing to pick it out</div>
+        <div class="hint">Drag to turn and tilt · shift-drag to move · wheel to zoom · click someone to pick them out</div>
         <div class="zoom">
           <button title="Turn left: the near side swings to the left" aria-label="Turn left" @click=${() => this._turn(15)}><ha-icon icon="mdi:rotate-left"></ha-icon></button>
           <button title="Turn right: the near side swings to the right" aria-label="Turn right" @click=${() => this._turn(-15)}><ha-icon icon="mdi:rotate-right"></ha-icon></button>

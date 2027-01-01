@@ -38,10 +38,16 @@ them - its chip and board, and its MACs - the Bluetooth one Bermuda tracks,
 the one it talks on (Wi-Fi, or Ethernet on a wired proxy), and the chip's own
 where it publishes it. Whatever it publishes is what the card shows.
 
-Two buttons over the map change how it looks. **3D** draws the floor with
-depth. **Map look** opens a sheet of switches for the plan image, the labels,
-the trails (administrators), the spots and the proxies; in 3D, the walls and
-all floors. Labels names the rooms and the things (and whichever proxy you
+Two buttons over the map change how it looks. **3D** is a dollhouse: the whole
+house, one floor above the next, with each person, pet and thing floating over
+its spot and the room someone is in tinted and named. The walls, windows and
+garage doors are read from your floor plan images, so a side of a room with no
+wall drawn stays open (a floor with no walls in its drawing gets its room
+outlines stood up instead; a room with *garage* in its name gets garage doors
+where its wide windows would be). Drag to turn and tilt it. Click a floor above
+the map to see that floor alone. **Map look** opens a sheet of switches for the plan image, the labels,
+the trails (administrators), the spots and the proxies; in 3D, the walls, the
+whole house and how far apart its floors sit. Labels names the rooms and the things (and whichever proxy you
 point at); a room's name sits in its top-left corner. Proxies (off by default) draws the
 points themselves, which a busy plan is often better without.
 
