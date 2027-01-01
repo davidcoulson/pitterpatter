@@ -2251,12 +2251,12 @@ class PitterPatterLive extends LitElement {
         ${deep ? html`<pitterpatter-stack .hass=${this.hass} .data=${this.data} .positions=${{ ...this.positions, positions: this._markers() }} .floor=${this.floor} .options=${shownOptions} .focus=${this._selected} .staleAfter=${this._staleAfter()}
                                      @thing-selected=${(e) => { this._proxy = null; this._select(e.detail); }}></pitterpatter-stack>` : nothing}
         ${pinning ? this._renderPinWhere() : this._renderProxyCard()}
-        <div class="overlay" role="toolbar" aria-label="Map">
+        <div class="tools ${this._history ? "lifted" : ""}"><div class="overlay" role="toolbar" aria-label="Map">
           ${deepBtn}
           <button class="qa opt" title="Map look: what the map shows" aria-label="Map look" aria-haspopup="dialog" aria-expanded=${this._optionsOpen}
             @click=${() => { this._optionsOpen = !this._optionsOpen; }}><ha-icon icon="mdi:tune-variant"></ha-icon></button>
         </div>
-        ${deep ? nothing : zoom}
+        ${deep ? nothing : zoom}</div>
         ${pinning || deep ? nothing : this._renderOverlays()}
         ${pinning || deep ? nothing : html`<div class="mapcorner ${this._history ? "lifted" : ""}">
           ${(sel && shownOptions.links !== false && sel.radii?.length && sel.floor === this.floor) || shownOptions.all_links ? signalLegend(isImperial(this.hass), this._slot("layers").some((l) => l.id === "wifi_link")) : nothing}
@@ -2618,6 +2618,7 @@ class PitterPatterLive extends LitElement {
     .overlay .qa.opt > span { display: none; }
     .overlay .qa.opt:hover { background: var(--secondary-background-color, rgba(0,0,0,0.06)); filter: none; }
     .overlay .qa.opt.on { ${pickedStyle} }
+    .tools { display: contents; }
     .zoom { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 2px; padding: 4px; border-radius: 12px; background: var(--card-background-color); box-shadow: var(--ha-card-box-shadow, 0 2px 6px rgba(0,0,0,0.25)); z-index: 2; }
     .zoom.lifted { bottom: 62px; }
     .maplegends { position: absolute; right: 10px; bottom: 62px; z-index: 2; display: flex; flex-direction: column; gap: 6px; max-width: min(340px, calc(100% - 20px)); }
@@ -2820,6 +2821,10 @@ class PitterPatterLive extends LitElement {
       .stage { order: 1; flex: none; height: min(calc(100vw / var(--pitterpatter-plan-aspect, 1.3) + 90px), 55%); }
       .stage.full { flex: 1 1 0; height: auto; }
       .side { order: 2; flex: 1 1 0; border-left: 0; padding: 0 12px 12px; }
+      /* 3D, map look and zoom in one row in the bottom corner, so no button sits on the top rooms. */
+      .tools { display: flex; position: absolute; right: 10px; bottom: 10px; gap: 6px; z-index: 2; }
+      .tools.lifted { bottom: 62px; }
+      .tools > .overlay, .tools > .zoom { position: static; flex-wrap: nowrap; }
       .side.picked { flex: 0 0 auto; display: flex; flex-direction: column; max-height: 55%; overflow: hidden; padding: 0; }
       .side.picked > :not(.detail) { display: none; }
       /* The card takes what it needs unless the grip has set a height; then
