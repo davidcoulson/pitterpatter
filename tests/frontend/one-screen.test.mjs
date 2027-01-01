@@ -135,3 +135,29 @@ test("a phone shows one view, and a name tapped in Rooms opens the map on them",
   live._onThingPicked(gone);
   assert.equal(gone.taken, undefined, "no row for the map to show: the history still opens");
 });
+
+test("Settings and back keeps Live's view and pick, from the map or from a list", async () => {
+  for (const [mapOpen, group, view] of [[true, "who", "map"], [false, "rooms", "rooms"]]) {
+    const el = panel(), left = { _selected: "pepper", _mapOpen: mapOpen, _group: group };
+    el.renderRoot = { querySelector: (q) => (q === "pitterpatter-live" ? left : null) };
+    el._mode = "live";
+    await el._setMode("settings");
+    el._setExpert(true);
+    await el._setMode("tools");
+    await el._back();
+    await el._back();
+    assert.deepEqual([el._mode, el._show], ["live", { thing: "pepper", view }]);
+    const live = new (elements.get("pitterpatter-live"))(), picked = [];
+    Object.assign(live, { _select(ent) { picked.push(ent); this._mapOpen = true; }, _setGroup(g) { this._group = g; } });
+    live._showOnMap(el._show);
+    assert.deepEqual([picked, live._mapOpen, mapOpen || live._group], [["pepper"], mapOpen, mapOpen || "rooms"]);
+  }
+});
+
+test("an explicit thing to show beats the one kept", async () => {
+  const el = panel();
+  el._kept = { thing: "pepper", view: "map" };
+  el._mode = "status";
+  await el._setMode({ mode: "live", show: { proxy: "hall" } });
+  assert.deepEqual(el._show, { proxy: "hall" });
+});

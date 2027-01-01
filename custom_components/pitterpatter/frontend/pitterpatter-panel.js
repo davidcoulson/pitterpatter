@@ -337,11 +337,12 @@ class PitterPatterPanel extends LitElement {
       const from = this._modes().some(([id]) => id === this._mode) ? [this._mode] : [];
       this._trail = mode === "live" ? [] : at >= 0 ? this._trail.slice(0, at) : [...this._trail, ...from];
     }
+    this._keepLive(mode);
     this._mode = mode;
     this._openThing = mode === "things" ? thing || null : null;
     this._openAdd = mode === "things" && !!add;
     this._openLook = mode === "live" && !!look;
-    this._show = mode === "live" ? show || null : null;
+    this._show = mode === "live" ? show || (!look && this._kept) || null : null;
     if (look || show) { this._property = false; this._skipSetup = true; }
     this._editTool = mode === "edit" ? tool || null : null;
     if (mode === "edit" && floor) this._floor = floor;
@@ -354,6 +355,13 @@ class PitterPatterPanel extends LitElement {
   _onLayoutChanged() { this._load(); }
 
   /** One page back: the one this was opened from, else (a remembered page) the one that lists it. */
+  /** Leaving Live: another page takes its element with it, so note the view and the pick to give the next one. */
+  _keepLive(next) {
+    if (this._mode !== "live" || next === "live") return;
+    const live = this.renderRoot?.querySelector?.("pitterpatter-live");
+    this._kept = live ? { thing: live._selected, view: live._mapOpen ? "map" : live._group } : null;
+  }
+
   _back() {
     if (!this._trail.length) {
       this._trail = ["settings", "status"].includes(this._mode) ? ["live"] : this._tabs().setup.includes(this._mode) ? ["live", "settings", "tools"] : ["live", "settings"];
@@ -997,10 +1005,11 @@ class PitterPatterLive extends LitElement {
 
   /** The status page's "Show it on the map", or the view to open on. */
   _showOnMap({ thing, proxy, view }) {
-    if (view) return this._setView(view);
+    if (view && !thing) return this._setView(view);
     this._select(thing || null);
     this._spotlight = thing ? null : proxy;
     this._mapOpen = true;
+    if (view) this._setView(view);   // a pick kept over another page, made before going back to a list
   }
 
   /** Zoom to the proxy shown, draw and name it; or take that back. */
