@@ -531,8 +531,17 @@ def test_the_old_add_ons_stop_before_their_files_are_copied(house):
     _old_files(Path(house.hass.config.path()))
     house.hass.config_entries.entries += [_entry("sextant_wifi", "old wifi"), _entry("sextant_lab", "old lab", State.NOT_LOADED)]
     house.add("sensor.pepper_sextant_room", "pepper_sextant_room")
+    unload = house.hass.config_entries.async_unload
+
+    async def stopping(entry_id):
+        if entry_id == "old wifi":
+            _store(Path(house.hass.config.path()) / ".storage", "sextant_wifi_heat", {"cells": [1, 2]})
+        return await unload(entry_id)
+
+    house.hass.config_entries.async_unload = stopping
     assert house.run() is True
     assert house.hass.config_entries.said == [("unload", "old wifi"), ("unload", "old"), ("remove", "old")]
+    assert house.hass._store_backing["pitterpatter_wifi_heat"] == {"cells": [1, 2]}
 
 
 def test_a_store_that_did_not_reach_the_disk_stops_the_take_over_before_anything_moves(house, tmp_path):
@@ -545,13 +554,15 @@ def test_a_store_that_did_not_reach_the_disk_stops_the_take_over_before_anything
 
     _old_files(Path(house.hass.config.path()))
     house.add("sensor.pepper_sextant_room", "pepper_sextant_room")
-    house_store, from_sextant.Store = from_sextant.Store, lambda *a, **kw: Lost()
+    house_store = from_sextant.Store       # the mark is saved; the first of the plan's files is not
+    from_sextant.Store = lambda hass, version, key, **kw: house_store(hass, version, key, **kw) if key == from_sextant.MARK else Lost()
     try:
         with pytest.raises(from_sextant.HomeAssistantError, match="before anything was moved"):
             house.run()
     finally:
         from_sextant.Store = house_store
     assert house.old in house.hass.config_entries.entries and house.ent_reg.entities["sensor.pepper_sextant_room"].platform == "sextant"
+    assert list(house.hass._store_backing) == ["pitterpatter_from_sextant"]
 
 
 def test_the_end_of_a_take_over_copies_the_restore_points_and_removes_the_mark(house):
@@ -560,7 +571,8 @@ def test_the_end_of_a_take_over_copies_the_restore_points_and_removes_the_mark(h
     (root / ".storage").mkdir()
     house.hass.config_entries.entries.remove(house.old)
     house.add("sensor.pepper_pitterpatter_battery", "pepper_pitterpatter_battery", platform="pitterpatter", entry_id="new")
-    plan = {"floor": [{"name": "Ground"}], "thing_battery_entity": {"pepper": "sensor.pepper_sextant_battery"},
+    house.add("binary_sensor.robin_watch_sextant_unlocked", "private_ble_robin_watch_unlocked", platform="sextant_people_apple", entry_id="old apple")
+    plan = {"floor": [{"name": "Ground", "inputs": ["binary_sensor.robin_watch_sextant_unlocked"]}], "thing_battery_entity": {"pepper": "sensor.pepper_sextant_battery"},
             "icons": {"pepper": "/local/sextant_icons/pepper.png"}, "tuning": {"calibration_target": "sextant"}}
     (root / "sextant_snapshots").mkdir()
     (root / "sextant_snapshots" / "1700000000-v3.json").write_text(json.dumps(plan))
@@ -571,9 +583,11 @@ def test_the_end_of_a_take_over_copies_the_restore_points_and_removes_the_mark(h
     assert not (root / "pitterpatter_snapshots" / "1700000000-v3.json").exists()
     _store(root / ".storage", "pitterpatter_from_sextant", {"from": "sextant"})
     house.hass._store_backing["pitterpatter_from_sextant"] = {"from": "sextant"}
+    asyncio.run(from_sextant.finish(house.hass, True))       # the start that took it over: the old entry's removal is not saved yet
+    assert (root / "pitterpatter_snapshots" / "1700000000-v3.json").exists() and "pitterpatter_from_sextant" in house.hass._store_backing
     asyncio.run(from_sextant.finish(house.hass))
     assert json.loads((root / "pitterpatter_snapshots" / "1700000000-v3.json").read_text()) == {
-        "floor": [{"name": "Ground"}], "thing_battery_entity": {"pepper": "sensor.pepper_pitterpatter_battery"},
+        "floor": [{"name": "Ground", "inputs": ["binary_sensor.robin_watch_pitterpatter_unlocked"]}], "thing_battery_entity": {"pepper": "sensor.pepper_pitterpatter_battery"},
         "icons": {"pepper": "/local/pitterpatter_icons/pepper.png"}, "tuning": {"calibration_target": "pitterpatter"}}
     assert (root / "pitterpatter_snapshots" / "1700000100-v4.json").read_text() == "{}"
     assert "pitterpatter_from_sextant" not in house.hass._store_backing and (root / "sextant_snapshots" / "1700000000-v3.json").exists()
@@ -589,3 +603,22 @@ def test_while_sextant_has_its_entry_nothing_is_ended(house):
     (root / "sextant_snapshots" / "1700000000-v3.json").write_text("{}")
     asyncio.run(from_sextant.finish(house.hass))
     assert "pitterpatter_from_sextant" in house.hass._store_backing and not (root / "pitterpatter_snapshots").exists()
+
+
+def test_a_restore_point_that_could_not_be_written_keeps_the_mark_for_another_try(house, monkeypatch):
+    root = Path(house.hass.config.path())
+    (root / ".storage").mkdir()
+    house.hass.config_entries.entries.remove(house.old)
+    house.add("sensor.pepper_pitterpatter_room", "pepper_pitterpatter_room", platform="pitterpatter", entry_id="new")
+    _store(root / ".storage", "pitterpatter_from_sextant", {"from": "sextant"})
+    house.hass._store_backing["pitterpatter_from_sextant"] = {"from": "sextant"}
+    (root / "sextant_snapshots").mkdir()
+    (root / "sextant_snapshots" / "1700000000-v3.json").write_text("{}")
+    (root / "sextant_snapshots" / "1700000100-v4.json").write_text("not a plan")       # unreadable: skipped, and no reason to wait
+    real = Path.rename
+    monkeypatch.setattr(Path, "rename", lambda self, to: (_ for _ in ()).throw(OSError("disk full")))
+    asyncio.run(from_sextant.finish(house.hass))
+    assert "pitterpatter_from_sextant" in house.hass._store_backing
+    monkeypatch.setattr(Path, "rename", real)
+    asyncio.run(from_sextant.finish(house.hass))
+    assert (root / "pitterpatter_snapshots" / "1700000000-v3.json").exists() and "pitterpatter_from_sextant" not in house.hass._store_backing

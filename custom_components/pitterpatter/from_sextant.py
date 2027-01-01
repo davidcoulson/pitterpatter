@@ -138,48 +138,57 @@ def copy_files(config_dir: str, ids: dict) -> list[dict]:
 SNAPSHOTS = "sextant_snapshots"   # the plan's restore points: files of a plan each, so read for their new names like the plan
 
 
-def copy_snapshots(config_dir: str, ids: dict) -> None:
-    """Copy the old restore points to the new folder, beside any made since. Never over one that is there. Blocking."""
+def copy_snapshots(config_dir: str, ids: dict) -> bool:
+    """Copy the old restore points to the new folder, beside any made since. Never over one that is there.
+    False when one could not be written (a full disk): worth another try. Blocking."""
     old, new = Path(config_dir) / SNAPSHOTS, Path(config_dir) / SNAPSHOTS.replace(OLD, DOMAIN)
+    whole = True
     for file in sorted(old.glob("*.json")) if old.is_dir() else ():
         to = new / file.name
         if to.exists():
             continue
         try:
             plan = mapped(json.loads(file.read_text(encoding="utf-8")), ids)
-            own_settings(plan)
+        except (OSError, ValueError) as err:   # one that cannot be read is not worth stopping for, or trying again
+            _LOGGER.warning("The restore point %s was not copied: %s", file, err)
+            continue
+        own_settings(plan)
+        try:
             new.mkdir(parents=True, exist_ok=True)
             part = to.with_name(f"{to.name}.copying")   # under its own name only once it is whole
             part.write_text(json.dumps(plan, separators=(",", ":"), sort_keys=True), encoding="utf-8")
             part.rename(to)
-        except (OSError, ValueError) as err:   # one restore point is not worth stopping for
-            _LOGGER.warning("The restore point %s was not copied: %s", file, err)
+        except OSError as err:
+            _LOGGER.warning("The restore point %s was not copied, it is tried again at the next start: %s", file, err)
+            whole = False
+    return whole
 
 
-async def finish(hass) -> None:
+async def finish(hass, took: bool = False) -> None:
     """End a take-over, also one an earlier version made: the restore points are copied, and the mark goes.
 
     Without the mark, a Sextant that is set up again later (somebody going back) is an install of its own and is left alone.
-    At every start; on an install that has no mark, one look for its file.
+    At every start; on an install that has no mark, one look for its file. The mark stays over the start that took the
+    install over (``took``): Home Assistant saves the old entry's removal a moment later, and after a crash before that
+    Sextant is back and must still be this take-over's.
     """
     if hass.config_entries.async_entries(OLD):   # not taken over yet, or left alone
         return
+    if not await hass.async_add_executor_job((Path(hass.config.path()) / ".storage" / MARK).exists):
+        return
     ent_reg = er.async_get(hass)
-    ids = {}   # the ids the registry has now, by what they were
+    ids = {}   # by what they were: the ids the registry has now, and those an add-on's take-over will still give
     for entry in ent_reg.entities.values():
-        if isinstance(entry.platform, str) and entry.platform.startswith(DOMAIN):
-            kind, _, name = entry.entity_id.partition(".")
+        if not isinstance(entry.platform, str):
+            continue
+        kind, _, name = entry.entity_id.partition(".")
+        if entry.platform.startswith(DOMAIN):
             was = f"{kind}.{renamed(name, DOMAIN, OLD)}"
             if was != entry.entity_id and ent_reg.async_get(was) is None:
                 ids[was] = entry.entity_id
-
-    def marked(config_dir: str) -> bool:
-        if not (Path(config_dir) / ".storage" / MARK).exists():
-            return False
-        copy_snapshots(config_dir, ids)
-        return True
-
-    if await hass.async_add_executor_job(marked, hass.config.path()):
+        elif entry.platform.startswith(OLD) and ent_reg.async_get(now := new_entity_id(entry.entity_id)) is None:
+            ids[entry.entity_id] = now
+    if await hass.async_add_executor_job(copy_snapshots, hass.config.path(), ids) and not took:
         await Store(hass, 1, MARK).async_remove()
 
 
