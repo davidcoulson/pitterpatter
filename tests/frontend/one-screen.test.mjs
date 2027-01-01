@@ -94,28 +94,44 @@ test("a remembered Occupancy page opens the map's list by room", (t) => {
   globalThis.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem() {} };
   assert.equal(panel()._mode, "live");
   assert.equal(new (elements.get("pitterpatter-live"))()._group, "rooms");
+  const moved = (store["pitterpatter.mode"] = "occupancy") && panel();
+  assert.deepEqual(moved._show, { view: "rooms" }, "a phone opens on Rooms, not the map");
+  const live = new (elements.get("pitterpatter-live"))();
+  live._showOnMap(moved._show);
+  assert.deepEqual([live._mapOpen, live._group], [false, "rooms"]);
   store["pitterpatter.live.group"] = "who";   // chosen since: a reload keeps it
   panel();
   assert.equal(store["pitterpatter.live.group"], "who");
 });
 
-test("with the map hidden the phone's floor picker goes: it chooses only the map's floor", () => {
-  const el = panel(), floors = [{ name: "Ground" }], bar = () => text(el._renderFloorBar(el._mode, floors));
-  el._data.layout.floor = [{ name: "Ground", scale: 100, receivers: [{ cords: { x: 1, y: 1 } }] }];
+test("a phone's floor picker is the map's: slotted under its view switch, unslotted on other pages", () => {
+  const el = panel(), floors = [{ name: "Ground" }], bar = (slotted) => text(el._renderFloorBar(el._mode, floors, slotted));
+  el._data.layout.floor = [{ name: "Ground", scale: 100, receivers: [{ cords: { x: 1, y: 1 } }], zones: [] }];
+  el._skipSetup = true;
   el._mode = "live";
-  assert.match(bar(), /floor-tabs/);
-  el._noMap = true;
-  assert.doesNotMatch(bar(), /floorbar/);
-  el._property = true;
-  assert.match(bar(), /floor-tabs/, "the way back from Property");
+  assert.match(bar(true), /floor-tabs/);
+  assert.equal(bar(false), "", "not above the switch too");
+  el._property = true;                     // Property takes Live's place: the switch and the picker stay
+  assert.match(bar(false), /views narrow-only[\s\S]*floor-tabs/);
   el._property = false;
-  el._expert = true;                       // the cycle stamp stays, the picker is hidden by the bar's class
-  assert.match(bar(), /floorbar narrow-only nomap/);
-  el._expert = false;
   el._mode = "edit";
-  assert.match(bar(), /floor-tabs/, "other pages keep it");
-  const live = new (elements.get("pitterpatter-live"))(), said = [];
-  live.dispatchEvent = (e) => said.push(e.detail);
-  for (const [open, pin] of [[true, null], [false, null], [false, { step: "where" }]]) { Object.assign(live, { _mapOpen: open, _pin: pin }); live._sayMapOpen(); }
-  assert.deepEqual(said, [true, false, true]);
+  assert.match(bar(false), /floor-tabs/);
+});
+
+test("a phone shows one view, and a name tapped in Rooms opens the map on them", () => {
+  const live = new (elements.get("pitterpatter-live"))(), went = [], picked = [];
+  Object.assign(live, { performUpdate() {}, requestUpdate() {}, floor: "Ground", _allRows: () => [{ ent: "biscuit", floor: "Loft" }] });
+  live._select = (ent) => picked.push(ent);
+  live.dispatchEvent = (e) => went.push(e.detail);
+  for (const view of ["who", "rooms", "map"]) { live._setView(view); assert.equal(live._mapOpen ? "map" : live._group, view); }
+  const tap = { detail: { ent: "biscuit", floor: "Ground" }, preventDefault() { this.taken = true; } };
+  live._narrow = () => false;
+  live._onThingPicked(tap);
+  assert.deepEqual([tap.taken, picked], [undefined, []], "a wide screen keeps the history sheet");
+  live._narrow = () => true;
+  live._onThingPicked(tap);
+  assert.deepEqual([tap.taken, picked, went], [true, ["biscuit"], ["Loft"]]);
+  const gone = { ...tap, taken: undefined, detail: { ent: "nobody", floor: "Ground" } };
+  live._onThingPicked(gone);
+  assert.equal(gone.taken, undefined, "no row for the map to show: the history still opens");
 });

@@ -116,6 +116,12 @@ function shortSpan(secs) {
   return `${(secs / 3600).toFixed(secs < 36000 ? 1 : 0)} h`;
 }
 
+
+const viewStyles = css`
+  .views { padding: 8px 10px; background: var(--card-background-color); flex: none; }
+  .views .segctl-wrap, .views .segctl { display: flex; flex: 1; }
+  .views .segctl button { flex: 1; padding: 9px 4px; font-size: 14px; }
+`;
 class PitterPatterPanel extends LitElement {
   static properties = {
     _expert: { state: true },
@@ -130,9 +136,8 @@ class PitterPatterPanel extends LitElement {
     _now: { state: true },        // ticks every second, for the countdown
     _intervalMenu: { state: true }, // the countdown's refresh menu is open
     _floor: { state: true },
-    _noMap: { state: true },      // Live's map is hidden (a phone)
     _property: { state: true },   // Live shows the Property view (every floor on a map) instead of one floor
-    _show: { state: true },       // the status page's "Show it on the map", until Live has taken it
+    _show: { state: true },       // what Live is to show (the status page's "Show it on the map", or a view), until it has taken it
     _error: { state: true },
     _skipSetup: { state: true },   // "Show the map" on the first-run checklist, until the page is left
   };
@@ -143,7 +148,7 @@ class PitterPatterPanel extends LitElement {
       try {
         const m = localStorage.getItem("pitterpatter.mode") || "live";
         // The Occupancy page is now the list grouped by room.
-        if (m === "occupancy") { localStorage.setItem("pitterpatter.live.group", "rooms"); localStorage.setItem("pitterpatter.mode", "live"); }
+        if (m === "occupancy") { this._show = { view: "rooms" }; localStorage.setItem("pitterpatter.live.group", "rooms"); localStorage.setItem("pitterpatter.mode", "live"); }
         return MODE_ALIASES[m] || m;
       } catch { return "live"; }
     })();
@@ -517,12 +522,19 @@ class PitterPatterPanel extends LitElement {
     await this.hass.callService("homeassistant", "restart");
   }
 
-  /** The phone's bar under the header. The picker chooses the map's floor and the lists cover every floor, so
-   * with the map hidden only the Expert stamp stays. */
-  _renderFloorBar(mode, floors) {
-    const noMap = mode === "live" && this._noMap && !this._property;   // Property has no Live map to be hidden
-    if (!this._tabs().floors.has(mode) || (noMap && !this._expert)) return nothing;
-    return html`<div class="floorbar narrow-only ${noMap ? "nomap" : ""}">${this._renderFloorAndStamp(floors)}</div>`;
+  /** The phone's bar under the header. Over Live's map it is slotted into pitterpatter-live, under the
+   * Map | Who | Rooms switch, so the lists go without it. */
+  _renderFloorBar(mode, floors, slotted = false) {
+    if (!this._tabs().floors.has(mode) || slotted !== this._liveMap()) return nothing;
+    const bar = html`<div slot=${slotted ? "floorbar" : nothing} class="floorbar narrow-only">${this._renderFloorAndStamp(floors)}</div>`;
+    if (mode !== "live" || !this._property) return bar;
+    // Property takes Live's place: the switch stays, and a list leaves Property.
+    return html`${viewSwitch("map", "Who", (v) => { if (v === "map") return; this._property = false; this._show = { view: v }; })}${bar}`;
+  }
+
+  /** Is the page Live's own map, which holds the floor bar itself? */
+  _liveMap() {
+    return this._mode === "live" && !this._tabs().addon.has("live") && !this._property && !!this._data && !this._setup();
   }
 
   /** The floor picker (when the mode has floors) and the cycle-age stamp.
@@ -705,13 +717,13 @@ class PitterPatterPanel extends LitElement {
         if (!this._data) return nothing;   // the error banner says why
         const setup = this._setup();
         if (setup) return this._renderFirstRun(setup);
-        return html`<pitterpatter-live .expert=${this._expert} @map-open=${(e) => { this._noMap = !e.detail; }} .look=${this._openLook} @look-opened=${() => { this._openLook = false; }} .show=${this._show} @map-shown=${() => { this._show = null; }} .hass=${this.hass} .data=${this._data} .positions=${this._positions} .floor=${this._floor}
+        return html`<pitterpatter-live .expert=${this._expert} .look=${this._openLook} @look-opened=${() => { this._openLook = false; }} .show=${this._show} @map-shown=${() => { this._show = null; }} .hass=${this.hass} .data=${this._data} .positions=${this._positions} .floor=${this._floor}
                                   @layout-changed=${() => this._onLayoutChanged()} @floor-changed=${(e) => { this._floor = e.detail; }}
-                                  @quick-nav=${(e) => this._setMode(e.detail)}></pitterpatter-live>`;
+                                  @quick-nav=${(e) => this._setMode(e.detail)}>${this._renderFloorBar("live", this._data.layout?.floor || [], true)}</pitterpatter-live>`;
     }
   }
 
-  static styles = [sharedStyles, css`
+  static styles = [sharedStyles, viewStyles, css`
     :host { display: flex; flex-direction: column; height: 100vh; height: 100dvh; background: var(--primary-background-color); color: var(--primary-text-color); }
     .topbar { display: flex; align-items: center; gap: 10px; padding: 0 12px; height: 56px; background: var(--app-header-background-color, var(--primary-color)); color: var(--app-header-text-color, #fff); flex: none; }
     .brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -800,7 +812,6 @@ class PitterPatterPanel extends LitElement {
     .banner button { margin-left: 8px; }
     .narrow-only { display: none; }
     .floorbar { align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; background: var(--card-background-color); border-bottom: 1px solid var(--divider-color); flex: none; }
-    .floorbar.nomap .floor-tabs { display: none; }
     .floorbar .stamp { color: var(--secondary-text-color); margin-left: auto; }
     .floorbar .stampwrap { margin-left: auto; }
     .floorbar .stampwrap .stamp { margin-left: 0; }
@@ -818,6 +829,10 @@ class PitterPatterPanel extends LitElement {
 }
 
 // --- Live mode ------------------------------------------------------------------
+
+/** The phone's one switch: each view shows one thing. */
+const viewSwitch = (value, who, onChange) => html`<div class="views narrow-only">${uiSegmented({ value,
+  options: [{ value: "map", label: "Map" }, { value: "who", label: who }, { value: "rooms", label: "Rooms" }], onChange })}</div>`;
 
 /** What an ownPlaces registration has to say (pitterpatter-addons.js). */
 const OWN_WORDS = ["icon", "label", "tip", "prompt", "title", "marking", "where", "ring", "place"];
@@ -888,12 +903,8 @@ class PitterPatterLive extends LitElement {
     this._scrub = null;   // seconds, absolute
     this._icons = new Map();
     this._optionsOpen = false; // the map-options sheet, phone-width only
-    // On a phone the map starts collapsed below the thing list - "where is
-    // everything" reads faster as text than as a floor plan on a small
-    // screen. Selecting a thing opens it (that's when the spatial view
-    // earns its space); the list header also offers it as a plain toggle,
-    // for a look at the whole floor without focusing any one thing.
-    // Meaningless above 720px, where the map and the list sit side by side.
+    // A phone shows one view: the map (true), or the list _group names. Meaningless
+    // above 720px, where the map and the list sit side by side.
     this._mapOpen = true;
     try { this._group = localStorage.getItem("pitterpatter.live.group") || "who"; } catch { this._group = "who"; }
   }
@@ -969,8 +980,24 @@ class PitterPatterLive extends LitElement {
     this._hostResize?.disconnect();
   }
 
-  /** The status page's "Show it on the map". */
-  _showOnMap({ thing, proxy }) {
+  _setView(view) {
+    this._mapOpen = view === "map";
+    if (view !== "map") this._setGroup(view);
+  }
+
+  /** A name tapped in the rooms list: on a phone it opens the map on them, elsewhere their history (the default). */
+  _onThingPicked(e) {
+    const { ent, floor } = e.detail, row = this._allRows().find((p) => p.ent === ent);
+    if (!this._narrow() || !row) return;   // nothing to show on the map: the history, as before
+    e.preventDefault();
+    this._select(ent);
+    const on = row.floor || floor;
+    if (on && on !== this.floor) this.dispatchEvent(new CustomEvent("floor-changed", { detail: on }));
+  }
+
+  /** The status page's "Show it on the map", or the view to open on. */
+  _showOnMap({ thing, proxy, view }) {
+    if (view) return this._setView(view);
     this._select(thing || null);
     this._spotlight = thing ? null : proxy;
     this._mapOpen = true;
@@ -1128,22 +1155,21 @@ class PitterPatterLive extends LitElement {
 
   // --- The details card's height (phones) ------------------------------------
   //
-  // Under 720px the selected thing's card sits under the list and takes
+  // Under 720px the selected thing's card sits under the map and takes
   // what it needs, which on a long timeline is most of the screen. The grip
   // on its top edge drags its height; the choice is kept per browser, and a
   // double tap on the grip goes back to letting the content decide.
 
   _detailHeightKey = "pitterpatter.live.detailHeight";
   static DETAIL_MIN = 120;   // the card never shrinks below this
-  static LIST_MIN = 120;     // ...and always leaves the list at least this
+  static MAP_MIN = 160;      // ...and always leaves the map at least this
 
-  /** The tallest the card may be here: what is left after the quick actions,
-   * the map (when open) and a usable strip of list. */
+  /** The tallest the card may be here: what is left after a usable strip of map. */
   _detailMax() {
     const host = this.getBoundingClientRect().height || window.innerHeight;
-    const h = (sel) => this.renderRoot?.querySelector(sel)?.getBoundingClientRect().height || 0;
-    const stage = this._mapOpen ? h(".stage") : 0;
-    return Math.max(80, Math.floor(host - stage - PitterPatterLive.LIST_MIN));
+    const h = (el) => el?.getBoundingClientRect().height || 0;
+    const bars = h(this.renderRoot?.querySelector(".views")) + h(this.querySelector?.(".floorbar"));
+    return Math.max(80, Math.floor(host - bars - PitterPatterLive.MAP_MIN - 18));   // 18: the card's margins
   }
 
   _clampDetail(px) { return Math.round(Math.min(Math.max(px, PitterPatterLive.DETAIL_MIN), Math.max(this._detailMax(), 80))); }
@@ -1489,17 +1515,11 @@ class PitterPatterLive extends LitElement {
     if (changed.has("_pin")) this.classList.toggle("pinning", this._pin?.step === "where");
   }
 
-  /** Tell the panel whether the map is on screen: the same test the stage is drawn by. */
-  _sayMapOpen() {
-    this.dispatchEvent(new CustomEvent("map-open", { detail: this._mapOpen || this._pin?.step === "where" }));
-  }
-
   updated(changed) {
     if (changed.has("_optionsOpen")) {
       if (this._optionsOpen) { this._sheetOpener = this.renderRoot?.activeElement; this.renderRoot?.querySelector(".opts-sheet")?.focus?.(); }
       else if (changed.get("_optionsOpen")) this._sheetOpener?.focus?.();
     }
-    if (changed.has("_mapOpen") || changed.has("_pin")) this._sayMapOpen();
     if (!this._map) return;
     if (changed.has("_mapOpen")) this._restoreDetailHeight();
     if (changed.has("data") || changed.has("floor")) this._pushFloor();
@@ -1880,7 +1900,7 @@ class PitterPatterLive extends LitElement {
     const name = this._label(p.ent), pn = this._pn(p.ent);
     const lastSeen = st.age ? `Not heard for ${fmtAge(st.age)}: this is where ${name} ${pn.was} last placed` : `${name} has not been heard from`;
     return html`
-            <li class="${p.ent === this._selected ? "selected" : ""} ${st.ghost ? "ghost" : ""} ${st.away ? "away" : ""}" title=${st.ghost ? lastSeen : ""} @click=${() => { this._select(p.ent === this._selected ? null : p.ent); if (p.floor && p.floor !== this.floor) this.dispatchEvent(new CustomEvent("floor-changed", { detail: p.floor })); }}>
+            <li class="${p.ent === this._selected ? "selected" : ""} ${st.ghost ? "ghost" : ""} ${st.away ? "away" : ""}" title=${st.ghost ? lastSeen : ""} @click=${() => { this._select(p.ent === this._selected && !this._narrow() ? null : p.ent); if (p.floor && p.floor !== this.floor) this.dispatchEvent(new CustomEvent("floor-changed", { detail: p.floor })); }}>
               ${(() => {
                 // A locked watch places nobody, even while a held place still names it as via.
                 const locked = this._watchLocked(p.ent), use = this.expert ? this._phoneInUse(p.ent) : null;
@@ -2127,7 +2147,10 @@ class PitterPatterLive extends LitElement {
       <button title="Zoom in" aria-label="Zoom in" @click=${() => this._map.zoomBy(1.3)}><ha-icon icon="mdi:plus"></ha-icon></button>
       <button title="Zoom out" aria-label="Zoom out" @click=${() => this._map.zoomBy(1 / 1.3)}><ha-icon icon="mdi:minus"></ha-icon></button>
     </div>`;
+    const finder = this._group === "who" && rows.length > 8;
     return html`
+      ${viewSwitch(this._mapOpen ? "map" : this._group, `Who · ${rows.length}`, (v) => this._setView(v))}
+      <slot name="floorbar" class=${this._mapOpen ? "" : "collapsed"}></slot>
       <div class="stage ${this._mapOpen || pinning ? "" : "collapsed"}"><canvas class=${deep ? "hidden" : ""}></canvas>
         ${deep ? html`<pitterpatter-stack .hass=${this.hass} .data=${this.data} .positions=${this.positions} .floor=${this.floor} .options=${shownOptions} .focus=${this._selected} .staleAfter=${this._staleAfter()}
                                      @thing-selected=${(e) => { this._proxy = null; this._select(e.detail); }}></pitterpatter-stack>` : nothing}
@@ -2136,7 +2159,6 @@ class PitterPatterLive extends LitElement {
           ${deepBtn}
           <button class="qa opt" title="Map look: what the map shows" aria-label="Map look" aria-haspopup="dialog" aria-expanded=${this._optionsOpen}
             @click=${() => { this._optionsOpen = !this._optionsOpen; }}><ha-icon icon="mdi:tune-variant"></ha-icon></button>
-          <button class="iconbtn narrow-only" title="Hide the map" aria-label="Hide the map" @click=${() => { this._mapOpen = false; }}><ha-icon icon="mdi:map-minus"></ha-icon></button>
         </div>
         ${deep ? nothing : zoom}
         ${pinning || deep ? nothing : this._renderOverlays()}
@@ -2163,22 +2185,20 @@ class PitterPatterLive extends LitElement {
             ${uiButton({ label: "Back to live", kind: "text", onClick: () => this._loadHistory(null) })}
           </div>` : nothing}
       </div>
-      <aside class="side">
-        <div class="searchrow">
-          ${uiSegmented({ value: this._group, options: [{ value: "who", label: `Who · ${rows.length}` }, { value: "rooms", label: "Rooms" }], onChange: (v) => this._setGroup(v) })}
-          ${this._group === "who" && rows.length > 8 ? html`<input class="tsearch" type="search" placeholder=${`Find a thing (${rows.length})`} aria-label=${`Find a thing, ${rows.length} listed`} .value=${this._find || ""} @input=${(e) => { this._find = e.target.value; }}>`
-            : html`<span class="grow"></span>`}
-          <button class="iconbtn narrow-only" title=${this._mapOpen ? "Hide the map" : "Show the map"} aria-label=${this._mapOpen ? "Hide the map" : "Show the map"}
-            @click=${() => { this._mapOpen = !this._mapOpen; }}><ha-icon icon=${this._mapOpen ? "mdi:map-minus" : "mdi:map-outline"}></ha-icon></button>
+      <aside class="side ${this._mapOpen ? "collapsed" : ""}">
+        <div class="searchrow ${finder ? "" : "wide-only"}">
+          <span class="wide-only">${uiSegmented({ value: this._group, options: [{ value: "who", label: `Who · ${rows.length}` }, { value: "rooms", label: "Rooms" }], onChange: (v) => this._setGroup(v) })}</span>
+          ${finder ? html`<input class="tsearch" type="search" placeholder=${`Find a thing (${rows.length})`} aria-label=${`Find a thing, ${rows.length} listed`} .value=${this._find || ""} @input=${(e) => { this._find = e.target.value; }}>`
+            : nothing}
         </div>
-        ${this._group === "rooms" ? html`<pitterpatter-occupancy compact .hass=${this.hass} .data=${this.data}></pitterpatter-occupancy>` : html`<ul class="list">
+        ${this._group === "rooms" ? html`<pitterpatter-occupancy compact .hass=${this.hass} .data=${this.data} @thing-picked=${(e) => this._onThingPicked(e)}></pitterpatter-occupancy>` : html`<ul class="list">
           ${this._renderGroupedRows(shown)}
           ${rows.length ? (shown.length ? nothing : html`<li class="muted">Nothing matches "${this._find}".</li>`) : html`<li class="muted">No positions yet.</li>`}
         </ul>`}
         ${this._isAdmin() ? html`<div class="addrow wide-only">${uiButton({ label: "Add", icon: "mdi:plus", onClick: () => this._goto({ mode: "things", add: true }) })}</div>` : nothing}
       </aside>
         ${sel ? html`
-          <div class="card detail ${this._history ? "lifted" : ""}">
+          <div class="card detail ${this._history ? "lifted" : ""} ${this._mapOpen ? "" : "collapsed"}">
             <div class="grip narrow-only" role="separator" tabindex="0" aria-orientation="horizontal"
                  aria-label="Resize the details: drag, or arrow keys; Backspace resets"
                  aria-valuemin=${PitterPatterLive.DETAIL_MIN} aria-valuemax=${this._detailMax()} aria-valuenow=${this._detailHeight() ?? nothing}
@@ -2220,7 +2240,7 @@ class PitterPatterLive extends LitElement {
             ${own ? nothing : this._renderTruth(sel)}
             ${own || !this.expert ? nothing : this._renderLinks(sel.ent)}
           </div>` : nothing}
-        ${this._isAdmin() && !this._pin && !sel ? html`
+        ${this._isAdmin() && !this._pin && !this._mapOpen ? html`
           <button class="addfab narrow-only" title="Add to your household" aria-label="Add to your household" @click=${() => this._goto({ mode: "things", add: true })}>
             <ha-icon icon="mdi:plus"></ha-icon></button>` : nothing}
         ${this._pin?.step === "done" ? this._renderPinDone() : nothing}
@@ -2435,7 +2455,7 @@ class PitterPatterLive extends LitElement {
     </details>`;
   }
 
-  static styles = [sharedStyles, widgetStyles, mapOverlayStyles, css`
+  static styles = [sharedStyles, widgetStyles, mapOverlayStyles, viewStyles, css`
     /* The list floats over the map rather than taking a column from it: the
        plan runs the full width, and what is on it is read on top. The focused
        thing's detail floats in the opposite corner, out of the toolbar's way.
@@ -2670,17 +2690,16 @@ class PitterPatterLive extends LitElement {
     :host(.pinning) .overlay, :host(.pinning) .zoom, :host(.pinning) .scrub, :host(.pinning) .opts-sheet, :host(.pinning) .opts-backdrop { display: none; }
 
     @media (max-width: 720px) {
-      /* Flex, not grid: a collapsed .stage (display:none) then simply takes
-         no space, and the list gets the room back - a grid track sized for
-         it would stay reserved even once nothing is in it. The map comes
-         first, about half the screen; "who is where" is a sheet under it,
-         and the selected thing's own detail card under that. */
+      /* Flex, not grid: a collapsed view (display:none) then simply takes no
+         space. One view at a time: the map, over the selected thing's card,
+         or the list. */
       :host { display: flex; flex-direction: column; }
-      .side { position: static; order: 2; flex: 1 1 auto; width: auto; min-height: 0; overflow: auto; border-left: 0; border-top: 1px solid var(--divider-color); max-height: none; border-radius: 14px 14px 0 0; padding: 0 12px 12px; }
+      .side { position: static; order: 2; flex: 1 1 auto; width: auto; min-height: 0; overflow: auto; border-radius: 0; box-shadow: none; padding: 0 12px 12px; }
+      .side.collapsed, .detail.collapsed, slot.collapsed { display: none; }
       /* The card takes what it needs unless the grip has set a height; then
-         it is that tall and scrolls inside, and the list gets the rest. */
-      .detail, .detail.lifted { position: static; order: 3; width: auto; max-width: none; max-height: none; margin: 0 10px 10px; flex: 0 0 auto; }
-      :host([style*="--pitterpatter-detail-h"]) .detail, :host([style*="--pitterpatter-detail-h"]) .detail.lifted { flex: 0 0 var(--pitterpatter-detail-h); height: var(--pitterpatter-detail-h); overflow: auto; }
+         it is that tall and scrolls inside, and the map gets the rest. */
+      .detail, .detail.lifted { position: static; order: 3; width: auto; max-width: none; max-height: 55%; overflow: auto; margin: 8px 10px 10px; flex: 0 0 auto; }
+      :host([style*="--pitterpatter-detail-h"]) .detail, :host([style*="--pitterpatter-detail-h"]) .detail.lifted { flex: 0 0 var(--pitterpatter-detail-h); height: var(--pitterpatter-detail-h); max-height: none; }
       .detail .grip { display: flex; justify-content: center; align-items: center; height: 22px; margin: -12px -14px 0; touch-action: none; cursor: ns-resize; position: sticky; top: -12px; z-index: 1; background: var(--card-background-color); }
       .detail .grip span { width: 44px; height: 5px; border-radius: 3px; background: var(--divider-color, #c0c0c0); }
       .detail .grip:active span, .detail .grip:focus-visible span { background: var(--primary-color, #03a9f4); }
@@ -2688,15 +2707,13 @@ class PitterPatterLive extends LitElement {
       .scrub, .zoom, .maplegends { right: 10px; }
       pitterpatter-stack { --pitterpatter-stack-zoom-right: 10px; }
       .mapcorner.besidecard { left: 10px; }   /* the card sits under the map here */
-      /* The search row, and with it Hide map, stays reachable however far the list
-         is scrolled - it used to scroll away and leave no way to close a map
-         taking half the screen. */
+      /* The find box stays reachable however far the list is scrolled. */
       .searchrow { position: sticky; top: 0; z-index: 2; margin: 0; padding: 8px 0; background: var(--card-background-color); }
-      .stage { order: 1; flex: 0 0 48vh; }
+      .stage { order: 1; flex: 1 1 0; min-height: 0; }
       .stage.collapsed { display: none; }
-      /* Room to scroll the last rows clear of the Pin button. */
+      /* Room to scroll the last rows clear of the Add button. */
       .side .list:last-of-type { padding-bottom: 124px; }
-      .side pitterpatter-occupancy { display: block; padding-bottom: 124px; }   /* room for the two round buttons */
+      .side pitterpatter-occupancy { display: block; padding-bottom: 124px; }   /* room for the Add button */
       .wide-only, .addrow.wide-only { display: none; }
       .narrow-only { display: flex; }
     }
