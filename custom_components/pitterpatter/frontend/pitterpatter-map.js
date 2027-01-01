@@ -329,6 +329,33 @@ export function pointInPolygon(pt, points) {
   return inside;
 }
 
+/** The roomiest upright rectangle inside a room's outline, squarish ones preferred so faces can sit in rows. An
+ *  L-shaped or wrap-around room's outer box takes in its neighbours; this does not. null for an outline with no inside. */
+export function roomBox(pts) {
+  const lines = (key) => {
+    const v = pts.map((p) => p[key]), lo = Math.min(...v), hi = Math.max(...v);
+    return [...new Set([...v, ...Array.from({ length: 15 }, (_, i) => lo + ((hi - lo) * (i + 1)) / 16)])].sort((a, b) => a - b);
+  };
+  const xs = lines("x"), ys = lines("y"), probe = [0.05, 0.5, 0.95];
+  const inside = (i, j) => probe.every((fx) => probe.every((fy) => pointInPolygon({ x: xs[i] + (xs[i + 1] - xs[i]) * fx, y: ys[j] + (ys[j + 1] - ys[j]) * fy }, pts)));
+  const cells = ys.slice(1).map((_, j) => xs.slice(1).map((__, i) => inside(i, j)));
+  let best = null, score = 0;
+  for (let top = 0; top < cells.length; top++) {
+    const open = [...cells[top]];   // the columns that are inside all the way from `top` down to `low`
+    for (let low = top; low < cells.length; low++) {
+      cells[low].forEach((cell, i) => (open[i] &&= cell));
+      const tall = ys[low + 1] - ys[top];
+      for (let i = 0, from = 0; i <= open.length; i++) {
+        if (open[i]) continue;
+        const wide = xs[i] - xs[from], s = Math.min(wide, 1.5 * tall) * Math.min(tall, 1.5 * wide);
+        if (i > from && s > score) { score = s; best = { x0: xs[from], y0: ys[top], wide, tall }; }
+        from = i + 1;
+      }
+    }
+  }
+  return best;
+}
+
 function distToSegment(p, a, b) {
   const dx = b.x - a.x, dy = b.y - a.y;
   const l2 = dx * dx + dy * dy;
@@ -1142,8 +1169,7 @@ export class PitterPatterMap {
       if (this._pointers.size < 2) return;
       const d = this._drag, [a, b] = [...this._pointers.values()];
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-      const k = Math.max(0.05, Math.min(MAX_ZOOM, d.view.k * Math.hypot(a.x - b.x, a.y - b.y) / d.dist));
-      this.view = { k, tx: mid.x - d.anchor.x * k, ty: mid.y - d.anchor.y * k };
+      this.view = this._zoomed(d.view.k * Math.hypot(a.x - b.x, a.y - b.y) / d.dist, mid, d.anchor);
       this._fitted = true;
       this.invalidate();
       return;
@@ -1272,14 +1298,21 @@ export class PitterPatterMap {
     this.invalidate();
   }
 
+  /** The view at zoom `k` that holds map point `m` under screen point `p`. Outside the editor the floor never gets
+   *  smaller than when it is fitted, and at that size it sits centred. */
+  _zoomed(k, p, m) {
+    const fit = this.mode === "edit" ? null : this._fitView();
+    if (fit && k <= fit.k && k < this.view.k) return fit;   // only on the way out: a view zoomed past this on purpose still zooms in
+    const to = Math.max(0.05, Math.min(MAX_ZOOM, k));
+    return { k: to, tx: p.x - m.x * to, ty: p.y - m.y * to };
+  }
+
   /** Zoom by a factor about the centre of the view, for the + and − buttons -
    * the same maths as the wheel, anchored where the eye already is. */
   zoomBy(factor) {
     const rect = this.canvas.getBoundingClientRect();
     const p = { x: rect.width / 2, y: rect.height / 2 };
-    const k = Math.max(0.05, Math.min(MAX_ZOOM, this.view.k * factor));
-    const m = this.toMap(p);
-    this.view = { k, tx: p.x - m.x * k, ty: p.y - m.y * k };
+    this.view = this._zoomed(this.view.k * factor, p, this.toMap(p));
     this._fitted = true;
     this.invalidate();
   }
@@ -1289,9 +1322,7 @@ export class PitterPatterMap {
     if (this._drag) this._drag.pick = null;   // the button is down to hold on, not to click
     const p = this._local(e);
     const factor = Math.exp(-e.deltaY * 0.0015);
-    const k = Math.max(0.05, Math.min(MAX_ZOOM, this.view.k * factor));
-    const m = this.toMap(p);
-    this.view = { k, tx: p.x - m.x * k, ty: p.y - m.y * k };
+    this.view = this._zoomed(this.view.k * factor, p, this.toMap(p));
     this._fitted = true;
     this.invalidate();
   }
@@ -1720,10 +1751,11 @@ export class PitterPatterMap {
       const here = this.things.filter((t) => t.cords && t.zone === name);
       if (!here.length) continue;   // an empty room goes without a name until zoomed in
       const who = here.filter((t) => !t.small), things = here.length - who.length;
-      const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y), x0 = Math.min(...xs), y0 = Math.min(...ys);
-      const wide = Math.max(...xs) - x0, tall = Math.max(...ys) - y0;
+      const box = this._roomBox(pts);
+      if (!box) continue;
+      const { x0, y0, wide, tall } = box, at = { x: x0 + wide / 2, y: y0 + tall / 2 };
       ctx.font = this._font(600, 10 / k); ctx.letterSpacing = `${1.8 / k}px`;
-      const lines = nameLines(ctx, name.toUpperCase(), wide - 8 / k), at = this._labelPoint(pts);
+      const lines = nameLines(ctx, name.toUpperCase(), wide - 8 / k);
       // A word wider than its room is set smaller rather than run over the wall.
       const fit = Math.max(0.6, Math.min(1, (wide - 5 / k) / Math.max(...lines.map((t) => ctx.measureText(t).width), 1)));
       ctx.letterSpacing = "0px"; ctx.font = this._font(600, 11 / k);
@@ -1740,7 +1772,6 @@ export class PitterPatterMap {
         cell = per > 1 ? Math.max(r / 2, Math.min(step, (wide - 2 * r) / (per - 1))) : step;   // never so close they cannot be told apart
       }
       const rows = Math.ceil(who.length / per), height = fixed + rows * rowH;
-      // shortcut: kept inside the room's bounding box, not its exact outline; clip to the polygon if an L-shaped room spills.
       const within = (v, lo, size, need) => (need >= size ? lo + (size - need) / 2 : Math.max(lo, Math.min(lo + size - need, v)));
       const across = (Math.min(per, who.length || 1) - 1) * cell + 2 * r;
       const x = within(at.x - across / 2, x0, wide, across) + across / 2;
@@ -1889,6 +1920,16 @@ export class PitterPatterMap {
       this._labelCache.set(key, at);
     }
     return at;
+  }
+
+  _roomBox(pts) {
+    const key = pts.map((p) => `${Math.round(p.x)},${Math.round(p.y)}`).join(";");
+    this._boxCache = this._boxCache || new Map();
+    if (!this._boxCache.has(key)) {
+      if (this._boxCache.size > 500) this._boxCache.clear();
+      this._boxCache.set(key, roomBox(pts));
+    }
+    return this._boxCache.get(key);
   }
 
   _hatch(ctx, pts) {

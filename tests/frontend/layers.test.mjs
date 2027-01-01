@@ -16,7 +16,7 @@ let log = [];
 globalThis.Path2D = class {
   constructor() { this.ops = []; for (const n of ["moveTo", "lineTo", "arc", "closePath", "rect"]) this[n] = (...a) => this.ops.push([n, ...a.map(round)]); }
 };
-const { PitterPatterMap, placeLabels } = await import("../../custom_components/pitterpatter/frontend/pitterpatter-map.js");
+const { pointInPolygon, PitterPatterMap, placeLabels } = await import("../../custom_components/pitterpatter/frontend/pitterpatter-map.js");
 globalThis.window.dispatchEvent ||= () => {};
 await import("../../addons/pitterpatter_wifi/custom_components/pitterpatter_wifi/frontend/pitterpatter-layer-wifi.js");   // PitterPatter: Wi-Fi's, in the places it has among the core's
 const { slot } = await import("../../custom_components/pitterpatter/frontend/pitterpatter-addons.js");
@@ -579,4 +579,27 @@ test("with no scale a small thing is drawn full size and clicked that way; a wra
   map._labels = [{ text: "Dining Room", x: 30, y: 30, px: 10, alpha: 1, prio: 1, order: 0, room: 60, glyph: new globalThis.Path2D() }];
   map._flushLabels(new Proxy({ measureText: (t) => ({ width: t.length * 7 }), fillRect: (x, y, w) => plates.push(w) }, { get: (own, name) => own[name] ?? (() => {}) }));
   assert.equal(plates[0], 6 * 7 + 11.5 + 3 + 8);
+});
+
+test("a wrap-around room seats its people inside its outline, even when a long name spreads the row", () => {
+  const l = [[0, 0], [100, 0], [100, 300], [400, 300], [400, 340], [0, 340]].map(([x, y]) => ({ x, y }));   // its outer box is mostly not the room
+  const map = mapOf("live", { scale: 20, zones: [{ entity_id: "Foyer", cords: l }] });
+  map.setOptions({ calm: true, labels: true });
+  map.setThings(["a", "b", "c"].map((ent) => ({ ent, label: "Samantha's spare tag", cords: [50, 100], zone: "Foyer", initial: "S" })));
+  written(map);
+  for (const [x, y] of map._seats.values()) {
+    for (const [dx, dy] of [[-15, 0], [15, 0], [0, -15], [0, 15]]) assert.ok(pointInPolygon({ x: x + dx, y: y + dy }, l), `${x},${y}`);
+  }
+});
+
+test("zooming out stops at the fitted floor, centred; the editor can go further", () => {
+  const map = mapOf("live", rooms());
+  map.fit();
+  const fit = { ...map.view };
+  map.zoomBy(3);
+  map._wheel({ preventDefault() {}, clientX: 10, clientY: 10, deltaY: 5000 });
+  assert.deepEqual(map.view, fit);
+  map.setMode("edit");
+  map.zoomBy(0.5);
+  assert.ok(map.view.k < fit.k);
 });
