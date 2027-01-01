@@ -175,7 +175,16 @@ class PitterPatterStack extends LitElement {
 
   firstUpdated() {
     this._canvas = this.renderRoot.querySelector("canvas");
-    this._resize = new ResizeObserver(() => { if (!this._fitted) this._fit(); else this._draw(); });
+    // A stage that changes size (the details sheet opening) keeps its middle in the middle.
+    this._resize = new ResizeObserver(() => {
+      const { clientWidth: w, clientHeight: h } = this._canvas, [w0, h0] = this._size || [w, h];
+      this._size = [w, h];
+      if (!this._fitted) return this._fit();
+      const moved = (v) => ({ ...v, ox: v.ox + (w - w0) / 2, oy: v.oy + (h - h0) / 2 });
+      this._view = moved(this._view);
+      if (this._drag) this._drag.view = moved(this._drag.view);   // a drag carries on from where the view is now
+      this._draw();
+    });
     this._resize.observe(this._canvas);
   }
 
@@ -843,6 +852,7 @@ class PitterPatterStack extends LitElement {
     const k = Math.max(MIN_K, Math.min(MAX_K, Math.min((rect.width * 0.86) / Math.max(x1 - x0, 1), (rect.height * 0.8) / Math.max(y1 - y0, 1))));
     this._view = { ...this._view, k, ox: rect.width / 2 - ((x0 + x1) / 2) * k, oy: rect.height / 2 - ((y0 + y1) / 2) * k };
     this._fitted = true;
+    this._size = [this._canvas.clientWidth, this._canvas.clientHeight];   // fitted to this size: not to be moved for it again
     this._draw();
   }
 
