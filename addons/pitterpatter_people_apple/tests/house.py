@@ -99,7 +99,7 @@ class House:
         self.sensors, self.kept, self.intervals = {}, [], []   # by entity id; the registry entries from before a restart; the timers' callbacks
         monkeypatch.setattr(er, "async_entries_for_config_entry", lambda _registry, _entry_id: self.kept, raising=False)
         monkeypatch.setattr(binary_sensor, "async_track_time_interval", self._every)
-        self.logs = tmp_path / "pitterpatter_watch_log"
+        self.logs = tmp_path / ".cache" / "pitterpatter" / "pitterpatter_watch_log"
 
     async def _forward(self, entry, platforms):
         assert platforms == ["binary_sensor"]

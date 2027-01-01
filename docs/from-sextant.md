@@ -69,12 +69,15 @@ You do not have to change:
 - A room, person or thing whose own name starts with or contains "sextant" may get new sensors without their history.
 - The logs move from `.cache/sextant` to `.cache/pitterpatter` in the configuration folder. They are not copied, so
   the old folder is gone afterwards; a script of your own that reads them needs the new path.
-- Earlier saved versions of the floor plan are not carried over. They stay in the `sextant_snapshots` folder.
+- Earlier saved versions of the floor plan are copied too, so they are in the Restore list. If your install was taken
+  over by a version before this, they are copied at the next restart.
 - Your Expert switch carries over, and so does what your browser remembered (the map's look, auto-save) the first
   time you open the PitterPatter page in it.
 - The old files stay in place, so you can go back: `custom_components/sextant…`, `.storage/sextant…`,
-  `sextant_maps` and `www/sextant_icons` in the configuration folder. Delete them when you are happy.
+  `sextant_maps`, `sextant_snapshots` and `www/sextant_icons` in the configuration folder. Delete them when you are
+  happy. If you do go back and set Sextant up again, PitterPatter leaves it alone from then on, and so do its add-ons.
 - Until the next restart of Home Assistant the old actions (`sextant.…`) are still listed. They do nothing.
 - If the set-up fails with "still starting or stopping", wait a moment and add PitterPatter again. Nothing has moved.
+- If it fails because a file could not be saved (a full disk), free some space and restart. It goes on where it stopped.
 - An add-on you had disabled stays disabled under its old name. Add its PitterPatter version yourself when you want it.
 - If PitterPatter already has a floor plan of its own, it leaves the Sextant install alone and says so in the log.

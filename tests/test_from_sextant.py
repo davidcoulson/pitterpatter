@@ -403,7 +403,7 @@ def test_an_old_install_that_is_halfway_stops_the_setup_before_anything_moves(ho
 def test_an_add_on_takes_its_own_old_entry_over_and_copies_no_files(house):
     old = _entry("sextant_lab", "old lab", State.NOT_LOADED, disabled_by="user")
     new = _entry("pitterpatter_lab", "new lab", State.SETUP_IN_PROGRESS)
-    house.hass.config_entries.entries += [old, new]
+    house.hass.config_entries.entries = [house.new, old, new]       # the core's old entry is gone: it was taken over first
     shared = house.device(("pitterpatter", "pepper"), entries=("new",))        # the core's device
     advice = house.add("sensor.pepper_sextant_advice", "pepper_sextant_advice", shared, platform="sextant_lab", entry_id="old lab")
     advice.disabled_by = "config_entry"        # as the core set its entry aside
@@ -419,7 +419,7 @@ def test_an_add_on_takes_its_own_old_entry_over_and_copies_no_files(house):
 def test_an_entity_whose_unique_id_has_no_old_name_in_it_moves_too(house):
     """Apple Devices' are named after the thing's own id. Home Assistant refuses a "new" unique id the entity has already."""
     new = _entry("pitterpatter_people_apple", "new apple", State.SETUP_IN_PROGRESS)
-    house.hass.config_entries.entries += [_entry("sextant_people_apple", "old apple", State.NOT_LOADED), new]
+    house.hass.config_entries.entries = [house.new, _entry("sextant_people_apple", "old apple", State.NOT_LOADED), new]
     worn = house.add("binary_sensor.robin_watch_sextant_unlocked", "private_ble_robin_watch_unlocked",
                      platform="sextant_people_apple", entry_id="old apple")
     assert house.run(new, "pitterpatter_people_apple", files=False) is True
@@ -430,7 +430,7 @@ def test_an_entity_whose_unique_id_has_no_old_name_in_it_moves_too(house):
 def test_an_entity_the_new_add_on_has_already_made_is_not_doubled(house):
     """Two entries of one unique id under one platform: Home Assistant would lose track of one."""
     new = _entry("pitterpatter_people_apple", "new apple", State.SETUP_IN_PROGRESS)
-    house.hass.config_entries.entries += [_entry("sextant_people_apple", "old apple", State.NOT_LOADED), new]
+    house.hass.config_entries.entries = [house.new, _entry("sextant_people_apple", "old apple", State.NOT_LOADED), new]
     old = house.add("binary_sensor.robin_watch_sextant_unlocked", "private_ble_robin_watch_unlocked", platform="sextant_people_apple", entry_id="old apple")
     house.add("binary_sensor.robin_watch_pitterpatter_unlocked", "private_ble_robin_watch_unlocked", platform="pitterpatter_people_apple", entry_id="new apple")
     house.run(new, "pitterpatter_people_apple", files=False)
@@ -515,3 +515,77 @@ def test_the_old_add_ons_are_set_aside_so_they_cannot_start_the_old_core(house):
     assert from_sextant.to_adopt(house.hass, house.new) == ["pitterpatter_lab"]
     house.hass.config_entries.entries.append(_entry("pitterpatter_lab", "new lab"))
     assert from_sextant.to_adopt(house.hass, house.new) == []
+
+
+def test_an_add_on_stays_with_a_sextant_that_was_left_alone(house):
+    """The core declined (a plan of its own): its old entry is still there, and the add-on's is not taken from it."""
+    old, new = _entry("sextant_lab", "old lab"), _entry("pitterpatter_lab", "new lab", State.SETUP_IN_PROGRESS)
+    house.hass.config_entries.entries += [old, new]
+    advice = house.add("sensor.pepper_sextant_advice", "pepper_sextant_advice", platform="sextant_lab", entry_id="old lab")
+    assert house.run(new, "pitterpatter_lab", files=False) is False
+    assert advice.platform == "sextant_lab" and old in house.hass.config_entries.entries and house.hass.config_entries.said == []
+
+
+def test_the_old_add_ons_stop_before_their_files_are_copied(house):
+    """What a loaded add-on saves as it stops is in the copy; one that is not loaded is left to the setting aside."""
+    _old_files(Path(house.hass.config.path()))
+    house.hass.config_entries.entries += [_entry("sextant_wifi", "old wifi"), _entry("sextant_lab", "old lab", State.NOT_LOADED)]
+    house.add("sensor.pepper_sextant_room", "pepper_sextant_room")
+    assert house.run() is True
+    assert house.hass.config_entries.said == [("unload", "old wifi"), ("unload", "old"), ("remove", "old")]
+
+
+def test_a_store_that_did_not_reach_the_disk_stops_the_take_over_before_anything_moves(house, tmp_path):
+    """Home Assistant logs a failed write (a full disk) and returns: the old entry must not be removed on its word."""
+    class Lost:
+        path = str(tmp_path / "never_written")
+
+        async def async_save(self, data):
+            pass
+
+    _old_files(Path(house.hass.config.path()))
+    house.add("sensor.pepper_sextant_room", "pepper_sextant_room")
+    house_store, from_sextant.Store = from_sextant.Store, lambda *a, **kw: Lost()
+    try:
+        with pytest.raises(from_sextant.HomeAssistantError, match="before anything was moved"):
+            house.run()
+    finally:
+        from_sextant.Store = house_store
+    assert house.old in house.hass.config_entries.entries and house.ent_reg.entities["sensor.pepper_sextant_room"].platform == "sextant"
+
+
+def test_the_end_of_a_take_over_copies_the_restore_points_and_removes_the_mark(house):
+    """Also for a take-over an earlier version made: the registry has the new ids by then. Never over a newer restore point."""
+    root = Path(house.hass.config.path())
+    (root / ".storage").mkdir()
+    house.hass.config_entries.entries.remove(house.old)
+    house.add("sensor.pepper_pitterpatter_battery", "pepper_pitterpatter_battery", platform="pitterpatter", entry_id="new")
+    plan = {"floor": [{"name": "Ground"}], "thing_battery_entity": {"pepper": "sensor.pepper_sextant_battery"},
+            "icons": {"pepper": "/local/sextant_icons/pepper.png"}, "tuning": {"calibration_target": "sextant"}}
+    (root / "sextant_snapshots").mkdir()
+    (root / "sextant_snapshots" / "1700000000-v3.json").write_text(json.dumps(plan))
+    (root / "sextant_snapshots" / "1700000100-v4.json").write_text(json.dumps(plan))
+    (root / "pitterpatter_snapshots").mkdir()
+    (root / "pitterpatter_snapshots" / "1700000100-v4.json").write_text("{}")
+    asyncio.run(from_sextant.finish(house.hass))       # no mark: not an install that was taken over
+    assert not (root / "pitterpatter_snapshots" / "1700000000-v3.json").exists()
+    _store(root / ".storage", "pitterpatter_from_sextant", {"from": "sextant"})
+    house.hass._store_backing["pitterpatter_from_sextant"] = {"from": "sextant"}
+    asyncio.run(from_sextant.finish(house.hass))
+    assert json.loads((root / "pitterpatter_snapshots" / "1700000000-v3.json").read_text()) == {
+        "floor": [{"name": "Ground"}], "thing_battery_entity": {"pepper": "sensor.pepper_pitterpatter_battery"},
+        "icons": {"pepper": "/local/pitterpatter_icons/pepper.png"}, "tuning": {"calibration_target": "pitterpatter"}}
+    assert (root / "pitterpatter_snapshots" / "1700000100-v4.json").read_text() == "{}"
+    assert "pitterpatter_from_sextant" not in house.hass._store_backing and (root / "sextant_snapshots" / "1700000000-v3.json").exists()
+
+
+def test_while_sextant_has_its_entry_nothing_is_ended(house):
+    """Left alone, or not taken over yet: the mark and the restore points wait."""
+    root = Path(house.hass.config.path())
+    (root / ".storage").mkdir()
+    _store(root / ".storage", "pitterpatter_from_sextant", {"from": "sextant"})
+    house.hass._store_backing["pitterpatter_from_sextant"] = {"from": "sextant"}
+    (root / "sextant_snapshots").mkdir()
+    (root / "sextant_snapshots" / "1700000000-v3.json").write_text("{}")
+    asyncio.run(from_sextant.finish(house.hass))
+    assert "pitterpatter_from_sextant" in house.hass._store_backing and not (root / "pitterpatter_snapshots").exists()

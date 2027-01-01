@@ -10609,6 +10609,7 @@ async def async_setup(hass, config):
             # An earlier version's notice, which could not be confirmed and whose take-over did less than the text now says.
             ir.async_delete_issue(hass, DOMAIN, "from_sextant")
         await from_sextant.set_aside_addons(hass, entry)
+    await from_sextant.finish(hass)
 
     hass.data["pitterpatter_initialized"] = True  # Set flag
     # At a restart this runs before the entry is set up: the first point before either start step.
