@@ -1,4 +1,5 @@
 """The pet rules behind the "pets" object: those of PitterPatter: Pets, nobody's, late, or an add-on's that fails."""
+import copy
 import asyncio
 import types
 
@@ -386,4 +387,15 @@ def test_a_malformed_night_does_not_take_the_place_of_a_good_one(cat, monkeypatc
     source.nights = lambda *args: {PERSON: next(answers)}
     _serve(monkeypatch, people=None, pets=api._shown_pets(ADDON_WIFI, source))
     cycle(), cycle()
+    assert _kept(hass) == {PERSON: LATER}
+
+
+def test_a_source_that_spoils_what_it_was_handed_and_fails_costs_no_night(cat, monkeypatch):
+    hass, cycle, _rest = cat
+    hass.data[pitterpatter._PEOPLE_SECTION] = {}   # nobody else has it
+    hass.data[pitterpatter._PET_NIGHTS] = {PERSON: copy.deepcopy(LATER)}
+    source = _source(api.PET_CALLS)
+    source.nights = lambda _hass, _by_person, _places, kept, _now: (kept[PERSON]["rooms"].clear(), kept.clear(), 1 / 0)
+    _serve(monkeypatch, people=None, pets=api._shown_pets(ADDON_WIFI, source))
+    cycle()
     assert _kept(hass) == {PERSON: LATER}

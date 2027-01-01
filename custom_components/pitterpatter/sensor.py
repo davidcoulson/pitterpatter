@@ -679,7 +679,8 @@ def prune_person_sensors(hass, people):
     for entry in list(ent_reg.entities.values()):
         if entry.platform != "pitterpatter" or not isinstance(entry.unique_id, str):
             continue
-        for suffix, _label in PERSON_SENSOR_KINDS:
+        # A Slept In sensor here was handed back by the add-on that made it, and waits for that one while its owner is there.
+        for suffix in (*(suffix for suffix, _label in PERSON_SENSOR_KINDS), "pitterpatter_person_sleep"):
             if entry.unique_id.startswith(suffix + "_") and entry.unique_id[len(suffix) + 1:] not in keep:
                 gone.add(entry.unique_id[len(suffix) + 1:])
                 sensors_cache.pop(entry.entity_id, None)

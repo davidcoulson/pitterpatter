@@ -401,10 +401,11 @@ def test_the_nights_go_to_the_add_on_and_come_back(hass):
     assert pitterpatter._people_state(hass, pitterpatter._engine) == later, "kept for the next"
 
 
-def test_the_slept_in_sensor_is_neither_made_nor_deleted_while_the_add_on_is_late(hass, monkeypatch):
+def test_the_slept_in_sensor_of_an_owner_is_neither_made_nor_deleted_while_the_add_on_is_late(hass, monkeypatch):
     made, removed = [], []
     hass.data.update(pitterpatter_sensors={}, pitterpatter_add_entities=lambda sensors, **_: made.extend(s.entity_id for s in sensors))
     entries = {i: types.SimpleNamespace(entity_id=i, platform="pitterpatter", unique_id=u, device_id=None) for i, u in {
+        "sensor.nap": "pitterpatter_person_sleep_" + PERSON.split(".")[1],
         "sensor.gone_pitterpatter_person_sleep": "pitterpatter_person_sleep_gone", "sensor.gone_pitterpatter_person_room": "pitterpatter_person_room_gone"}.items()}
     registry = types.SimpleNamespace(entities=entries, async_get=entries.get, async_remove=removed.append)
     monkeypatch.setattr(sensor, "er", types.SimpleNamespace(async_get=lambda hass: registry))
@@ -413,7 +414,7 @@ def test_the_slept_in_sensor_is_neither_made_nor_deleted_while_the_add_on_is_lat
     sensor.ensure_person_sensors(hass, [PERSON, "person.meg"], {"person.meg"})
     sensor.prune_person_sensors(hass, {PERSON})
     assert len(made) == 6 and not [i for i in made if i.endswith("_sleep")]
-    assert removed == ["sensor.gone_pitterpatter_person_room"]
+    assert removed == ["sensor.gone_pitterpatter_person_sleep", "sensor.gone_pitterpatter_person_room"]
 
 
 def test_the_add_on_reads_and_writes_the_trackers_and_no_other_add_on_writes_them():

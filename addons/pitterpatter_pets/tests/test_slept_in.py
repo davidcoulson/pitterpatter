@@ -16,7 +16,7 @@ import pitterpatter_pets
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from pitterpatter import api, tuning_page
+from pitterpatter import api, sensor as core_sensor, tuning_page
 from pitterpatter_pets import engine, sensor
 from pitterpatter_pets.const import DOMAIN
 
@@ -278,6 +278,23 @@ def test_removing_this_add_on_deletes_none_of_them_also_one_that_waits_for_peopl
     house.up(PEOPLE)
     house.cycle()
     assert er.async_get(house.hass).entities[PET_AS_PERSON] is house.entry and house.entry.platform == PEOPLE
+
+
+def test_one_handed_back_goes_with_the_pet_s_last_tag_and_no_other_does(house):
+    house.up(PEOPLE), house.up(DOMAIN)
+    house.cycle()
+    registry = er.async_get(house.hass)
+    registry.add("sensor.olive_nap", DOMAIN, "pitterpatter_person_sleep_olive")   # an add-on's own, whatever becomes of its owner
+    core_sensor.prune_person_sensors(house.hass, {PERSON, PET})
+    assert house.sleepers() == {SLEEP: PEOPLE, PET_SLEEP: DOMAIN, "sensor.olive_nap": DOMAIN}
+    registry.async_remove("sensor.olive_nap")
+    house.remove(DOMAIN)
+    house.cycle()
+    assert house.sleepers() == {SLEEP: PEOPLE, PET_SLEEP: "pitterpatter"}, "its owner is still there"
+    house.layout["thing_owners"] = {"phone": PERSON}
+    house.cycle()
+    assert house.sleepers() == {SLEEP: PEOPLE}
+    assert dr.async_get(house.hass).async_get_device({("pitterpatter", "person_pepper")}) is None
 
 
 def test_removed_after_an_unload_that_was_refused_it_hands_them_back_too(house, monkeypatch):
