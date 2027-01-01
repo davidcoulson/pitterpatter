@@ -1521,9 +1521,13 @@ async def async_rename_floor(hass, old: str, new: str) -> None:
         get_position_history(hass).rename_floor(old, new)
         await hass.async_add_executor_job(_drop_backups, undo)
         try:
+            rooms_platform.publish_floor(hass, new)
             if plan:
                 await hass.async_add_executor_job(_keep_removed_plan, plan[0])
-            await save_ids(hass, rooms_mod.stored_tails(hass.data.get("pitterpatter_id_tails") or {}))
+            try:
+                await save_ids(hass, rooms_mod.stored_tails(hass.data.get("pitterpatter_id_tails") or {}))
+            except Exception:  # noqa: BLE001 - the file has both names already: the saves after it still run
+                _LOGGER.exception("The unique ids of floor %s could not be saved", new)
             _persist_fp_refs(hass, time.time(), force=True)
             await _shadow_floor.save(hass)
             await _save_runtime(hass)

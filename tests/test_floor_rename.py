@@ -185,3 +185,43 @@ def test_a_history_that_cannot_be_rewritten_does_not_stop_the_other_saves(tmp_pa
     run(pitterpatter.async_rename_floor(hass, "Ground", "Main"))
     assert saved and "disk full" in caplog.text
     caplog.clear()   # that error was the point
+
+
+def test_the_sensors_state_says_the_new_floor_once_it_is_saved(tmp_path, monkeypatch):
+    hass, _maps = _hass(tmp_path, monkeypatch)
+    sensors = list(_sensors(hass).values())
+    added, not_added = sensors[:-1], sensors[-1]
+    written = []
+    for sensor in added:
+        sensor.hass = hass
+        sensor.async_write_ha_state = lambda s=sensor: written.append((s, s._attr_extra_state_attributes["floor"]))
+    not_added.async_write_ha_state = lambda: pytest.fail("not added to Home Assistant")
+
+    async def save_fails(*_args, **_kwargs):
+        raise OSError("disk full")
+
+    with monkeypatch.context() as m:
+        m.setattr(pitterpatter, "save_layout", save_fails)
+        with pytest.raises(OSError):
+            run(pitterpatter.async_rename_floor(hass, "Ground", "Main"))
+    assert written == []   # nothing was published of a rename put back
+    run(pitterpatter.async_rename_floor(hass, "Ground", "Main"))
+    on_it = [s for s in added if s.key[0] == "Main"]
+    assert on_it and written == [(s, "Main") for s in on_it]
+
+
+def test_ids_that_cannot_be_saved_do_not_stop_the_other_saves(tmp_path, monkeypatch, caplog):
+    hass, _maps = _hass(tmp_path, monkeypatch)
+    saved = []
+
+    async def runtime(_hass):
+        saved.append(True)
+
+    async def ids_fail(*_args):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(pitterpatter, "_save_runtime", runtime)
+    monkeypatch.setattr(pitterpatter, "save_ids", ids_fail)
+    run(pitterpatter.async_rename_floor(hass, "Ground", "Main"))
+    assert saved and "disk full" in caplog.text
+    caplog.clear()   # that error was the point

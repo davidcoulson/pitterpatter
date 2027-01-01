@@ -80,6 +80,18 @@ async def keep_both_names(hass, old, new):
         await save_ids(hass, stored_tails(both))
 
 
+_CACHES = ("room_sensors", "room_people", "room_switches", "class_sensors", "spot_sensors", "aggregate_sensors")
+
+
+@callback
+def publish_floor(hass, floor):
+    """After a rename is saved: the states that name the floor say so now, not at their room's next change."""
+    for name in _CACHES:
+        for sensor in (hass.data.get(f"pitterpatter_{name}") or {}).values():
+            if getattr(sensor, "hass", None) is not None and (getattr(sensor, "_attr_extra_state_attributes", None) or {}).get("floor") == floor:
+                sensor.async_write_ha_state()
+
+
 @callback
 def rename_floor(hass, old, new, layout):
     """The floor's sensors go on under its new name: the same unique ids, and so the same entity ids, history and
@@ -90,7 +102,7 @@ def rename_floor(hass, old, new, layout):
             moved = (new, *key[1:])
             given[moved] = given.pop(key)
             _rekey(hass, scope, key, moved)
-    for name in ("room_sensors", "room_people", "room_switches", "class_sensors", "spot_sensors", "aggregate_sensors"):
+    for name in _CACHES:
         at = 1 if name == "aggregate_sensors" else 0   # theirs are (kind, floor), every other's start with it
         for sensor in (hass.data.get(f"pitterpatter_{name}") or {}).values():
             if at and sensor.key[1] == old:
@@ -104,7 +116,7 @@ def rename_floor(hass, old, new, layout):
                 sensor._attr_extra_state_attributes = {**sensor._attr_extra_state_attributes, "floor": new}
     devices = dr.async_get(hass)
     for ids in _floor_ids(hass, layout).values():
-        if device := devices.async_get_device(identifiers={("pitterpatter", ids.get("device_id", ids["unique_id"]))}):
+        if device := _device(hass, devices, ("pitterpatter", ids.get("device_id", ids["unique_id"]))):
             if device.name == old:
                 devices.async_update_device(device.id, name=new)
 
