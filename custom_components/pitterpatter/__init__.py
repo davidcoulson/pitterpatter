@@ -82,6 +82,7 @@ from .storage import (
     save_fp_gains,
     save_fp_refs,
     save_habits,
+    save_ids,
     save_runtime,
     migrate_from_bps,
     migrate_legacy,
@@ -1500,6 +1501,7 @@ async def async_rename_floor(hass, old: str, new: str) -> None:
                 raise ValueError("the pages could not find a plan under that name; drop the dot from it")
         undo = await hass.async_add_executor_job(_install_floor_images, maps_path, [(new, *plan)]) if plan else []
         rooms_platform = importlib.import_module(f"{__package__}.binary_sensor")   # the platform imports this module
+        _restore_fp_refs(get_layout(hass))   # any not merged since a restart say the old name
         try:
             await rooms_platform.keep_both_names(hass, old, new)
             try:
@@ -1514,19 +1516,19 @@ async def async_rename_floor(hass, old: str, new: str) -> None:
         except BaseException:
             await hass.async_add_executor_job(_undo_floor_images, undo)
             raise
-        await hass.async_add_executor_job(_drop_backups, undo)
-        # No await until the memory follows: no loop sees the new layout beside the old names for long.
+        # No await since the layout was published: no loop sees it beside the old names.
         _rename_held_floor(hass, old, new, floors, staged)
         get_position_history(hass).rename_floor(old, new)
+        await hass.async_add_executor_job(_drop_backups, undo)
         try:
             if plan:
                 await hass.async_add_executor_job(_keep_removed_plan, plan[0])
-            async with _history_lock(hass):
-                await hass.async_add_executor_job(history_mod.rename_floor, history_dir(hass), old, new)
             await save_ids(hass, rooms_mod.stored_tails(hass.data.get("pitterpatter_id_tails") or {}))
             _persist_fp_refs(hass, time.time(), force=True)
             await _shadow_floor.save(hass)
             await _save_runtime(hass)
+            async with _history_lock(hass):
+                await hass.async_add_executor_job(history_mod.rename_floor, history_dir(hass), old, new)
         except Exception:  # noqa: BLE001 - the floor is renamed: the rest is logged, not undone
             _LOGGER.exception("Floor %s is now %s, but not everything kept under the old name could be rewritten", old, new)
 

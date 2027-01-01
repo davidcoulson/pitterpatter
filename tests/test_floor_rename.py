@@ -54,6 +54,13 @@ def _sensors(hass):
     return {s._attr_unique_id: s for s in added}
 
 
+@pytest.fixture(autouse=True)
+def no_logged_errors(caplog):
+    """What fails after the floor is renamed is only logged, so a logged error fails the test."""
+    yield
+    assert [r.getMessage() for r in caplog.get_records("call") if r.levelname in ("ERROR", "CRITICAL")] == []
+
+
 def test_renames_the_floor_its_plan_and_what_names_it(tmp_path, monkeypatch):
     hass, maps = _hass(tmp_path, monkeypatch)
     run(pitterpatter.async_rename_floor(hass, "Ground", "  Main  "))
@@ -161,3 +168,20 @@ def test_an_add_on_the_core_hands_nothing_to_may_hear_of_a_rename():
     from pitterpatter.const import ADDON_CALIBRATION
     assert ADDON_CALIBRATION not in pitterpatter.HANDED_OVER
     assert api._addon(ADDON_CALIBRATION) == ADDON_CALIBRATION
+
+
+def test_a_history_that_cannot_be_rewritten_does_not_stop_the_other_saves(tmp_path, monkeypatch, caplog):
+    hass, _maps = _hass(tmp_path, monkeypatch)
+    saved = []
+
+    async def runtime(_hass):
+        saved.append(True)
+
+    def history_fails(*_args):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(pitterpatter, "_save_runtime", runtime)
+    monkeypatch.setattr(pitterpatter.history_mod, "rename_floor", history_fails)
+    run(pitterpatter.async_rename_floor(hass, "Ground", "Main"))
+    assert saved and "disk full" in caplog.text
+    caplog.clear()   # that error was the point

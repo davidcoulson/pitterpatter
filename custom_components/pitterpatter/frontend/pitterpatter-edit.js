@@ -1157,7 +1157,7 @@ class PitterPatterEdit extends LitElement {
     if (this._busy) return;
     const step = this[from].at(-1), [old, name] = step.rename;
     if (!(await this._rename(...(from === "_undo" ? [name, old] : [old, name])))) return;
-    this[from] = this[from].slice(0, -1);
+    this[from] = this[from].filter((x) => x !== step);   // an edit made meanwhile may be on top
     this[to] = [...this[to].slice(-(UNDO_DEPTH - 1)), step];
   }
 
