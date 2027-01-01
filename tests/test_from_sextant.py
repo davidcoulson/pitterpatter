@@ -242,6 +242,14 @@ def test_home_assistants_persons_follow_their_trackers(house):
     assert persons.updates == ["sam", "robin"]
 
 
+def test_a_person_none_of_whose_trackers_is_renamed_is_left_as_it_is(house):
+    """Also one that lists a tracker twice: Home Assistant allows that, and it is the user's."""
+    house.add("device_tracker.sam_sextant", "sextant_person_tracker_sam")
+    persons = _with_persons(house, robin=["device_tracker.robin_phone", "device_tracker.robin_watch", "device_tracker.robin_phone"])
+    assert house.run() is True
+    assert persons.updates == [] and persons.trackers()["robin"] == ["device_tracker.robin_phone", "device_tracker.robin_watch", "device_tracker.robin_phone"]
+
+
 def test_a_person_that_cannot_be_changed_does_not_stop_the_take_over(house, caplog):
     for name in ("sam", "robin"):
         house.add(f"device_tracker.{name}_sextant", f"sextant_person_tracker_{name}")
@@ -296,8 +304,8 @@ def test_the_sensor_the_proxies_read_keeps_its_entity_id(house):
     assert house.hass._store_backing["pitterpatter"]["note_entity"] == "binary_sensor.sextant_calibrating"
 
 
-@pytest.mark.parametrize("taken_over, there, expected", [(True, False, True), (True, True, True), (False, True, False), (False, False, False)])
-def test_the_notice_can_be_confirmed_and_then_stays_away(house, monkeypatch, taken_over, there, expected):
+@pytest.mark.parametrize("taken_over, there, expected", [(True, None, True), (True, False, True), (False, False, False), (False, True, True), (False, None, False)])
+def test_the_notice_is_made_confirmable_and_an_old_one_that_is_not_is_removed(house, monkeypatch, taken_over, there, expected):
     """Home Assistant deletes a fixable issue once its flow is confirmed. One an earlier version made could not be,
     and its take-over did less than the notice now says: that one is removed."""
     class Stop(Exception):
@@ -311,13 +319,15 @@ def test_the_notice_can_be_confirmed_and_then_stays_away(house, monkeypatch, tak
 
     monkeypatch.setattr(from_sextant, "take_over", take_over)
     monkeypatch.setattr(from_sextant, "set_aside_addons", stop)
-    if there:
-        house.hass.data["issues"] = {("pitterpatter", "from_sextant"): types.SimpleNamespace(is_fixable=False)}   # as Home Assistant keeps it
+    if there is not None:   # the notice Home Assistant kept from the last run: ``there`` says whether it can be confirmed
+        house.hass.data["issues"] = {("pitterpatter", "from_sextant"): types.SimpleNamespace(is_fixable=there)}
     with pytest.raises(Stop):
         asyncio.run(pitterpatter.async_setup(house.hass, {}))
     issue = house.hass.data.get("issues", {}).get(("pitterpatter", "from_sextant"))
     assert (issue is not None) is expected
-    if expected:
+    if there and not taken_over:
+        assert issue.is_fixable is True            # one not confirmed yet is left as Home Assistant has it
+    elif expected:
         assert issue["is_fixable"] is True and issue["is_persistent"] is True
         text = json.loads((Path(pitterpatter.__file__).parent / "translations/en.json").read_text(encoding="utf-8"))["issues"][issue["translation_key"]]
         assert set(text) == {"title", "fix_flow"}            # Home Assistant takes a description or a fix flow, not both

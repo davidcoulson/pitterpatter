@@ -58,7 +58,8 @@ You do not have to change:
 - The dashboard resources of the cards, and the device trackers of the people under **Settings → People**. They are changed for you.
   A person you wrote in YAML is yours to change.
 - ESPHome proxies that follow `binary_sensor.sextant_calibrating`. That sensor keeps its entity id, because the
-  proxies have it in their firmware; only new installs call it `binary_sensor.pitterpatter_calibrating`. The first
+  proxies have it in their firmware; a new install, or one that had no such sensor yet, calls it
+  `binary_sensor.pitterpatter_calibrating`. The first
   PitterPatter versions (2026.12.31.4 to 2027.1.1.2) did rename it. If yours was, give it the old entity id back in its settings, or
   change the id in your ESPHome configuration and install that on each proxy. Until then those proxies send nothing to a
   calibration. Those versions also left the people's device trackers as they were: set them under **Settings → People**.
