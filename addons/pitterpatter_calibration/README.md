@@ -49,7 +49,9 @@ gets a notice in Repairs saying so.
 
 It adds the **Calibration** page to PitterPatter, under Settings → Expert tools and for
 administrators, and `binary_sensor.pitterpatter_calibrating`. If PitterPatter made that
-sensor before calibration was an add-on, it takes it over, with its history.
+sensor before calibration was an add-on, it takes it over, with its history. On an
+install that [came from Sextant](https://github.com/davidcoulson/pitterpatter/blob/main/docs/from-sextant.md)
+and already had the sensor, it is still `binary_sensor.sextant_calibrating`, so proxies that follow it need no change.
 
 ## Calibrate
 

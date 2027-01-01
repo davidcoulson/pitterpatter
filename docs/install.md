@@ -61,7 +61,8 @@ positioning interval (15 s by default, 1 to 300).
 
 ### Coming from Sextant
 
-PitterPatter is the new name of Sextant, and takes a Sextant install over as it is: see [Coming from Sextant](from-sextant.md).
+PitterPatter is the new name of Sextant, and takes a Sextant install over as it is. The steps above do not work for that: the
+Marketplace cannot update Sextant to PitterPatter. Follow [Coming from Sextant](from-sextant.md) instead, and leave Sextant installed until then.
 
 ### Upgrading from a PitterPatter without add-ons
 

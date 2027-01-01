@@ -97,7 +97,14 @@
     },
     "from_sextant": {
       "title": "Sextant is now PitterPatter",
-      "description": "Your Sextant install was taken over: the floor plan, settings, devices and sensors are PitterPatter's now, and the sensors kept their history.\n\nSome things have new names, and what you made yourself needs changing by hand:\n\n- **Entity ids**: `_sextant_` is now `_pitterpatter_`, for example `sensor.pepper_pitterpatter_room`.\n- **Actions**: `sextant.\u2026` is now `pitterpatter.\u2026`.\n- **Events**: `sextant_person_arrived` and the others now start with `pitterpatter_`.\n- **Dashboard cards**: `custom:sextant-\u2026` is now `custom:pitterpatter-\u2026`.\n\nAdd-ons are taken over when their PitterPatter versions are installed. The old folders `custom_components/sextant\u2026` and the old saved files can then be deleted."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Sextant is now PitterPatter",
+            "description": "Your Sextant install was taken over: the floor plan, settings, devices and sensors are PitterPatter's now, and the sensors kept their history.\n\nSome things have new names, and what you made yourself needs changing by hand:\n\n- **Entity ids**: `_sextant_` is now `_pitterpatter_`, for example `sensor.pepper_pitterpatter_room`. The people under Settings > People follow by themselves. `binary_sensor.sextant_calibrating`, which ESPHome proxies can read, keeps its id.\n- **Actions**: `sextant.\u2026` is now `pitterpatter.\u2026`.\n- **Events**: `sextant_person_arrived` and the others now start with `pitterpatter_`.\n- **Dashboard cards**: `custom:sextant-\u2026` is now `custom:pitterpatter-\u2026`.\n\nAdd-ons are taken over when their PitterPatter versions are installed. [Coming from Sextant]({url}) has the details, and what to do in the Marketplace and with the old files.\n\nPress Submit when you have read this: the notice then goes away."
+          }
+        }
+      }
     }
   },
   "services": {

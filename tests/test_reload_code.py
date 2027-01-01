@@ -225,8 +225,8 @@ def test_a_failed_reload_notifies_and_the_next_good_one_clears_it(tmp_path, monk
     assert notes == {} and entry.running == 3
     # The rolled-back call reports the old code still running, the fixed one the new code.
     assert hass.events == [
-        ("hot_reload", {"domain": "reloadme", "ok": False, "version": "old", "previous_version": "old", "error": error}, "ctx-1"),
-        ("hot_reload", {"domain": "reloadme", "ok": True, "version": "new", "previous_version": "old", "error": None}, "ctx-2"),
+        ("hot_reload", {"domain": "reloadme", "name": "PitterPatter", "ok": False, "version": "old", "previous_version": "old", "error": error}, "ctx-1"),
+        ("hot_reload", {"domain": "reloadme", "name": "PitterPatter", "ok": True, "version": "new", "previous_version": "old", "error": None}, "ctx-2"),
     ]
 
 
@@ -240,7 +240,7 @@ def test_an_overlapping_call_is_refused_with_an_event(tmp_path, monkeypatch):
     with pytest.raises(pitterpatter.HomeAssistantError, match="already reloading"):
         asyncio.run(pitterpatter.reload_code(hass, "ctx"))
     assert hass.data["pitterpatter_reloading"] is True  # the running call's flag is left alone
-    assert hass.events == [("hot_reload", {"domain": "reloadme", "ok": False, "version": "old",
+    assert hass.events == [("hot_reload", {"domain": "reloadme", "name": "PitterPatter", "ok": False, "version": "old",
                                            "previous_version": "old",
                                            "error": "PitterPatter is already reloading its code"}, "ctx")]
 
@@ -672,6 +672,7 @@ def test_an_add_on_reload_fires_its_own_domain_and_version(tmp_path, monkeypatch
     with pytest.raises(pitterpatter.HomeAssistantError):
         house.call(integration=ADDON)
     said = [(e, d["domain"], d["ok"], d["previous_version"], d["version"], c) for e, d, c in house.hass.events]
+    assert {d["name"] for _e, d, _c in house.hass.events} == {"PitterPatter: Pets Toybox"}
     assert said == [("hot_reload", ADDON, True, "1.0.0", "1.1.0", "ctx"),
                     ("hot_reload", ADDON, True, "1.1.0", "1.2.0", "ctx"),
                     ("hot_reload", ADDON, False, "1.2.0", "1.2.0", "ctx")]   # the old code runs, whatever the disk says

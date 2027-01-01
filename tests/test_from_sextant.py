@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+import pitterpatter
 from pitterpatter import from_sextant
 from conftest import FakeDeviceRegistry, FakeEntityRegistry, make_hass
 
@@ -19,6 +20,7 @@ def test_an_id_the_old_name_made_reads_the_new_name():
     assert from_sextant.renamed("kitchen_occupancy") == "kitchen_occupancy"
     assert from_sextant.new_entity_id("binary_sensor.kitchen_sextant_occupancy") == "binary_sensor.kitchen_pitterpatter_occupancy"
     assert from_sextant.new_entity_id("sensor.my_own_name") == "sensor.my_own_name"
+    assert from_sextant.new_entity_id("binary_sensor.sextant_calibrating") == "binary_sensor.sextant_calibrating"     # ESPHome proxies read it
 
 
 def _store(folder, key, data):
@@ -104,6 +106,23 @@ def test_a_folder_copy_that_stopped_halfway_is_done_again(tmp_path, monkeypatch)
     assert (tmp_path / "www" / "pitterpatter_icons" / "file.png").exists()
 
 
+def test_a_setting_that_holds_the_old_name_itself_gets_the_new_one(tmp_path):
+    """Not any text that reads so: a floor or a thing may be called that."""
+    storage = tmp_path / ".storage"
+    storage.mkdir()
+    _store(storage, "sextant", {
+        "floor": [{"name": "sextant", "calibration": {"target": "sextant", "auto": True}}, {"name": "Up", "calibration": {"target": "bermuda"}},
+                  {"name": "Attic", "calibration": None}, "junk"],
+        "tuning": {"calibration_target": "sextant"}, "thing_names": {"target": "sextant"}})
+    _store(storage, "sextant_runtime", {"tuning": None, "floor": "sextant"})
+    plan, runtime = (doc["data"] for doc in from_sextant.copy_files(str(tmp_path), {}))
+    assert plan == {
+        "floor": [{"name": "sextant", "calibration": {"target": "pitterpatter", "auto": True}}, {"name": "Up", "calibration": {"target": "bermuda"}},
+                  {"name": "Attic", "calibration": None}, "junk"],
+        "tuning": {"calibration_target": "pitterpatter"}, "thing_names": {"target": "sextant"}}
+    assert runtime == {"tuning": None, "floor": "sextant"}
+
+
 class _Entries:
     """Home Assistant's config entries, as far as the take-over asks."""
 
@@ -184,6 +203,144 @@ def test_devices_and_entities_move_to_the_new_entry_with_their_new_ids(house):
     assert house.hass.config_entries.said == [("unload", "old"), ("remove", "old")]      # unloaded first: a loaded entity cannot move
     assert house.new.options == {"update_interval": 2}
     assert house.hass._store_backing["pitterpatter"]["floor"] == [{"name": "Ground"}] and "pitterpatter_runtime" in house.hass._store_backing
+
+
+class _Persons:
+    """Home Assistant's own storage collection of persons, as far as the take-over asks."""
+
+    def __init__(self, **trackers):
+        self.data = {name: {"id": name, "name": name.title(), "user_id": None, "device_trackers": ids} for name, ids in trackers.items()}
+        self.updates = []
+
+    def async_items(self):
+        return list(self.data.values())
+
+    async def async_update_item(self, item_id, updates):
+        self.updates.append(item_id)
+        self.data[item_id] = {**self.data[item_id], **updates}
+
+    def trackers(self):
+        return {name: person["device_trackers"] for name, person in self.data.items()}
+
+
+def _with_persons(house, **trackers):
+    persons = _Persons(**trackers)
+    house.hass.data["person"] = types.SimpleNamespace(storage_collection=persons)
+    return persons
+
+
+def test_home_assistants_persons_follow_their_trackers(house):
+    for name in ("sam", "robin"):
+        house.add(f"device_tracker.{name}_sextant", f"sextant_person_tracker_{name}")
+    house.add("device_tracker.alex_sextant", "sextant_person_tracker_alex")
+    house.add("device_tracker.alex_pitterpatter", "mine", platform="template", entry_id=None)        # so Alex's keeps its entity id
+    persons = _with_persons(house, sam=["device_tracker.sam_phone", "device_tracker.sam_sextant"], robin=["device_tracker.robin_sextant"],
+                            alex=["device_tracker.alex_sextant"], guest=["device_tracker.old_sextant"])
+    assert house.run() is True
+    assert persons.trackers() == {"sam": ["device_tracker.sam_phone", "device_tracker.sam_pitterpatter"], "robin": ["device_tracker.robin_pitterpatter"],
+                                  "alex": ["device_tracker.alex_sextant"], "guest": ["device_tracker.old_sextant"]}      # not ours, or no such entity
+    assert persons.updates == ["sam", "robin"]
+
+
+def test_a_person_none_of_whose_trackers_is_renamed_is_left_as_it_is(house):
+    """Also one that lists a tracker twice: Home Assistant allows that, and it is the user's."""
+    house.add("device_tracker.sam_sextant", "sextant_person_tracker_sam")
+    persons = _with_persons(house, robin=["device_tracker.robin_phone", "device_tracker.robin_watch", "device_tracker.robin_phone"])
+    assert house.run() is True
+    assert persons.updates == [] and persons.trackers()["robin"] == ["device_tracker.robin_phone", "device_tracker.robin_watch", "device_tracker.robin_phone"]
+
+
+def test_only_a_renamed_tracker_that_is_then_listed_twice_is_dropped(house):
+    house.add("device_tracker.sam_sextant", "sextant_person_tracker_sam")
+    persons = _with_persons(house, sam=["device_tracker.phone", "device_tracker.watch", "device_tracker.phone", "device_tracker.sam_sextant",
+                                        "device_tracker.sam_sextant", "device_tracker.sam_pitterpatter"])
+    assert house.run() is True
+    assert persons.trackers()["sam"] == ["device_tracker.phone", "device_tracker.watch", "device_tracker.phone", "device_tracker.sam_pitterpatter"]
+
+
+def test_a_person_that_cannot_be_changed_does_not_stop_the_take_over(house, caplog):
+    for name in ("sam", "robin"):
+        house.add(f"device_tracker.{name}_sextant", f"sextant_person_tracker_{name}")
+    persons = _with_persons(house, sam=["device_tracker.sam_sextant"], robin=["device_tracker.robin_sextant"])
+    real = persons.async_update_item
+
+    async def refuses_sam(item_id, updates):
+        if item_id == "sam":
+            raise ValueError("no")
+        await real(item_id, updates)
+
+    persons.async_update_item = refuses_sam
+    assert house.run() is True and ("remove", "old") in house.hass.config_entries.said
+    assert persons.trackers() == {"sam": ["device_tracker.sam_sextant"], "robin": ["device_tracker.robin_pitterpatter"]}
+    assert "Sam" in caplog.text and "device_tracker.sam_pitterpatter" in caplog.text
+
+
+def test_persons_that_cannot_be_read_do_not_stop_the_take_over(house, caplog):
+    house.add("device_tracker.sam_sextant", "sextant_person_tracker_sam")
+    house.hass.data["person"] = ("another", "shape")
+    assert house.run() is True and "person" in caplog.text
+
+
+def test_the_second_try_of_a_take_over_still_changes_the_persons(house, monkeypatch):
+    """The first renamed the trackers and stopped before the persons."""
+    house.add("device_tracker.sam_sextant", "sextant_person_tracker_sam")
+    persons = _with_persons(house, sam=["device_tracker.sam_sextant"])
+    real = from_sextant.move_registry
+
+    def stops_after(*args):
+        real(*args)
+        raise ValueError("registry")
+
+    monkeypatch.setattr(from_sextant, "move_registry", stops_after)
+    with pytest.raises(ValueError):
+        house.run()
+    monkeypatch.setattr(from_sextant, "move_registry", real)
+    assert house.run() is True and persons.trackers() == {"sam": ["device_tracker.sam_pitterpatter"]}
+
+
+def test_the_sensor_the_proxies_read_keeps_its_entity_id(house):
+    """ESPHome proxies have it in their firmware. It moves like the others otherwise, and a saved entity id still fits."""
+    storage = Path(house.hass.config.path()) / ".storage"
+    storage.mkdir()
+    _store(storage, "sextant", {"floor": [], "note_entity": "binary_sensor.sextant_calibrating"})
+    new = _entry("pitterpatter_calibration", "new cal", State.SETUP_IN_PROGRESS)
+    house.hass.config_entries.entries += [_entry("sextant_calibration", "old cal", State.NOT_LOADED), new]
+    sensor = house.add("binary_sensor.sextant_calibrating", "sextant_calibrating", platform="sextant_calibration", entry_id="old cal")
+    assert house.run() is True and house.run(new, "pitterpatter_calibration", files=False) is True
+    assert (sensor.entity_id, sensor.platform, sensor.unique_id, sensor.config_entry_id) == (
+        "binary_sensor.sextant_calibrating", "pitterpatter_calibration", "pitterpatter_calibrating", "new cal")
+    assert house.hass._store_backing["pitterpatter"]["note_entity"] == "binary_sensor.sextant_calibrating"
+
+
+@pytest.mark.parametrize("taken_over, there, expected", [(True, None, True), (True, False, True), (False, False, False), (False, True, True), (False, None, False)])
+def test_the_notice_is_made_confirmable_and_an_old_one_that_is_not_is_removed(house, monkeypatch, taken_over, there, expected):
+    """Home Assistant deletes a fixable issue once its flow is confirmed. One an earlier version made could not be,
+    and its take-over did less than the notice now says: that one is removed."""
+    class Stop(Exception):
+        pass
+
+    async def take_over(*_args):
+        return taken_over
+
+    async def stop(*_args):
+        raise Stop
+
+    monkeypatch.setattr(from_sextant, "take_over", take_over)
+    monkeypatch.setattr(from_sextant, "set_aside_addons", stop)
+    if there is not None:   # the notice Home Assistant kept from the last run: ``there`` says whether it can be confirmed
+        house.hass.data["issues"] = {("pitterpatter", "from_sextant"): types.SimpleNamespace(is_fixable=there)}
+    with pytest.raises(Stop):
+        asyncio.run(pitterpatter.async_setup(house.hass, {}))
+    issue = house.hass.data.get("issues", {}).get(("pitterpatter", "from_sextant"))
+    assert (issue is not None) is expected
+    if there and not taken_over:
+        assert issue.is_fixable is True            # one not confirmed yet is left as Home Assistant has it
+    elif expected:
+        assert issue["is_fixable"] is True and issue["is_persistent"] is True
+        text = json.loads((Path(pitterpatter.__file__).parent / "translations/en.json").read_text(encoding="utf-8"))["issues"][issue["translation_key"]]
+        assert set(text) == {"title", "fix_flow"}            # Home Assistant takes a description or a fix flow, not both
+        step = text["fix_flow"]["step"]["confirm"]
+        assert step["title"] and issue["translation_placeholders"]["url"] in step["description"].format(**issue["translation_placeholders"])
 
 
 def test_an_entity_id_that_is_taken_keeps_its_old_one(house):

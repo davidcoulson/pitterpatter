@@ -10494,7 +10494,7 @@ def _fire_hot_reload(hass, context, ok, error=None, addon=None, previous=None, v
         running = version or _addon_version(hass, addon)
     else:
         running, previous = getattr(sys.modules.get(__name__), "_CODE_VERSION", _CODE_VERSION), _CODE_VERSION
-    data = {"domain": addon or DOMAIN, "ok": ok, "version": running, "previous_version": previous, "error": error}
+    data = {"domain": addon or DOMAIN, "name": ADDON_NAMES.get(addon, "PitterPatter"), "ok": ok, "version": running, "previous_version": previous, "error": error}
     hass.bus.async_fire("hot_reload", data, context=context)
 
 
@@ -10600,9 +10600,14 @@ async def async_setup(hass, config):
     # Before anything is read or made: an install under the old name, Sextant, becomes this one's. A failure fails the setup.
     for entry in hass.config_entries.async_entries(DOMAIN)[:1]:
         if await from_sextant.take_over(hass, entry):
+            # Fixable with no flow of our own: Home Assistant asks for a confirmation, then deletes it.
             ir.async_create_issue(
-                hass, DOMAIN, "from_sextant", is_fixable=False, is_persistent=True, severity=ir.IssueSeverity.WARNING,
-                translation_key="from_sextant", learn_more_url="https://github.com/davidcoulson/pitterpatter/blob/main/docs/from-sextant.md")
+                hass, DOMAIN, "from_sextant", is_fixable=True, is_persistent=True, severity=ir.IssueSeverity.WARNING,
+                translation_key="from_sextant",
+                translation_placeholders={"url": "https://github.com/davidcoulson/pitterpatter/blob/main/docs/from-sextant.md"})
+        elif getattr(ir.async_get(hass).issues.get((DOMAIN, "from_sextant")), "is_fixable", True) is False:
+            # An earlier version's notice, which could not be confirmed and whose take-over did less than the text now says.
+            ir.async_delete_issue(hass, DOMAIN, "from_sextant")
         await from_sextant.set_aside_addons(hass, entry)
 
     hass.data["pitterpatter_initialized"] = True  # Set flag
