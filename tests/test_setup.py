@@ -136,7 +136,7 @@ def test_setup_and_unload_round_trip(tmp_path, monkeypatch):
 
     hass.data["pitterpatter_trackers"], hass.data["pitterpatter_tracker_add"] = {"jack": object()}, object()   # as the tracker platform leaves them
     assert run(pitterpatter.async_unload_entry(hass, entry)) is True
-    assert entry.unloaded == [["sensor", "binary_sensor", "switch", "device_tracker", "button"]] and len(entry.on_unload) == 7   # the icon set's and the feedback card's modules, options, config entry changes, Bermuda reload, Home Assistant started and Marketplace repair listeners
+    assert entry.unloaded == [["sensor", "binary_sensor", "switch", "device_tracker", "button"]] and len(entry.on_unload) == 6   # the icon set's and the feedback card's modules, options, config entry changes, Bermuda reload, Home Assistant started and Marketplace repair listeners
     assert hass.tasks[-1].cancelled
     for undo in entry.on_unload[:2]:
         undo()
@@ -274,6 +274,25 @@ def test_a_failed_setup_leaves_nothing_behind_and_the_next_try_starts(tmp_path, 
     assert len(hass.tasks) == started + 1 and not any(task.cancelled for task in hass.tasks[started:])
     assert "pitterpatter" in panels and "api" in hass.data["pitterpatter"]
     assert listening.count("homeassistant_stop") == 2   # the save and the loops' stop, once each over both tries
+    run(pitterpatter.async_unload_entry(hass, entry))
+
+
+@pytest.mark.parametrize("case", ["as imported", "a newer download", "a requirement waits for a restart"])
+def test_setup_notes_the_files_it_runs_from(tmp_path, monkeypatch, case):
+    """reload_code compares them: not noted, it does the whole reload."""
+    entry = _Entry()
+    hass = _full_hass(tmp_path, entry)
+    monkeypatch.setattr(ws, "RUNNING_CODE", None)
+    monkeypatch.setattr(ws, "RUNNING_FILES", None)
+    if case == "a newer download":
+        monkeypatch.setattr(pitterpatter, "_CODE_VERSION", "older")
+    elif case == "a requirement waits for a restart":
+        hass.data["pitterpatter_started_requirements"] = "older"
+    hass.data["pitterpatter"] = {}
+    run(st.save_layout(hass, {"floor": [], "tuning": {}}))
+    assert run(pitterpatter.async_setup_entry(hass, entry)) is True
+    files = ws.files_signature(Path(pitterpatter.__file__).parent)
+    assert files and ws.RUNNING_FILES == (files if case == "as imported" else None)
     run(pitterpatter.async_unload_entry(hass, entry))
 
 

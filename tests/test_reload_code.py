@@ -225,8 +225,8 @@ def test_a_failed_reload_notifies_and_the_next_good_one_clears_it(tmp_path, monk
     assert notes == {} and entry.running == 3
     # The rolled-back call reports the old code still running, the fixed one the new code.
     assert hass.events == [
-        ("hot_reload", {"domain": "reloadme", "name": "PitterPatter", "ok": False, "version": "old", "previous_version": "old", "error": error}, "ctx-1"),
-        ("hot_reload", {"domain": "reloadme", "name": "PitterPatter", "ok": True, "version": "new", "previous_version": "old", "error": None}, "ctx-2"),
+        ("hot_reload", {"domain": "reloadme", "name": "PitterPatter", "ok": False, "version": "old", "previous_version": "old", "error": error, "frontend_only": False}, "ctx-1"),
+        ("hot_reload", {"domain": "reloadme", "name": "PitterPatter", "ok": True, "version": "new", "previous_version": "old", "error": None, "frontend_only": False}, "ctx-2"),
     ]
 
 
@@ -242,7 +242,7 @@ def test_an_overlapping_call_is_refused_with_an_event(tmp_path, monkeypatch):
     assert hass.data["pitterpatter_reloading"] is True  # the running call's flag is left alone
     assert hass.events == [("hot_reload", {"domain": "reloadme", "name": "PitterPatter", "ok": False, "version": "old",
                                            "previous_version": "old",
-                                           "error": "PitterPatter is already reloading its code"}, "ctx")]
+                                           "error": "PitterPatter is already reloading its code", "frontend_only": False}, "ctx")]
 
 
 def test_a_setup_error_puts_the_previous_code_back(tmp_path, monkeypatch):
@@ -1258,3 +1258,133 @@ def test_an_add_on_missing_from_the_rescan_changes_nothing(tmp_path, monkeypatch
         house.call(integration=ADDON)
     assert house.entries.calls == [] and sys.modules[PACKAGE] is house.module
     assert _records(house) == old and house.hass.invalidated == []
+
+
+def _frontend_house(tmp_path, monkeypatch):
+    """The fake integration, set up as version 1.0 with a panel, a dashboard card, a page module and a waiting repair."""
+    import asyncio
+    import json
+
+    from pitterpatter import ws
+    from test_card_resources import _Resources
+
+    hass, entry, old, _reload, write = _reload_fixture(tmp_path, monkeypatch)
+    del old._CODE_VERSION   # the stand-in's version is the real module's, which a frontend-only release moves on
+    old.__getattr__ = lambda name: getattr(pitterpatter, name)
+    pkg = tmp_path / "reloadme"
+    for folder in ("frontend", "translations"):
+        (pkg / folder).mkdir()
+
+    def release(version, requirements=()):
+        write("manifest.json", json.dumps({"version": version, "requirements": list(requirements)}))
+        write("frontend/pitterpatter-where-card.js", f"// {version}")
+        repairs["marketplace", f"restart_required_1_tags/{version}"] = types.SimpleNamespace(issue_domain="reloadme")
+
+    repairs = {}
+    release("1.0")
+    write("translations/en.json", "{}")
+    write("services.yaml", "")
+    calls, modules, panels = [], ["/pitterpatter/v/1.0/pitterpatter-icons.js", "/pitterpatter/v/1.0/pitterpatter-feedback-card.js"], hass.data
+    panels["frontend_panels"] = {"pitterpatter": "/pitterpatter/v/1.0/pitterpatter-panel.js"}
+    for name in ("async_unload", "async_setup"):
+        def watch(entry_id, real=getattr(hass.config_entries, name), name=name):
+            calls.append(name)
+            return real(entry_id)
+        monkeypatch.setattr(hass.config_entries, name, watch)
+
+    async def register_panel(_hass, frontend_url_path, module_url, **_kw):
+        assert frontend_url_path not in panels["frontend_panels"]   # Home Assistant refuses a second one
+        panels["frontend_panels"][frontend_url_path] = module_url
+
+    entry.options = {}
+    monkeypatch.setattr(pitterpatter.panel_custom, "async_register_panel", register_panel)
+    monkeypatch.setattr(pitterpatter, "async_remove_panel", lambda _hass, name: panels["frontend_panels"].pop(name))
+    monkeypatch.setattr(pitterpatter, "add_extra_js_url", lambda _hass, url: modules.append(url))
+    monkeypatch.setattr(pitterpatter, "remove_extra_js_url", lambda _hass, url: modules.remove(url))
+    monkeypatch.setattr(pitterpatter, "FRONTEND_PATH", pkg / "frontend")
+    monkeypatch.setattr(pitterpatter.ir, "async_get", lambda _hass: types.SimpleNamespace(issues=repairs), raising=False)
+    monkeypatch.setattr(pitterpatter.ir, "async_delete_issue", lambda _hass, domain, issue: repairs.pop((domain, issue)), raising=False)
+    monkeypatch.setattr(pitterpatter, "_CODE_VERSION", "1.0")
+    monkeypatch.setattr(ws, "RUNNING_VERSION", "1.0")
+    monkeypatch.setattr(ws, "RUNNING_FILES", ws.files_signature(pkg))
+    cards = _Resources([{"id": "a", "url": "/pitterpatter/v/1.0/pitterpatter-where-card.js"}])
+    hass.data["lovelace"] = types.SimpleNamespace(resources=cards)
+    hass.data["reloadme"] = {"api": types.SimpleNamespace(release="1.0")}
+    monkeypatch.setattr(pitterpatter.api_mod, "DOMAIN", "reloadme")
+
+    def served():
+        """Every place that holds the version, as the set of versions found there."""
+        urls = [*panels["frontend_panels"].values(), *modules, *(i["url"] for i in cards.items.values())]
+        assert len(urls) == 4
+        return {u.split("/")[3] for u in urls} | {ws.RUNNING_VERSION, pitterpatter._CODE_VERSION, hass.data["reloadme"]["api"].release}
+
+    return types.SimpleNamespace(hass=hass, entry=entry, calls=calls, release=release, write=write, served=served, repairs=repairs,
+                                 call=lambda **kw: asyncio.run(pitterpatter.reload_code(hass, "ctx", **kw)))
+
+
+def test_a_frontend_only_release_unloads_nothing_and_moves_every_url(tmp_path, monkeypatch):
+    house = _frontend_house(tmp_path, monkeypatch)
+    for before, version in (("1.0", "1.1"), ("1.1", "1.2")):   # two in a row
+        house.release(version)
+        house.call()
+        assert house.calls == [] and house.entry.state is pitterpatter.ConfigEntryState.LOADED
+        assert house.served() == {version} and house.repairs == {}
+        assert house.hass.data[pitterpatter.DATA_INTEGRATIONS] == {"reloadme": "new-record"}
+        assert house.hass.events.pop() == ("hot_reload", {
+            "domain": "reloadme", "name": "PitterPatter", "ok": True, "version": version, "previous_version": before,
+            "error": None, "frontend_only": True}, "ctx")
+    assert "pitterpatter_reloading" not in house.hass.data
+    # Python changed after them: the whole reload.
+    house.release("1.3")
+    house.write("sub.py", "VALUE = 3\n")
+    house.call()
+    assert house.calls == ["async_unload", "async_setup"] and house.entry.running == 3
+    assert house.hass.events[-1][1]["frontend_only"] is False
+
+
+def test_no_sidebar_panel_is_made_when_the_options_turn_it_off(tmp_path, monkeypatch):
+    house = _frontend_house(tmp_path, monkeypatch)
+    house.entry.options = {pitterpatter.OPTION_SHOW_SIDEBAR_PANEL: False}
+    house.hass.data["frontend_panels"].clear()
+    house.release("1.1")
+    house.call()
+    assert house.calls == [] and house.hass.data["frontend_panels"] == {}
+
+
+@pytest.mark.parametrize("change", ["python", "requirement", "translations", "services", "new file", "nothing",
+                                    "unknown", "not loaded", "asked for"])
+def test_anything_else_is_the_whole_reload(tmp_path, monkeypatch, change):
+    from pitterpatter import ws
+
+    house = _frontend_house(tmp_path, monkeypatch)
+    if change != "nothing":
+        house.release("1.1", requirements=["x==1"] if change == "requirement" else ())
+    if change == "python":
+        house.write("sub.py", "VALUE = 2\n")
+    elif change == "translations":
+        house.write("translations/en.json", '{"title": "x"}')
+    elif change == "services":
+        house.write("services.yaml", "x:")
+    elif change == "new file":
+        house.write("icons.json", "{}")
+    elif change == "unknown":   # not known what the running code was loaded from
+        monkeypatch.setattr(ws, "RUNNING_FILES", None)
+    elif change == "not loaded":
+        house.entry.state = pitterpatter.ConfigEntryState.SETUP_RETRY
+    house.call(full=change == "asked for")   # as record_cycles does
+    assert house.calls == ["async_unload", "async_setup"]
+    assert house.hass.events[-1][1]["frontend_only"] is False
+
+
+def test_the_guards_hold_for_a_frontend_only_release_too(tmp_path, monkeypatch):
+    house = _frontend_house(tmp_path, monkeypatch)
+    house.release("1.1")
+    for flag in ("pitterpatter_reloading", "pitterpatter_reload_blocked"):
+        house.hass.data[flag] = True
+        with pytest.raises(pitterpatter.HomeAssistantError):
+            house.call()
+        del house.hass.data[flag]
+    house.write("sub.py", "VALUE = (\n")
+    with pytest.raises(pitterpatter.HomeAssistantError, match="The running code is unchanged"):
+        house.call()
+    assert house.calls == [] and house.served() == {"1.0"}

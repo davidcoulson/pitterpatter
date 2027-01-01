@@ -388,7 +388,8 @@ async def _service(tmp_path, monkeypatch):
     hass.services = types.SimpleNamespace(async_register=lambda domain, name, handler, **_kw: handlers.__setitem__(name, handler))
     pitterpatter._register_calibration_services(hass)
 
-    async def reload(_hass, context=None):
+    async def reload(_hass, context=None, full=False):
+        assert full, "a recording has to begin with the engine's start, also when only the frontend changed"
         reloads.append(context)
         await cycle_recorder.async_open(_hass, "1.2.3")
 
@@ -430,7 +431,7 @@ def test_a_reload_that_fails_leaves_no_window_behind(tmp_path, monkeypatch):
     async def scenario():
         hass, call, _reloads = await _service(tmp_path, monkeypatch)
 
-        async def broken(_hass, context=None):
+        async def broken(_hass, context=None, full=False):
             raise pitterpatter.HomeAssistantError("no")
 
         monkeypatch.setattr(pitterpatter, "reload_code", broken)
