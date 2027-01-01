@@ -1607,7 +1607,9 @@ class PitterPatterLive extends LitElement {
   _ownerMoved(changed) {
     const was = changed.get("hass"), layout = this.data?.layout;
     return !!was && (Object.values(layout?.thing_owners || {}).some((o) => typeof o === "string" && locationOf(was, o) !== locationOf(this.hass, o))
-      || Object.values(layout?.thing_charging_entity || {}).some((id) => was.states?.[id] !== this.hass?.states?.[id]));
+      // The picked thing's own sensor too: its confidence is on the dial.
+      || [`sensor.${this._selected}_pitterpatter_location`, ...Object.values(layout?.thing_charging_entity || {})]
+        .some((id) => was.states?.[id] !== this.hass?.states?.[id]));
   }
 
   _floorObj() { return (this.data?.layout?.floor || []).find((f) => f.name === this.floor) || null; }
