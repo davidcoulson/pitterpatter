@@ -544,8 +544,8 @@ test("a calm map glows in each person's colour in their room only, and an unclut
 
 test("a calm map inks the plan's lines, whether they are drawn dark on light or light on dark", () => {
   const map = mapOf("live", rooms()), was = globalThis.document;
-  const inked = (line, sheet) => {
-    const pixels = [line, sheet, sheet, sheet].flatMap((v) => [v, v, v, 255]);
+  const inked = (line, sheet, paint = 255) => {
+    const pixels = [line, sheet, sheet, sheet].flatMap((v, i) => [v, v, v, i ? paint : 255]);
     globalThis.document = { createElement: () => ({ getContext: () => ({ drawImage() {}, fillRect() {}, putImageData() {}, getImageData: () => ({ data: pixels }) }) }) };
     map.image = { naturalWidth: 4, naturalHeight: 1 };
     assert.ok(map._inkedPlan("#000000"));
@@ -554,6 +554,8 @@ test("a calm map inks the plan's lines, whether they are drawn dark on light or 
   try {
     assert.deepEqual(inked(0, 255), [255, 0, 0, 0]);
     assert.deepEqual(inked(255, 0), [255, 0, 0, 0]);
+    assert.deepEqual(inked(0, 0, 0), [255, 0, 0, 0]);   // black lines on a clear sheet
+    assert.deepEqual(inked(255, 0, 0), [255, 0, 0, 0]);   // white lines on a clear sheet
   } finally {
     globalThis.document = was;
   }

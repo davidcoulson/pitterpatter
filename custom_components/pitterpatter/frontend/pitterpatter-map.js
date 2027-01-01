@@ -1613,10 +1613,13 @@ export class PitterPatterMap {
       cx.drawImage(img, 0, 0, w, h);
       // shortcut: a photo or a colour render comes out as one-colour shading; give it its own look if anyone uses one.
       const data = cx.getImageData(0, 0, w, h), a = data.data, ink = (i) => 765 - a[i] - a[i + 1] - a[i + 2];
-      let total = 0;
-      for (let i = 0; i < a.length; i += 4) total += a[i + 3] * ink(i);
-      const onDark = total > (a.length / 4) * 255 * 765 / 2;   // over half the sheet is dark: the lines are the light part
-      for (let i = 0; i < a.length; i += 4) a[i + 3] = a[i + 3] * (onDark ? 765 - ink(i) : ink(i)) / 765;
+      let dark = 0, light = 0;
+      for (let i = 0; i < a.length; i += 4) { dark += a[i + 3] * ink(i); light += a[i + 3] * (765 - ink(i)); }
+      // A full sheet is drawn on dark when most of it is dark. On a mostly clear one the paint is the lines,
+      // and they are the light part only if next to none of it is dark.
+      const clear = dark + light < (a.length / 4) * 255 * 765 / 2;
+      const flip = clear ? light > 19 * dark : dark > light;
+      for (let i = 0; i < a.length; i += 4) a[i + 3] = a[i + 3] * (flip ? 765 - ink(i) : ink(i)) / 765;
       cx.putImageData(data, 0, 0);
       cx.globalCompositeOperation = "source-in";
       cx.fillStyle = color;
