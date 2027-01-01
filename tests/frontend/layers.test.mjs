@@ -506,13 +506,13 @@ test("a calm map zoomed out seats who is in each room, counts the bags and leave
   map.setThings([{ ent: "a", label: "Sam", cords: [390, 10], zone, initial: "S" }, { ent: "c", label: "Bag", cords: [350, 150], zone, small: true }]);
   map.setOptions({ calm: true });
   let out = written(map);
-  assert.deepEqual(["Great Room", "+1 thing", "Dining", "Couch"].filter((t) => out.includes(t)), ["Great Room", "+1 thing"]);
+  assert.deepEqual(["GREAT ROOM", "+1 thing", "DINING", "Couch"].filter((t) => out.includes(t)), ["GREAT ROOM", "+1 thing"]);
   const seat = map._seats.get("a");
   assert.equal(map.hitTest({ x: seat[0], y: seat[1] })?.ent, "a", "picked where it is drawn");
   assert.notEqual(map.hitTest({ x: 350, y: 150 })?.kind, "thing", "a counted bag has no place");
   map.view = { k: 2, tx: 0, ty: 0 };   // 40 px a metre: exact places
   out = written(map);
-  assert.deepEqual(["Dining", "+1 thing", "Couch"].filter((t) => out.includes(t)), ["Dining", "Couch"]);
+  assert.deepEqual(["DINING", "+1 thing", "Couch"].filter((t) => out.includes(t)), ["DINING", "Couch"]);
   assert.equal(map.hitTest({ x: 780, y: 20 })?.ent, "a");
 });
 
@@ -526,6 +526,39 @@ test("a crowded room keeps its people inside it, and one small dot does not take
   written(map);
   assert.equal(map.hitTest({ x: 200, y: 100 })?.ent, "a");
   assert.equal(map.hitTest({ x: 212, y: 100 })?.ent, "b");
+});
+
+test("a calm map glows in each person's colour in their room only, and an uncluttered one not at all", () => {
+  const map = mapOf("live", rooms()), zone = "Great Room", stops = [];
+  map.setThings([{ ent: "a", label: "Sam", cords: [200, 100], zone, initial: "S", color: "#123456" }, { ent: "c", label: "Bag", cords: [20, 20], zone: "Dining Room", small: true, color: "#654321" }]);
+  const ctx = new Proxy({ createRadialGradient: () => ({ addColorStop: (at, c) => at === 0 && stops.push(c) }), measureText: (t) => ({ width: t.length * 7 }) }, { get: (own, name) => own[name] ?? (name === "globalAlpha" ? 1 : () => {}) });
+  map.canvas.getContext = () => ctx;
+  map.ctx = ctx;
+  map.setOptions({ calm: true });
+  map.draw();
+  assert.deepEqual(stops, ["#123456"]);
+  map.setOptions({ calm: false });
+  map.draw();
+  assert.deepEqual(stops, ["#123456"]);
+});
+
+test("a calm map inks the plan's lines, whether they are drawn dark on light or light on dark", () => {
+  const map = mapOf("live", rooms()), was = globalThis.document;
+  const inked = (line, sheet, paint = 255) => {
+    const pixels = [line, sheet, sheet, sheet].flatMap((v, i) => [v, v, v, i ? paint : 255]);
+    globalThis.document = { createElement: () => ({ getContext: () => ({ drawImage() {}, fillRect() {}, putImageData() {}, getImageData: () => ({ data: pixels }) }) }) };
+    map.image = { naturalWidth: 4, naturalHeight: 1 };
+    assert.ok(map._inkedPlan("#000000"));
+    return pixels.filter((_, i) => i % 4 === 3);
+  };
+  try {
+    assert.deepEqual(inked(0, 255), [255, 0, 0, 0]);
+    assert.deepEqual(inked(255, 0), [255, 0, 0, 0]);
+    assert.deepEqual(inked(0, 0, 0), [255, 0, 0, 0]);   // black lines on a clear sheet
+    assert.deepEqual(inked(255, 0, 0), [255, 0, 0, 0]);   // white lines on a clear sheet
+  } finally {
+    globalThis.document = was;
+  }
 });
 
 test("a calm map with no scale has no zoom levels: every name and icon", () => {
