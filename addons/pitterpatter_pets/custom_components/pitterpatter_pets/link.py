@@ -2,7 +2,7 @@
 PitterPatter's code never leaves this holding the old one."""
 
 # What the api must have for this add-on to run.
-NEEDS = ("tuning", "register_hook", "register_tuning")
+NEEDS = ("tuning", "state", "register_hook", "register_tuning")
 
 _hass = None
 
@@ -24,3 +24,7 @@ def ready(found) -> bool:
 def tuning(name):
     """The setting as the stored layout has it."""
     return api().tuning(name)
+
+
+def state(hass, entity_id):
+    return api().state(entity_id)

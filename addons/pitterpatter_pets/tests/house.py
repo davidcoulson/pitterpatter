@@ -4,6 +4,7 @@ import types
 
 import pitterpatter_pets
 from homeassistant.config_entries import ConfigEntryState
+from pitterpatter_pets import sensor
 from pitterpatter_pets.const import DOMAIN
 
 
@@ -11,7 +12,7 @@ class Entry:
     entry_id, domain, disabled_by, state = "pets", DOMAIN, None, ConfigEntryState.LOADED
 
     def __init__(self):
-        self.on_unload = []
+        self.on_unload, self.runtime_data = [], None
 
     def async_on_unload(self, stop):
         self.on_unload.append(stop)
@@ -29,7 +30,13 @@ class House:
         hass.config_entries = types.SimpleNamespace(
             async_entries=lambda domain, include_ignore=True, include_disabled=True: [
                 e for e in self.entries.get(domain, ()) if include_disabled or not e.disabled_by],
-            async_schedule_reload=self.reloads.append)
+            async_schedule_reload=self.reloads.append, async_forward_entry_setups=self._forward, async_unload_platforms=self._unload)
+
+    async def _forward(self, entry, _platforms):
+        await sensor.async_setup_entry(self.hass, entry, lambda sensors: None)   # what they say is test_slept_in.py's
+
+    async def _unload(self, entry, _platforms):
+        return True
 
     def up(self):
         self.entry = Entry()

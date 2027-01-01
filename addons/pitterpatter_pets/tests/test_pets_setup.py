@@ -45,6 +45,9 @@ class Api:
     def tuning(self, name):
         return None
 
+    def state(self, entity_id):
+        return None
+
 
 @pytest.fixture
 def house(tmp_path):
@@ -71,7 +74,7 @@ def test_it_hands_pitterpatter_both_and_takes_them_back(house):
         assert not [key for key in house.hass.data if key.startswith(DOMAIN)]
 
 
-@pytest.mark.parametrize("missing", ["tuning", "register_hook", "register_tuning"])
+@pytest.mark.parametrize("missing", ["tuning", "state", "register_hook", "register_tuning"])
 def test_a_pitterpatter_without_what_it_asks_for_is_too_old(house, missing):
     setattr(house.api, missing, None)
     assert _notice(house) == "needs_too_old"

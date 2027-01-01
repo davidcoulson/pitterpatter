@@ -7,13 +7,7 @@ from homeassistant.helpers import entity_registry as er
 
 from . import link
 from .const import DOMAIN, PARENT, SLEEP, sleep_entity_id
-
-
-@callback
-def registered(hass, platform: str) -> list:
-    """This integration's entries of the sensors, whatever the user renamed them to."""
-    return [entry for entry in er.async_get(hass).entities.values()
-            if entry.platform == platform and isinstance(entry.unique_id, str) and entry.unique_id.startswith(f"{SLEEP}_")]
+from .sleep import registered
 
 
 @callback
@@ -30,8 +24,10 @@ def _move(hass, entries, new: str, entry_id: str) -> None:
 
 
 async def take_over(hass, entry) -> None:
-    """Make PitterPatter's sensors this entry's, before its own are added: those then find their old entries."""
-    if theirs := registered(hass, PARENT):
+    """Make PitterPatter's sensors this entry's, before its own are added: those then find their old entries.
+    A pet's stays for PitterPatter: Pets."""
+    if theirs := [found for found in registered(hass, PARENT)
+                  if found.entity_id != sleep_entity_id(found.unique_id.removeprefix(f"{SLEEP}_"), True)]:
         # First: the registry refuses to move an entity that is loaded. PitterPatter knows them by the ids it gave them.
         slugs = [found.unique_id.removeprefix(f"{SLEEP}_") for found in theirs]
         await link.api().release_entities([sleep_entity_id(slug, is_pet) for slug in slugs for is_pet in (False, True)])

@@ -11,7 +11,8 @@ from pitterpatter import api, storage as st
 from pitterpatter.const import ADDON_PETS, ADDON_WIFI, SHARED_SECTIONS
 from conftest import make_hass
 from test_api_groups import LAYOUT, SECRET, _core_as_it_was, _own, hass  # noqa: F401 - the fixtures
-from test_api_people import _serve, _source
+from test_api_people import _people_source, _serve, _source
+from test_person_cycle import APP, OTHER, PERSON, _house, _tracker
 
 HOUR = "1800000000"
 POINTS = {"meg": {HOUR: 2.5}, "rex": {HOUR: 1.0}}
@@ -319,3 +320,50 @@ def test_the_let_out_is_off_while_nobody_declares_its_setting(monkeypatch):
     assert "socks" in pitterpatter._engine.shut_in, "the door still holds it"
     pets_addon.declare(monkeypatch)
     assert _cat_shut_in_walking(monkeypatch, "shake")[-1][1] == "Office"
+
+
+# --- the pets' nights ---------------------------------------------------------- #
+
+NIGHT = {"night": "2027-01-15", "rooms": {"Den (Up)": 60.0}, "places": {"Den (Up)": ["Den", "Up"]}, "place": None, "at": None}
+LATER = {**NIGHT, "rooms": {"Den (Up)": 90.0}}
+
+
+@pytest.fixture
+def cat(tmp_path, monkeypatch):
+    """(hass, cycle, rest): PERSON's one thing is a cat, whose night People counted until now; ``rest``: whom People is asked about."""
+    seen, rest, update = [], [], pitterpatter._update_person_sensors
+    monkeypatch.setattr(pitterpatter, "_update_person_sensors", lambda engine, hass: (seen.append(hass), update(engine, hass)))
+    states, cycle = _house(tmp_path, monkeypatch, cls="cat")
+    states.update({APP: _tracker("home", 51.50, 60), OTHER: _tracker("home", 51.50, 90)})
+    _serve(monkeypatch, people=None, pets=None)
+    cycle()
+    people = _people_source(state={"sleep": {PERSON: NIGHT, "person.sam": NIGHT}, "asked": {}})
+    people.rest = lambda *args: rest.append(args)
+    _serve(monkeypatch, people=people)
+    return seen[0], cycle, rest
+
+
+def _kept(hass):
+    return pitterpatter._people_state(hass, pitterpatter._engine)["sleep"]
+
+
+def test_a_pet_s_night_is_asked_of_the_pets_source_and_kept_with_the_people_s(cat, monkeypatch):
+    hass, cycle, rest = cat
+    asked, source = [], _source(api.PET_CALLS)
+    source.nights = lambda *args: asked.append(args) or {PERSON: LATER, "person.stranger": LATER}
+    _serve(monkeypatch, pets=api._shown_pets(ADDON_WIFI, source))
+    cycle(), cycle()
+    assert [list(args[1]) for args in asked] == [[PERSON]] * 2 and asked[0][2][PERSON][0] == "Kitchen"
+    assert [args[3] for args in asked] == [{PERSON: NIGHT}, {PERSON: LATER}], "it goes on from what People counted"
+    assert _kept(hass) == {PERSON: LATER, "person.sam": NIGHT} and rest == []
+
+
+@pytest.mark.parametrize("how", ["lacks it", "raises", "a list", "a damaged night", "nobody", "late"])
+def test_a_pet_s_night_stands_while_nobody_counts_it(cat, monkeypatch, how):
+    """Without the call it is an older add-on, which is served as before."""
+    hass, cycle, rest = cat
+    source = _source([*api.PET_CALLS, *([] if how == "lacks it" else ["nights"])],
+                     nights={"raises": RuntimeError("broken"), "a list": [NIGHT], "a damaged night": {PERSON: None}}.get(how))
+    _serve(monkeypatch, pets={"nobody": None, "late": pitterpatter._PETS_LATE}.get(how, api._shown_pets(ADDON_WIFI, source)))
+    cycle(), cycle()
+    assert _kept(hass)[PERSON] == NIGHT and rest == []
