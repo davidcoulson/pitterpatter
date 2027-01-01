@@ -1023,6 +1023,8 @@ class PitterPatterLive extends LitElement {
         this._select(hit?.kind === "thing" ? hit.ent : null);
       },
       onView: () => { this._pinViewChanged(); this._scaleViewChanged(); this._aspectChanged(); },
+      // Marking where something really is, reading its history or its activity needs every room's name.
+      nameOneRoom: () => !this._pin && !this._history && !this._heat,
       onFloorReady: () => { if (this._pin?.step === "where") requestAnimationFrame(() => this._pinZoom()); },
     });
     this._map.isAdmin = this._isAdmin();
