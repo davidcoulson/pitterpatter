@@ -6,125 +6,195 @@
 <title>PitterPatter: see who's in which room</title>
 <meta name="description" content="A Home Assistant integration that places people, pets and keys in the rooms of your home with Bluetooth.">
 <link rel="icon" href="assets/mark-light.svg">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&display=swap">
 <style>
 :root{--paper:#f7f8fb;--sheet:#fff;--ink:#1f2a44;--soft:#59627a;--line:#dde1ea;--coral:#b93a28;--tint:#fdebe7;--on:#fff;--amber:#8a5a00;color-scheme:light dark}
 @media (prefers-color-scheme:dark){:root{--paper:#10131b;--sheet:#181c27;--ink:#e8ebf4;--soft:#a3abc2;--line:#2b3142;--coral:#ff8d79;--tint:#38211f;--on:#10131b;--amber:#ffc45c}}
+@font-face{font-family:Fredoka;src:url(assets/fredoka.woff2) format("woff2");font-weight:500 600;font-display:swap}
 *{box-sizing:border-box}
 body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.6 system-ui,Roboto,sans-serif}
 .wrap{max-width:960px;margin:0 auto;padding:0 20px}
-h1,h2,h3,.word{font-family:Fredoka,system-ui,sans-serif;font-weight:600;line-height:1.2;text-wrap:balance}
+h1,h2,h3,h4,.word{font-family:Fredoka,system-ui,sans-serif;font-weight:600;line-height:1.2;text-wrap:balance}
 h1{font-size:clamp(32px,6vw,52px);margin:40px 0 12px}
 h2{font-size:28px;margin:56px 0 16px}
 h3{font-size:19px;margin:0 0 4px}
 a{color:var(--coral)}
-header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding-top:16px;padding-bottom:16px}
-header .word{display:flex;align-items:center;gap:8px;font-size:24px;margin-right:auto;color:var(--ink);text-decoration:none}
-.word b{font-weight:600;color:var(--coral)}
-header nav{display:flex;gap:18px}
-.lead{font-size:20px;color:var(--soft);max-width:36em;margin:0 0 24px}
-.buttons{display:flex;flex-wrap:wrap;gap:12px}
-.buttons a{padding:10px 18px;border-radius:999px;border:1px solid var(--line);text-decoration:none;font-weight:600;color:var(--ink);background:var(--sheet)}
-.buttons a:first-child{background:var(--coral);border-color:var(--coral);color:var(--on)}
-figure{margin:40px 0 0}
-figure img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:12px}
-figcaption{font-size:14px;color:var(--soft);margin-top:8px}
-.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));padding:0;margin:0;list-style:none}
-.grid li{background:var(--sheet);border:1px solid var(--line);border-radius:12px;padding:16px}
-.grid p{margin:0;color:var(--soft);font-size:15px}
-.icon{display:block;margin-bottom:10px}
-.two{grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr))}
-.art{display:block;width:100%;height:auto;margin-bottom:12px;border-radius:8px}
-.modes{grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));margin-top:16px}
-.modes li{display:flex;gap:12px;align-items:center}
-.modes svg{flex:none;width:44px;height:44px;fill:none;stroke:var(--amber);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.modes b{display:block;color:var(--ink)}
-ol.steps li{margin-bottom:10px}
-footer{margin-top:64px;border-top:1px solid var(--line);padding:24px 0 40px;font-size:15px;color:var(--soft)}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.skip{position:absolute;left:-999px}
+.skip:focus{left:8px;top:8px;z-index:2;background:var(--sheet);padding:8px 14px;border-radius:8px}
+header{background:#1f2a44;color:#fff}
+header :focus-visible{outline-color:#fff}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding-top:12px;padding-bottom:12px}
+.word{display:flex;align-items:center;gap:8px;font-size:24px;margin-right:auto;color:#fff;text-decoration:none}
+.word b{font-weight:600;color:#ff8d79}
+header nav{display:flex;gap:4px}
+header nav a{color:#fff;text-decoration:none;font-weight:600;padding:6px 10px}
+.hero{text-align:center}
+.lead{font-size:20px;color:var(--soft);max-width:34em;margin:0 auto 24px}
+.button{display:inline-block;padding:12px 24px;border-radius:999px;background:var(--coral);color:var(--on);text-decoration:none;font-weight:600}
+.hero p{margin-block:0 10px}
+.sub{font-size:15px;color:var(--soft)}
+figure{margin:28px 0 0}
+.art{display:block;width:100%;height:auto;border-radius:14px}
+.chips{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;list-style:none;padding:0;margin:-22px 0 0;position:relative}
+.chips li{background:var(--sheet);border:1px solid var(--line);border-radius:999px;padding:6px 14px;box-shadow:0 4px 14px #0002;font-size:14px}
+.chips b{color:var(--coral)}
+.row{display:grid;grid-template-columns:3fr 2fr;gap:28px;align-items:center;margin-bottom:28px}
+.row.r{grid-template-columns:2fr 3fr}
+.r>img{order:2}
+.row h3{font-size:24px}
+.row p{margin:0;color:var(--soft)}
+.split{display:grid;grid-template-columns:1fr 2fr;gap:32px;border-top:1px solid var(--line);margin-top:56px;padding-top:24px}
+.split h2{margin:0;font-size:24px}
+.split p:first-child,.split ul:first-child{margin-top:0}
+.plan{background:var(--sheet);border:1px solid var(--line);border-radius:14px;padding:10px;margin-top:16px}
+.plan svg{display:block;width:100%;height:auto}
+.plan .narrow{display:none}
+@media (max-width:480px){.plan .wide{display:none}.plan .narrow{display:block}}
+.start{display:grid;grid-template-columns:2fr 3fr;gap:28px;margin-top:56px}
+.start h2{margin:16px 0}
+.start li{margin-bottom:12px}
+.need{background:var(--tint);border-radius:14px;padding:0 20px 8px}
+.need ul{list-style:none;padding:0}
+.need li{position:relative;padding-left:28px}
+.need li::before{content:"\2713";position:absolute;left:0;color:var(--coral);font-weight:700}
+.cp{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.cp code{background:var(--sheet);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:14px;overflow-wrap:anywhere}
+.cp button{background:var(--coral);color:var(--on);border:0;border-radius:8px;padding:7px 14px;font:600 14px system-ui,sans-serif;cursor:pointer}
+.group{margin:20px 0 8px;color:var(--soft)}
+.cards{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));padding:0;margin:0;list-style:none}
+.cards li{position:relative;display:flex;gap:12px;background:var(--sheet);border:1px solid var(--line);border-radius:12px;padding:16px}
+.cards li:hover{border-color:var(--coral)}
+.cards li:has(:focus-visible){outline:3px solid var(--ink);outline-offset:3px}
+.cards a:focus-visible{outline:0}
+.cards h4 a::after{content:"";position:absolute;inset:0}
+.cards img{flex:none;width:40px;height:40px}
+.cards p{margin:0;color:var(--soft);font-size:15px}
+footer{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center;margin-top:64px;border-top:1px solid var(--line);padding-top:24px;padding-bottom:40px;font-size:15px;color:var(--soft)}
+footer span{flex:1 1 15em}
+@media (max-width:700px){.row,.row.r,.split,.start{grid-template-columns:1fr;gap:12px}.r>img{order:0}}
+@media (max-width:480px){.word{font-size:20px}.word img{width:32px;height:32px}header nav{gap:0}header nav a{font-size:15px;padding:6px}.chips{margin-top:10px}.chips li{box-shadow:none}}
+@media (prefers-color-scheme:dark){.art{filter:brightness(.78) saturate(.9)}}
 </style>
 </head>
 <body>
-<header class="wrap">
-  <a class="word" href="./">
-    <picture><source srcset="assets/mark-dark.svg" media="(prefers-color-scheme:dark)"><img src="assets/mark-light.svg" alt="" width="40" height="40"></picture>
-    <span>Pitter<b>Patter</b></span>
-  </a>
-  <nav aria-label="Main">
-    <a href="{doc:getting-started}">Docs</a>
-    <a href="#help">Help</a>
-    <a href="https://github.com/davidcoulson/pitterpatter">GitHub</a>
-  </nav>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+  <div class="wrap bar">
+    <a class="word" href="./"><img src="assets/mark-dark.svg" alt="" width="40" height="40"><span>Pitter<b>Patter</b></span></a>
+    <nav aria-label="Main">
+      <a href="{doc:README}">Docs</a>
+      <a href="#help">Help</a>
+      <a href="https://github.com/davidcoulson/pitterpatter">GitHub</a>
+    </nav>
+  </div>
 </header>
-<main class="wrap">
-  <h1>See who's in which room, on your own floor plan.</h1>
-  <p class="lead">PitterPatter follows people, pets and keys around your home with Bluetooth, inside Home Assistant.</p>
-  <div class="buttons">
-    <a href="#install">Install</a>
-    <a href="{doc:getting-started}">Getting started</a>
+<main class="wrap" id="main">
+  <div class="hero">
+    <h1>See who's in which room, on your own floor plan.</h1>
+    <p class="lead">PitterPatter follows people, pets and keys around your home with Bluetooth, inside Home Assistant: a live map, and a room sensor for each person and pet.</p>
+    <p><a class="button" href="#install">Get started →</a></p>
+    <p class="sub"><a href="#need">What you need first</a> · about an afternoon</p>
+    <figure>
+      <img class="art" src="assets/where.webp" width="1367" height="702" alt="Drawing of an invented home seen from above: someone cooking in the kitchen, someone on the living room sofa and a cat asleep in the office, each marked with a pin">
+      <ul class="chips">
+        <li><b>Sam</b> Kitchen · Cooking</li>
+        <li><b>Robin</b> Living room · TV</li>
+        <li><b>Biscuit</b> Office · asleep</li>
+      </ul>
+    </figure>
   </div>
 
-  <figure>
-    <img src="assets/map.png" alt="The PitterPatter map of a made-up two-room-deep house, with a phone, a watch and a pet placed in rooms" width="1020" height="760">
-    <figcaption>An invented house. Placeholder picture: it will be retaken once the screens settle.</figcaption>
-  </figure>
-
   <h2>What it does</h2>
-  <ul class="grid two">
-    <li><img class="art" src="assets/where.webp" alt="" width="800" height="533"><h3>Where is everyone?</h3><p>A live map, and a room sensor for each person and pet.</p></li>
-    <li><img class="art" src="assets/follows.webp" alt="" width="800" height="533"><h3>A home that follows you</h3><p>Lights, music and heating that know which room is in use. <a href="{doc:recipes}">Recipes</a></p></li>
-    <li><img class="art" src="assets/knows.webp" alt="" width="800" height="533"><h3>Rooms that know who is in them</h3><p>Each room gets a sensor that names who is inside. <a href="{doc:occupancy}">How occupancy works</a></p></li>
-    <li><img class="art" src="assets/local.webp" alt="" width="800" height="533"><h3>Yours and local</h3><p>Positioning runs inside Home Assistant, on inexpensive Bluetooth proxies.</p></li>
-  </ul>
+  <div class="row">
+    <img class="art" src="assets/follows.webp" alt="" width="1200" height="616" loading="lazy">
+    <div><h3>A home that follows you</h3><p>Lights, music and heating that know which room is in use. <a href="{doc:recipes}">Recipes</a></p></div>
+  </div>
+  <div class="row r">
+    <img class="art" src="assets/knows.webp" alt="" width="1200" height="742" loading="lazy">
+    <div><h3>Rooms that know who is in them</h3><p>Each room gets a sensor that names who is inside. <a href="{doc:occupancy}">How occupancy works</a></p></div>
+  </div>
+  <div class="row">
+    <img class="art" src="assets/local.webp" alt="" width="1200" height="616" loading="lazy">
+    <div><h3>Yours and local</h3><p>Positioning runs inside Home Assistant, on inexpensive Bluetooth proxies.</p></div>
+  </div>
 
-  <h2>What's going on in each room</h2>
-  <p>Give a room a mode, such as TV, Cooking, Gaming or Sleep, and it shows beside who is there. The mode comes from something you choose: a dropdown helper, or an on/off entity such as one that follows the TV. Automations can use it too: dim the lights for a film, hold the doorbell chime while someone sleeps. <a href="{doc:voice}#per-room-timing-other-sensors-a-door">Set up a room's mode</a></p>
-  <ul class="grid modes">
-    <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg><p><b>TV</b>Living room · Robin, Biscuit</p></li>
-    <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11h14v6a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3ZM3 11h18M9 7q-1-2 0-4M15 7q-1-2 0-4"/></svg><p><b>Cooking</b>Kitchen · Sam</p></li>
-    <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8h10a5 5 0 0 1 4 8q-2 3-4 0l-1-2H8l-1 2q-2 3-4 0a5 5 0 0 1 4-8ZM8 10v3M6.500 11.500h3M16 11.500h.010"/></svg><p><b>Gaming</b>Office · Alex</p></li>
-    <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14A8 8 0 1 1 10 4a7 7 0 0 0 10 10Z"/></svg><p><b>Sleep</b>Bedroom · Olive</p></li>
-  </ul>
+  <section class="split">
+    <h2>What's going on in each room</h2>
+    <div>
+      <p>Give a room a mode, such as TV, Cooking, Gaming or Sleep, and it shows beside who is there. The mode comes from something you choose: a dropdown helper, or an on/off entity such as one that follows the TV. Automations can use it too: dim the lights for a film, hold the doorbell chime while someone sleeps. <a href="{doc:voice}#per-room-timing-other-sensors-a-door">Set up a room's mode</a></p>
+      <div class="plan"><svg class="wide" viewBox="0 0 640 400" role="img" aria-label="Floor plan of an invented home: Sam cooking in the kitchen, Robin and Biscuit watching TV in the living room, Alex gaming in the office, Olive asleep in the bedroom"><rect x="10" y="10" width="240" height="200" fill="var(--sheet)" stroke="var(--ink)" stroke-width="5"/><text x="22" y="40" fill="var(--soft)" font-size="21">Kitchen</text><rect x="250" y="10" width="380" height="200" fill="var(--sheet)" stroke="var(--ink)" stroke-width="5"/><text x="262" y="40" fill="var(--soft)" font-size="21">Living room</text><rect x="10" y="210" width="200" height="180" fill="var(--sheet)" stroke="var(--ink)" stroke-width="5"/><text x="22" y="240" fill="var(--soft)" font-size="21">Office</text><rect x="210" y="210" width="170" height="180" fill="var(--sheet)" stroke="var(--ink)" stroke-width="5"/><text x="222" y="240" fill="var(--soft)" font-size="21">Hall</text><rect x="380" y="210" width="250" height="180" fill="var(--sheet)" stroke="var(--ink)" stroke-width="5"/><text x="392" y="240" fill="var(--soft)" font-size="21">Bedroom</text><path d="M250 90v50M100 210h50M300 210h50M380 280v50" stroke="var(--sheet)" stroke-width="8"/><circle cx="120" cy="95" r="23" fill="#e2604c" opacity=".22"/><circle cx="120" cy="95" r="11" fill="#e2604c"/><text x="120" y="141" text-anchor="middle" font-size="22" font-weight="600" fill="var(--ink)">Sam</text><circle cx="400" cy="90" r="23" fill="#5b7bd5" opacity=".22"/><circle cx="400" cy="90" r="11" fill="#5b7bd5"/><text x="400" y="136" text-anchor="middle" font-size="22" font-weight="600" fill="var(--ink)">Robin</text><circle cx="530" cy="135" r="23" fill="#d99a1e" opacity=".22"/><path d="M519 144v-20l7 7h8l7-7v20z" fill="#d99a1e"/><text x="530" y="181" text-anchor="middle" font-size="22" font-weight="600" fill="var(--ink)">Biscuit</text><circle cx="100" cy="285" r="23" fill="#3a9d6a" opacity=".22"/><circle cx="100" cy="285" r="11" fill="#3a9d6a"/><text x="100" y="331" text-anchor="middle" font-size="22" font-weight="600" fill="var(--ink)">Alex</text><circle cx="510" cy="285" r="23" fill="#a465c9" opacity=".22"/><path d="M499 294v-20l7 7h8l7-7v20z" fill="#a465c9"/><text x="510" y="331" text-anchor="middle" font-size="22" font-weight="600" fill="var(--ink)">Olive</text><rect x="25" y="164" width="104" height="32" rx="16" fill="var(--coral)"/><text x="77" y="187" text-anchor="middle" font-size="20" font-weight="600" fill="var(--on)">Cooking</text><rect x="440" y="24" width="56" height="32" rx="16" fill="var(--coral)"/><text x="468" y="47" text-anchor="middle" font-size="20" font-weight="600" fill="var(--on)">TV</text><rect x="52" y="348" width="96" height="32" rx="16" fill="var(--coral)"/><text x="100" y="371" text-anchor="middle" font-size="20" font-weight="600" fill="var(--on)">Gaming</text><rect x="530" y="222" width="88" height="32" rx="16" fill="var(--coral)"/><text x="574" y="245" text-anchor="middle" font-size="20" font-weight="600" fill="var(--on)">Sleep</text></svg><svg class="narrow" viewBox="0 0 320 290" role="img" aria-label="Floor plan of an invented home: Sam cooking in the kitchen, Robin and Biscuit watching TV in the living room, Alex gaming in the office, Olive asleep in the bedroom"><rect x="5" y="5" width="155" height="140" fill="var(--sheet)" stroke="var(--ink)" stroke-width="4"/><text x="15" y="29" fill="var(--soft)" font-size="15">Kitchen</text><circle cx="82" cy="61" r="17" fill="#e2604c" opacity=".22"/><circle cx="82" cy="61" r="8" fill="#e2604c"/><text x="82" y="98" text-anchor="middle" font-size="16" font-weight="600" fill="var(--ink)">Sam</text><rect x="45" y="110" width="75" height="24" rx="12" fill="var(--coral)"/><text x="82" y="127" text-anchor="middle" font-size="14" font-weight="600" fill="var(--on)">Cooking</text><rect x="160" y="5" width="155" height="140" fill="var(--sheet)" stroke="var(--ink)" stroke-width="4"/><text x="170" y="29" fill="var(--soft)" font-size="15">Living room</text><circle cx="237" cy="61" r="17" fill="#5b7bd5" opacity=".22"/><circle cx="237" cy="61" r="8" fill="#5b7bd5"/><text x="237" y="98" text-anchor="middle" font-size="16" font-weight="600" fill="var(--ink)">Robin, Biscuit</text><rect x="200" y="110" width="75" height="24" rx="12" fill="var(--coral)"/><text x="237" y="127" text-anchor="middle" font-size="14" font-weight="600" fill="var(--on)">TV</text><rect x="5" y="145" width="155" height="140" fill="var(--sheet)" stroke="var(--ink)" stroke-width="4"/><text x="15" y="169" fill="var(--soft)" font-size="15">Office</text><circle cx="82" cy="201" r="17" fill="#3a9d6a" opacity=".22"/><circle cx="82" cy="201" r="8" fill="#3a9d6a"/><text x="82" y="238" text-anchor="middle" font-size="16" font-weight="600" fill="var(--ink)">Alex</text><rect x="45" y="250" width="75" height="24" rx="12" fill="var(--coral)"/><text x="82" y="267" text-anchor="middle" font-size="14" font-weight="600" fill="var(--on)">Gaming</text><rect x="160" y="145" width="155" height="140" fill="var(--sheet)" stroke="var(--ink)" stroke-width="4"/><text x="170" y="169" fill="var(--soft)" font-size="15">Bedroom</text><circle cx="237" cy="201" r="17" fill="#a465c9" opacity=".22"/><path d="M229 208v-15l5 5h6l5-5v15z" fill="#a465c9"/><text x="237" y="238" text-anchor="middle" font-size="16" font-weight="600" fill="var(--ink)">Olive</text><rect x="200" y="250" width="75" height="24" rx="12" fill="var(--coral)"/><text x="237" y="267" text-anchor="middle" font-size="14" font-weight="600" fill="var(--on)">Sleep</text></svg></div>
+    </div>
+  </section>
 
-  <h2>What you need</h2>
-  <ul>
+  <div class="start">
+    <section class="need" id="need">
+      <h2>Check first</h2>
+      <ul>
     <li><b>Home Assistant</b> 2026.9 or newer.</li>
     <li><b>Three or more Bluetooth proxies on each floor</b> you want positions on: ESPHome boards or Shelly Plus switches and plugs. <a href="{doc:hardware}">Hardware</a></li>
     <li><b><a href="https://github.com/agittins/bermuda">Bermuda</a></b>, tracking at least one device. It turns what the proxies hear into distances. It is enough for positions; some pages need <a href="https://github.com/davidcoulson/bermuda">the PitterPatter fork</a>.</li>
     <li>An afternoon for a whole house, most of it drawing rooms.</li>
-  </ul>
-
-  <h2 id="install">Install in three steps</h2>
-  <ol class="steps">
-    <li>In Home Assistant, open <b>Settings → Marketplace → Add from link</b>, enter <code>davidcoulson/pitterpatter</code>, install <b>PitterPatter</b> and restart. On 2026.9 or 2026.10, add it in HACS under <b>Custom repositories</b> instead.</li>
+      </ul>
+    </section>
+    <section id="install">
+      <h2>Then install</h2>
+      <ol>
+    <li>In Home Assistant, open <b>Settings → Marketplace → Add from link</b>, enter this address, then install <b>PitterPatter</b> and restart. On 2026.9 or 2026.10, add it in HACS under <b>Custom repositories</b> instead.<span class="cp"><code>davidcoulson/pitterpatter</code><button type="button" aria-live="polite" hidden>Copy</button></span></li>
     <li>Add it under <b>Settings → Devices &amp; services → Add integration → PitterPatter</b>.</li>
     <li>Open <b>PitterPatter</b> in the sidebar: upload a floor plan, draw the rooms, mark the proxies, pick what to track.</li>
-  </ol>
-  <p><a href="{doc:getting-started}">Every step, with what to check when something lands in the wrong room</a></p>
+      </ol>
+      <p><a href="{doc:getting-started}">Every step, with what to check when something lands in the wrong room</a></p>
+    </section>
+  </div>
 
   <h2>Nine extras</h2>
   <p>PitterPatter works on its own. Each extra is a separate integration and needs Home Assistant 2026.10 or newer.</p>
-  <ul class="grid">
-    <li><img class="icon" src="assets/extra-people.svg" alt="" width="48" height="48"><h3><a href="{extra:people}">People</a></h3><p>Events when people come, leave and change rooms, and a Slept In sensor.</p></li>
-    <li><img class="icon" src="assets/extra-people-apple.svg" alt="" width="48" height="48"><h3><a href="{extra:people-apple}">Apple Devices</a></h3><p>Knows a worn watch or a phone in use, so the right device speaks for its owner.</p></li>
-    <li><img class="icon" src="assets/extra-pets.svg" alt="" width="48" height="48"><h3><a href="{extra:pets}">Pets</a></h3><p>Rules for cats and dogs, and activity points from motion collars.</p></li>
-    <li><img class="icon" src="assets/extra-pets-toybox.svg" alt="" width="48" height="48"><h3><a href="{extra:pets-toybox}">Pets Toybox</a></h3><p>A cat board card, and holiday and away pictures.</p></li>
-    <li><img class="icon" src="assets/extra-vacuums.svg" alt="" width="48" height="48"><h3><a href="{extra:vacuums}">Vacuums</a></h3><p>Roborock and Ecovacs Deebot robots on the floor plan.</p></li>
-    <li><img class="icon" src="assets/extra-radar.svg" alt="" width="48" height="48"><h3><a href="{extra:radar}">Radar</a></h3><p>mmWave sensors on the plan, and a count of people nothing tracked explains.</p></li>
-    <li><img class="icon" src="assets/extra-wifi.svg" alt="" width="48" height="48"><h3><a href="{extra:wifi}">Wi-Fi</a></h3><p>With UniFi: a phone on the home Wi-Fi keeps its owner home.</p></li>
-    <li><img class="icon" src="assets/extra-calibration.svg" alt="" width="48" height="48"><h3><a href="{extra:calibration}">Calibration</a></h3><p>Measures how far each proxy reads long or short, and corrects it.</p></li>
-    <li><img class="icon" src="assets/extra-lab.svg" alt="" width="48" height="48"><h3><a href="{extra:lab}">Lab</a></h3><p>How steady positions are, and where one more proxy would help.</p></li>
+  <h3 class="group">People</h3>
+  <ul class="cards">
+    <li><img src="assets/extra-people.svg" alt="" width="40" height="40"><div><h4><a href="{extra:people}">People</a></h4><p>Events when people come, leave and change rooms, and a Slept In sensor.</p></div></li>
+    <li><img src="assets/extra-people-apple.svg" alt="" width="40" height="40"><div><h4><a href="{extra:people-apple}">Apple Devices</a></h4><p>Knows a worn watch or a phone in use, so the right device speaks for its owner.</p></div></li>
+  </ul>
+  <h3 class="group">Pets</h3>
+  <ul class="cards">
+    <li><img src="assets/extra-pets.svg" alt="" width="40" height="40"><div><h4><a href="{extra:pets}">Pets</a></h4><p>Rules for cats and dogs, and activity points from motion collars.</p></div></li>
+    <li><img src="assets/extra-pets-toybox.svg" alt="" width="40" height="40"><div><h4><a href="{extra:pets-toybox}">Pets Toybox</a></h4><p>A cat board card, and holiday and away pictures.</p></div></li>
+  </ul>
+  <h3 class="group">More on the map</h3>
+  <ul class="cards">
+    <li><img src="assets/extra-vacuums.svg" alt="" width="40" height="40"><div><h4><a href="{extra:vacuums}">Vacuums</a></h4><p>Roborock and Ecovacs Deebot robots on the floor plan.</p></div></li>
+    <li><img src="assets/extra-radar.svg" alt="" width="40" height="40"><div><h4><a href="{extra:radar}">Radar</a></h4><p>mmWave sensors on the plan, and a count of people nothing tracked explains.</p></div></li>
+    <li><img src="assets/extra-wifi.svg" alt="" width="40" height="40"><div><h4><a href="{extra:wifi}">Wi-Fi</a></h4><p>With UniFi: a phone on the home Wi-Fi keeps its owner home.</p></div></li>
+  </ul>
+  <h3 class="group">Accuracy</h3>
+  <ul class="cards">
+    <li><img src="assets/extra-calibration.svg" alt="" width="40" height="40"><div><h4><a href="{extra:calibration}">Calibration</a></h4><p>Measures how far each proxy reads long or short, and corrects it.</p></div></li>
+    <li><img src="assets/extra-lab.svg" alt="" width="40" height="40"><div><h4><a href="{extra:lab}">Lab</a></h4><p>How steady positions are, and where one more proxy would help.</p></div></li>
   </ul>
 
-  <h2 id="help">Help</h2>
-  <ul>
+  <section class="split" id="help">
+    <h2>Help</h2>
+    <ul>
     <li><a href="{doc:something-is-wrong}">Something is wrong</a>: the common symptoms and what to check.</li>
     <li><a href="https://github.com/davidcoulson/pitterpatter/issues">Report a problem or ask a question</a> on GitHub.</li>
     <li><a href="{doc:from-sextant}">Coming from Sextant</a>, the old name.</li>
   </ul>
+  </section>
 </main>
 <footer class="wrap">
-  <a href="https://github.com/davidcoulson/pitterpatter">Source</a> ·
+  <picture><source srcset="assets/mark-dark.svg" media="(prefers-color-scheme:dark)"><img src="assets/mark-light.svg" alt="" width="32" height="32"></picture>
+  <span>PitterPatter: open source, runs in your home. Not affiliated with Home Assistant.</span>
+  <a href="{doc:README}">Docs</a>
+  <a href="https://github.com/davidcoulson/pitterpatter">GitHub</a>
   <a href="https://github.com/davidcoulson/pitterpatter/releases">Releases</a>
 </footer>
+<script>
+const b = document.querySelector('.cp button');
+if (navigator.clipboard) {
+  b.hidden = false;
+  b.addEventListener('click', () => navigator.clipboard.writeText('davidcoulson/pitterpatter').then(
+    () => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy'; }, 2000); },
+    () => { b.textContent = 'Select and copy it'; }));
+}
+</script>
 </body>
 </html>

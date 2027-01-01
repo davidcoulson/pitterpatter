@@ -1,6 +1,6 @@
 # Publishes the website to GitHub Pages. Manual only, so merging this publishes nothing.
 # To go public: enable Pages (Settings → Pages → Source: GitHub Actions), then run this workflow.
-# To publish on every change to the docs, add:  push: {branches: [main], paths: [docs/**, website/**]}
+# To publish on every change to the docs, add:  push: {branches: [main], paths: [docs/**, website/**, addons/**]}
 name: Website
 
 on:
