@@ -60,6 +60,14 @@ const SOLID = {
 };
 const shade = ([h, s, l], lit) => `hsl(${h}, ${s}%, ${l - 6 + 12 * lit}%)`;
 const READS = new Map(); // floor name -> {key, done, solid}: each plan is read once per page load
+let reading = Promise.resolve();   // one plan at a time: each takes tens of megabytes while it is read
+const PIECE_M = 0.6;   // walls are drawn in pieces this long at most, so a long one sorts rightly by depth
+
+/** A ring with no edge longer than PIECE_M. */
+const pieces = (ring) => ring.flatMap((a, i) => {
+  const b = ring[(i + 1) % ring.length], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / PIECE_M));
+  return Array.from({ length: n }, (_, j) => [a[0] + ((b[0] - a[0]) * j) / n, a[1] + ((b[1] - a[1]) * j) / n]);
+});
 
 const OBJECT_URLS = new Map(); // authenticated image path -> object URL, per page load
 
@@ -203,7 +211,8 @@ class PitterPatterStack extends LitElement {
     NEWEST.set(url.split("?")[0], url);
     const cached = OBJECT_URLS.get(url);
     if (cached) { img.src = cached; return null; }
-    const failed = () => { img.failedAt = Date.now(); };
+    const failed = () => { img.failedAt = Date.now(); this._draw(); };   // drawn again, with the room outlines
+    img.onerror = failed;
     this.hass.fetchWithAuth(url).then(async (r) => {
       if (!r.ok) return failed();
       const o = URL.createObjectURL(await r.blob());
@@ -233,12 +242,12 @@ class PitterPatterStack extends LitElement {
   _read(f, frame) {
     const img = this._image(f.name);
     if (!img) { const wanted = this._images.get(f.name); return wanted && !wanted.failedAt ? null : undefined; }
-    const key = `${img.url}|${frame.scale}|${JSON.stringify(f.rooms.map((r) => [r.name, r.points]))}`;
+    const key = `${img.url}|${JSON.stringify(frame)}|${JSON.stringify(f.rooms.map((r) => [r.name, r.points]))}`;
     const hit = READS.get(f.name);
     if (hit?.key === key) return hit.done ? hit.solid : null;
     const entry = { key, done: false };
     READS.set(f.name, entry);
-    this._readPlan(f, frame, img)
+    reading = reading.then(() => this._readPlan(f, frame, img))
       .then((solid) => { entry.solid = solid; }, (err) => console.error("PitterPatter: could not read the walls of a plan", err))
       .then(() => { entry.done = true; this._draw(); });
     return null;
@@ -254,7 +263,7 @@ class PitterPatterStack extends LitElement {
     const found = await readWalls(cx.getImageData(0, 0, w, h).data, w, h, frame.scale * k, rooms);
     if (!found.walls.length) return undefined;
     const house = (set) => set.map((ring) => ring.map(([x, y]) => this._house(frame, x / k, y / k)));
-    return { walls: house(found.walls), glass: house(found.glass), doors: house(found.doors), ink: found.ink, w, h };
+    return { walls: house(found.walls).map(pieces), glass: house(found.glass), doors: house(found.doors).map(pieces), ink: found.ink, w, h };
   }
 
   /** The plan's dark lines alone (stairs, counters, doors), in the theme's ink, to lie flat on the floor. */

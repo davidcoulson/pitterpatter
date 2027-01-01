@@ -203,6 +203,13 @@ export function planWalls(rgba, w, h, pxm, rooms) {
     const door = long > 1.8 * pxm && garages.some((g) => edgeDistance([(x0 + x1) / 2, (y0 + y1) / 2], g.points) < 0.7 * pxm);
     if (long < 0.35 * pxm || door) for (const i of cells) { glass[i] = 0; if (door) doors[i] = 1; }
   }
+  // A drawing can go on past the house (a garden wall, a dimension line): keep only what joins up with a mapped
+  // room, so the walls round an area nobody has mapped stay.
+  if (rooms.length) {
+    const within = grow(indoors, w, h, Math.round(0.375 * pxm)), all = new Uint8Array(size);
+    for (let i = 0; i < size; i++) all[i] = walls[i] | glass[i] | doors[i];
+    for (const { cells } of blobs(all, w, h)) if (!cells.some((i) => within[i])) for (const i of cells) walls[i] = glass[i] = doors[i] = 0;
+  }
   return { walls: rings(walls, w, h), glass: rings(glass, w, h), doors: rings(doors, w, h), ink };
 }
 
