@@ -632,7 +632,9 @@ class PitterPatterPanel extends LitElement {
   /** One click to another floor. It goes through the same unsaved-draft guard
    * the dropdown did: in Edit a floor switch is an unsaved plan being left. */
   async _pickFloor(name) {
-    if (this._mode === "live") this.renderRoot?.querySelector("pitterpatter-live")?._setGroup("who");
+    const live = this._mode === "live" ? this.renderRoot?.querySelector("pitterpatter-live") : null;
+    live?._setGroup("who");
+    live?._oneFloor();
     if (name === this._floor) return;
     if (!(await this._mayLeaveEdit(`Switch to ${name}`))) return;
     this._floor = name;
@@ -957,7 +959,7 @@ class PitterPatterLive extends LitElement {
     this._marks = [];       // the selected thing's marks
     this._blend = null;     // slider value while it is being dragged (0..100)
     this._options = { circles: false, fingerprint: false, trails: true, grid: "off", labels: true, subzones: true, receivers: false, access_points: false, links: false, all_links: false, image: true, calm: true,
-                      view: "2d", walls: true, all_floors: false, spread: "apart" };
+                      view: "2d", walls: true, house: true, spread: "apart" };
     try { Object.assign(this._options, JSON.parse(localStorage.getItem("pitterpatter.live.options") || "{}")); } catch { /* ignore */ }
     // Proxies, access points and signal lines used to be on by default, so a saved "on" from
     // before then is the old default rather than a choice: switch them off once.
@@ -1661,11 +1663,16 @@ class PitterPatterLive extends LitElement {
       .map(({ model, label }) => ({ model, ent: sel.ent, cords: m.at[model].cords, color: this.data?.layout?.thing_colors?.[sel.ent] || null, label }));
   }
 
+  /** Markers with their picture or icon, as the map and the dollhouse draw them. */
+  _dressed(markers) {
+    const classes = this.data?.layout?.thing_classes || {};
+    return markers.map((p) => ({ ...p, icon: p.picture ? this._image(p.picture) : p.initial ? null : this._icon(p.ent), mdi: p.initial ? null : classIcon(classes[p.ent]) }));
+  }
+
   _pushThings() {
     const classes = this.data?.layout?.thing_classes || {};
     const colors = this.data?.layout?.thing_colors || {};
-    let things = this._markers().filter((p) => p.floor === this.floor)
-      .map((p) => ({ ...p, icon: p.picture ? this._image(p.picture) : p.initial ? null : this._icon(p.ent), mdi: p.initial ? null : classIcon(classes[p.ent]) }));
+    let things = this._dressed(this._markers().filter((p) => p.floor === this.floor));
     // Scrubbing: replace the live dot of the scrubbed thing with the past one.
     const h = this._history;
     if (h && this._scrub != null && h.ent) {
@@ -2160,6 +2167,16 @@ class PitterPatterLive extends LitElement {
   }
 
 
+  /** The 3D button: into the dollhouse (the whole house) or back to the flat map. */
+  _toggleDeep() {
+    const on = this._options.view !== "3d";
+    if (on) this._setOption("house", true);
+    this._setOption("view", on ? "3d" : "2d");
+  }
+
+  /** A floor tab was clicked: in the dollhouse that shows the floor alone. */
+  _oneFloor() { if (this._options.view === "3d" && this._options.house) this._setOption("house", false); }
+
   _setOption(key, value) {
     this._options = { ...this._options, [key]: value };
     try { localStorage.setItem("pitterpatter.live.options", JSON.stringify(this._options)); } catch { /* ignore */ }
@@ -2210,8 +2227,8 @@ class PitterPatterLive extends LitElement {
       ["labels", "Labels", "Room and thing names", "mdi:label-outline"],
       ["calm", "Less clutter", "People and pets first: zoomed out, who is in each room; zoom in for where they are, then for every name", "mdi:broom"],
       ...(deep ? [
-        ["walls", "Walls", "Stand the rooms' walls up a little, with their shadows", "mdi:wall"],
-        ["all_floors", "All floors", "Every floor in one picture, stacked at their elevations, instead of this floor alone", "mdi:layers-triple-outline"],
+        ["walls", "Walls", "Stand up the walls and windows drawn in the floor plan", "mdi:wall"],
+        ["house", "Whole house", "Every floor in one picture, one above the other, instead of this floor alone", "mdi:home-floor-a"],
       ] : [
         ...(this._isAdmin() ? [["trails", "Trails", "Each thing's recent path", "mdi:shoe-print"]] : []),
         ["subzones", "Spots", "Draw the spots (a couch, a desk, a bedside table)", "mdi:sofa-outline"],
@@ -2235,14 +2252,14 @@ class PitterPatterLive extends LitElement {
       aria-label=${label} aria-pressed=${!!this._options[k]} @click=${() => this._setOption(k, !this._options[k])}>
       <ha-icon icon=${icon}></ha-icon><span>${label}</span></button>`;
     const deepBtn = html`<button class="qa opt ${this._options.view === "3d" ? "on" : ""}" aria-pressed=${this._options.view === "3d"}
-      title=${this._options.view === "3d" ? "3D: the floor drawn with depth, the walls standing up and the things on stems. Drag to move, shift-drag to turn and tilt. Click for the flat map" : "3D: draw the floor with depth, the walls standing up and the things standing on it. Click for it"}
-      aria-label="3D" @click=${() => this._setOption("view", this._options.view === "3d" ? "2d" : "3d")}><b>3D</b></button>`;
+      title=${this._options.view === "3d" ? "Dollhouse: the house in 3D, its walls and windows from your floor plans. Drag to turn and tilt, shift-drag to move. Click for the flat map" : "Dollhouse: the whole house in 3D, with everyone where they are. Click for it"}
+      aria-label="3D" @click=${() => this._toggleDeep()}><b>3D</b></button>`;
     // With every floor shown, how far apart they sit: one button that steps
     // Apart -> Exploded -> Real.
-    const SPREADS = [["apart", "Apart", "a little apart, so what is under a slab shows"], ["exploded", "Exploded", "well apart"], ["real", "Real", "at their real elevations"]];
+    const SPREADS = [["apart", "Apart", "apart, so you can see into each"], ["exploded", "Exploded", "well apart"], ["real", "Real", "at their real elevations"]];
     const si = Math.max(0, SPREADS.findIndex(([v]) => v === this._options.spread));
     const [, spreadName] = SPREADS[si], [nextSpread, nextSpreadName, nextSpreadTip] = SPREADS[(si + 1) % SPREADS.length];
-    const spreadBtn = deep && this._options.all_floors ? html`<button class="qa opt" title=${`Floors: ${spreadName}. Click for ${nextSpreadName}: the floors ${nextSpreadTip}`} aria-label=${`Floors: ${spreadName}`}
+    const spreadBtn = deep && this._options.house ? html`<button class="qa opt" title=${`Floors: ${spreadName}. Click for ${nextSpreadName}: the floors ${nextSpreadTip}`} aria-label=${`Floors: ${spreadName}`}
       @click=${() => this._setOption("spread", nextSpread)}><ha-icon icon="mdi:arrow-expand-vertical"></ha-icon><span>${spreadName}</span></button>` : nothing;
     const gridPicker = uiSelect({ label: "Grid", value: this._options.grid, options: [{ value: "off", label: "No grid" }, { value: "m", label: "Metres" }, { value: "ft", label: "Feet" }], onChange: (v) => this._setOption("grid", v), style: "min-width: 120px" });
     // Fit, in and out, as their own small cluster in the bottom corner - out of
@@ -2256,7 +2273,7 @@ class PitterPatterLive extends LitElement {
     return html`
       <slot name="floorbar"></slot>
       <div class="stage ${sel || pinning ? "full" : ""}" ?hidden=${rooms}><canvas class=${deep ? "hidden" : ""}></canvas>
-        ${deep ? html`<pitterpatter-stack .hass=${this.hass} .data=${this.data} .positions=${{ ...this.positions, positions: this._markers() }} .floor=${this.floor} .options=${shownOptions} .focus=${this._selected} .staleAfter=${this._staleAfter()}
+        ${deep ? html`<pitterpatter-stack .hass=${this.hass} .data=${this.data} .positions=${{ ...this.positions, positions: this._dressed(this._markers()) }} .floor=${this.floor} .options=${shownOptions} .focus=${this._selected} .staleAfter=${this._staleAfter()}
                                      @thing-selected=${(e) => { this._proxy = null; this._select(e.detail); }}></pitterpatter-stack>` : nothing}
         ${pinning ? this._renderPinWhere() : this._renderProxyCard()}
         <div class="tools ${this._history ? "lifted" : ""}"><div class="overlay" role="toolbar" aria-label="Map">
