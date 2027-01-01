@@ -10494,7 +10494,7 @@ def _fire_hot_reload(hass, context, ok, error=None, addon=None, previous=None, v
         running = version or _addon_version(hass, addon)
     else:
         running, previous = getattr(sys.modules.get(__name__), "_CODE_VERSION", _CODE_VERSION), _CODE_VERSION
-    data = {"domain": addon or DOMAIN, "ok": ok, "version": running, "previous_version": previous, "error": error}
+    data = {"domain": addon or DOMAIN, "name": ADDON_NAMES.get(addon, "PitterPatter"), "ok": ok, "version": running, "previous_version": previous, "error": error}
     hass.bus.async_fire("hot_reload", data, context=context)
 
 
