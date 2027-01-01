@@ -27,6 +27,8 @@ const CIRCLE_MIN_PX = 3;   // a round spot's least radius on screen; the preview
 // Closest zoom: 20 screen px per map px, enough for a bedside table to fill a phone.
 const MAX_ZOOM = 20;
 const THING_RADIUS = 12;
+const SMALL_RADIUS = 4.5;   // a bag or a wallet on a calm map (options.calm)
+const SPOT_NAME_PX_PER_M = 35;   // a calm map names its spots only this far in: a phone at fit is about 20
 const HUES = [205, 25, 140, 95, 320, 45, 260, 180, 0, 60];
 // Who wins a crowded patch of plan when labels are laid out (see _flushLabels).
 // The thing you picked out first, then the things, then the plan they sit on.
@@ -742,7 +744,7 @@ export class PitterPatterMap {
     this.invalidate();
   }
 
-  setThings(rows) { this.things = rows || []; this.invalidate(); }
+  setThings(rows) { this.things = [...(rows || [])].sort((a, b) => !!b.small - !!a.small); this.invalidate(); }
   setTrail(ent, points) { if (points) this.trails.set(ent, points); else this.trails.delete(ent); this.invalidate(); }
   clearTrails() { this.trails.clear(); this.invalidate(); }
   setOffline(slugs) { this.offline = new Set(slugs || []); this.invalidate(); }
@@ -1601,15 +1603,16 @@ export class PitterPatterMap {
       ctx.stroke();
       ctx.setLineDash([]);
       if (noGo) this._hatch(ctx, pts);
-      if (this.options.labels && item.entity_id) {
+      const farOff = this.options.calm && kind === "subzone" && this.mode !== "edit" && this.floor?.scale > 0 && this.view.k * this.floor.scale < SPOT_NAME_PX_PER_M;
+      if (this.options.labels && item.entity_id && !farOff) {
         // Read only: a room's name sits in its top-left corner, clear of who is in it.
         const corner = this.mode !== "edit" && kind === "zone";
         const c = corner ? pts.reduce((a, b) => (b.x + b.y < a.x + a.y ? b : a)) : this._labelPoint(pts);
-        const icon = kind === "zone" ? this.areaIcons[item.area_id] : null;
-        this._label(ctx, item.off ? `${item.entity_id} (off)` : item.entity_id, c.x, c.y, kind === "subzone" ? 11 : 13, kind === "subzone" ? 0.75 : 0.9,
+        const icon = kind === "zone" && !corner ? this.areaIcons[item.area_id] : null;   // read only: the name alone, and small
+        this._label(ctx, item.off ? `${item.entity_id} (off)` : item.entity_id, c.x, c.y, corner ? 11 : kind === "subzone" ? (this.mode === "edit" ? 11 : 10) : 13, kind === "subzone" ? 0.75 : 0.9,
           icon ? mdiPath(icon, () => this.invalidate()) : null, LABEL_PRIO.place);
         const queued = this._labels?.[this._labels.length - 1];
-        if (queued && corner) Object.assign(queued, { corner: true, pole: this._labelPoint(pts), within: (x, y) => pointInPolygon({ x, y }, pts) });
+        if (queued && corner) Object.assign(queued, { corner: true, room: Math.max(...pts.map((p) => p.x)) - Math.min(...pts.map((p) => p.x)), pole: this._labelPoint(pts), within: (x, y) => pointInPolygon({ x, y }, pts) });
         if (queued && kind === "subzone" && this.mode !== "edit") Object.assign(queued, { spot: true, rings: 3 });   // two steps: enough to clear a dot
       }
       if (this.mode === "edit" && selected && !this._locked(kind, this.selection.index)) {
@@ -1733,10 +1736,18 @@ export class PitterPatterMap {
       const size = L.px / k, pad = 4 / k;
       ctx.font = `600 ${size}px system-ui, sans-serif`;
       const gs = L.glyph ? size * 1.15 : 0, gap = L.glyph ? size * 0.3 : 0;
-      const total = ctx.measureText(L.text).width + gs + gap;
-      const w = total + pad * 2, h = size + pad;
+      let total = ctx.measureText(L.text).width + gs + gap, lines = null;
+      // A room's name wider than its room goes on two lines, split where they come out most even.
+      const words = L.room && total + pad * 2 + 5 / k > L.room ? L.text.split(" ") : [];
+      if (words.length > 1) {
+        const splits = words.slice(1).map((_, i) => [words.slice(0, i + 1).join(" "), words.slice(i + 1).join(" ")]);
+        const longest = (pair) => Math.max(...pair.map((t) => ctx.measureText(t).width));
+        lines = splits.reduce((a, b) => (longest(b) < longest(a) ? b : a));
+        total = longest(lines);
+      }
+      const w = total + pad * 2, h = size * (lines ? 2 : 1) + pad;
       const at = L.corner ? { x: L.x + w / 2 + 5 / k, y: L.y + h / 2 + 5 / k } : null;
-      return { ...L, ...at, alt: L.pole, m: { size, pad, total, gs, gap }, w, h, gap: 2 / k };
+      return { ...L, ...at, alt: L.pole, m: { size, pad, total, gs, gap, lines }, w, h, gap: 2 / k };
     });
     // Spot names also keep off the dots themselves (room names are in the corners).
     const dots = (this.mode === "edit" ? [] : this._thingMarks || []).map(({ x, y, r }) => ({ x0: x - r, x1: x + r, y0: y - r, y1: y + r }));
@@ -1754,7 +1765,8 @@ export class PitterPatterMap {
     ctx.font = `600 ${m.size}px system-ui, sans-serif`;
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillStyle = `rgba(${plate},${L.alpha * 0.85})`;
-    ctx.fillRect(L.x - m.total / 2 - m.pad, y - m.size / 2 - m.pad / 2, m.total + m.pad * 2, m.size + m.pad);
+    const lines = m.lines || [L.text], tall = m.size * lines.length;
+    ctx.fillRect(L.x - m.total / 2 - m.pad, y - tall / 2 - m.pad / 2, m.total + m.pad * 2, tall + m.pad);
     ctx.fillStyle = `rgba(${ink},${L.alpha})`;
     if (L.glyph) {
       ctx.save();
@@ -1763,7 +1775,7 @@ export class PitterPatterMap {
       ctx.fill(L.glyph);
       ctx.restore();
     }
-    ctx.fillText(L.text, L.x + (m.gs + m.gap) / 2, y);
+    lines.forEach((t, i) => ctx.fillText(t, L.x + (m.gs + m.gap) / 2, y + (i - (lines.length - 1) / 2) * m.size));
   }
 
   _drawReceivers(ctx, receivers) {
@@ -2161,7 +2173,7 @@ export class PitterPatterMap {
     const focus = this.options.focus || null;
     // Markers that would overlap at this zoom become one marker with a count
     // (see clusterThings). The thing you picked out always stays its own.
-    const picked = new Set([focus, this.selection?.kind === "thing" ? this.selection.ent : null, ...this.things.filter((t) => t.faint).map((t) => t.ent)].filter(Boolean));
+    const picked = new Set([focus, this.selection?.kind === "thing" ? this.selection.ent : null, ...this.things.filter((t) => t.faint || t.small).map((t) => t.ent)].filter(Boolean));
     const clusters = this.options.cluster === false ? [] : clusterThings(this.things, (THING_RADIUS * 1.8) / k, picked);
     const clustered = new Map();
     for (const c of clusters) for (const m of c.members) clustered.set(m.ent, c);
@@ -2180,7 +2192,7 @@ export class PitterPatterMap {
       if (focus && !focused) ctx.globalAlpha = 0.16;   // everything but the one you clicked fades back
       const faint = t.faint && !focused;   // a thing left in another room than its owner
       if (ghost || faint) ctx.globalAlpha *= 0.4;
-      const trail = this.options.trails ? this.trails.get(t.ent) : null;
+      const trail = this.options.trails && (!t.small || focused) ? this.trails.get(t.ent) : null;
       if (trail && trail.length > 1) {
         ctx.beginPath();
         trail.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
@@ -2216,6 +2228,15 @@ export class PitterPatterMap {
       // of a clustered one are drawn once for the cluster, below.
       if (clustered.has(t.ent)) { ctx.restore(); continue; }
       const selected = focused || (this.selection && this.selection.kind === "thing" && this.selection.ent === t.ent);
+      if (t.small && !selected) {
+        const s = SMALL_RADIUS / k;
+        ctx.beginPath(); ctx.arc(t.cords[0], t.cords[1], s, 0, Math.PI * 2);
+        ctx.fillStyle = "#8a94a1"; ctx.fill();
+        ctx.lineWidth = 1.5 / k; ctx.strokeStyle = "#ffffff"; ctx.stroke();
+        this._thingMarks.push({ x: t.cords[0], y: t.cords[1], r: s });
+        ctx.restore();
+        continue;
+      }
       const r = (focused ? THING_RADIUS * 1.6 : faint ? THING_RADIUS * 0.6 : THING_RADIUS) / k;
       if (focused) {
         // A halo that does not scale with zoom, so the focused thing is findable at any zoom level.
@@ -2234,7 +2255,8 @@ export class PitterPatterMap {
       ctx.lineWidth = (selected ? 3 : 2) / k; ctx.strokeStyle = selected ? "#ffd166" : "#ffffff"; ctx.stroke();
       ctx.setLineDash([]);
       const glyph = t.mdi ? mdiPath(t.mdi, () => this.invalidate()) : null;
-      if (t.icon && t.icon.complete && t.icon.naturalWidth) {
+      const pictured = !!(t.icon && t.icon.complete && t.icon.naturalWidth);
+      if (pictured) {
         ctx.save(); ctx.beginPath(); ctx.arc(t.cords[0], t.cords[1], r * 0.85, 0, Math.PI * 2); ctx.clip();
         ctx.drawImage(t.icon, t.cords[0] - r * 0.85, t.cords[1] - r * 0.85, r * 1.7, r * 1.7); ctx.restore();
       } else if (glyph) {
@@ -2249,7 +2271,8 @@ export class PitterPatterMap {
       }
       const label = t.label || t.ent;
       // With one thing picked out, the others keep their faded dots and lose their names.
-      if (focused || (!focus && (this.options.labels || ghost))) {
+      // A calm map lets a picture say who it is.
+      if (focused || (!focus && (this.options.labels || ghost) && !(this.options.calm && pictured))) {
         this._label(ctx, label, t.cords[0], t.cords[1] + r + 9 / k, focused ? 13 : 11, 0.9, null,
                     focused ? LABEL_PRIO.focus : LABEL_PRIO.thing);
       }

@@ -459,3 +459,37 @@ test("the same overlays given again do not redraw the map", () => {
   map.setOverlays([]);
   assert.equal(drawn, 3);
 });
+
+// The text a frame writes, with names as wide as 7 map units a letter.
+function written(map) {
+  const out = [];
+  const ctx = new Proxy({ fillText: (t) => out.push(t), measureText: (t) => ({ width: t.length * 7 }) }, { get: (own, name) => own[name] ?? (name === "globalAlpha" ? 1 : () => ({ addColorStop() {} })) });
+  map.canvas.getContext = () => ctx;
+  map.ctx = ctx;
+  map.draw();
+  return out;
+}
+const box = (x, y, w, h) => [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }];
+const rooms = () => ({ scale: 20, zones: [{ entity_id: "Dining Room", cords: box(0, 0, 60, 200) }, { entity_id: "Great Room", cords: box(100, 0, 300, 200) }], subzones: [{ entity_id: "Couch", cords: box(200, 60, 80, 60) }] });
+
+test("a room's name wraps when it is wider than its room", () => {
+  const out = written(mapOf("live", rooms()));
+  assert.ok(out.includes("Dining") && out.includes("Room"), out.join("|"));
+  assert.ok(out.includes("Great Room"));
+});
+
+test("a calm map: a small dot for a bag, no name under a picture, spot names only zoomed in", () => {
+  const map = mapOf("live", rooms()), icon = { complete: true, naturalWidth: 10 };
+  map.setThings([{ ent: "a", label: "Sam", cords: [150, 100], icon }, { ent: "b", label: "Alex", cords: [250, 150], initial: "A" }, { ent: "c", label: "Bag", cords: [350, 150], small: true }]);
+  map.setOptions({ calm: true });
+  let out = written(map);
+  assert.deepEqual(["Sam", "Alex", "Bag", "Couch"].filter((t) => out.includes(t)), ["Alex"]);
+  map.view = { k: 2, tx: 0, ty: 0 };
+  assert.ok(written(map).includes("Couch"));
+  map.view = { k: 1, tx: 0, ty: 0 };
+  map.setOptions({ calm: false });
+  out = written(map);
+  assert.deepEqual(["Sam", "Alex", "Couch"].filter((t) => out.includes(t)), ["Sam", "Alex", "Couch"]);
+  map.setOptions({ calm: true, focus: "c" });
+  assert.ok(written(map).includes("Bag"), "picked: named");
+});
