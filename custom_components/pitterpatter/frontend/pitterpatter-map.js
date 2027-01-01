@@ -93,7 +93,7 @@ export function placeLabels(labels, tries = LABEL_TRIES, clear = []) {
     for (let ring = 0; ring < tries && at === null; ring++) {
       for (const dy of ring === 0 ? [0] : [ring * step, -ring * step]) {
         const box = { x0: L.x - halfW, x1: L.x + halfW, y0: L.y + dy - halfH, y1: L.y + dy + halfH };
-        if (!taken.some((t) => clash(box, t))) { at = { y: L.y + dy, box }; break; }
+        if (!taken.some((t) => clash(box, t)) && !L.avoid?.some((t) => clash(box, t))) { at = { y: L.y + dy, box }; break; }
       }
     }
     if (at === null) continue;
@@ -538,16 +538,10 @@ export function shortAge(seconds) {
   return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m` : s < 86400 ? `${Math.floor(s / 3600)}h` : `${Math.floor(s / 86400)}d`;
 }
 
-/** A thing dot's label: "Robin · 20m" for how long it has been in its spot (else its room),
- * "Robin · 3m ago" for a ghost. Under a minute the name alone, so it does not tick every cycle. */
-export function dotLabel(thing, ghost, age, now = Date.now() / 1000) {
-  const name = thing.label || thing.ent;
-  if (ghost) return `${name} · ${shortAge(age)} ago`;
-  // Outside, a held spot is no stay: since is the spell outside then.
-  const inSpot = !thing.outside && thing.sub_zone && thing.sub_zone !== "unknown";
-  const since = inSpot ? (thing.spot_since ?? thing.since) : thing.since;
-  const stay = typeof since === "number" && since > 0 ? now - since : 0;
-  return stay >= 60 ? `${name} · ${shortAge(stay)}` : name;
+/** A stay in words: "31 min", "2 h 5 min", "3 d". */
+export function longAge(seconds) {
+  const m = Math.floor(Math.max(0, seconds) / 60);
+  return m < 1 ? "under 1 min" : m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}` : `${Math.floor(m / 1440)} d`;
 }
 
 /** How long since a thing's last fix, and whether that makes it a ghost. */
@@ -873,6 +867,12 @@ export class PitterPatterMap {
   // original editor drew every floor image onto a canvas normalised to
   // MAP_FRAME_WIDTH pixels wide (height by aspect ratio) and stored
   // coordinates in that frame, and every saved layout depends on it.
+  /** The plan's width over its height, or null before there is one. */
+  aspect() {
+    const { w, h } = this._mapSize();
+    return w > 0 && h > 0 ? w / h : null;
+  }
+
   _mapSize() {
     if (this.image) return { w: MAP_FRAME_WIDTH, h: MAP_FRAME_WIDTH * (this.image.naturalHeight / this.image.naturalWidth) };
     // No image yet: size to the content so an image-less floor still renders.
@@ -1595,10 +1595,15 @@ export class PitterPatterMap {
       ctx.setLineDash([]);
       if (noGo) this._hatch(ctx, pts);
       if (this.options.labels && item.entity_id) {
-        const c = this._labelPoint(pts);
+        // Read only: a room's name sits in its top-left corner, clear of who is in it.
+        const corner = this.mode !== "edit" && kind === "zone";
+        const c = corner ? pts.reduce((a, b) => (b.x + b.y < a.x + a.y ? b : a)) : this._labelPoint(pts);
         const icon = kind === "zone" ? this.areaIcons[item.area_id] : null;
         this._label(ctx, item.off ? `${item.entity_id} (off)` : item.entity_id, c.x, c.y, kind === "subzone" ? 11 : 13, kind === "subzone" ? 0.75 : 0.9,
           icon ? mdiPath(icon, () => this.invalidate()) : null, LABEL_PRIO.place);
+        const queued = this._labels?.[this._labels.length - 1];
+        if (queued && corner) queued.corner = true;
+        if (queued && kind === "subzone" && this.mode !== "edit") queued.spot = true;
       }
       if (this.mode === "edit" && selected && !this._locked(kind, this.selection.index)) {
         for (let v = 0; v < pts.length; v++) this._handle(ctx, pts[v], VERTEX_SIZE / k, "#ffffff", ctx.strokeStyle);
@@ -1722,9 +1727,13 @@ export class PitterPatterMap {
       ctx.font = `600 ${size}px system-ui, sans-serif`;
       const gs = L.glyph ? size * 1.15 : 0, gap = L.glyph ? size * 0.3 : 0;
       const total = ctx.measureText(L.text).width + gs + gap;
-      return { ...L, m: { size, pad, total, gs, gap },
-               w: total + pad * 2, h: size + pad, gap: 2 / k };
+      const w = total + pad * 2, h = size + pad;
+      const at = L.corner ? { x: L.x + w / 2 + 5 / k, y: L.y + h / 2 + 5 / k } : null;
+      return { ...L, ...at, m: { size, pad, total, gs, gap }, w, h, gap: 2 / k };
     });
+    // Spot names also keep off the dots themselves (room names are in the corners).
+    const dots = (this.mode === "edit" ? [] : this._thingMarks || []).map(({ x, y, r }) => ({ x0: x - r, x1: x + r, y0: y - r, y1: y + r }));
+    for (const L of measured) if (L.spot) L.avoid = dots;
     const marks = this.mode === "edit" ? [] : this.modelMarks.map(({ model, cords: [x, y] }) => {
       const r = (model === "raw" ? RAW_MARK : THING_RADIUS) / k;
       return { x0: x - r, x1: x + r, y0: y - r, y1: y + r };
@@ -2145,24 +2154,25 @@ export class PitterPatterMap {
     const focus = this.options.focus || null;
     // Markers that would overlap at this zoom become one marker with a count
     // (see clusterThings). The thing you picked out always stays its own.
-    const picked = new Set([focus, this.selection?.kind === "thing" ? this.selection.ent : null].filter(Boolean));
+    const picked = new Set([focus, this.selection?.kind === "thing" ? this.selection.ent : null, ...this.things.filter((t) => t.faint).map((t) => t.ent)].filter(Boolean));
     const clusters = this.options.cluster === false ? [] : clusterThings(this.things, (THING_RADIUS * 1.8) / k, picked);
     const clustered = new Map();
     for (const c of clusters) for (const m of c.members) clustered.set(m.ent, c);
     // The focused thing is drawn last, on top of whatever shares its spot.
     for (const t of focus ? [...this.things].sort((a, b) => (a.ent === focus) - (b.ent === focus)) : this.things) {
       if (!t.cords) continue;
-      const custom = t.color || null;
-      const color = thingColor(t.ent, custom);
-      const paint = (a, dark = false) => thingRgba(t.ent, custom, a, dark);
+      const custom = t.color || null, hue = t.key || t.ent;   // a person keeps one colour whichever thing speaks
+      const color = thingColor(hue, custom);
+      const paint = (a, dark = false) => thingRgba(hue, custom, a, dark);
       const focused = focus && t.ent === focus;
       // Not heard for a while: what is drawn is where it WAS. A ghost -
       // faint, outlined in dashes, labelled with how long ago - rather than a
       // solid dot claiming a position nobody has confirmed.
-      const { age, ghost } = staleness(t, this.options.staleAfter);
+      const { ghost } = staleness(t, this.options.staleAfter);
       ctx.save();
       if (focus && !focused) ctx.globalAlpha = 0.16;   // everything but the one you clicked fades back
-      if (ghost) ctx.globalAlpha *= 0.4;
+      const faint = t.faint && !focused;   // a thing left in another room than its owner
+      if (ghost || faint) ctx.globalAlpha *= 0.4;
       const trail = this.options.trails ? this.trails.get(t.ent) : null;
       if (trail && trail.length > 1) {
         ctx.beginPath();
@@ -2199,7 +2209,7 @@ export class PitterPatterMap {
       // of a clustered one are drawn once for the cluster, below.
       if (clustered.has(t.ent)) { ctx.restore(); continue; }
       const selected = focused || (this.selection && this.selection.kind === "thing" && this.selection.ent === t.ent);
-      const r = (focused ? THING_RADIUS * 1.6 : THING_RADIUS) / k;
+      const r = (focused ? THING_RADIUS * 1.6 : faint ? THING_RADIUS * 0.6 : THING_RADIUS) / k;
       if (focused) {
         // A halo that does not scale with zoom, so the focused thing is findable at any zoom level.
         ctx.beginPath(); ctx.arc(t.cords[0], t.cords[1], r * 2.6, 0, Math.PI * 2);
@@ -2207,7 +2217,7 @@ export class PitterPatterMap {
       }
       // Confidence ring: the published conf in (0,1] as the ring's alpha.
       // A ghost has no current confidence to show.
-      if (!ghost) {
+      if (!ghost && !faint) {
         ctx.beginPath(); ctx.arc(t.cords[0], t.cords[1], r * 1.9, 0, Math.PI * 2);
         ctx.fillStyle = paint(0.08 + 0.22 * (t.conf ?? 0.5)); ctx.fill();
       }
@@ -2228,9 +2238,9 @@ export class PitterPatterMap {
       } else {
         ctx.fillStyle = "#ffffff"; ctx.font = `700 ${11 / k}px system-ui, sans-serif`;
         ctx.textAlign = "center"; ctx.textBaseline = "middle";
-        ctx.fillText((t.label || t.ent).slice(0, 2).toUpperCase(), t.cords[0], t.cords[1]);
+        ctx.fillText(t.initial || (t.label || t.ent).slice(0, 2).toUpperCase(), t.cords[0], t.cords[1]);
       }
-      const label = dotLabel(t, ghost, age);
+      const label = t.label || t.ent;
       // With one thing picked out, the others keep their faded dots and lose their names.
       if (focused || (!focus && (this.options.labels || ghost))) {
         this._label(ctx, label, t.cords[0], t.cords[1] + r + 9 / k, focused ? 13 : 11, 0.9, null,
@@ -2255,9 +2265,9 @@ export class PitterPatterMap {
     if (focus) ctx.globalAlpha = 0.16;   // a cluster is never the focused thing
     if (stale) ctx.globalAlpha *= 0.4;
     ctx.beginPath(); ctx.arc(c.x, c.y, r * 1.9, 0, Math.PI * 2);
-    ctx.fillStyle = thingRgba(lead.ent, custom, 0.18); ctx.fill();
+    ctx.fillStyle = thingRgba(lead.key || lead.ent, custom, 0.18); ctx.fill();
     ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
-    ctx.fillStyle = thingColor(lead.ent, custom); ctx.fill();
+    ctx.fillStyle = thingColor(lead.key || lead.ent, custom); ctx.fill();
     if (stale) ctx.setLineDash([4 / k, 3 / k]);
     ctx.lineWidth = 2 / k; ctx.strokeStyle = "#ffffff"; ctx.stroke();
     ctx.setLineDash([]);

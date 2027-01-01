@@ -42,17 +42,10 @@ test("ages read as the shortest honest phrase", () => {
   assert.deepEqual([45, 180, 7300, 200000].map(shortAge), ["45s", "3m", "2h", "2d"]);
 });
 
-import { dotLabel } from "../../custom_components/pitterpatter/frontend/pitterpatter-map.js";
+import { longAge } from "../../custom_components/pitterpatter/frontend/pitterpatter-map.js";
 
-test("a dot's label says how long it has been there, in its spot if it has one", () => {
-  const now = 10_000;
-  assert.equal(dotLabel({ label: "Robin", since: now - 1200 }, false, 0, now), "Robin · 20m");
-  assert.equal(dotLabel({ label: "Robin", since: now - 7300, sub_zone: "Desk", spot_since: now - 180 }, false, 0, now), "Robin · 3m");
-  assert.equal(dotLabel({ label: "Robin", since: now - 7300, sub_zone: "unknown", spot_since: now - 180 }, false, 0, now), "Robin · 2h");
-  assert.equal(dotLabel({ label: "Meg", outside: true, since: now - 600, sub_zone: "Bench", spot_since: now - 7300 }, false, 0, now), "Meg · 10m");   // outside: the spell outside
-  assert.equal(dotLabel({ label: "Robin", since: now - 30 }, false, 0, now), "Robin");   // under a minute: no ticking
-  assert.equal(dotLabel({ ent: "robin" }, false, 0, now), "robin");                       // no since (a scrubbed history point)
-  assert.equal(dotLabel({ label: "Robin", since: now - 1200 }, true, 300, now), "Robin · 5m ago");
+test("a stay reads in words", () => {
+  assert.deepEqual([20, 1860, 7500, 7200, 200000].map(longAge), ["under 1 min", "31 min", "2 h 5 min", "2 h", "2 d"]);
 });
 
 // --- right-angle snapping and squaring -----------------------------------------------

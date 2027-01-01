@@ -41,8 +41,7 @@ Two buttons over the map change how it looks. **3D** draws the floor with
 depth. **Map look** opens a sheet of switches for the plan image, the labels,
 the trails (administrators), the spots and the proxies; in 3D, the walls and
 all floors. Labels names the rooms and the things (and whichever proxy you
-point at); a room's name sits at its most open point, so an L-shaped room's
-label is never in a corner or outside it. Proxies (off by default) draws the
+point at); a room's name sits in its top-left corner. Proxies (off by default) draws the
 points themselves, which a busy plan is often better without.
 
 With Expert on, the sheet also has signal lines, all lines, the solver's distance
@@ -69,7 +68,7 @@ own timer on the [Tuning](tuning.md) page:
 | State | When | On the map | In the list |
 | --- | --- | --- | --- |
 | Heard | a fix this cycle | drawn plainly | plainly, with how long it has been there |
-| Late | nothing heard for `stale_after_secs` (2 min) | a ghost: faint, dashed, *3m ago* under it | an hourglass badge and when it was last heard |
+| Late | nothing heard for `stale_after_secs` (2 min) | a ghost: faint | an hourglass badge and when it was last heard |
 | Away | nothing heard for `away_after_secs` (15 min) | gone after `position_timeout` (5 min) | faded, a ghost badge, *since* when and where it was last seen |
 
 A sighting is remembered across restarts, and a thing that went quiet
@@ -107,15 +106,12 @@ one is on another floor than the one shown, its row says *its mark is on that
 floor's map*. They are on the flat map only, not in the 2.5D picture (of one floor
 or of all), and not while history is played back.
 
-**The list floats over the map**, and the focused thing's detail opens as a
-panel in the opposite corner rather than pushing the list down - the plan
-runs the full width underneath both. Close it with the × or by clicking the
-row again.
+**The list is a column beside the map**, and the picked card opens at its top.
+Close it with the × or by clicking the row again.
 
-**On a phone** there is one switch under the header, **Map | Who | Rooms**, and
-each view shows one thing. Map has the floor picker and the map, with the
-selected thing's details under it. Who and Rooms list the whole house; tapping a
-name opens the map on that floor with its details.
+**On a phone** it is one screen: the floor picker, the map as tall as the plan
+needs, and the list under it. Tapping a name shows it on the map, and its card
+takes the list's place.
 
 **Is it working?** A dot beside the gear is green, or orange with the number of
 things that need somebody. It opens a page open to everyone, with the faults
@@ -178,27 +174,15 @@ means the stay began before the start of what history keeps, so it is at
 least that long. Stays come from the position history, which records a
 point on every room and spot change.
 
-On a phone the floor picker moves to
-a bar under the page. The page opens on the search box (or, with eight things or fewer, a count) and the list; for an
-administrator a **+** to add a thing floats at the
-bottom right. The map takes about half the screen: the map button beside the
-search box, which stays put as the list scrolls, shows and hides it, as does
-the button on the map itself. Picking a thing opens it
-again, under that thing's details. Editing the floor plan itself is still
-a desktop job.
-
-Each row carries the thing's name and floor on the left, with how long it
-has been in that room or spot beside the floor (the exact time on hover),
-and on the right the room it is in with its Home Assistant area's icon, the
-spot underneath.
-A small badge on the disc says what is special about it: a location marker
-for the thing its owner's location is being read from (combined shapes on
-both a phone and the worn watch beside it, while the two place their owner
-together; these two with Expert on), an hourglass while
-it is late, a ghost once it is away, and a lock on a watch that says it is
+Each row carries the name, with the floor, spot and how long it has been
+there under it (the exact time on hover), and the room with its Home Assistant
+area's icon on the right.
+A small badge on the disc says what is special about it: an hourglass while
+it is late, a ghost once it is away, a lock on a watch that says it is
 locked (off a wrist, so it does not place its owner; the add-on
 [PitterPatter: Apple Devices](https://github.com/davidcoulson/pitterpatter-people-apple)
-reads that).
+reads that), and with Expert on a location marker or combined shapes for what
+its owner's location is being read from.
 
 In a thing's details, a lock beside the room means it is held there because it
 has been still, and a locked door means the door shut with it inside. A door
@@ -208,19 +192,13 @@ the room lets go of both, and the next update places the thing afresh. The same
 is the `pitterpatter.release` action and each thing's Release button in Home
 Assistant ([automation](automation.md#services)).
 
-## Grouped by person
+## People and pets
 
-With more than eight things, a **Find a thing** box above the list narrows
+When things have owners (**Belongs to** on the Household page), each person or
+pet is one marker on the map and one row in the list, and their things are in
+the card. A thing heard in another room than its owner shows as a small faint
+marker there. With more than eight rows, a **Find** box above the list narrows
 it by name or room.
-
-When things have owners (**Belongs to** on the Household page), each person
-gets a heading in the list - their picture, their name, and under it where
-their own location sensor puts them (with *watch on wrist* while one of
-theirs says so) - and a click on the heading folds the
-group away. One thing is enough for a section; only a pet - a person
-everything of whose is a cat or dog tag - stays a plain row. Those rows -
-the cats and the dog - come
-next under **Pets**, and the rest follow under **Everything else**.
 
 ## Where it has been, and "That's wrong"
 
@@ -359,19 +337,6 @@ Expert on or off; it opens the Edit page, where the Scale tool sets one.
 With the add-on [PitterPatter: Wi-Fi](https://github.com/davidcoulson/pitterpatter/blob/main/addons/pitterpatter_wifi/README.md#wi-fi-signal-map), the
 **Signal** switch in Map look (admins only, with Expert on) shows how strong the Wi-Fi is
 across the floor.
-
-## Property view
-
-**Property**, at the end of the floor tabs, shows the whole house on a map instead of one floor: every floor's rooms over a street map or aerial photo, the outdoor proxies and placed access points, and everyone with a fix, on whichever floor they are. It is the one picture of the house and the garden together.
-
-- **Street** comes through Home Assistant's own map service (2026.10 or later), so the browser only talks to Home Assistant.
-- **Aerial** is Esri World Imagery, fetched by the browser straight from Esri. Esri then sees which map tiles are looked at, so it is off until you pick it. The choice is remembered in this browser.
-
-Floors are placed through their anchors (Edit → Anchor), the same registration the stacked 3D view uses. A floor that is not anchored to the others is drawn on its own frame and the page says so.
-
-**Lining up** (admins): until the house has a site, it is drawn at the home location from Settings → System → General, unturned. Press **Line up the house**, drag the plan onto its footprint on the map, turn it with the rotate buttons (15° and 1° steps, about the middle of the house) until the walls match, and **Save**. The site is stored with the layout and restored with layout snapshots. **Cancel** puts it back.
-
-Drag to pan, scroll, pinch or use **+**/**−** to zoom (past the map's last tile level the photo is enlarged), and the house button brings the view back to the house.
 
 ## Rooms
 

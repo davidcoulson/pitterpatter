@@ -15,12 +15,12 @@
  * and keeps its detail; what must stay upright on the screen (dots, labels,
  * stems) is drawn in screen space at the projected point.
  *
- * Floors come through the same geometry as the Property view
+ * Floors come through the geometry of property_view.py
  * (``pitterpatter/property``): rooms, proxies and access points in house metres,
  * and each floor's plan->house transform for live positions.
  */
 import { LitElement, html, css, nothing } from "./lit.js";
-import { MAP_FRAME_WIDTH, thingColor, thingRgba, staleness, shortAge } from "./pitterpatter-map.js";
+import { MAP_FRAME_WIDTH, thingColor, thingRgba, staleness } from "./pitterpatter-map.js";
 import { sharedStyles, thingName, mapUrlFor } from "./pitterpatter-ui.js";
 
 const DEG = Math.PI / 180;
@@ -348,7 +348,7 @@ class PitterPatterStack extends LitElement {
     // Every thing with a fix, on whichever floor, over all the slabs: a
     // person downstairs is not hidden by the floor above.
     const byName = new Map(floors.map((f) => [f.name, f]));
-    const custom = this.data?.layout?.thing_colors || {}, heights = this.data?.layout?.thing_heights || {}, classes = this.data?.layout?.thing_classes || {};
+    const heights = this.data?.layout?.thing_heights || {}, classes = this.data?.layout?.thing_classes || {};
     const labels = [];
     const focus = this.focus || null;
     const rows = (this.positions?.positions || []).filter((t) => frames[t.floor] && byName.has(t.floor) && Array.isArray(t.cords));
@@ -362,22 +362,24 @@ class PitterPatterStack extends LitElement {
     }).sort((a, b) => a.sy - b.sy);
     for (const { t, hx, hy, z, h, sx, sy } of placed) {
       const focused = focus && t.ent === focus;
-      const { age, ghost } = staleness(t, this.staleAfter ?? 120);
+      const { ghost } = staleness(t, this.staleAfter ?? 120);
       ctx.save();
       if (focus && !focused) ctx.globalAlpha = 0.16;
-      if (ghost) ctx.globalAlpha *= 0.45;
-      const color = thingColor(t.ent, custom);
+      const faint = t.faint && !focused;
+      if (ghost || faint) ctx.globalAlpha *= 0.45;
+      const hue = t.key || t.ent, own = t.color || null;
+      const color = thingColor(hue, own);
       // The stem and the shadow on the floor say where on the plan it is;
       // the dot floats at its height.
       const [fx, fy] = this._project(hx, hy, z);
       ctx.beginPath(); ctx.ellipse(fx, fy, 6, 6 * Math.cos(this._view.pitch * DEG), 0, 0, Math.PI * 2);
-      ctx.fillStyle = thingRgba(t.ent, custom, 0.35); ctx.fill();
+      ctx.fillStyle = thingRgba(hue, own, 0.35); ctx.fill();
       ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(sx, sy);
-      ctx.strokeStyle = thingRgba(t.ent, custom, 0.7); ctx.lineWidth = 1.5; ctx.stroke();
-      const r = focused ? 10 : 7;
-      if (!ghost) {
+      ctx.strokeStyle = thingRgba(hue, own, 0.7); ctx.lineWidth = 1.5; ctx.stroke();
+      const r = focused ? 10 : faint ? 4.5 : 7;
+      if (!ghost && !faint) {
         ctx.beginPath(); ctx.arc(sx, sy, r * 1.8, 0, Math.PI * 2);
-        ctx.fillStyle = thingRgba(t.ent, custom, 0.08 + 0.22 * (t.conf ?? 0.5)); ctx.fill();
+        ctx.fillStyle = thingRgba(hue, own, 0.08 + 0.22 * (t.conf ?? 0.5)); ctx.fill();
       }
       ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2);
       ctx.fillStyle = color; ctx.fill();
@@ -385,9 +387,9 @@ class PitterPatterStack extends LitElement {
       ctx.strokeStyle = focused ? "#ffd166" : "#fff"; ctx.lineWidth = 2; ctx.stroke();
       ctx.setLineDash([]);
       ctx.restore();
-      const name = thingName(this.data, t.ent);
+      const name = t.label || thingName(this.data, t.ent);
       // Labels off still names the picked thing: it is the one being looked at.
-      if (focused || (!focus && opt.labels !== false)) labels.push([ghost ? `${name} · ${shortAge(age)} ago` : name, sx, sy - r - 9, focused]);
+      if (focused || (!focus && opt.labels !== false)) labels.push([name, sx, sy - r - 9, focused]);
       this._hits.push({ x: sx, y: sy, r: r + 4, ent: t.ent });
     }
     ctx.font = "600 11px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";

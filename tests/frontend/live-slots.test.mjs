@@ -106,7 +106,7 @@ test("a badge that throws leaves the row and the other badges", async () => {
 test("an admin-only badge or detail is not drawn for others", () => {
   register("liveBadges", { id: "x", admin: true, render: () => "[admin]" });
   register("liveDetails", { id: "y", admin: true, rows: () => [{ label: "Secret", value: 1 }] });
-  assert.match(flat(live({ selected: "phone" }).render()), /\[admin\].*<dt>Secret<\/dt>/);
+  assert.match(flat(live({ selected: "phone" }).render()), /<dt>Secret<\/dt>.*\[admin\]/);
   assert.doesNotMatch(flat(live({ selected: "phone", admin: false }).render()), /\[admin\]|Secret/);
 });
 

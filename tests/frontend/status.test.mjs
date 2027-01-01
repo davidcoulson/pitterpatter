@@ -113,9 +113,8 @@ test("a sighting with no row reaches the panel, and a reload forgets the cache",
 
 test("Show it on the map goes to the proxy's floor", async () => {
   const el = panel(false);
-  el._property = true;
   await el._setMode({ mode: "live", show: { proxy: { slug: "hall", floor: "Ground" }, floor: "Ground" } });
-  assert.deepEqual([el._mode, el._floor, el._property, el._show.proxy.slug], ["live", "Ground", false, "hall"]);
+  assert.deepEqual([el._mode, el._floor, el._show.proxy.slug], ["live", "Ground", "hall"]);
 });
 
 test("Live shows a proxy whatever the switches say, until something else is picked", () => {

@@ -98,32 +98,29 @@ test("a remembered Occupancy page opens the map's list by room", (t) => {
   assert.deepEqual(moved._show, { view: "rooms" }, "a phone opens on Rooms, not the map");
   const live = new (elements.get("pitterpatter-live"))();
   live._showOnMap(moved._show);
-  assert.deepEqual([live._mapOpen, live._group], [false, "rooms"]);
+  assert.equal(live._group, "rooms");
   store["pitterpatter.live.group"] = "who";   // chosen since: a reload keeps it
   panel();
   assert.equal(store["pitterpatter.live.group"], "who");
 });
 
-test("a phone's floor picker is the map's: slotted under its view switch, unslotted on other pages", () => {
+test("a phone's floor picker is the map's: slotted into it, unslotted on other pages", () => {
   const el = panel(), floors = [{ name: "Ground" }], bar = (slotted) => text(el._renderFloorBar(el._mode, floors, slotted));
   el._data.layout.floor = [{ name: "Ground", scale: 100, receivers: [{ cords: { x: 1, y: 1 } }], zones: [] }];
   el._skipSetup = true;
   el._mode = "live";
   assert.match(bar(true), /floor-tabs/);
-  assert.equal(bar(false), "", "not above the switch too");
-  el._property = true;                     // Property takes Live's place: the switch and the picker stay
-  assert.match(bar(false), /views narrow-only[\s\S]*floor-tabs/);
-  el._property = false;
+  assert.equal(bar(false), "", "not above the map too");
   el._mode = "edit";
   assert.match(bar(false), /floor-tabs/);
 });
 
-test("a phone shows one view, and a name tapped in Rooms opens the map on them", () => {
+test("a name tapped in Rooms on a phone shows them on the map", () => {
   const live = new (elements.get("pitterpatter-live"))(), went = [], picked = [];
   Object.assign(live, { performUpdate() {}, requestUpdate() {}, floor: "Ground", _allRows: () => [{ ent: "biscuit", floor: "Loft" }] });
   live._select = (ent) => picked.push(ent);
   live.dispatchEvent = (e) => went.push(e.detail);
-  for (const view of ["who", "rooms", "map"]) { live._setView(view); assert.equal(live._mapOpen ? "map" : live._group, view); }
+  for (const [view, group] of [["who", "who"], ["rooms", "rooms"], ["map", "rooms"]]) { live._setView(view); assert.equal(live._group, group); }
   const tap = { detail: { ent: "biscuit", floor: "Ground" }, preventDefault() { this.taken = true; } };
   live._narrow = () => false;
   live._onThingPicked(tap);
@@ -137,8 +134,8 @@ test("a phone shows one view, and a name tapped in Rooms opens the map on them",
 });
 
 test("Settings and back keeps Live's view and pick, from the map or from a list", async () => {
-  for (const [mapOpen, group, view] of [[true, "who", "map"], [false, "rooms", "rooms"]]) {
-    const el = panel(), left = { _selected: "pepper", _mapOpen: mapOpen, _group: group };
+  for (const group of ["who", "rooms"]) {
+    const el = panel(), left = { _selected: "pepper", _group: group };
     el.renderRoot = { querySelector: (q) => (q === "pitterpatter-live" ? left : null) };
     el._mode = "live";
     await el._setMode("settings");
@@ -146,11 +143,11 @@ test("Settings and back keeps Live's view and pick, from the map or from a list"
     await el._setMode("tools");
     await el._back();
     await el._back();
-    assert.deepEqual([el._mode, el._show], ["live", { thing: "pepper", view }]);
+    assert.deepEqual([el._mode, el._show], ["live", { thing: "pepper", view: group }]);
     const live = new (elements.get("pitterpatter-live"))(), picked = [];
-    Object.assign(live, { _select(ent) { picked.push(ent); this._mapOpen = true; }, _setGroup(g) { this._group = g; } });
+    Object.assign(live, { _select(ent) { picked.push(ent); }, _setGroup(g) { this._group = g; } });
     live._showOnMap(el._show);
-    assert.deepEqual([picked, live._mapOpen, mapOpen || live._group], [["pepper"], mapOpen, mapOpen || "rooms"]);
+    assert.deepEqual([picked, live._group], [["pepper"], group]);
   }
 });
 

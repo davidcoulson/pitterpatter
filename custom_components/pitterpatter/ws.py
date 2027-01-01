@@ -2036,10 +2036,9 @@ async def ws_wifi_heat_clear(hass, connection, msg):
 @websocket_api.websocket_command({vol.Required("type"): "pitterpatter/property"})
 @websocket_api.async_response
 async def ws_property(hass, connection, msg):
-    """The Property view's geometry (property_view.py): every floor's rooms,
-    proxies and access points in the house frame, each floor's transform for
-    live positions, the site, and Home Assistant's home location (where an
-    unplaced site starts). Open like the Live page: no history in it."""
+    """The 3D view's geometry (property_view.py): every floor's rooms,
+    proxies and access points in the house frame, and each floor's transform
+    for live positions. Open like the Live page: no history in it."""
     from . import property_view  # noqa: PLC0415
 
     layout = get_layout(hass)
@@ -2048,34 +2047,7 @@ async def ws_property(hass, connection, msg):
     if not api.addon_owns(hass, ADDON_WIFI):   # nobody can place or hide one then; the layout keeps them
         for floor in out["floors"]:
             floor["access_points"] = []
-    out["home"] = {"lat": getattr(hass.config, "latitude", None), "lon": getattr(hass.config, "longitude", None)}
-    out["map_tiles"] = "map_tiles" in hass.config.components
     connection.send_result(msg["id"], out)
-
-
-@websocket_api.websocket_command({
-    vol.Required("type"): "pitterpatter/site/set",
-    vol.Required("lat"): vol.Coerce(float),
-    vol.Required("lon"): vol.Coerce(float),
-    vol.Optional("rotation", default=0.0): vol.Coerce(float),
-})
-@websocket_api.require_admin
-@websocket_api.async_response
-async def ws_site_set(hass, connection, msg):
-    """Where the house frame's origin is on the earth, and which way the
-    house turns (degrees clockwise): what lines the plan up on the map."""
-    from . import property_view  # noqa: PLC0415
-
-    site = property_view.clean_site({"lat": msg["lat"], "lon": msg["lon"], "rotation": msg["rotation"]})
-    if site is None:
-        return _error(connection, msg, "lat must be within ±85, lon within ±180, and rotation a number")
-    async with LAYOUT_LOCK:
-        layout = get_layout_for_edit(hass)
-        if not isinstance(layout, dict):
-            return _error(connection, msg, "No layout yet")
-        layout["site"] = site
-        await save_layout(hass, layout)
-    connection.send_result(msg["id"], {"site": site})
 
 
 @websocket_api.websocket_command({vol.Required("type"): "pitterpatter/snapshots/list"})
@@ -2260,7 +2232,7 @@ async def ws_robot_remove(hass, connection, msg):
 COMMANDS = (
     ws_advice,
     ws_snapshots_list, ws_snapshots_restore, ws_thing_forget, ws_thing_release, ws_person_trackers_set, ws_person_wifi_set,
-    ws_wifi_heat, ws_wifi_heat_clear, ws_property, ws_site_set,
+    ws_wifi_heat, ws_wifi_heat_clear, ws_property,
     ws_robot_list, ws_robot_align, ws_robot_dock, ws_robot_remove, ws_election_log_clear, ws_election_log_usage, ws_receiver_report, ws_interval_set,
     ws_radar_devices, ws_radar_targets,
     ws_layout_get, ws_layout_save, ws_tuning_set, ws_thing_tune,

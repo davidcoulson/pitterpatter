@@ -116,7 +116,7 @@ def test_saving_the_copy_the_panel_was_sent_keeps_the_device_ids(tmp_path):
 
 def test_no_command_open_to_every_user_sends_a_device_id(tmp_path):
     hass = _hass_with_layout(tmp_path, _layout_with_ids())
-    hass.config.components = set()   # the property view looks for the map_tiles integration
+    hass.config.components = set()
     hass.states.get = lambda entity_id: None
     fields = {"ws_thing_readings": {"entity": "davids_iphone"}, "ws_feedback_get": {"things": ["davids_iphone"], "classes": []},
               "ws_proxy_info": {"proxy": "r0"}}

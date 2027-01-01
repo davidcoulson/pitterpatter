@@ -13,7 +13,7 @@ thing that belongs to nobody is listed by its class.
 
 ## Add
 
-**Add** (or **+** on the map) asks whether it is a **Person**, a **Pet** or a
+**Add** asks whether it is a **Person**, a **Pet** or a
 **Thing**, what to call it, and which device it is. For a person you pick who
 they are (a Home Assistant person) and what they carry: a phone, a watch or a
 tag. Hold the device near a proxy: the list is what is heard and not yet
