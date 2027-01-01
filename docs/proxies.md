@@ -4,7 +4,7 @@
 
 **Settings → Advanced → Proxies** (administrators), or **All proxies** on the [Is it working?](live.md) page.
 
-![The Proxies page: every proxy grouped by floor and room with a health count per group](../img/screenshots/pitterpatter-proxies.png)
+![The Proxies page: the proxies grouped by floor and room, each group with its health count](../img/screenshots/pitterpatter-proxies.png)
 
 Every placed proxy grouped by floor and room, with a count per group of
 online, quiet (no reading for two minutes), offline and unmatched (placed

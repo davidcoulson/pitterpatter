@@ -17,11 +17,11 @@ DEN = "Den", {"night": "2026-12-28", "floor": "Up", "tonight": True, "minutes": 
 def house(tmp_path):
     hass, api = make_hass(tmp_path), Api()
     hass.data["pitterpatter"] = {"api": api}
-    api.states = {PET: types.SimpleNamespace(state="home", attributes={"friendly_name": "Meg"})}
+    api.states = {PERSON: types.SimpleNamespace(state="home", attributes={"friendly_name": "Robin"})}
     hass.config_entries = types.SimpleNamespace(async_entries=lambda domain, **_: [types.SimpleNamespace(entry_id="core")])
     link.bind(hass)
     platform = Platform(hass, DOMAIN, "people")
-    return hass, platform, sensor.Nights(hass, platform.add)
+    return hass, platform, sensor.Nights(hass, "people", platform.add)
 
 
 def _device(hass, slug):
@@ -34,48 +34,45 @@ def _written(hass):
 
 def test_one_is_made_on_the_device_pitterpatter_has_and_waits_for_it(house):
     hass, platform, nights = house
-    nights.show(PET, True, *DEN)
+    nights.show(PERSON, *DEN)
     assert platform.live == []
-    device = _device(hass, "meg")
-    nights.show(PET, True, *DEN)
-    nights.show(PET, True, *DEN)
+    device = _device(hass, "robin")
+    nights.show(PERSON, *DEN)
+    nights.show(PERSON, *DEN)
     (made,) = platform.live
-    assert (made.entity_id, made.unique_id, made._attr_name) == (PET_SLEEP, "pitterpatter_person_sleep_meg", "Meg Slept In")
-    assert er.async_get(hass).entities[PET_SLEEP].device_id == device.id and _written(hass) == {PET_SLEEP: "Den"}
+    assert (made.entity_id, made.unique_id, made._attr_name) == (SLEEP, "pitterpatter_person_sleep_robin", "Robin Slept In")
+    assert er.async_get(hass).entities[SLEEP].device_id == device.id and _written(hass) == {SLEEP: "Den"}
 
 
 def test_it_writes_only_changes(house, monkeypatch):
     hass, platform, nights = house
     _device(hass, "robin")
-    nights.show(PERSON, False, *DEN)
+    nights.show(PERSON, *DEN)
     writes = []
     monkeypatch.setattr(platform.live[0], "async_write_ha_state", lambda: writes.append(platform.live[0]._attr_native_value))
-    nights.show(PERSON, False, *DEN)
-    nights.show(PERSON, False, "Office", DEN[1])
+    nights.show(PERSON, *DEN)
+    nights.show(PERSON, "Office", DEN[1])
     assert writes == ["Office"]
 
 
-def test_a_person_who_turns_out_to_be_a_pet_keeps_the_entry_and_a_name_of_the_user_s_stays(house):
+def test_a_pet_s_entry_becomes_a_person_s_by_its_id_and_a_name_of_the_user_s_stays(house):
     hass, _platform, nights = house
-    _device(hass, "meg")
-    nights.show(PET, False, *DEN)
     registry = er.async_get(hass)
-    entry = registry.entities["sensor.meg_pitterpatter_person_sleep"]
-    nights.show(PET, True, *DEN)
-    assert registry.entities == {PET_SLEEP: entry}
-    registry.async_update_entity(PET_SLEEP, new_entity_id="sensor.cat_nap")
-    registry.states.clear()   # the ids it had are free
-    nights.show(PET, False, *DEN)
-    assert list(registry.entities) == ["sensor.cat_nap"]
+    for slug, entity_id in (("meg", PET_SLEEP), ("rex", "sensor.dog_nap")):
+        registry.add(entity_id, "pitterpatter_pets", f"pitterpatter_person_sleep_{slug}", _device(hass, slug).id)
+    entry = registry.entities[PET_SLEEP]
+    nights.show(PET, *DEN), nights.show("person.rex", *DEN)
+    assert set(registry.entities) == {"sensor.meg_pitterpatter_person_sleep", "sensor.dog_nap"}
+    assert registry.entities["sensor.meg_pitterpatter_person_sleep"] is entry and {e.platform for e in registry.entities.values()} == {DOMAIN}
 
 
 def test_an_id_that_is_taken_leaves_the_sensor_its_own(house):
     hass, _platform, nights = house
-    _device(hass, "meg")
-    nights.show(PET, False, *DEN)
-    er.async_get(hass).add(PET_SLEEP, "template", "other")
-    nights.show(PET, True, "Office", DEN[1])
-    assert _written(hass) == {"sensor.meg_pitterpatter_person_sleep": "Office"}
+    registry = er.async_get(hass)
+    registry.add(PET_SLEEP, "pitterpatter_pets", "pitterpatter_person_sleep_meg", _device(hass, "meg").id)
+    registry.add("sensor.meg_pitterpatter_person_sleep", "template", "other")
+    nights.show(PET, "Office", DEN[1])
+    assert _written(hass) == {PET_SLEEP: "Office"}
 
 
 def test_someone_who_owns_nothing_any_more_loses_it_also_one_from_before_this_start(house):
@@ -93,7 +90,7 @@ def test_someone_who_owns_nothing_any_more_loses_it_also_one_from_before_this_st
 def test_the_registry_is_read_when_the_owners_change_and_not_every_cycle(house, monkeypatch):
     _hass, _platform, nights = house
     asked = []
-    monkeypatch.setattr(sensor.handover, "registered", lambda *args: asked.append(args) or [])
+    monkeypatch.setattr(sensor, "registered", lambda *args: asked.append(args) or [])
     for owners in ({PERSON: []}, {PERSON: ["phone"]}, {PERSON: [], PET: []}):
         nights.owners(owners)
     assert len(asked) == 2
@@ -102,7 +99,7 @@ def test_the_registry_is_read_when_the_owners_change_and_not_every_cycle(house, 
 def test_a_removal_that_failed_is_tried_again(house, monkeypatch):
     hass, _platform, nights = house
     _device(hass, "robin")
-    nights.show(PERSON, False, *DEN)
+    nights.show(PERSON, *DEN)
     with monkeypatch.context() as patch:
         patch.setattr(er.async_get(hass), "async_remove", lambda entity_id: 1 / 0)
         with pytest.raises(ZeroDivisionError):
@@ -113,7 +110,7 @@ def test_a_removal_that_failed_is_tried_again(house, monkeypatch):
 
 def test_what_the_cycle_says_stands_over_the_last_state(house):
     hass, platform, _nights = house
-    made = sensor.SleptInSensor("robin", "Robin", False)
+    made = sensor.SleptInSensor("robin", "Robin")
     made.device_entry = _device(hass, "robin")
     made._test_last_state = types.SimpleNamespace(state="Office", attributes={})
     made.show(*DEN)
@@ -124,8 +121,8 @@ def test_what_the_cycle_says_stands_over_the_last_state(house):
 @pytest.mark.parametrize("last, expected", [("Den", "Den"), ("unavailable", "unknown")])
 def test_it_comes_back_with_its_last_state(house, last, expected):
     hass, platform, _nights = house
-    made = sensor.SleptInSensor("robin", "Robin", False)
+    made = sensor.SleptInSensor("robin", "Robin")
     made.device_entry = _device(hass, "robin")
     made._test_last_state = types.SimpleNamespace(state=last, attributes={**DEN[1], "friendly_name": "Robin Slept In"})
     platform.add([made])
-    assert made._attr_native_value == expected and made._attr_extra_state_attributes == (DEN[1] if expected == "Den" else {})
+    assert made._attr_native_value == expected and made._attr_extra_state_attributes == ({**DEN[1], "tonight": False} if expected == "Den" else {})

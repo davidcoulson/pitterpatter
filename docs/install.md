@@ -71,10 +71,25 @@ now. To keep what you had, install the ones you used: People (and Apple
 Devices), Pets (and Pets Toybox), Vacuums, Radar, Wi-Fi, Calibration or Lab.
 Your settings and history stay. Add-ons need Home Assistant 2026.10 or
 newer, so update it first. **Settings → Repairs** cannot see every case, so
-go by this list: it can miss GPS or Slept In used only for pets, paw tags
-that need Pets, or Toybox cards on a YAML dashboard. If you added the old
+go by this list: it can miss GPS used only for pets, paw tags that need
+Pets, or Toybox cards on a YAML dashboard. If you added the old
 `pitterpatter-cat-board.js` resource in YAML, remove it; Pets Toybox loads its
 card itself.
+
+### Upgrading when your pets have Slept In sensors
+
+A pet's Slept In sensor comes from PitterPatter: Pets now, no longer from
+PitterPatter: People. Update PitterPatter and both add-ons, in any order. The
+sensors keep their entity ids, names, areas and history. Update all three before you
+make a pet's tags a person's or the other way round: in between, that one can get a
+second sensor and its history is split.
+
+- **You have People and not Pets:** the pets' sensors are no longer provided.
+  They stay listed under PitterPatter: People until you install PitterPatter: Pets, which
+  takes them over, or delete them.
+- **You changed the night's hours:** the pets have
+  [their own two settings](https://github.com/davidcoulson/pitterpatter/blob/main/addons/pitterpatter_pets/README.md#settings),
+  at 22 and 6 until you change them.
 
 ### Who can see and change what
 

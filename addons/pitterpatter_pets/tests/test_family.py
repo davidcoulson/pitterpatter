@@ -20,7 +20,13 @@ def test_its_name_is_the_core_s():
 
 
 def test_it_answers_every_call_of_a_pets_source():
-    assert set(vars(engine.SOURCE)) == set(api.PET_CALLS)
+    assert set(vars(engine.SOURCE)) == {*api.PET_CALLS, "nights"}
+
+
+def test_the_sensors_and_the_night_are_the_same_files_as_people_s():
+    people = REPO / "addons/pitterpatter_people/custom_components/pitterpatter_people"
+    for name in ("sensor.py", "sleep.py"):
+        assert (PACKAGE / name).read_bytes() == (people / name).read_bytes(), name
 
 
 def test_nothing_is_imported_from_the_core():

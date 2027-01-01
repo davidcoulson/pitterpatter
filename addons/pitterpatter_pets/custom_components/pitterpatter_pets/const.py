@@ -8,3 +8,11 @@ PARENT_URL = "https://github.com/davidcoulson/pitterpatter"
 # shortcut: a guess at the release that yields the pets' rules; set it to that release before publishing.
 MIN_PITTERPATTER = "2026.12.29.2"
 INTERFACES = (1,)
+# As the core and PitterPatter: People have it.
+SLEEP = "pitterpatter_person_sleep"
+# Whose "Slept In" sensors are made here (sensor.py), and who makes the others.
+PETS, OTHER = True, "pitterpatter_people"
+
+
+def sleep_entity_id(slug: str, is_pet: bool) -> str:
+    return f"sensor.{slug}_pitterpatter_{'pet' if is_pet else 'person'}_sleep"

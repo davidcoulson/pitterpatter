@@ -8,8 +8,6 @@ The proxies calibrate each other: every proxy hears the others' beacons at a
 distance known from the floor plan. Calibration collects those readings and
 works out one correction per proxy.
 
-![The Calibration page: a run's per-proxy factors with a before and after error and a warning not to apply a worse solve](https://raw.githubusercontent.com/davidcoulson/pitterpatter/main/img/screenshots/pitterpatter-calibration.png)
-
 PitterPatter applies corrections that are stored, but only PitterPatter: Calibration
 measures new ones. Its samples are also what the proxy self-test and
 `sensor.pitterpatter_position_accuracy` work from, so those have no figures without

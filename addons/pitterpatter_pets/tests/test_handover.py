@@ -100,7 +100,13 @@ class RealHouse(House):
         full = core_setup._full_hass(Path(hass.config.path("")), None)
         hass.http, hass.services, hass.is_running, hass.state, hass.async_create_task = full.http, full.services, True, full.state, create_task
         hass.bus.async_listen_once = lambda event, target: lambda: None
-        entries.async_forward_entry_setups = entries.async_unload_platforms = nothing
+        forward = entries.async_forward_entry_setups
+
+        async def set_up(entry, platforms):
+            if entry is not self.core:
+                await forward(entry, platforms)
+
+        entries.async_forward_entry_setups, entries.async_unload_platforms = set_up, nothing
         monkeypatch.setattr(pitterpatter.panel_custom, "async_register_panel", nothing)
         core, was = core_setup._Entry(), self.core
         core.entry_id, core.domain, core.state, core.disabled_by = was.entry_id, was.domain, was.state, None
@@ -410,12 +416,13 @@ def _asked(monkeypatch):
     return asked
 
 
-def test_a_house_with_no_pets_asks_nothing_and_logs_nothing(make, monkeypatch, caplog):
+def test_a_house_with_no_pets_asks_about_none_and_logs_nothing(make, monkeypatch, caplog):
     house, asked = make(pets=False), _asked(monkeypatch)
     for step in ("install", "up", "down", "up", "remove"):
         getattr(house, step)()
         assert house.cycle()
-    assert asked == [] and not caplog.records
+    assert {name for name, _args in asked} == {"nights"}, "which drops the sensors of pets that are gone"
+    assert not any(args[2] or args[3] for _name, args in asked) and not caplog.records
 
 
 def test_it_is_never_shown_a_device_s_id(house, monkeypatch):

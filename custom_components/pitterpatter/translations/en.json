@@ -45,7 +45,7 @@
     },
     "moved_pitterpatter_people": {
       "title": "Arrivals, GPS and Slept In have moved to PitterPatter: People",
-      "description": "PitterPatter itself no longer tells when somebody arrives, leaves or changes rooms, and this house follows at least one person. Until PitterPatter: People is installed, automations that wait for those events do not run, GPS places nobody, and the Slept In sensors are not available. Bluetooth still says who is home and in which room.\n\nNothing stored is lost: the GPS trackers you picked and the sensors' history are kept. Install [PitterPatter: People]({url}) from the Marketplace, restart Home Assistant and add it under Settings > Devices & services. This notice then clears itself. If you do not want it, ignore this notice."
+      "description": "PitterPatter itself no longer tells when somebody arrives, leaves or changes rooms, and this house follows at least one person. Until PitterPatter: People is installed, automations that wait for those events do not run, GPS places nobody, and the people's Slept In sensors are not available. Bluetooth still says who is home and in which room.\n\nNothing stored is lost: the GPS trackers you picked and the sensors' history are kept. Install [PitterPatter: People]({url}) from the Marketplace, restart Home Assistant and add it under Settings > Devices & services. This notice then clears itself. If you do not want it, ignore this notice."
     },
     "moved_pitterpatter_people_apple": {
       "title": "Apple devices have moved to PitterPatter: Apple Devices",
@@ -53,7 +53,7 @@
     },
     "moved_pitterpatter_pets": {
       "title": "The rules for cats and dogs have moved to PitterPatter: Pets",
-      "description": "PitterPatter itself no longer has rules of its own for cats and dogs, and this house has at least one. Until PitterPatter: Pets is installed, they are placed like any other thing: a cat near an outside wall can read Outside, a dog in the garden can read a room, a pet that walks about after it was shut in a room is no longer let out of it, and pets earn no activity points.\n\nNothing stored is lost: your pets, their tags and their settings are kept. Install [PitterPatter: Pets]({url}) from the Marketplace, restart Home Assistant and add it under Settings > Devices & services. This notice then clears itself. If you do not want it, ignore this notice."
+      "description": "PitterPatter itself no longer has rules of its own for cats and dogs, and this house has at least one. Until PitterPatter: Pets is installed, they are placed like any other thing: a cat near an outside wall can read Outside, a dog in the garden can read a room, a pet that walks about after it was shut in a room is no longer let out of it, pets earn no activity points, and the pets' Slept In sensors are not available.\n\nNothing stored is lost: your pets, their tags and their settings are kept. Install [PitterPatter: Pets]({url}) from the Marketplace, restart Home Assistant and add it under Settings > Devices & services. This notice then clears itself. If you do not want it, ignore this notice."
     },
     "needs_missing": {
       "title": "{name} is not set up",

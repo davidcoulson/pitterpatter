@@ -128,8 +128,6 @@ that are placed but took part in no position are listed too.
 
 It opens in the Advice tab of PitterPatter's panel.
 
-![The Advice page: one change plan per floor, worst floor first, each with its own tally and a button that marks every suggested spot on the plan](https://raw.githubusercontent.com/davidcoulson/pitterpatter/main/img/screenshots/pitterpatter-advice.png)
-
 ### Where a proxy would help
 
 Press **Analyse the house**, and every room on every floor is judged two ways:
@@ -192,8 +190,6 @@ list it again. That is PitterPatter's own list, which its
 uses too.
 
 ### Error map
-
-![The Advice page's error map for a basement: green near the proxies, red across the far end of the big room, three purple squares where things measured bad, and two numbered stars on the walls where a proxy would help most](https://raw.githubusercontent.com/davidcoulson/pitterpatter/main/img/screenshots/pitterpatter-advice-map.png)
 
 Above the tables, each floor is drawn as a picture of how far off a position is
 likely to be at each point: green where the proxies surround the spot and hear

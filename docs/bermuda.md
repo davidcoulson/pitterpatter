@@ -28,7 +28,7 @@ Set Find near back to Off when you're done.
 
 ## Global options, Find My and Tiles
 
-![Bermuda's global options, Find My accessories and the Tiles card](../img/screenshots/pitterpatter-bermuda.png)
+![Find My and Tiles: devices heard but not tracked, Bermuda's global options, Find My accessories and the Tiles card](../img/screenshots/pitterpatter-findmy.png)
 
 Bermuda's global options (reference power, attenuation, max area radius,
 max velocity, not-home timeout, update interval, smoothing samples, scanner

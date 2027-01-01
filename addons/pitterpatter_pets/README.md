@@ -13,8 +13,7 @@ pets and things are, in Home Assistant.
 - **Activity:** how many points a pet's motion collar earns.
   [PitterPatter: Pets Toybox](https://github.com/davidcoulson/pitterpatter-pets-toybox) ranks
   the cats by them.
-
-There are no entities of its own.
+- **Slept In:** a sensor for each pet, with the room it spent most of the night in.
 
 ## What it needs
 
@@ -32,7 +31,8 @@ There are no entities of its own.
 3. Under Settings > Devices & services, add **PitterPatter: Pets**. There is nothing to
    fill in.
 
-The settings and the points so far are the ones PitterPatter already has.
+The settings, the points and the nights so far are the ones PitterPatter already has. Slept In
+sensors that PitterPatter: People made for the pets move over with their names and history.
 
 ## Outside
 
@@ -77,6 +77,19 @@ The `activity` attribute on a pet's sensors is PitterPatter's own and is there
 without this add-on (see
 [Sensors, card, services and API](https://github.com/davidcoulson/pitterpatter/blob/main/docs/automation.md)).
 
+## Slept In
+
+`sensor.<pet>_pitterpatter_pet_sleep`, one for each pet, named "Slept In", is the
+room it spent most of the night in, 22:00 to 06:00 by default
+(`pet_sleep_start_hour`, `pet_sleep_end_hour`; equal hours switch it off). It reads
+`unknown` when there was no such room, and for a moment when the night starts. Its
+attributes are those of a person's (see
+[PitterPatter: People](https://github.com/davidcoulson/pitterpatter/blob/main/addons/pitterpatter_people/README.md#slept-in)),
+which that add-on makes and this one does not need. It keeps last night's answer
+through the day.
+
+A PitterPatter from before this sensor moved here does not ask for it: update PitterPatter too.
+
 ## Settings
 
 On PitterPatter's Tuning page (administrators):
@@ -87,6 +100,8 @@ On PitterPatter's Tuning page (administrators):
 | Dog outside: nearest at least (`outside_faint_m`) | 3 m (0.5 to 30) | How far the nearest of those proxies must be |
 | Dog inside: nearest within (`outside_near_m`) | 1.5 m (0.1 to 10) | A proxy this close means the dog is back in the house |
 | Walking pet let out of a shut room (`door_pet_out_secs`) | 600 s (0 to 7200) | How long a pet that walks about must read elsewhere before a shut door no longer holds it; 0 turns it off |
+| Pets' Slept In: night starts (`pet_sleep_start_hour`) | 22 (0 to 24) | The local hour the night starts |
+| Pets' Slept In: night ends (`pet_sleep_end_hour`) | 6 (0 to 24) | And the one it ends; it may wrap past midnight. People's hours are a setting of their own |
 
 ## While it is not loaded
 
@@ -96,7 +111,8 @@ add-on. After that a cat reads inside, and a dog goes by its position
 alone: outside only when that is well past the outer walls. Collars earn no
 activity points in that time; the points already earned are safe, because
 PitterPatter keeps them. A pet that walks about behind a shut door is not let out, and
-its `door_pet_out_secs` start again once the add-on is back. The same holds while its entry is disabled.
+its `door_pet_out_secs` start again once the add-on is back. The
+Slept In sensors are unavailable. The same holds while its entry is disabled.
 
 A dog whose position is on an upper floor reads inside at once, without the five
 minutes.
@@ -110,8 +126,9 @@ Delete the **PitterPatter: Pets** entry under Settings > Devices & services, the
 the download in the Marketplace. The rules end with it: a cat or dog is then placed
 like any other thing, so a cat near an outside wall can read Outside and a dog in
 the garden can read a room, a pet that walks about is no longer let out of a shut
-room, and collars earn no more points. The settings and the points so far stay
-stored, and are used again if you add it again.
+room, collars earn no more points, and the Slept In sensors stop. Those stay listed under
+PitterPatter as no longer provided until you add this again, or delete them. The settings, the
+points and the nights so far stay stored, and are used again if you add it again.
 
 ## Problems and source
 
