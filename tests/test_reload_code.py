@@ -157,7 +157,8 @@ def _reload_fixture(tmp_path, monkeypatch):
     events = []
     bus = types.SimpleNamespace(async_fire=lambda event_type, data, context=None: events.append((event_type, data, context)))
     hass = types.SimpleNamespace(data={"components": {}, "missing_platforms": {}}, config_entries=_Entries([entry]),
-                                 async_add_executor_job=run, async_add_import_executor_job=run, bus=bus, events=events)
+                                 async_add_executor_job=run, async_add_import_executor_job=run, bus=bus, events=events,
+                                 async_create_task=lambda coro: asyncio.get_running_loop().create_task(coro))
     asyncio.run(hass.config_entries.async_setup("x"))
     assert entry.running == 1
     old = sys.modules["reloadme"]
@@ -1379,16 +1380,14 @@ def test_a_download_that_lands_after_the_rescan_waits_for_the_next_call(tmp_path
     assert house.calls == [] and house.served() == {"1.2"}
 
 
-@pytest.mark.parametrize("broken", ["panel", "card", "repair", "cancelled"])
+@pytest.mark.parametrize("broken", ["panel", "card", "repair"])
 def test_a_frontend_only_reload_that_fails_is_taken_back_and_becomes_the_whole_reload(tmp_path, monkeypatch, broken):
-    import asyncio
-
     house = _frontend_house(tmp_path, monkeypatch)
     house.release("1.1")
     seen = []
 
     async def fail(*_a, **_kw):
-        raise asyncio.CancelledError if broken == "cancelled" else RuntimeError("no luck")
+        raise RuntimeError("no luck")
 
     def fail_now(*_a, **_kw):
         raise RuntimeError("no luck")
@@ -1406,15 +1405,54 @@ def test_a_frontend_only_reload_that_fails_is_taken_back_and_becomes_the_whole_r
         return real(entry_id)
 
     monkeypatch.setattr(house.hass.config_entries, "async_unload", unload)
-    if broken == "cancelled":
-        with pytest.raises(asyncio.CancelledError):
-            house.call()
-        assert house.calls == [] and pitterpatter._CODE_VERSION == "1.0"   # so the next call tries again
-        return
     house.call()
     assert seen == [("1.0", "/pitterpatter/v/1.0/pitterpatter-feedback-card.js", "old-record")]
     assert house.calls == ["async_unload", "async_setup"]
     assert house.hass.events[-1][1]["frontend_only"] is False
+
+
+@pytest.mark.parametrize("fails", [False, True])
+@pytest.mark.parametrize("step", ["panel", "card"])
+def test_a_cancelled_caller_does_not_stop_the_reload_halfway(tmp_path, monkeypatch, step, fails):
+    """An automation that is turned off or restarted, say: its reload goes on, and nobody else's begins in between."""
+    import asyncio
+
+    house = _frontend_house(tmp_path, monkeypatch)
+    house.release("1.1")
+    owner, name = ((pitterpatter.panel_custom, "async_register_panel") if step == "panel" else (house.cards, "async_update_item"))
+    real = getattr(owner, name)
+
+    async def scenario():
+        reached, go = asyncio.Event(), asyncio.Event()
+
+        async def slow(*a, **kw):
+            reached.set()
+            await go.wait()
+            if fails:
+                raise RuntimeError("no luck")
+            return await real(*a, **kw)
+
+        monkeypatch.setattr(owner, name, slow)
+        caller = asyncio.create_task(pitterpatter.reload_code(house.hass, "ctx"))
+        await asyncio.wait_for(reached.wait(), 1)
+        caller.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await caller
+        with pytest.raises(pitterpatter.HomeAssistantError, match="already reloading"):
+            await asyncio.wait_for(pitterpatter.reload_code(house.hass), 1)
+        house.hass.events.clear()
+        go.set()
+        for _ in range(50):
+            await asyncio.sleep(0)
+
+    asyncio.run(scenario())
+    assert "pitterpatter_reloading" not in house.hass.data
+    ((_event, data, context),) = house.hass.events
+    assert data["ok"] is True and data["frontend_only"] is not fails and context == "ctx"
+    if fails:
+        assert house.calls == ["async_unload", "async_setup"]   # which makes the panel and the cards again
+    else:
+        assert house.calls == [] and house.served() == {"1.1"} and house.repairs == {}
 
 
 def test_a_recording_asked_for_meanwhile_still_gets_its_engine_start(tmp_path, monkeypatch):

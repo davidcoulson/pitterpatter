@@ -10242,6 +10242,12 @@ async def reload_code(hass, context=None, domain=FAMILY[0], full=False) -> None:
     """pitterpatter.reload_code, for PitterPatter itself or the add-on ``domain`` names. A failure also goes to Home
     Assistant's notifications: the caller (an automation, a script, a call that did not wait) may never show its error.
     ``full``: start the engine again even when only the frontend changed."""
+    # In a task of its own: a caller that is cancelled (an automation that is turned off, say) would otherwise leave
+    # the panel or the entities gone. "pitterpatter_reloading" stays set until that task ends.
+    await asyncio.shield(hass.async_create_task(_reload_code_guarded(hass, context, domain, full)))
+
+
+async def _reload_code_guarded(hass, context, domain, full) -> None:
     addon = _addon_of(domain)
     who = addon or "PitterPatter"
     # An add-on has flags and a notice of its own. PitterPatter's reload never waits for an add-on's: a cycle
@@ -10411,7 +10417,7 @@ async def _serve_new_frontend(hass, integration) -> bool:
             done = True
     except Exception:
         _LOGGER.exception("Could not move to the new frontend alone")
-    finally:   # a cancellation too
+    finally:   # a cancellation too: Home Assistant is stopping
         if not done:
             _move_version(hass, old)
     if not done:
