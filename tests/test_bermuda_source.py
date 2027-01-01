@@ -482,6 +482,12 @@ def test_beacon_links_uses_live_readings_not_entity_state(monkeypatch):
     assert result == [{"device": "phone", "receivers": [{"scanner": "probe", "distance": 2.3, "unit": "m"}]}]
 
 
+def test_beacon_links_of_one_device_leaves_the_others_out(monkeypatch):
+    _install_bermuda_api(monkeypatch, _snapshot(distance=2.3))
+    assert pitterpatter._beacon_links(_NoStates(), "phone") == pitterpatter._beacon_links(_NoStates())
+    assert pitterpatter._beacon_links(_NoStates(), "wallet") == []
+
+
 def test_cache_is_per_hass_not_module_global(monkeypatch):
     """The cache must live in hass.data. A module global is shared by every
     hass in the process and leaks stale readings between them."""

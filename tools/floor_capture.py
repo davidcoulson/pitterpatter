@@ -36,7 +36,7 @@ async def main():
             async with websockets.connect(f"ws://{HOST}/api/websocket", max_size=64*1024*1024) as ws:
                 await ws.recv(); await ws.send(json.dumps({"type": "auth", "access_token": TOKEN}))
                 assert json.loads(await ws.recv())["type"] == "auth_ok"
-                await ws.send(json.dumps({"id": 1, "type": "pitterpatter/subscribe"}))
+                await ws.send(json.dumps({"id": 1, "type": "pitterpatter/subscribe", "floor_cands": True}))
                 with open(OUT, "a") as fh:
                     while time.time() < deadline:
                         m = json.loads(await asyncio.wait_for(ws.recv(), 120))

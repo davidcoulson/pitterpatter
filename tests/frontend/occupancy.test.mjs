@@ -568,3 +568,15 @@ test("a card's list leaves short stays out, keeps the newest, and joins what is 
   assert.deepEqual(longStays([s("Hall", 0, 10)]).length, 1);   // the newest stays however short
   assert.equal(longStays([s("Hall", 0, 600), s("Hall", 600, 900, { unheard: true })]).length, 2);
 });
+
+test("how long in the room: a blip does not reset it, and changing spot is not leaving", async () => {
+  const { roomSince } = await import("../../custom_components/pitterpatter/frontend/pitterpatter-occupancy-data.js");
+  const s = (room, start, end, more) => ({ floor: "g", room, start, end, ...more });
+  assert.deepEqual(roomSince([s("Hall", 0, 600), s("Kitchen", 600, 2000), s("Hall", 2000, 2020), s("Kitchen", 2020, 2030)], "Kitchen"), { since: 600, over: false });
+  const spots = [0, 1, 2, 3, 4].map((n) => s("Kitchen", 600 + n * 100, 700 + n * 100, { spot: n % 2 ? "Island" : null }));
+  assert.deepEqual(roomSince([s("Hall", 0, 600), ...spots], "Kitchen"), { since: 600, over: false }, "each spot under three minutes, the room not");
+  assert.deepEqual(roomSince([s("Kitchen", 0, 600, { partial: true })], "Kitchen"), { since: 0, over: true });
+  assert.equal(roomSince([s("Hall", 0, 600)], "Kitchen"), null, "the recorder trails the room");
+  assert.equal(roomSince([s("Kitchen", 0, 600), s("Kitchen", 600, 900, { unheard: true })], "Kitchen"), null);
+  assert.equal(roomSince([], "Kitchen"), null);
+});

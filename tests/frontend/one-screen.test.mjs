@@ -361,3 +361,7 @@ test("in the whole house a floor's tab lights that floor, again puts them all ba
   live._lightFloor("Upstairs");
   assert.equal(live._lit, null, "not kept for the next look at the whole house");
 });
+
+test("only the map and the editor have a floor picker: Proxies lists every floor already", () => {
+  assert.deepEqual([...panel()._tabs().floors], ["live", "edit"]);
+});

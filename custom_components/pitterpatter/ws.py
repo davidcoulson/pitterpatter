@@ -1442,12 +1442,12 @@ async def ws_scanner_linking(hass, connection, msg):
     connection.send_result(msg["id"], core._scanner_linking(hass, layout or ""))
 
 
-@websocket_api.websocket_command({vol.Required("type"): "pitterpatter/beacon_links"})
+@websocket_api.websocket_command({vol.Required("type"): "pitterpatter/beacon_links", vol.Optional("device"): str})
 @websocket_api.async_response
 async def ws_beacon_links(hass, connection, msg):
-    """For every tracked device, the receivers currently hearing it, nearest first."""
+    """For every tracked device (or the one named), the receivers currently hearing it, nearest first."""
     core = _core()
-    connection.send_result(msg["id"], {"beacons": _safe(lambda: core._beacon_links(hass), [])})
+    connection.send_result(msg["id"], {"beacons": _safe(lambda: core._beacon_links(hass, msg.get("device")), [])})
 
 
 def _firmware_by_address(hass):

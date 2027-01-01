@@ -1722,6 +1722,27 @@ def test_push_rounds_cords_and_radii_on_a_copy_and_detail_false_sends_slim_rows(
     assert "radii" in full.sent[1]["event"]["positions"][0]
 
 
+def test_the_floor_election_is_left_out_of_the_stream_unless_asked_for():
+    """It is about half of every push and no page reads it; tools/floor_capture.py does."""
+    row = {"ent": "e", "cords": [1.23456, 2.0], "radii": [], "floor_cands": {"G": {"fix": [1.23456, 2.0]}}}
+    hass = make_hass()
+    hass.data[pitterpatter.DOMAIN] = {"apitricords": [row]}
+    page, tool = _Conn(), _Conn()
+    run(pitterpatter._ws_subscribe(hass, page, {"id": 1, "type": "pitterpatter/subscribe"}))
+    run(pitterpatter._ws_subscribe(hass, tool, {"id": 2, "type": "pitterpatter/subscribe", "floor_cands": True}))
+    pitterpatter.async_dispatcher_send(hass, pitterpatter.SIGNAL_BPS_UPDATE, pitterpatter._push_payload(hass))
+    for sent in page.sent[1:]:
+        assert sent["event"]["positions"] == [{"ent": "e", "cords": [1.23, 2.0], "radii": []}]
+    assert len(page.sent) == len(tool.sent) == 3
+    for sent in tool.sent[1:]:
+        assert sent["event"]["positions"] == [{**row, "cords": [1.23, 2.0]}]
+    assert "floor_cands" in row   # the stored row keeps it, for the logs
+
+    radar = {"stamp": 1, "radar": True, "radar_targets": []}
+    pitterpatter.async_dispatcher_send(hass, pitterpatter.SIGNAL_BPS_UPDATE, radar)
+    assert tool.sent[-1]["event"] == radar
+
+
 def test_websocket_command_is_registered_once(monkeypatch):
     hass = make_hass()
     pitterpatter._register_websocket(hass)
