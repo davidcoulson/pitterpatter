@@ -31,6 +31,7 @@ from . import bermuda_source, election_log, model3d, registration, world
 from .barometer import Barometer
 from .const import SHADOW_ANSWERS_ENTITY_ID
 from .engine_state import EngineState
+from .floor_rename import renamed
 from .feedback import STORED, Feedback, named, place
 from .storage import load_shadow, save_shadow
 from .witness import Witnesses, who
@@ -344,6 +345,17 @@ class Shadow:
         for table in (*OWN, "floor_probability"):
             getattr(self.beside, table).pop(entity, None)
         self.led.pop(entity, None)
+
+    def rename_floor(self, old, new):
+        """A floor renamed: the answers kept and the places held of it say so, and the model is made again."""
+        self.model = self._made = None
+        self.answers.answers = renamed(self.answers.answers, old, new)
+        self.answers.questions = renamed(self.answers.questions, old, new)
+        self.feedback.answers = renamed(self.feedback.answers, old, new)
+        self.feedback.now = renamed(self.feedback.now, old, new)
+
+    async def save(self, hass):
+        await self._save(hass)
 
     def moved(self, state, floor):
         """The floor's plan is in another frame: what is on the old one is no place any more, and the model is made again."""

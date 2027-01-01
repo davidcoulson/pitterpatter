@@ -479,7 +479,7 @@ FIELDS = ("last_floor", "floor_since", "floor_probability", "floor_probability_a
 # Who may name the live engine; every other function is handed one.
 ENTRY_POINTS = {"_cycle_once", "_sync_addons", "_start_engine", "async_unload_entry", "_save_runtime", "_restore_runtime",
                 "_forget_thing_state", "release_thing", "forget_thing_settings", "carry_renamed_thing_settings", "_switch_frames",
-                "_update_people", "drop_thing", "sweep_untracked_things", "_import_layout", "_stage_marks", "addon_payload"}
+                "_update_people", "drop_thing", "sweep_untracked_things", "_rename_held_floor", "_import_layout", "_stage_marks", "addon_payload"}
 # The same for code that runs at import.
 AT_IMPORT = ["_engine.hooks = _hooks_with(())"]
 
@@ -557,7 +557,7 @@ def test_clear_keeps_the_hooks():
 def test_two_engines_share_no_hooks():
     a, b = engine_state.EngineState(), engine_state.EngineState()
     hooks.add(a.hooks, "things", "a", dict)
-    assert b.hooks == hooks.new() == {"things": {}, "adjust_fix": {}, "forget": {}, "floor_moved": {}, "floor_factors": {},
+    assert b.hooks == hooks.new() == {"things": {}, "adjust_fix": {}, "forget": {}, "floor_moved": {}, "floor_renamed": {}, "floor_factors": {},
                                       "floor_cells": {}, "presence": {}, "payload": {}, "people": {}, "adverts": {}, "pets": {}}
 
 

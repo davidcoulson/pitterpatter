@@ -52,10 +52,10 @@ def test_the_floors_and_hooks_of_the_real_core(tmp_path):
     removers = []
     hooks = {name: getattr(real, name) for name in ("register_hook", "register_command")}
     link.register(types.SimpleNamespace(**hooks), removers.append,
-                  adjust_fix=lambda entity, floor: None, forget=engine.forget, floor_moved=engine.floor_moved,
+                  adjust_fix=lambda entity, floor: None, forget=engine.forget, floor_moved=engine.floor_moved, floor_renamed=engine.floor_renamed,
                   radar_targets=list, commands={"pitterpatter/radar/devices": None, "pitterpatter/radar/targets": None})
     registered = {(addon, kind) for addon, kind, _ in core_api.addon_hooks(hass)}
-    assert registered == {("pitterpatter_radar", kind) for kind in ("adjust_fix", "forget", "floor_moved", "payload")}
+    assert registered == {("pitterpatter_radar", kind) for kind in ("adjust_fix", "forget", "floor_moved", "floor_renamed", "payload")}
     for remove in removers:
         remove()
     assert core_api.addon_hooks(hass) == []

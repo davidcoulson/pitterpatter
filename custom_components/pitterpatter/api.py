@@ -187,7 +187,7 @@ class PitterPatterApi:
         adjust_fix(entity, floor, layout) -> {"cords": (x, y), "conf": 0 to 1, "by": who says so} or None;
         floor_factors(entity, layout, floors) -> {floor: what its score there is multiplied by, from 0 up}, 1 if absent;
         floor_cells(floor) -> how many squares of a signal map a move of its frame drops;
-        forget(entity); floor_moved(floor); payload(what) -> {field: value} of what the pages get, ``what`` and the
+        forget(entity); floor_moved(floor); floor_renamed(old, new); payload(what) -> {field: value} of what the pages get, ``what`` and the
         fields as in const.ADDON_PAYLOAD, of the type there and plain JSON, and to every user. Plain functions and quick ones. ``layout`` has the sections() an add-on may
         see, not copied: read it, never change or keep it.
         "presence" is instead an object with PRESENCE_CALLS, as PresenceSource of PitterPatter: Wi-Fi: it keeps its own signal map, is
@@ -218,7 +218,8 @@ class PitterPatterApi:
         if lacks := [n for n in OBJECTS.get(kind, ()) if not callable(getattr(function, n, None))]:
             raise ValueError(f"{'an' if kind == 'adverts' else 'a'} {kind} source also has {lacks}")
         kinds = [known for known in _core().hooks.KINDS if known in LAYOUT_ARGUMENT]
-        key = (kind, _handed_over(addon))
+        # Any add-on may keep something under a floor's name; the other hooks are rules the core hands over.
+        key = (kind, (_addon if kind == "floor_renamed" else _handed_over)(addon))
         forget = self._register("hooks", {(known, addon) for known in kinds}, key, function)
         return self._synced(forget, key)
 
@@ -685,7 +686,7 @@ _TAPS = {"reads": "READERS", "tick": "TICKS", "pushes": "PUSHES"}
 
 
 # Which argument of a kind of hook (hooks.KINDS) is the layout, None for no argument. A kind not in here is refused.
-LAYOUT_ARGUMENT = {"things": 0, "adjust_fix": 2, "forget": None, "floor_moved": None, "floor_factors": 1, "floor_cells": None,
+LAYOUT_ARGUMENT = {"things": 0, "adjust_fix": 2, "forget": None, "floor_moved": None, "floor_renamed": None, "floor_factors": 1, "floor_cells": None,
                    "presence": None,   # an object: _shown_presence shows it the layout
                    "payload": None, "people": None, "adverts": None, "pets": None}   # objects: _shown_people, _shown_adverts, _shown_pets
 

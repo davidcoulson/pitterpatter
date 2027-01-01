@@ -166,6 +166,7 @@ class PitterPatterEdit extends LitElement {
 
   _undoLast() {
     if (!this._undo.length) return;
+    if (this._undo.at(-1).rename) return this._stepRename("_undo", "_redo");
     const prev = this._undo[this._undo.length - 1];
     this._undo = this._undo.slice(0, -1);
     this._redo = [...this._redo.slice(-(UNDO_DEPTH - 1)), this._serial()];
@@ -174,6 +175,7 @@ class PitterPatterEdit extends LitElement {
 
   _redoLast() {
     if (!this._redo.length) return;
+    if (this._redo.at(-1).rename) return this._stepRename("_redo", "_undo");
     const next = this._redo[this._redo.length - 1];
     this._redo = this._redo.slice(0, -1);
     this._undo = [...this._undo.slice(-(UNDO_DEPTH - 1)), this._serial()];
@@ -1136,6 +1138,60 @@ class PitterPatterEdit extends LitElement {
     }
   }
 
+  /** A new name for the floor on screen. The server renames it at once, with everything kept under the
+   * name, so what is unsaved is saved first; the step that takes it back is renaming it again. */
+  async _renameFloor() {
+    const f = this._floorObj();
+    if (!f) return;
+    const name = await confirmAsync(`New name for floor "${f.name}"`, { ok: "Rename", input: f.name });
+    if (name === false || name.trim() === f.name) return;
+    const step = { rename: [f.name, name.trim()] };
+    if (await this._rename(...step.rename)) {
+      this._undo = [...this._undo.slice(-(UNDO_DEPTH - 1)), step];
+      this._redo = [];
+    }
+  }
+
+  /** Undo or Redo of a rename: ``from`` and ``to`` name the two stacks. */
+  async _stepRename(from, to) {
+    if (this._busy) return;
+    const step = this[from].at(-1), [old, name] = step.rename;
+    if (!(await this._rename(...(from === "_undo" ? [name, old] : [old, name])))) return;
+    this[from] = this[from].filter((x) => x !== step);   // an edit made meanwhile may be on top
+    this[to] = [...this[to].slice(-(UNDO_DEPTH - 1)), step];
+  }
+
+  async _rename(floor, name) {
+    if (this._dirty && !(await this._save())) return false;
+    this._busy = true;
+    const sent = this._serial();
+    try {
+      if (!(await callWS(this, this.hass, { type: "pitterpatter/floor/rename", floor, name }))) return false;
+      const now = await this.hass.callWS({ type: "pitterpatter/layout/get" }).catch(() => null);
+      // The draft and the steps kept say the new name too, so that none of them brings the old one back.
+      const renamed = (serial) => {
+        const layout = JSON.parse(serial, (k, v) => (k === "floor" && v === floor ? name : v));
+        for (const x of layout.floor) if (x.name === floor) x.name = name;
+        return layoutKey(layout);
+      };
+      // What was edited while the rename was on its way stays, unsaved.
+      const edited = this._serial() !== sent, before = renamed(sent);
+      this._draft = JSON.parse(renamed(this._serial()));
+      for (const stack of ["_undo", "_redo"]) this[stack] = this[stack].map((x) => (x.rename ? x : renamed(x)));
+      // Changed elsewhere meanwhile: theirs is the plan now, and the steps from before would undo it. With edits of
+      // one's own on the way, the base stays, so that the save asks.
+      if (now && samePlan(now.layout, JSON.parse(before))) this._base = planKey(now.layout);
+      else if (now && !edited) { this._draft = JSON.parse(JSON.stringify(now.layout)); this._undo = []; this._redo = []; this._base = planKey(now.layout); }
+      this._dirty = edited;
+      this._proposal = null;
+      this.dispatchEvent(new CustomEvent("layout-changed"));
+      this.dispatchEvent(new CustomEvent("floor-changed", { detail: name }));
+      return true;
+    } finally {
+      this._busy = false;
+    }
+  }
+
   async _removeFloor() {
     const f = this._floorObj();
     if (!f || !(await confirmAsync(`Delete floor "${f.name}" with its ${(f.receivers || []).length} proxies and ${(f.zones || []).length} rooms?`, { ok: "Delete", danger: true }))) return;
@@ -1379,6 +1435,7 @@ class PitterPatterEdit extends LitElement {
                 { label: "Adjust rooms", icon: "mdi:vector-square", disabled: this._busy, onClick: () => this._adjust("zones"), title: "Square up rooms and snap shared walls" },
                 { label: "Adjust spots", icon: "mdi:vector-rectangle", disabled: this._busy, onClick: () => this._adjust("subzones") },
                 { divider: true },
+                { label: "Rename floor", icon: "mdi:rename-outline", disabled: this._busy, onClick: () => this._renameFloor() },
                 { label: "Delete floor", icon: "mdi:delete-outline", danger: true, disabled: this._busy, onClick: () => this._removeFloor() },
               ] })}</h4>
             <div class="row small muted">${(f.receivers || []).length} proxies · ${(f.zones || []).filter((z) => !z.no_go).length} rooms · ${(f.zones || []).filter((z) => z.no_go).length} no-go · ${(f.subzones || []).length} spots${(f.access_points || []).length ? ` · ${f.access_points.length} access point${f.access_points.length === 1 ? "" : "s"}` : ""}</div>

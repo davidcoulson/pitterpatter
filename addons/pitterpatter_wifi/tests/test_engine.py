@@ -68,6 +68,14 @@ def test_a_moved_floor_drops_its_cells_only(house):
     engine._wifi_heat["cells"] = {}
 
 
+def test_a_renamed_floor_keeps_its_cells_and_what_the_access_points_mean(house, monkeypatch):
+    monkeypatch.setattr(engine, "_wifi_heat", {"cells": {"Ground|1|2": {"n": 1}, "Ground|Annex|1|2": {}}})
+    monkeypatch.setattr(engine, "_wifi_store", {"aps": {"ap": {"floors": {"Ground": 3, "Upstairs": 1}}}})
+    engine._wifi_floor_renamed("Ground", "Main")
+    assert engine._wifi_heat["cells"] == {"Main|1|2": {"n": 1}, "Ground|Annex|1|2": {}}
+    assert engine._wifi_store["aps"]["ap"]["floors"] == {"Main": 3, "Upstairs": 1}
+
+
 def test_a_floor_moved_before_there_is_a_map_is_nothing_to_do(house, monkeypatch):
     monkeypatch.setattr(engine, "_wifi_heat", {})
     engine._wifi_floor_moved("Ground")

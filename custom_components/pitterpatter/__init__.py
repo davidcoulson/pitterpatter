@@ -82,6 +82,7 @@ from .storage import (
     save_fp_gains,
     save_fp_refs,
     save_habits,
+    save_ids,
     save_runtime,
     migrate_from_bps,
     migrate_legacy,
@@ -90,6 +91,7 @@ from .storage import (
 from .const import BERMUDA_FEATURES, BERMUDA_URL, MIN_BERMUDA_FORK, NEIGHBOUR_REACH_M
 from .const import ACCURACY_ENTITY_ID, ADDON_CALIBRATION, ADDON_LAB, ADDON_PEOPLE, ADDON_PEOPLE_APPLE, ADDON_PETS, ADDON_RADAR, ADDON_TOYBOX, ADDON_VACUUMS, ADDON_WIFI, CAT_ACTIVITY_ENTITY_ID, HABIT_PAUSES_ENTITY_ID, HANDED_OVER, HOLIDAY_ENTITY_ID, HOUSEHOLD_FLOOR_ENTITY_ID, PEOPLE_HOME_ENTITY_ID
 from . import from_sextant
+from . import floor_rename
 from . import history as history_mod
 from . import habits as habits_mod
 from . import shadow as shadow_mod
@@ -1470,6 +1472,112 @@ def _frame_moved(hass, engine, floor) -> None:
     if _presence(engine) is _NO_WIFI:   # its signal map is stored: remembered until somebody is there to drop the cells
         carried = hass.data.setdefault(_WIFI_SECTION, {"aps": {}, "matches": {}})
         carried["moved"] = sorted({*carried.get("moved", ()), floor})
+
+
+async def async_rename_floor(hass, old: str, new: str) -> None:
+    """Call floor ``old`` ``new``: its plan, and all that is kept under its name. Nothing is changed when this raises
+    ValueError. Rooms, spots and the floor keep their unique ids, and so their entity ids, history and settings."""
+    new = new.strip()
+    if (problem := floor_rename.name_problem(new)) is not None:
+        raise ValueError(problem)
+    async with FRAME_LOCK, LAYOUT_LOCK, TRUTH_LOCK:   # frame, layout, truth: the order every holder takes them in
+        data = get_layout_for_edit(hass)
+        floors = [f.get("name") for f in (data or {}).get("floor") or []]
+        if old not in floors:
+            raise ValueError(f"there is no floor named {old}")
+        if new == old:
+            return
+        data = floor_rename.layout(data, old, new)
+        if (problem := await hass.async_add_executor_job(layout_check.layout_problem, data)) is not None:
+            raise ValueError(problem)
+        marks = await load_truth(hass, strict=True)   # a store that cannot be read is not an empty one
+        staged = await hass.async_add_executor_job(floor_rename.renamed, marks, old, new)
+
+        # The plan goes by the floor's name. A change of case or spacing alone names the same file.
+        maps_path, plan = Path(maps_dir(hass)), None
+        if _map_key(new) != _map_key(old):
+            plan = await hass.async_add_executor_job(_floor_plan, maps_path, old)
+            if plan is not None and _map_key(f"{new}{plan[0].suffix}") != _map_key(new):
+                raise ValueError("the pages could not find a plan under that name; drop the dot from it")
+        undo = await hass.async_add_executor_job(_install_floor_images, maps_path, [(new, *plan)]) if plan else []
+        rooms_platform = importlib.import_module(f"{__package__}.binary_sensor")   # the platform imports this module
+        _restore_fp_refs(get_layout(hass))   # any not merged since a restart say the old name
+        try:
+            await rooms_platform.keep_both_names(hass, old, new)
+            try:
+                await save_truth(hass, staged)
+                rooms_platform.rename_floor(hass, old, new, data)
+                await save_layout(hass, data, also=[new])
+            except BaseException:
+                with contextlib.suppress(Exception):   # the first fault is the one to report
+                    rooms_platform.rename_floor(hass, new, old, get_layout(hass))
+                await save_truth(hass, marks)
+                raise
+        except BaseException:
+            await hass.async_add_executor_job(_undo_floor_images, undo)
+            raise
+        # No await since the layout was published: no loop sees it beside the old names.
+        _rename_held_floor(hass, old, new, floors, staged)
+        get_position_history(hass).rename_floor(old, new)
+        await hass.async_add_executor_job(_drop_backups, undo)
+        try:
+            rooms_platform.publish_floor(hass, new)
+            if plan:
+                await hass.async_add_executor_job(_keep_removed_plan, plan[0])
+            try:
+                await save_ids(hass, rooms_mod.stored_tails(hass.data.get("pitterpatter_id_tails") or {}))
+            except Exception:  # noqa: BLE001 - the file has both names already: the saves after it still run
+                _LOGGER.exception("The unique ids of floor %s could not be saved", new)
+            _persist_fp_refs(hass, time.time(), force=True)
+            await _shadow_floor.save(hass)
+            await _save_runtime(hass)
+            async with _history_lock(hass):
+                await hass.async_add_executor_job(history_mod.rename_floor, history_dir(hass), old, new)
+        except Exception:  # noqa: BLE001 - the floor is renamed: the rest is logged, not undone
+            _LOGGER.exception("Floor %s is now %s, but not everything kept under the old name could be rewritten", old, new)
+
+
+def _floor_plan(maps_path, floor_name):
+    """(the plan file the pages show for a floor, its digest), or None."""
+    key = _map_key(floor_name)
+    found = sorted(p for p in maps_path.iterdir()
+                   if p.is_file() and p.suffix.lower() in _ALLOWED_MAP_EXTS and _map_key(p.name) == key) if maps_path.is_dir() else []
+    return (found[0], hashlib.sha256(found[0].read_bytes()).hexdigest()[:16]) if found else None
+
+
+def _rename_held_floor(hass, old, new, floors, marks) -> None:
+    """What is in memory under the floor's old name."""
+    swap = functools.partial(floor_rename.renamed, old=old, new=new)
+    _set_truth_marks(swap(marks["marks"]))
+    _frame_epoch[old] = _frame_epoch.get(old, 0) + 1   # a solve or a mark begun under the old name is refused
+    _truth_buffer.forget_floor(old)
+    _fingerprint_db.rename_floor(old, new)   # or its proxies read as moved, and what was learned of them is dropped
+    for state in (_engine, _shadow_floor.beside):
+        floor_rename.engine(state, old, new, floors)
+    _shadow_floor.rename_floor(old, new)
+    for person, (room, floor) in list((p, v) for p, v in _person_places.items() if v):
+        _person_places[person] = (room, new if floor == old else floor)
+    for person, held in list((p, v) for p, v in _pair_room.items() if v):
+        _pair_room[person] = (new if held[0] == old else held[0], *held[1:])
+    for person, (best, why) in list(_person_last.items()):
+        _person_last[person] = (swap(best), why)
+    for table in (_last_seen, _auto_pin_declined):
+        for key, value in list(table.items()):
+            table[key] = swap(value)
+    for row in apitricords:
+        if isinstance(row, dict) and row.get("floor") == old:
+            row["floor"] = new
+    # What is carried for an add-on that is not serving, and what one serving holds of the nights.
+    if carried := hass.data.get(_WIFI_SECTION):
+        hass.data[_WIFI_SECTION] = swap(carried)
+    if carried := hass.data.get(_PEOPLE_SECTION):
+        carried["sleep"] = {p: floor_rename.night(t, old, new) for p, t in (carried.get("sleep") or {}).items()}
+    if nights := hass.data.get(_PET_NIGHTS):
+        hass.data[_PET_NIGHTS] = {p: floor_rename.night(t, old, new) for p, t in nights.items()}
+    for source in _engine.hooks["people"].values():
+        if (state := source.state()) and state.get("sleep"):
+            source.restore({**state, "sleep": {p: floor_rename.night(t, old, new) for p, t in state["sleep"].items()}})
+    hooks.floor_renamed(_engine.hooks, old, new)
 
 
 def _hooks_with(registered, late=()) -> dict:

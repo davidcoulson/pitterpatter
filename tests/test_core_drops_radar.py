@@ -124,7 +124,7 @@ def test_the_published_add_on_is_served_all_it_uses(house):  # noqa: F811
         await house.add_on_up()
         assert house.running() == ["add-on"]
         assert {kind for addon, kind, _ in api.addon_hooks(house.hass) if addon == ADDON_RADAR} == {
-            "adjust_fix", "forget", "floor_moved", "payload"}
+            "adjust_fix", "forget", "floor_moved", "floor_renamed", "payload"}
         assert all(ADDON_RADAR in pitterpatter._engine.hooks[kind] for kind in ("adjust_fix", "forget", "floor_moved", "payload"))
         for conn in await _commands(house.hass):
             assert conn.errors == [] and len(conn.results) == 1

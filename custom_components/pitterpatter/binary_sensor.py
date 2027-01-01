@@ -70,6 +70,60 @@ def _rekey(hass, scope, old, new):
         unlinked.add(new)
 
 
+async def keep_both_names(hass, old, new):
+    """Before a floor's rename is saved: the file has the unique ids under both names, so that a restart in between
+    finds them whichever layout it loads (settle_tails drops the other)."""
+    tails = hass.data.get("pitterpatter_id_tails") or {}
+    both = {scope: {**given, **{(new, *key[1:]): tail for key, tail in given.items() if key[0] == old}}
+            for scope, given in tails.items()}
+    if both:
+        await save_ids(hass, stored_tails(both))
+
+
+_CACHES = ("room_sensors", "room_people", "room_switches", "class_sensors", "spot_sensors", "aggregate_sensors")
+
+
+@callback
+def publish_floor(hass, floor):
+    """After a rename is saved: the states that name the floor say so now, not at their room's next change."""
+    for name in _CACHES:
+        for sensor in (hass.data.get(f"pitterpatter_{name}") or {}).values():
+            if getattr(sensor, "hass", None) is not None and (getattr(sensor, "_attr_extra_state_attributes", None) or {}).get("floor") == floor:
+                try:
+                    sensor.async_write_ha_state()
+                except Exception:  # noqa: BLE001 - one sensor must not stop the rest, or the saves after
+                    _LOGGER.exception("Could not write the state of %s", sensor.entity_id)
+
+
+@callback
+def rename_floor(hass, old, new, layout):
+    """The floor's sensors go on under its new name: the same unique ids, and so the same entity ids, history and
+    settings. Called before the renamed ``layout`` is saved, so that its listeners find the sensors there."""
+    tails = hass.data.get("pitterpatter_id_tails") or {}
+    for scope, given in tails.items():
+        for key in [key for key in given if key[0] == old]:
+            moved = (new, *key[1:])
+            given[moved] = given.pop(key)
+            _rekey(hass, scope, key, moved)
+    for name in _CACHES:
+        at = 1 if name == "aggregate_sensors" else 0   # theirs are (kind, floor), every other's start with it
+        for sensor in (hass.data.get(f"pitterpatter_{name}") or {}).values():
+            if at and sensor.key[1] == old:
+                sensor.key = (sensor.key[0], new)
+            elif not at and sensor.key[0] == old:
+                sensor.key = (new, *sensor.key[1:])
+            else:
+                continue
+            sensor.keep_id = True   # _follow_ids: a rename of the floor renames no entity id
+            if "floor" in (getattr(sensor, "_attr_extra_state_attributes", None) or {}):
+                sensor._attr_extra_state_attributes = {**sensor._attr_extra_state_attributes, "floor": new}
+    devices = dr.async_get(hass)
+    for ids in _floor_ids(hass, layout).values():
+        if device := _device(hass, devices, ("pitterpatter", ids.get("device_id", ids["unique_id"]))):
+            if device.name == old:
+                devices.async_update_device(device.id, name=new)
+
+
 def placed_ids(hass, layout):
     keys = room_keys(layout)
     return ids_for(keys, _tails(hass, "rooms", room_forms(keys)))
@@ -314,6 +368,9 @@ def _follow_ids(ent_reg, sensor, ids):
     An entity id that is not the one we asked for stays: the user renamed it, or it
     is from before other alphabets were spelled out ("k_che")."""
     sensor._attr_name = ids["name"]
+    if getattr(sensor, "keep_id", False):   # its floor was renamed: the id it has stays
+        sensor.keep_id = False
+        sensor.wanted_id = ids["entity_id"]
     if sensor.wanted_id == ids["entity_id"]:
         return
     # By unique id: a disabled sensor never hears that its entity id changed.

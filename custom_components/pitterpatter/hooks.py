@@ -13,7 +13,7 @@ from . import api
 from .const import ADDON_PAYLOAD
 
 # Say of a new kind which of its arguments is the layout: api.LAYOUT_ARGUMENT.
-KINDS = ("things", "adjust_fix", "forget", "floor_moved", "floor_factors", "floor_cells", "presence", "payload", "people", "adverts", "pets")
+KINDS = ("things", "adjust_fix", "forget", "floor_moved", "floor_renamed", "floor_factors", "floor_cells", "presence", "payload", "people", "adverts", "pets")
 
 
 def new() -> dict[str, dict[str, Callable]]:
@@ -132,12 +132,12 @@ def floor_factors(hooks: dict, entity: str, layout, floors: list[str]) -> dict[s
     return factors
 
 
-def _tell(hooks: dict, kind: str, what: str) -> None:
+def _tell(hooks: dict, kind: str, *args: str) -> None:
     """Call every function of a kind, also after one that fails."""
     for owner, function in hooks[kind].items():
         key = (kind, owner)
         try:
-            function(what)
+            function(*args)
             api._failing.discard(key)
         except (Exception, asyncio.CancelledError):  # noqa: BLE001 - as in api.run_after_cycle
             api._say_failed(key, function, f"{kind} hook")
@@ -151,3 +151,8 @@ def forget(hooks: dict, entity: str) -> None:
 def floor_moved(hooks: dict, floor: str) -> None:
     """A floor has a new plan frame: what was held in the old one is no use. Called under the frame lock."""
     _tell(hooks, "floor_moved", floor)
+
+
+def floor_renamed(hooks: dict, old: str, new: str) -> None:
+    """A floor goes by a new name: what is kept under the old one goes on under it. Called under the frame lock."""
+    _tell(hooks, "floor_renamed", old, new)

@@ -13,7 +13,7 @@ from pitterpatter_wifi import engine
 from pitterpatter_wifi.config_flow import WifiConfigFlow
 from pitterpatter_wifi.const import DOMAIN
 
-REGISTERED = {"tuning", "floor_factors", "floor_moved", "floor_cells", "presence", "payload",
+REGISTERED = {"tuning", "floor_factors", "floor_moved", "floor_renamed", "floor_cells", "presence", "payload",
               "pitterpatter/person/wifi/set", "pitterpatter/wifi/heat", "pitterpatter/wifi/heat/clear"}
 
 

@@ -67,6 +67,16 @@ couple of seconds later. With changes still unsaved, switching floor, leaving th
 page, or reloading asks first, so a draft is not lost by accident;
 **Discard** throws it away on purpose.
 
+**Renaming a floor:** open the floor's menu, press **Rename floor** and type
+the new name. It takes effect at once (changes not yet saved are saved
+first), and **Undo** renames it back. An empty name, a name another floor
+has, and one with a slash are refused. The floor keeps its plan, rooms,
+spots, proxies and settings, and so do its marks, signal map, learned habits
+and position history. Entity ids and their history stay as they are, so an
+id made from the old name keeps it. Your own automations and dashboards that
+name the floor, and what Home Assistant's history recorded before, still say
+the old name.
+
 The same map as an editor. Place proxies from a searchable list of the
 scanners Bermuda knows (a proxy belongs to one floor), drag them, give them
 a mount height. A dragged proxy snaps onto a wall within about 25 cm, a few
