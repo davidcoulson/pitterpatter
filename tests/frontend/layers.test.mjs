@@ -16,7 +16,7 @@ let log = [];
 globalThis.Path2D = class {
   constructor() { this.ops = []; for (const n of ["moveTo", "lineTo", "arc", "closePath", "rect"]) this[n] = (...a) => this.ops.push([n, ...a.map(round)]); }
 };
-const { pointInPolygon, PitterPatterMap, placeLabels } = await import("../../custom_components/pitterpatter/frontend/pitterpatter-map.js");
+const { pointInPolygon, roomBox, PitterPatterMap, placeLabels } = await import("../../custom_components/pitterpatter/frontend/pitterpatter-map.js");
 globalThis.window.dispatchEvent ||= () => {};
 await import("../../addons/pitterpatter_wifi/custom_components/pitterpatter_wifi/frontend/pitterpatter-layer-wifi.js");   // PitterPatter: Wi-Fi's, in the places it has among the core's
 const { slot } = await import("../../custom_components/pitterpatter/frontend/pitterpatter-addons.js");
@@ -602,4 +602,43 @@ test("zooming out stops at the fitted floor, centred; the editor can go further"
   map.setMode("edit");
   map.zoomBy(0.5);
   assert.ok(map.view.k < fit.k);
+});
+
+test("a calm map zoomed in sets overlapping faces side by side instead of counting them", () => {
+  const map = mapOf("live", rooms()), icon = { complete: true, naturalWidth: 10 };
+  map.setThings(["a", "b"].map((ent, i) => ({ ent, label: ent, cords: [200 + i, 100], zone: "Great Room", icon })));
+  map.view = { k: 2, tx: 0, ty: 0 };   // 40 px a metre: exact places
+  assert.ok(written(map).includes("2"), "the full map counts them");
+  map.setOptions({ calm: true });
+  assert.ok(!written(map).includes("2"));
+  const at = ["a", "b"].map((ent) => map._fan.get(ent));
+  assert.ok((at[1][0] - at[0][0]) * map.view.k >= 30, "a face's width apart");
+  at.forEach(([x, y], i) => assert.equal(map.hitTest(map.toScreen({ x, y }))?.ent, ["a", "b"][i], "picked where it is drawn"));
+});
+
+test("one thing picked out: only its room is named, unless the host uses the names", () => {
+  let one = true;
+  const map = mapOf("live", rooms(), undefined, { nameOneRoom: () => one });
+  map.setThings([{ ent: "a", label: "Sam", cords: [250, 100], zone: "Great Room", initial: "S" }]);
+  const names = () => written(map).filter((t) => ["Dining", "Great Room"].includes(t));
+  assert.deepEqual(names(), ["Dining", "Great Room"], "nobody picked");
+  map.setOptions({ focus: "a" });
+  assert.deepEqual(names(), ["Great Room"]);
+  one = false;
+  assert.deepEqual(names(), ["Dining", "Great Room"]);
+});
+
+test("the seating rectangle stays inside a slanted room and runs the length of a tall one", () => {
+  const shape = (p) => p.map(([x, y]) => ({ x, y }));
+  const slant = shape([[0, 0], [160, 0], [15, 160], [0, 160]]), b = roomBox(slant);
+  for (const x of [b.x0 + 0.5, b.x0 + b.wide - 0.5]) for (const y of [b.y0 + 0.5, b.y0 + b.tall - 0.5]) assert.ok(pointInPolygon({ x, y }, slant), JSON.stringify(b));
+  assert.deepEqual(roomBox(box(0, 0, 32, 320)), { x0: 0, y0: 0, wide: 32, tall: 320 });
+});
+
+test("zooming out from past the fitted floor neither shrinks it nor zooms in", () => {
+  const map = mapOf("live", rooms());
+  map.fit();
+  map.view = { k: map.view.k / 2, tx: 3, ty: 4 };
+  map.zoomBy(0.8);
+  assert.deepEqual([map.view.tx, map.view.ty], [3, 4]);
 });

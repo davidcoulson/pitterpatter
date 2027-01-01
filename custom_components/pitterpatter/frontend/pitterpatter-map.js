@@ -336,10 +336,10 @@ export function roomBox(pts) {
     const v = pts.map((p) => p[key]), lo = Math.min(...v), hi = Math.max(...v);
     return [...new Set([...v, ...Array.from({ length: 15 }, (_, i) => lo + ((hi - lo) * (i + 1)) / 16)])].sort((a, b) => a - b);
   };
-  const xs = lines("x"), ys = lines("y"), probe = [0.05, 0.5, 0.95];
+  const xs = lines("x"), ys = lines("y"), probe = [0.001, 0.5, 0.999];   // its corners too: a slanted wall can clip just one
   const inside = (i, j) => probe.every((fx) => probe.every((fy) => pointInPolygon({ x: xs[i] + (xs[i + 1] - xs[i]) * fx, y: ys[j] + (ys[j + 1] - ys[j]) * fy }, pts)));
   const cells = ys.slice(1).map((_, j) => xs.slice(1).map((__, i) => inside(i, j)));
-  let best = null, score = 0;
+  let best = null, score = 0, area = 0;
   for (let top = 0; top < cells.length; top++) {
     const open = [...cells[top]];   // the columns that are inside all the way from `top` down to `low`
     for (let low = top; low < cells.length; low++) {
@@ -348,7 +348,8 @@ export function roomBox(pts) {
       for (let i = 0, from = 0; i <= open.length; i++) {
         if (open[i]) continue;
         const wide = xs[i] - xs[from], s = Math.min(wide, 1.5 * tall) * Math.min(tall, 1.5 * wide);
-        if (i > from && s > score) { score = s; best = { x0: xs[from], y0: ys[top], wide, tall }; }
+        // Past half as long again as it is wide the score stops growing: the bigger one then wins.
+        if (i > from && (s > score || (s === score && wide * tall > area))) { score = s; area = wide * tall; best = { x0: xs[from], y0: ys[top], wide, tall }; }
         from = i + 1;
       }
     }
@@ -1302,7 +1303,8 @@ export class PitterPatterMap {
    *  smaller than when it is fitted, and at that size it sits centred. */
   _zoomed(k, p, m) {
     const fit = this.mode === "edit" ? null : this._fitView();
-    if (fit && k <= fit.k && k < this.view.k) return fit;   // only on the way out: a view zoomed past this on purpose still zooms in
+    // Only on the way out: a view already past this on purpose stays where it is, and still zooms in.
+    if (fit && k <= fit.k && k < this.view.k) return this.view.k < fit.k ? this.view : fit;
     const to = Math.max(0.05, Math.min(MAX_ZOOM, k));
     return { k: to, tx: p.x - m.x * to, ty: p.y - m.y * to };
   }
@@ -1349,7 +1351,7 @@ export class PitterPatterMap {
       for (const i of order) {
         const t = this.things[i], seat = this._seats?.get(t?.ent);
         if (!t?.cords || seat === null) continue;   // null: only counted in its room
-        const [x, y] = seat || t.cords, d = Math.hypot(x - m.x, y - m.y);
+        const [x, y] = seat || this._fan?.get(t.ent) || t.cords, d = Math.hypot(x - m.x, y - m.y);
         if (d <= (this._thingRadius() + 4) / this.view.k) near.push({ d, drawn: (t.small && dots ? SMALL_RADIUS : this._thingRadius()) / this.view.k, hit: { kind: "thing", index: i, ent: t.ent } });
       }
       const found = near.find((c) => c.d <= c.drawn) || near.sort((a, b) => a.d - b.d)[0];
@@ -1805,8 +1807,16 @@ export class PitterPatterMap {
     }
   }
 
+  /** The one room to name: the picked thing's, unless the host says every name is in use. null names them all. */
+  _onlyRoom() {
+    const focus = this.options.focus;
+    if (!focus || this.mode === "edit" || !this.host.nameOneRoom?.()) return null;
+    const room = this.things.find((t) => t.ent === focus)?.zone;
+    return (this.floor.zones || []).some((z) => z.entity_id === room) ? room : null;
+  }
+
   _drawPolygons(ctx, list, kind) {
-    const k = this.view.k;
+    const k = this.view.k, only = kind === "zone" ? this._onlyRoom() : null;
     list.forEach((item, index) => {
       const pts = item.cords || [];
       if (pts.length < 2 || (item.off && this.mode !== "edit")) return;   // a spot switched off is not on the plan, except to switch it back on
@@ -1845,7 +1855,7 @@ export class PitterPatterMap {
       ctx.setLineDash([]);
       if (noGo) this._hatch(ctx, pts);
       const farOff = this.options.calm && kind === "subzone" && this.mode !== "edit" && this.floor?.scale > 0 && this._pxPerM() < DETAIL_PX_PER_M;
-      if (this.options.labels && item.entity_id && !farOff) {
+      if (this.options.labels && item.entity_id && !farOff && !(only && item.entity_id !== only)) {
         // Read only: a room's name sits in its top-left corner, clear of who is in it.
         const corner = this.mode !== "edit" && kind === "zone";
         const c = corner ? pts.reduce((a, b) => (b.x + b.y < a.x + a.y ? b : a)) : this._labelPoint(pts);
@@ -2431,11 +2441,20 @@ export class PitterPatterMap {
     // In the rooms view each sits in its room, and what is only counted there is not drawn.
     const things = seats ? this.things.flatMap((t) => (seats.get(t.ent) === null ? [] : [seats.has(t.ent) ? { ...t, cords: seats.get(t.ent) } : t])) : this.things;
     const picked = new Set([focus, this.selection?.kind === "thing" ? this.selection.ent : null, ...things.filter((t) => t.faint || t.small || seats?.has(t.ent)).map((t) => t.ent)].filter(Boolean));
-    const clusters = this.options.cluster === false ? [] : clusterThings(things, (radius * 1.8) / k, picked);
+    // A calm map keeps faces as faces: ones that would overlap sit side by side rather than turn into a count,
+    // which would swap two faces for a number and back again on the way in.
+    // shortcut: one pass, so the end of a row can touch a face just outside its group.
+    const calm = this._styled(), step = 2 * radius + 3;
+    const clusters = this.options.cluster === false ? [] : clusterThings(things, (calm ? step : radius * 1.8) / k, picked);
     const clustered = new Map();
-    for (const c of clusters) for (const m of c.members) clustered.set(m.ent, c);
+    this._fan = new Map();   // where a face sits when it has moved over for another; hit testing reads it
+    for (const c of clusters) {
+      const n = c.members.length, gap = Math.min(step, (4 * step) / (n - 1)) / k;   // more than five overlap
+      c.members.forEach((m, i) => (calm ? this._fan.set(m.ent, [c.x + (i - (n - 1) / 2) * gap, c.y]) : clustered.set(m.ent, c)));
+    }
     // The focused thing is drawn last, on top of whatever shares its spot.
-    for (const t of focus ? [...things].sort((a, b) => (a.ent === focus) - (b.ent === focus)) : things) {
+    for (const thing of focus ? [...things].sort((a, b) => (a.ent === focus) - (b.ent === focus)) : things) {
+      const moved = this._fan.get(thing.ent), t = moved ? { ...thing, cords: moved } : thing;
       if (!t.cords) continue;
       const custom = t.color || null, hue = t.key || t.ent;   // a person keeps one colour whichever thing speaks
       const color = thingColor(hue, custom);
@@ -2541,7 +2560,7 @@ export class PitterPatterMap {
       this._thingMarks.push({ x: t.cords[0], y: t.cords[1], r });
       ctx.restore();
     }
-    for (const c of clusters) this._drawCluster(ctx, c, focus);
+    if (!calm) for (const c of clusters) this._drawCluster(ctx, c, focus);
   }
 
   /** One marker for several things in one place: a dot in the first member's
