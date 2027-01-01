@@ -620,9 +620,10 @@ class PitterPatterPanel extends LitElement {
           ${sortFloors(floors, true).map((f) => {
             const on = f.name === this._floor && !(this._mode === "live" && this._rooms);
             const n = this._mode === "live" ? this._thingsOn(f.name) : null;
+            const short = f.name.replace(/\s+floor$/i, ""), label = floors.some((o) => o.name === short) ? f.name : short;
             return html`<button role="tab" class=${on ? "active" : ""} aria-selected=${on}
               title=${n === null ? f.name : `${f.name}: ${n} here now`}
-              @click=${() => this._pickFloor(f.name)}>${f.name}${n ? html`<span class="n">${n}</span>` : nothing}</button>`;
+              @click=${() => this._pickFloor(f.name)}>${label}${n ? html`<span class="n">${n}</span>` : nothing}</button>`;
           })}
           ${this._liveMap() ? html`<button role="tab" class=${this._rooms ? "active" : ""} aria-selected=${!!this._rooms} title="Rooms: who is where, without the map" @click=${() => this._pickRooms()}>Rooms</button>` : nothing}
         </div>` : nothing}
