@@ -479,7 +479,8 @@ test("deleting a floor ends the undo history, which has the floor and not its pi
   el._save = async () => false;       // a save that failed: nothing is deleted, and nothing forgotten
   await el._removeFloor();
   assert.deepEqual([[...el._draft.floor], [...el._undo], [...el._redo]], [[kept, gone], ["a step with the floor in it"], ["another"]]);
-  el._save = async () => true;
+  let during;
+  el._save = async () => { during = el._undo.length; return true; };       // no Undo while the save is on its way
   await el._removeFloor();
-  assert.deepEqual([[...el._draft.floor], [...el._undo], [...el._redo]], [[kept], [], []]);
+  assert.deepEqual([[...el._draft.floor], [...el._undo], [...el._redo], during], [[kept], [], [], 0]);
 });

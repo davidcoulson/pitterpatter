@@ -1144,11 +1144,13 @@ class PitterPatterEdit extends LitElement {
     const mapFile = url ? decodeURIComponent(url.split("/").pop()) : null;
     const before = this._draft.floor;
     this._draft.floor = before.filter((x) => x !== f);
-    // A failed save leaves the floor where it was, in the draft as in the store.
-    if (!(await this._save(mapFile))) { this._draft.floor = before; this._pushFloor(); this.requestUpdate(); return; }
-    // The steps before this one have the floor in them, and its picture is deleted: undoing would bring it back without one.
+    // The steps before this one have the floor in them, and its picture is deleted: undoing would bring it back without
+    // one. Emptied before the save, so that no Undo lands while it is on its way.
+    const undo = this._undo, redo = this._redo;
     this._undo = [];
     this._redo = [];
+    // A failed save leaves the floor where it was, in the draft as in the store.
+    if (!(await this._save(mapFile))) { Object.assign(this, { _undo: undo, _redo: redo }); this._draft.floor = before; this._pushFloor(); this.requestUpdate(); return; }
     this.dispatchEvent(new CustomEvent("floor-changed", { detail: this._draft.floor[0]?.name || null }));
   }
 
