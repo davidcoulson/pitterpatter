@@ -1378,12 +1378,13 @@ _NO_PEOPLE = types.SimpleNamespace(
 _PEOPLE_ABSENT = types.SimpleNamespace(**{**vars(_NO_PEOPLE), "evidence": lambda *args: None})
 _NO_ADVERTS = types.SimpleNamespace(worn=lambda *args: api_mod.UNREAD, in_use=lambda *args: api_mod.UNREAD, attributes=lambda *args: {})
 _PEOPLE_SECTION = "pitterpatter_runtime_people"
+_PET_NIGHTS = "pitterpatter_runtime_pet_nights"
 
 
 # While nobody serves the pets they are things like any other. An add-on that has their place and does not serve yet will
 # say otherwise in a moment: until then nobody can.
-_NO_PETS = types.SimpleNamespace(outside=lambda *args: None, moved=lambda *args: None)
-_PETS_LATE = types.SimpleNamespace(outside=lambda *args: api_mod.UNREAD, moved=lambda *args: None)
+_NO_PETS = types.SimpleNamespace(outside=lambda *args: None, moved=lambda *args: None, nights=lambda *args: None)
+_PETS_LATE = types.SimpleNamespace(**{**vars(_NO_PETS), "outside": lambda *args: api_mod.UNREAD})
 
 
 def _people(engine):
@@ -1410,12 +1411,21 @@ def _advert(engine, call, hass, thing, max_age, *how):
 def _people_state(hass, engine) -> dict:
     """The nights and who was asked for a location, from whoever keeps them; of each the last known while nobody says."""
     state, kept = _people(engine).state() or {}, hass.data.setdefault(_PEOPLE_SECTION, {})
-    if not any(state.get(part) for part in ("sleep", "asked")):   # an add-on that stopped while PitterPatter was disabled has emptied it
-        return kept
-    for part, clean in (("sleep", runtime_mod.clean_sleep), ("asked", runtime_mod.clean_asked)):
-        if isinstance(state.get(part), dict):
-            kept[part] = clean(state[part])
-    return kept
+    if any(state.get(part) for part in ("sleep", "asked")):   # an add-on that stopped while PitterPatter was disabled has emptied it
+        for part, clean in (("sleep", runtime_mod.clean_sleep), ("asked", runtime_mod.clean_asked)):
+            if isinstance(state.get(part), dict):
+                kept[part] = clean(state[part])
+    return {**kept, "sleep": {**(kept.get("sleep") or {}), **(hass.data.get(_PET_NIGHTS) or {})}}
+
+
+def _count_pet_nights(hass, engine, by_person, pets, now) -> None:
+    """The pets' nights, kept here: an older PitterPatter: People counted them before PitterPatter: Pets did."""
+    had = _people_state(hass, engine)["sleep"] if pets else {}
+    had = {pet: had.get(pet) for pet in pets}
+    # A copy: what a source does to it before it fails must not reach the nights kept.
+    said = _pets(engine).nights(hass, by_person, {pet: _person_places.get(pet) for pet in pets}, copy.deepcopy(had), now)
+    said = runtime_mod.clean_sleep(said)   # first: a malformed night must not stand in for the one kept
+    hass.data[_PET_NIGHTS] = {pet: night for pet in pets if (night := said.get(pet) or had[pet])}
 
 
 def _pets(engine):
@@ -6216,6 +6226,7 @@ def _update_person_sensors(state, hass):
     people = _people(state)
     if not by_person:
         people.begin(hass, layout, by_person, {}, _events_from)   # the nights of those who are gone
+        _count_pet_nights(hass, state, by_person, (), time.time())
         return
     classes = layout.get("thing_classes") or {}
     pets = persons_mod.pet_persons(by_person, classes)
@@ -6494,7 +6505,8 @@ def _update_person_sensors(state, hass):
             _gps_unknown.discard(person)
         if ends or (person not in _gps_unknown and (via or gps_read or prev_visit.get("via") != "gps")):
             _person_visits[person] = persons_mod.visit(_person_visits.get(person), via, last_heard, now)
-        people.rest(hass, layout, person, _person_places.get(person), person in pets, now)
+        if person not in pets:
+            people.rest(hass, layout, person, _person_places.get(person), False, now)
         try:
             if _tuning(layout, "person_log_hours") > 0:
                 cand = {c["ent"]: c for c in candidates}
@@ -6535,6 +6547,7 @@ def _update_person_sensors(state, hass):
     if log_rows:
         hass.async_add_executor_job(person_log_mod.append, hass.config.path(LOG_ROOT, person_log_mod.LOG_DIRNAME), log_rows,
                                     _tuning(layout, "person_log_hours"))
+    _count_pet_nights(hass, state, by_person, pets, now)
     told = _told_visits(people)
     # Not while GPS fails for anybody: the last one home may be the one it cannot read.
     if served:

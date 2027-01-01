@@ -104,15 +104,17 @@ def test_a_house_without_the_add_on_goes_on_and_loses_nothing_stored(home):
         _start(home)
 
 
-def test_the_slept_in_entry_outlives_a_prune_and_no_sensor_is_made_for_it(home, monkeypatch):
+def test_the_slept_in_entry_outlives_a_prune_while_they_own_something_and_no_sensor_is_made_for_it(home, monkeypatch):
     made = []
     home.hass.data.update(pitterpatter_sensors={}, pitterpatter_add_entities=lambda sensors, **_: made.extend(s.entity_id for s in sensors))
     monkeypatch.setattr(sensor, "_remove_pitterpatter_device", lambda *_a: False)
     registry = er.async_get(home.hass)
     registry.add("sensor.robin_pitterpatter_person_room", "pitterpatter", "pitterpatter_person_room_robin", None)
     sensor.ensure_person_sensors(home.hass, ["person.meg"])
+    sensor.prune_person_sensors(home.hass, {PERSON})
+    assert {SLEEP, "sensor.robin_pitterpatter_person_room"} <= set(registry.entities)
     sensor.prune_person_sensors(home.hass, set())
-    assert SLEEP in registry.entities and "sensor.robin_pitterpatter_person_room" not in registry.entities
+    assert not {SLEEP, "sensor.robin_pitterpatter_person_room"} & set(registry.entities), "nobody would take it over"
     assert made == [f"sensor.meg_pitterpatter_person_{kind}" for kind in ("location", "room", "floor")]
 
 

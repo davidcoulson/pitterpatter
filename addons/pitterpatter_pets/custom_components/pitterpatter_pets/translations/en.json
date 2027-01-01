@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "PitterPatter: Pets",
-        "description": "Add PitterPatter: Pets, which has the rules for cats and dogs: when a dog is outside, that a cat never is, and how much each one moves. It needs PitterPatter, and there is nothing to fill in."
+        "description": "Add PitterPatter: Pets, which has the rules for cats and dogs: when a dog is outside, that a cat never is, how much each one moves and where it slept. It needs PitterPatter, and there is nothing to fill in."
       }
     }
   },

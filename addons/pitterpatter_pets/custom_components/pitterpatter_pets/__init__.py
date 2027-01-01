@@ -5,6 +5,7 @@ so a reload of PitterPatter's code never leaves it holding the old one.
 """
 import asyncio
 import json
+import logging
 from pathlib import Path
 
 from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange, ConfigEntryState
@@ -13,12 +14,15 @@ from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
-from . import engine, link, requires
+from . import engine, link, requires, sleep
 from .const import DOMAIN, INTERFACES, MIN_PITTERPATTER, PARENT, PARENT_NAME, PARENT_URL
+
+_LOGGER = logging.getLogger(__name__)
 
 # The version this module's code is, read at import (which runs in the import executor).
 _CODE_VERSION = json.loads((Path(__file__).parent / "manifest.json").read_text())["version"]
 
+_PLATFORMS = ["sensor"]
 _HALFWAY = (ConfigEntryState.SETUP_IN_PROGRESS, ConfigEntryState.UNLOAD_IN_PROGRESS)
 
 
@@ -68,6 +72,7 @@ def _stop(hass) -> None:
     finally:
         for remove in removers:   # one raised: the other still goes
             remove()
+        engine.nights = None
 
 
 async def async_setup_entry(hass, entry) -> bool:
@@ -97,24 +102,46 @@ async def async_setup_entry(hass, entry) -> bool:
 
     entry.async_on_unload(async_dispatcher_connect(hass, SIGNAL_CONFIG_ENTRY_CHANGED, _on_entry_change))
     entry.async_on_unload(hass.bus.async_listen("hot_reload", _on_hot_reload))
-    # No wait between the check and here, so no change is missed.
     removers = hass.data[DOMAIN] = []
     try:
-        removers.append(link.api().register_tuning(DOMAIN, engine.TUNING))
-        removers.append(link.api().register_hook(DOMAIN, "pets", engine.SOURCE))
+        entry.runtime_data = None   # what sensor.py says of its own setup, not what it said the time before
+        await hass.config_entries.async_forward_entry_setups(entry, _PLATFORMS)
+        # Home Assistant only logs what a platform raises. The entry would be loaded, with no sensors.
+        if entry.runtime_data is None:
+            raise ConfigEntryNotReady("Its sensors could not be set up; the log has the cause")
+        api = link.api()
+        if api is None or api.interface not in INTERFACES or not link.ready(api):   # changed while this waited
+            raise ConfigEntryNotReady("Waiting for PitterPatter")
+        removers.append(api.register_tuning(DOMAIN, engine.TUNING))
+        removers.append(api.register_hook(DOMAIN, "pets", engine.SOURCE))
     # A failed setup is never unloaded, so nothing may be left.
     except (Exception, asyncio.CancelledError):
         _stop(hass)
+        try:
+            if await hass.config_entries.async_unload_platforms(entry, _PLATFORMS):   # or the next try finds it set up already
+                hass.data.pop(f"{DOMAIN}_sensors", None)
+        except Exception:  # noqa: BLE001 - it was never set up
+            _LOGGER.debug("The sensor's platform was not unloaded after a failed setup", exc_info=True)
         raise
     return True
 
 
 async def async_unload_entry(hass, entry) -> bool:
     """What it adds to hass.data goes here, as reload_code leaves it to this unload."""
+    # The platform first: when Home Assistant cannot unload it the entry stays loaded, and so the add-on stays at work.
+    if not await hass.config_entries.async_unload_platforms(entry, _PLATFORMS):
+        return False
+    hass.data.pop(f"{DOMAIN}_sensors", None)
     _stop(hass)
     return True
 
 
 async def async_remove_entry(hass, entry) -> None:
-    """Drop its notice, which one removed while it waited would leave until a restart."""
+    """Drop its notice, which one removed while it waited would leave until a restart, and give the sensors back."""
     ir.async_delete_issue(hass, DOMAIN, f"needs_{PARENT}")
+    if DOMAIN in hass.data:   # its unload was refused
+        try:
+            _stop(hass)
+        except Exception:
+            _LOGGER.exception("Could not stop Pets while removing it")
+    await sleep.give_back(hass)

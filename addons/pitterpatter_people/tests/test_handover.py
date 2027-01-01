@@ -14,7 +14,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from house import APP, PERSON, PET, PET_SLEEP, SLEEP, Entry, Platform, fix, with_platform
 from pitterpatter import api, tuning_page
-from pitterpatter_people import engine, people
+from pitterpatter_people import engine, sleep
 from pitterpatter_people.const import DOMAIN
 
 LEFT, ARRIVED = ["pitterpatter_person_left", "pitterpatter_everyone_left"], ["pitterpatter_person_arrived", "pitterpatter_first_arrived"]
@@ -106,6 +106,7 @@ def house(tmp_path, monkeypatch):
 
 
 BOTH = {SLEEP, PET_SLEEP}
+OURS = {SLEEP: DOMAIN, PET_SLEEP: "pitterpatter"}   # a pet's waits for PitterPatter: Pets
 
 
 def test_the_sensors_an_older_core_made_go_over_and_wait_with_their_entries(house):
@@ -120,11 +121,11 @@ def test_the_sensors_an_older_core_made_go_over_and_wait_with_their_entries(hous
     house.cycle()   # a cycle before the add-on is up neither deletes nor makes them
     house.up()
     house.cycle()
-    assert house.sleepers() == dict.fromkeys(BOTH, DOMAIN)
-    assert (house.loaded(house.core), house.loaded(house.addon)) == (set(), BOTH)
+    assert house.sleepers() == OURS
+    assert (house.loaded(house.core), house.loaded(house.addon)) == (set(), {SLEEP})
     house.down()   # a reload, or disabled
     house.cycle()
-    assert house.sleepers() == dict.fromkeys(BOTH, DOMAIN) and house.loaded(house.core) == set()
+    assert house.sleepers() == OURS and house.loaded(house.core) == set()
     house.up()
     house.cycle()
     house.remove()
@@ -132,30 +133,30 @@ def test_the_sensors_an_older_core_made_go_over_and_wait_with_their_entries(hous
     assert house.sleepers() == dict.fromkeys(BOTH, "pitterpatter")
     assert (house.loaded(house.core), house.loaded(house.addon)) == (set(), set())
     house.serve()   # added again
-    assert house.sleepers() == dict.fromkeys(BOTH, DOMAIN) and house.loaded(house.addon) == BOTH
+    assert house.sleepers() == OURS and house.loaded(house.addon) == {SLEEP}
     assert {e: registry.entities[e] for e in BOTH} == entries, "moved, not made again"
 
 
 def test_the_nights_go_over_and_come_back(house):
     house.settled()
-    tally = people.sleep_tally(people.sleep_tally(None, ("Den", "Up"), house.clock[0] - 20, None, 0.0, 24.0), ("Den", "Up"), house.clock[0] - 10, None, 0.0, 24.0)
-    house.hass.data[pitterpatter._PEOPLE_SECTION] = {"sleep": {PET: tally}, "asked": {PERSON: 7.0}}   # as an older core saved them
+    tally = sleep.sleep_tally(sleep.sleep_tally(None, ("Den", "Up"), house.clock[0] - 20, None, 0.0, 24.0), ("Den", "Up"), house.clock[0] - 10, None, 0.0, 24.0)
+    house.hass.data[pitterpatter._PEOPLE_SECTION] = {"sleep": {PERSON: tally}, "asked": {PERSON: 7.0}}   # as an older core saved them
     house.cycle()
     house.install()
     house.cycle()
     kept = pitterpatter._people_state(house.hass, pitterpatter._engine)
-    assert kept["sleep"][PET]["rooms"] and kept["asked"] == {PERSON: 7.0}, "a restart now saves it"
+    assert kept["sleep"][PERSON]["rooms"] and kept["asked"] == {PERSON: 7.0}, "a restart now saves it"
     house.up()
     house.cycle()
-    assert engine._person_sleep[PET]["rooms"]["Den (Up)"] >= 10 and engine._gps_asked == {PERSON: 7.0}
-    assert er.async_get(house.hass).states[PET_SLEEP]["value"] == "Den"
+    assert engine._person_sleep[PERSON]["rooms"]["Den (Up)"] >= 10 and engine._gps_asked == {PERSON: 7.0}
+    assert er.async_get(house.hass).states[SLEEP]["value"] == "Den"
     house.remove()
     house.cycle()
     kept = pitterpatter._people_state(house.hass, pitterpatter._engine)
-    assert kept["sleep"][PET]["rooms"]["Den (Up)"] >= 10 and kept["asked"] == {PERSON: 7.0}
+    assert kept["sleep"][PERSON]["rooms"]["Den (Up)"] >= 10 and kept["asked"] == {PERSON: 7.0}
     house.serve()
-    assert engine._person_sleep[PET]["rooms"]["Den (Up)"] >= 10 and engine._gps_asked == {PERSON: 7.0}
-    assert er.async_get(house.hass).states[PET_SLEEP]["value"] == "Den"
+    assert engine._person_sleep[PERSON]["rooms"]["Den (Up)"] >= 10 and engine._gps_asked == {PERSON: 7.0}
+    assert er.async_get(house.hass).states[SLEEP]["value"] == "Den"
 
 
 @pytest.mark.parametrize("again", [False, True])
@@ -209,7 +210,7 @@ def test_a_restart_where_the_add_on_is_slow_keeps_the_nights_and_the_sensors(hou
     house.down()
     house.hass.data[pitterpatter._PEOPLE_SECTION] = saved   # as read back from disk
     house.start({PERSON: {"arrived": 5.0, "departed": None, "via": "gps"}})
-    assert house.cycle() == [] and house.sleepers() == dict.fromkeys(BOTH, DOMAIN)
+    assert house.cycle() == [] and house.sleepers() == {SLEEP: DOMAIN}
     assert pitterpatter._people_state(house.hass, pitterpatter._engine)["asked"] == {PERSON: 7.0}
     house.up()
     assert house.cycle() == [] and engine._gps_asked == {PERSON: 7.0}
@@ -220,9 +221,11 @@ def test_a_restart_where_the_add_on_is_slow_keeps_the_nights_and_the_sensors(hou
 def test_someone_who_owns_nothing_any_more_loses_the_sensor(house, monkeypatch):
     house.settled()
     house.serve()
-    monkeypatch.setitem(house.hass.data["pitterpatter"], "layout", {**LAYOUT, "thing_owners": {}})
+    monkeypatch.setitem(house.hass.data["pitterpatter"], "layout", {**LAYOUT, "person_trackers": {}})
     house.cycle()
-    assert house.sleepers() == {SLEEP: DOMAIN} and house.loaded(house.addon) == {SLEEP}
+    assert house.sleepers() == {} and house.loaded(house.addon) == set()
+    monkeypatch.setitem(house.hass.data["pitterpatter"], "layout", LAYOUT)
+    house.cycle()
     monkeypatch.setitem(house.hass.data["pitterpatter"], "layout", None)   # one that could not be read says nothing
     house.cycle()
     assert house.sleepers() == {SLEEP: DOMAIN}
@@ -760,9 +763,9 @@ def test_someone_who_owns_nothing_any_more_loses_the_sensor_after_a_change_of_ha
     house.settled()
     house.serve()
     house.down()
-    house.hass.data["pitterpatter"]["layout"] = {**LAYOUT, "thing_owners": {}}   # the core has seen it, and has no such sensor now
+    house.hass.data["pitterpatter"]["layout"] = {**LAYOUT, "person_trackers": {}}   # the core has seen it, and has no such sensor now
     house.cycle()
-    assert PET_SLEEP in house.sleepers()
+    assert SLEEP in house.sleepers()
     if again:
         house.entry = Entry()
         del house.entries[DOMAIN]
@@ -772,7 +775,7 @@ def test_someone_who_owns_nothing_any_more_loses_the_sensor_after_a_change_of_ha
         house.install()
     house.up()
     house.cycle()
-    assert set(house.sleepers()) == {SLEEP}
+    assert house.sleepers() == {}
 
 
 @pytest.mark.parametrize("removed", [True, False])

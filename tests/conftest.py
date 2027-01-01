@@ -148,6 +148,8 @@ class FakeEntityRegistry:
             entry.unique_id = new_unique_id
         if new_entity_id:
             entry.entity_id = new_entity_id
+            if self.states.get(entity_id, {}).get("restored"):   # moves along, as in Home Assistant
+                self.states[new_entity_id] = self.states.pop(entity_id)
         self.entities[entry.entity_id] = entry
         return entry
 

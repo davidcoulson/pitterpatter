@@ -157,9 +157,9 @@ integration from its own repository.
 
 | Add-on | What it adds |
 |---|---|
-| [PitterPatter: People](https://github.com/davidcoulson/pitterpatter-people) | Events when people come, leave and change rooms, GPS for someone the house has lost, and a Slept In sensor |
+| [PitterPatter: People](https://github.com/davidcoulson/pitterpatter-people) | Events when people come, leave and change rooms, GPS for someone the house has lost, and a Slept In sensor for each person |
 | [PitterPatter: Apple Devices](https://github.com/davidcoulson/pitterpatter-people-apple) | Whether an Apple Watch is worn and an iPhone, iPad or Mac is in use, so the right device speaks for its owner (needs PitterPatter: People) |
-| [PitterPatter: Pets](https://github.com/davidcoulson/pitterpatter-pets) | Rules for cats and dogs (outdoors, shut doors) and activity points from motion collars |
+| [PitterPatter: Pets](https://github.com/davidcoulson/pitterpatter-pets) | Rules for cats and dogs (outdoors, shut doors), activity points from motion collars, and a Slept In sensor for each pet |
 | [PitterPatter: Pets Toybox](https://github.com/davidcoulson/pitterpatter-pets-toybox) | A cat board card, and holiday and away pictures |
 | [PitterPatter: Vacuums](https://github.com/davidcoulson/pitterpatter-vacuums) | Roborock vacuums and Ecovacs Deebots on the plan |
 | [PitterPatter: Radar](https://github.com/davidcoulson/pitterpatter-radar) | mmWave presence sensors on the plan, and a count of people no tracked thing accounts for |

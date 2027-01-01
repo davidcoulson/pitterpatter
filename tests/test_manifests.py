@@ -20,7 +20,7 @@ def manifest(package):
 
 
 def test_every_package_is_looked_at():
-    assert len(PACKAGES) == 10 and len(FILES) == 10
+    assert len(PACKAGES) == 10 and len(FILES) == 11
 
 
 @pytest.mark.parametrize("package", PACKAGES, ids=lambda p: p.name)

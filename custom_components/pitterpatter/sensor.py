@@ -679,7 +679,8 @@ def prune_person_sensors(hass, people):
     for entry in list(ent_reg.entities.values()):
         if entry.platform != "pitterpatter" or not isinstance(entry.unique_id, str):
             continue
-        for suffix, _label in PERSON_SENSOR_KINDS:
+        # A Slept In sensor here was handed back by the add-on that made it, and waits for that one while its owner is there.
+        for suffix in (*(suffix for suffix, _label in PERSON_SENSOR_KINDS), "pitterpatter_person_sleep"):
             if entry.unique_id.startswith(suffix + "_") and entry.unique_id[len(suffix) + 1:] not in keep:
                 gone.add(entry.unique_id[len(suffix) + 1:])
                 sensors_cache.pop(entry.entity_id, None)
@@ -823,8 +824,8 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
     # prune_person_sensors; swept here, every setup deleted them and the
     # user's name, area and disabled flag with them.
     from .persons import PERSON_SENSOR_KINDS  # noqa: PLC0415
-    # Not a thing's: the people's sensors and trackers, and the rooms' occupancy. The nights' sensors are PitterPatter: People's,
-    # which takes over the entries it finds here.
+    # Not a thing's: the people's sensors and trackers, and the rooms' occupancy. The nights' sensors are PitterPatter: People's
+    # and PitterPatter: Pets', which take over the entries they find here.
     person_prefixes = tuple(f"{suffix}_" for suffix, _label in PERSON_SENSOR_KINDS) + ("pitterpatter_person_sleep_", "pitterpatter_person_tracker_")
     room_prefixes = ("pitterpatter_room_occupancy_", "pitterpatter_room_people_", "pitterpatter_spot_occupancy_", "pitterpatter_spot_people_", "pitterpatter_class_occupancy_","pitterpatter_floor_occupancy_", "pitterpatter_floor_people_occupancy_", "pitterpatter_house_occupancy", "pitterpatter_house_people_occupancy")
     force_prefix = "pitterpatter_room_force_"     # the rooms' force switches (switch.py)

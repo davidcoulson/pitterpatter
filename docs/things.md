@@ -92,8 +92,9 @@ where his phone is.
 A pet's are named `sensor.<pet>_pitterpatter_pet_location`, `_pitterpatter_pet_room` and
 `_pitterpatter_pet_floor` instead (a pet is one whose things are all cat, dog or
 paw tags); an existing pet's sensors are renamed on the next start.
-A `_pitterpatter_person_sleep` sensor ("Slept In"), the room they spent most of the
-night in, comes with the add-on [PitterPatter: People](https://github.com/davidcoulson/pitterpatter/blob/main/addons/pitterpatter_people/README.md#slept-in).
+A "Slept In" sensor, the room they spent most of the night in, comes with an add-on:
+a person's (`_pitterpatter_person_sleep`) with [PitterPatter: People](https://github.com/davidcoulson/pitterpatter/blob/main/addons/pitterpatter_people/README.md#slept-in),
+a pet's (`_pitterpatter_pet_sleep`) with [PitterPatter: Pets](https://github.com/davidcoulson/pitterpatter/blob/main/addons/pitterpatter_pets/README.md#slept-in).
 
 Which thing speaks for a person: only things that **give their owner's
 location** count - by default a watch, a phone, or a person's or pet's own

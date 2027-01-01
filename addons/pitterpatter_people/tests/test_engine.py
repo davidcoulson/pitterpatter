@@ -164,8 +164,8 @@ def test_serving_again_it_begins_from_what_it_is_given(house):
 
 def test_what_it_is_given_takes_the_place_of_what_it_kept(house):
     hass, _api = house
-    engine.rest(hass, LAYOUT, PET, ("Den", "Up"), True, NOW)
-    kept = {"sleep": {PERSON: engine.state()["sleep"][PET]}, "asked": {PERSON: 7.0}}
+    engine.rest(hass, LAYOUT, PERSON, ("Den", "Up"), False, NOW)
+    kept = {"sleep": {"person.sam": engine.state()["sleep"][PERSON]}, "asked": {PERSON: 7.0}}
     engine._gps_asked[PET] = 5.0
     engine.restore(kept)
     assert engine.state() == kept
@@ -173,14 +173,20 @@ def test_what_it_is_given_takes_the_place_of_what_it_kept(house):
 
 def test_the_nights_and_who_was_asked_are_handed_on_and_taken(house):
     hass, _api = house
-    engine.rest(hass, LAYOUT, PET, ("Den", "Up"), True, NOW)
-    engine.rest(hass, LAYOUT, PET, ("Den", "Up"), True, NOW + 60)
+    engine.rest(hass, LAYOUT, PERSON, ("Den", "Up"), False, NOW)
+    engine.rest(hass, LAYOUT, PERSON, ("Den", "Up"), False, NOW + 60)
     engine._gps_asked[PERSON] = 7.0
     kept = engine.state()
-    assert kept["asked"] == {PERSON: 7.0} and kept["sleep"][PET]["rooms"]
+    assert kept["asked"] == {PERSON: 7.0} and kept["sleep"][PERSON]["rooms"]
     engine.reset()
     assert engine.state() == {"sleep": {}, "asked": {}} and kept["sleep"], "what was handed on is not emptied with it"
     engine.restore(kept)
     assert engine.state() == kept
-    engine.begin(hass, LAYOUT, {PERSON: []}, {}, 1.0)
-    assert engine.state()["sleep"] == {}, "the pet owns nothing now"
+    engine.begin(hass, LAYOUT, {PET: []}, {}, 1.0)
+    assert engine.state()["sleep"] == {}, "the person owns nothing now"
+
+
+def test_the_night_of_a_pet_is_not_counted_also_when_an_older_pitterpatter_asks(house):
+    hass, _api = house
+    engine.rest(hass, LAYOUT, PET, ("Den", "Up"), True, NOW)
+    assert engine.state()["sleep"] == {}

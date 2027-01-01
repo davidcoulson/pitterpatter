@@ -77,4 +77,5 @@ def test_fast_motion_all_the_way_is_never_too_much_for_the_core():
 
 def test_the_core_has_none_of_its_settings_and_reads_one_of_them_for_its_own_step():
     assert not DEFAULTS.keys() & pitterpatter._CORE_TUNING[0].keys()
-    assert DEFAULTS == {"outside_faint_prox": 6.0, "outside_faint_m": 3.0, "outside_near_m": 1.5, "door_pet_out_secs": 600.0}
+    assert DEFAULTS == {"outside_faint_prox": 6.0, "outside_faint_m": 3.0, "outside_near_m": 1.5, "door_pet_out_secs": 600.0,
+                        "pet_sleep_start_hour": 22.0, "pet_sleep_end_hour": 6.0}

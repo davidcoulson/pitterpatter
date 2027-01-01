@@ -212,6 +212,8 @@ class PitterPatterApi:
         as it is for five minutes, then as None, a cat as "exempt") or None (only the distance rule); moved(thing, when its
         collar was heard before or None, now, shake, fall) -> the points this stretch earns, a plain int or float, or
         None: no more than fast motion all the way, of which activity.MAX_STEP_S count at most. The core keeps the points.
+        It may also have nights(hass, by_person, {pet: (room, floor) or None}, {pet: its night so far or None}, now) -> {pet: its
+        night now}, once a cycle, with empty ones when nobody owns anything. The core keeps the nights.
         Like after_cycle's it stays across a reload of PitterPatter."""
         if lacks := [n for n in OBJECTS.get(kind, ()) if not callable(getattr(function, n, None))]:
             raise ValueError(f"{'an' if kind == 'adverts' else 'a'} {kind} source also has {lacks}")
@@ -945,7 +947,10 @@ def _shown_pets(addon: str, source):
 
     outside = _guard("pets", addon, source, "outside", lambda: UNREAD, lambda answer: answer is None or type(answer) is str
                      and answer in ("exempt", "out", "in", "between", UNREAD), each=2)
+    nights = (_guard("pets", addon, source, "nights", good=lambda answer: isinstance(answer, dict))
+              if callable(getattr(source, "nights", None)) else lambda *args: None)   # an older add-on has none
     return types.SimpleNamespace(
+        nights=nights,
         outside=lambda hass, layout, *rest: outside(hass, _shown(layout, SHARED_SECTIONS), *rest),
         moved=_guard("pets", addon, types.SimpleNamespace(moved=moved), "moved", each=0))
 

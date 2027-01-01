@@ -108,6 +108,14 @@ def _install(home):
     home.entry.disabled_by, home.entry.state = None, pitterpatter.ConfigEntryState.LOADED
     entry = types.SimpleNamespace(entry_id="pets", on_unload=[])
     entry.async_on_unload = entry.on_unload.append
+
+    async def forward(who, platforms):   # its sensors are its own tests' (test_slept_in.py)
+        who.runtime_data = "ready"
+
+    async def unload(who, platforms):
+        return True
+
+    home.hass.config_entries.async_forward_entry_setups, home.hass.config_entries.async_unload_platforms = forward, unload
     assert run(pitterpatter_pets.async_setup_entry(home.hass, entry)) is True
     return entry
 
@@ -117,7 +125,7 @@ def test_the_add_on_is_given_all_of_it(home):
     entry = _install(home)
     assert MOVED not in issues(home.hass) and SETTINGS.keys() <= pitterpatter.TUNING_SPEC.keys()
     a = home.hass.data["pitterpatter"]["api"]
-    assert [a.tuning(name) for name in SETTINGS] == [6.0, 7.0, 1.5, 900.0], "as stored, else the default"
+    assert [a.tuning(name) for name in SETTINGS] == [6.0, 7.0, 1.5, 900.0, 22.0, 6.0], "as stored, else the default"
     assert (_outside(home, "cat"), _outside(home, "dog"), _outside(home, "dog", nearest_m=1.0)) == ("exempt", "out", "in")
     assert _earned() == pytest.approx(10 / 60)
     _nothing_is_lost(home)

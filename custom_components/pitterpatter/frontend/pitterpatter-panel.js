@@ -71,9 +71,9 @@ const SETUP_MODES = ["proxies", "bermuda", "tuning"];
 const EXPERT_MODES = ["tuning"];   // pages shown only in expert mode
 // The add-ons, for the Extras page: [domain, repository, name, what it adds].
 const EXTRAS = [
-  ["pitterpatter_people", "pitterpatter-people", "People", "Arrivals and departures, GPS for someone the house has lost, and a Slept In sensor"],
+  ["pitterpatter_people", "pitterpatter-people", "People", "Arrivals and departures, GPS for someone the house has lost, and a Slept In sensor for each person"],
   ["pitterpatter_people_apple", "pitterpatter-people-apple", "Apple Devices", "Whether a watch is worn and a phone, iPad or Mac is in use (needs People)"],
-  ["pitterpatter_pets", "pitterpatter-pets", "Pets", "Rules for cats and dogs, and activity from motion collars"],
+  ["pitterpatter_pets", "pitterpatter-pets", "Pets", "Rules for cats and dogs, activity from motion collars, and a Slept In sensor for each pet"],
   ["pitterpatter_pets_toybox", "pitterpatter-pets-toybox", "Pets Toybox", "A cat board card, and holiday and away pictures"],
   ["pitterpatter_vacuums", "pitterpatter-vacuums", "Vacuums", "Robot vacuums on the plan"],
   ["pitterpatter_radar", "pitterpatter-radar", "Radar", "mmWave presence sensors on the plan"],
