@@ -1,14 +1,14 @@
 """
-Compare the pure-numpy solver against scipy on REAL floorplan geometry.
+Compare the pure-numpy solver against scipy on floorplan-shaped geometry.
 
 Answers the only question that matters before dropping scipy: does the
 replacement put things in the same place?
 
-Receiver coordinates and per-floor scales come from an actual install
-(`real_layout.json`, exported from `.storage/pitterpatter`), so the geometry —
-receiver spacing, collinearity, map extent — is the real thing rather than a
-synthetic grid. For each trial a true position is drawn inside the map,
-distances to every receiver are computed, and realistic corruption is applied:
+`sample_layout.json` is an invented two-floor house: proxy positions in pixels
+and a scale per floor, with a straight hallway run for the near-collinear case.
+Pass --layout to use your own in the same shape. For each trial a true position
+is drawn inside the map, distances to every proxy are computed, and realistic
+corruption is applied:
 
   * log-normal multiplicative noise, because BLE range error is proportional
     rather than additive;
@@ -252,6 +252,6 @@ if __name__ == "__main__":
     ap.add_argument("--outlier-rate", type=float, default=0.15)
     ap.add_argument("--noise-sigma", type=float, default=0.25)
     ap.add_argument("--seed", type=int, default=7)
-    ap.add_argument("--layout", default=os.path.join(os.path.dirname(__file__), "real_layout.json"))
+    ap.add_argument("--layout", default=os.path.join(os.path.dirname(__file__), "sample_layout.json"))
     a = ap.parse_args()
     run(a.trials, a.outlier_rate, a.noise_sigma, a.seed, a.layout)
