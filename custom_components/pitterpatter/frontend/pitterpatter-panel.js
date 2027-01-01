@@ -390,21 +390,23 @@ class PitterPatterPanel extends LitElement {
   /** Back was pressed. An entry of Home Assistant's own (a dialog over the panel) leaves ours where it was: nothing to do. */
   _onPop = async () => {
     if (this._popping) { this._popping = false; this._syncHistory(); return; }
-    if (location.pathname !== this._path || this._backing) return;   // another panel's history
-    if ((history.state?.pitterpatter || 0) > this._depth()) return;   // Forward: nothing to reopen, and not to be undone
+    if (location.pathname !== this._path) return;   // another panel's history
+    const have = history.state?.pitterpatter || 0, depth = this._depth();
+    if (have > depth) return;   // Forward: nothing to reopen, and not to be undone
+    // Unsaved floor plan: the entry goes back before the question, and again after each further Back,
+    // so that none of them can leave the panel while it waits for its answer.
+    if (this.renderRoot.querySelector?.("pitterpatter-edit")?.unsaved) {
+      for (let n = have + 1; n <= depth; n++) history.pushState({ pitterpatter: n }, "");
+    }
+    if (this._backing) return;
     this._backing = true;
     try {
-      let seen;
-      // Again while the history went further back: Back pressed over the unsaved-plan question counts too.
-      all: do {
-        seen = history.state?.pitterpatter || 0;
-        for (let n = this._depth() - seen; n > 0; n--) {
-          if (await this._backOne() === false) break all;   // Leave was declined, or nothing to close
-        }
-      } while (location.pathname === this._path && (history.state?.pitterpatter || 0) < seen);
+      for (let n = depth - have; n > 0; n--) {
+        if (await this._backOne() === false) break;   // Leave was declined, or nothing to close
+      }
     } finally { this._backing = false; }
     this._depthWas = this._depth();
-    this._syncHistory();   // Leave was cancelled on an unsaved floor plan: the entry goes back
+    this._syncHistory();
   };
 
   _backOne() {
@@ -1513,6 +1515,7 @@ class PitterPatterLive extends LitElement {
     if (!old || !cur) return true;
     if (old.areas !== cur.areas) return true;
     if (old.user?.is_admin !== cur.user?.is_admin || old.config?.unit_system?.length !== cur.config?.unit_system?.length) return true;
+    if (this._ownerMoved(changed)) return true;   // the marker may be another thing now
     if (!this._selected && this._group !== "rooms") return false;   // the rooms are read from hass
     const now = Date.now(), wait = 1000 - (now - (this._hassRenderAt || 0));
     if (wait <= 0) { this._hassRenderAt = now; return true; }
@@ -1567,10 +1570,11 @@ class PitterPatterLive extends LitElement {
     if (changed.has("positions") && this._selected && (!this._timeline || Date.now() - this._timeline.at > 60000)) this._loadTimeline(this._selected);
   }
 
-  /** Whether an owner's location sensor changed with this hass: it decides which thing the marker is. */
+  /** Whether an owner's location sensor or a charger changed with this hass: they decide which thing the marker is. */
   _ownerMoved(changed) {
-    const was = changed.get("hass");
-    return !!was && Object.values(this.data?.layout?.thing_owners || {}).some((o) => typeof o === "string" && locationOf(was, o) !== locationOf(this.hass, o));
+    const was = changed.get("hass"), layout = this.data?.layout;
+    return !!was && (Object.values(layout?.thing_owners || {}).some((o) => typeof o === "string" && locationOf(was, o) !== locationOf(this.hass, o))
+      || Object.values(layout?.thing_charging_entity || {}).some((id) => was.states?.[id] !== this.hass?.states?.[id]));
   }
 
   _floorObj() { return (this.data?.layout?.floor || []).find((f) => f.name === this.floor) || null; }
@@ -1602,7 +1606,8 @@ class PitterPatterLive extends LitElement {
     return leadsOf(this.positions?.positions || [], this.data, this.hass).flatMap((b) => {
       if (!b.person) return [{ ...b.lead, color: colors[b.lead.ent] || null, label: this._label(b.lead.ent) }];
       const f = face(b, this.data?.layout, this.hass);
-      const shown = b.list.find((p) => p.ent === this._selected && !b.apart.has(p.ent)) || b.lead;
+      // Not the one being replayed: its marker is taken off, and its owner's would go with it.
+      const shown = b.list.find((p) => p.ent === this._selected && !b.apart.has(p.ent) && !(this._scrub != null && this._history?.ent === p.ent)) || b.lead;
       return [{ ...shown, key: b.person, color: f.color, label: f.name, picture: f.picture, initial: f.pet || f.picture ? null : f.name.slice(0, 1).toUpperCase() },
         ...b.list.filter((p) => b.apart.has(p.ent)).map((p) => ({ ...p, key: b.person, color: f.color, label: this._label(p.ent), faint: true }))];
     });
@@ -1726,7 +1731,7 @@ class PitterPatterLive extends LitElement {
       const info = await this.hass.callWS({ type: "pitterpatter/proxy/info", proxy: rx.entity_id });
       if (this._proxy?.slug === rx.entity_id) this._proxy = { ...info, slug: rx.entity_id };
     } catch (e) {
-      this._proxy = { slug: rx.entity_id, error: said(e) };
+      if (this._proxy?.slug === rx.entity_id) this._proxy = { slug: rx.entity_id, error: said(e) };
     }
   }
 

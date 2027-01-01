@@ -219,8 +219,11 @@ test("a new person is never an existing one by name, and one made is kept when t
   assert.deepEqual([page._addWizard.who, page._addWizard.adding, page._pendingTrack], ["person.robin", "", null]);
 });
 
-test("Stop tracking is offered only for a thing Bermuda tracks", () => {
-  const page = household({ _tracked: { AA: { slug: "rex" } } });
-  assert.equal(page._trackedAddress("rex"), "AA");
-  assert.equal(page._trackedAddress("vacuum"), undefined);
+test("Stop tracking is offered only for a thing Bermuda tracks, and takes the device the dialog is of", () => {
+  const page = household({ _tracked: { AA: { slug: "rex" }, BB: { slug: "tag" }, CC: { slug: "tag" } } });
+  assert.equal(page._trackedAddress({ slug: "rex", address: "AA" }), "AA");
+  assert.equal(page._trackedAddress({ slug: "tag", address: "CC" }), "CC");
+  assert.equal(page._trackedAddress({ slug: "rex", address: "11:22" }), "AA", "a Tile opened by its radio address");
+  assert.equal(page._trackedAddress({ slug: "tag", address: "11:22" }), undefined, "never a guess between two");
+  assert.equal(page._trackedAddress({ slug: "vacuum" }), undefined);
 });

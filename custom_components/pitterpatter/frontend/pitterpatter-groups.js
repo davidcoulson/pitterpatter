@@ -12,14 +12,15 @@ export const locationOf = (hass, person) => {
 };
 
 /** Whether a thing may say where its owner is, by the backend's rules (persons.locates_owner and pick): its own
- * setting or its class, not a locked watch, and not on its charger unless worn or in use. */
+ * setting or its class, not a locked watch, and not on its charger unless worn, or a phone in use.
+ * A laptop's or tablet's screen in use is shown only (a.screens), so it is no reason here. */
 export function mayLocate(ent, person, layout, hass) {
   const own = layout?.thing_locates_owner?.[ent];
   if (!(typeof own === "boolean" ? own : LOCATES_BY_DEFAULT.has(layout?.thing_classes?.[ent]))) return false;
   const a = locationOf(hass, person)?.attributes;
   if (a?.watches?.[ent] === false) return false;
   const said = a?.considered?.find((c) => c.thing === ent);
-  if (a?.watches?.[ent] || (a?.phones?.[ent] ?? a?.screens?.[ent]) || said?.worn || said?.in_use) return true;
+  if (a?.watches?.[ent] || a?.phones?.[ent] || said?.worn || said?.in_use) return true;
   const charger = hass?.states?.[layout?.thing_charging_entity?.[ent]]?.state;
   return !said?.on_charger && !["charging", "on"].includes(String(charger).trim().toLowerCase());
 }

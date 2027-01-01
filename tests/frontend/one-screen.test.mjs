@@ -201,19 +201,21 @@ test("Forward is left alone", async (t) => {
   assert.deepEqual([el._mode, went], ["live", []]);
 });
 
-test("Back pressed again over the unsaved-plan question counts once it is answered; a refusal asks only once", async (t) => {
+test("further Back presses over the unsaved-plan question cannot leave the panel", async (t) => {
   const { el, editor, stack, back } = browsing(t);
-  for (const mode of ["settings", "edit"]) await el._setMode(mode);
+  await el._setMode("edit");   // as from the first-run checklist: one entry of ours
   el._syncHistory();
-  assert.equal(stack.length, 3);
   editor.unsaved = true;
+  const depths = [];
+  editor.meanwhile = () => {
+    for (let i = 0; i < 3; i++) { stack.pop(); el._onPop(); depths.push(stack.length); }
+  };
   editor.answer = false;
-  stack.length = 2; await back();   // two entries back at once, and the answer is Cancel
-  assert.deepEqual([el._mode, editor.asked, stack.length], ["edit", 1, 3]);
-  editor.answer = true;
-  editor.meanwhile = () => { stack.pop(); };   // Back once more while the question is up
   await back();
-  assert.deepEqual([el._mode, editor.asked, stack.length], ["live", 2, 1]);
+  assert.deepEqual([el._mode, editor.asked, stack.length, depths], ["edit", 1, 2, [2, 2, 2]]);
+  editor.answer = true;
+  await back();
+  assert.deepEqual([el._mode, editor.asked], ["live", 2]);
 });
 
 test("Back closes a proxy's card and a replay before the thing's card", () => {
@@ -249,4 +251,38 @@ test("an add-on's administrators' detail is not drawn for others", () => {
     return live._liveDetails({ ent: "a" }, true).length;
   };
   assert.deepEqual([shown(true), shown(false)], [1, 0]);
+});
+
+test("a replay of the selected thing leaves its owner's marker, worn as the other", () => {
+  const live = new (elements.get("pitterpatter-live"))();
+  const row = (ent) => ({ ent, floor: "F", zone: "Hall", cords: [1, 1] });
+  Object.assign(live, { performUpdate() {}, requestUpdate() {}, hass: { user: { is_admin: true }, states: {} }, positions: { positions: [row("bag"), row("watch")] },
+    data: { layout: { floor: [], thing_owners: { bag: "person.alex", watch: "person.alex" }, thing_classes: { watch: "watch" } } }, _selected: "bag" });
+  live._label = (e) => e;
+  assert.deepEqual(live._markers().map((m) => m.ent), ["bag"]);
+  Object.assign(live, { _history: { ent: "bag", points: [] }, _scrub: 5 });
+  assert.deepEqual(live._markers().map((m) => m.ent), ["watch"]);
+});
+
+test("a watch that locks, or a charger, redraws the map with nothing selected", () => {
+  const live = new (elements.get("pitterpatter-live"))();
+  Object.assign(live, { performUpdate() {}, requestUpdate() {}, _group: "who", _selected: null,
+    data: { layout: { thing_owners: { watch: "person.alex" }, thing_charging_entity: { watch: "sensor.charge" } } } });
+  const moved = (was, cur) => { live.hass = { user: {}, states: cur }; return live.shouldUpdate(new Map([["hass", { user: {}, states: was }]])); };
+  const a = {}, b = {};
+  assert.equal(moved({ "sensor.charge": a, "sensor.other": a }, { "sensor.charge": a, "sensor.other": b }), false);
+  assert.equal(moved({ "sensor.charge": a }, { "sensor.charge": b }), true);
+  assert.equal(moved({ "sensor.alex_pitterpatter_person_location": a }, { "sensor.alex_pitterpatter_person_location": b }), true);
+});
+
+test("a proxy card put away stays away when its question then fails", async () => {
+  const live = new (elements.get("pitterpatter-live"))();
+  let fail;
+  Object.assign(live, { performUpdate() {}, requestUpdate() {}, floor: "F", data: { layout: { floor: [{ name: "F", receivers: [{ entity_id: "p" }] }] } },
+    hass: { user: { is_admin: true }, states: {}, callWS: () => new Promise((_, reject) => { fail = reject; }) } });
+  const asked = live._openProxy(0);
+  live._proxy = null;
+  fail(new Error("gone"));
+  await asked;
+  assert.equal(live._proxy, null);
 });

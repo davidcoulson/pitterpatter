@@ -1,7 +1,7 @@
 // Who the Live page shows (pitterpatter-groups.js beings). Run: node --test tests/frontend
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { beings, face } from "../../custom_components/pitterpatter/frontend/pitterpatter-groups.js";
+import { beings, face, mayLocate } from "../../custom_components/pitterpatter/frontend/pitterpatter-groups.js";
 
 const row = (ent, zone, extra = {}) => ({ ent, floor: "Ground", zone, ...extra });
 const layout = {
@@ -42,6 +42,15 @@ test("a locked watch, a charging phone and a bag do not say where their owner is
   assert.equal(beings(mine, own, states({ alex_watch: true }, "Charging"))[0].lead.ent, "alex_watch");
   const none = beings(mine, own, states({ alex_watch: false }, "Charging"));
   assert.deepEqual(none.map((b) => [b.person, b.of, b.lead.ent]), [[null, "person.alex", "alex_bag"], [null, "person.alex", "alex_phone"], [null, "person.alex", "alex_watch"]]);
+});
+
+test("a screen in use does not lift a laptop or tablet off its charger, as a phone's use does", () => {
+  const own = { thing_owners: { alex_tablet: "person.alex", alex_phone: "person.alex" }, thing_classes: { alex_tablet: "tablet", alex_phone: "phone" },
+    thing_locates_owner: { alex_tablet: true }, thing_charging_entity: { alex_tablet: "sensor.a", alex_phone: "sensor.b" } };
+  const h = { states: { "sensor.a": { state: "charging" }, "sensor.b": { state: "charging" },
+    "sensor.alex_pitterpatter_person_location": { attributes: { screens: { alex_tablet: true }, phones: { alex_phone: true } } } } };
+  assert.equal(mayLocate("alex_tablet", "person.alex", own, h), false);
+  assert.equal(mayLocate("alex_phone", "person.alex", own, h), true);
 });
 
 test("a face: the person's name, any colour picked for their things, and whether a pet", () => {

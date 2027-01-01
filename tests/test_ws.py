@@ -775,6 +775,23 @@ def test_a_non_admin_is_told_nothing_of_a_thing_not_tracked_or_of_older_days(tmp
     assert ask("former", True).results[-1][1]["retained"]["points"] == 1   # an administrator still may
 
 
+def test_a_non_admin_keeps_the_timeline_of_a_findmy_thing_not_heard_since_a_restart(tmp_path, monkeypatch):
+    hass = _hass_with_layout(tmp_path, {**_layout(), "thing_classes": {"bag": "tag"}})
+    monkeypatch.setattr(ws.bermuda_source, "async_get_tracked_device_prefixes", lambda _h: {"cat"})
+    short = [True]
+    monkeypatch.setattr(pitterpatter, "_findmy_not_all_tracked", lambda _h: short[0])
+
+    def ask(ent):
+        conn = _Conn()
+        conn.user.is_admin = False
+        run(ws.ws_history_timeline(hass, conn, {"id": 1, "entity": ent}))
+        return conn
+
+    assert ask("bag").results and ask("nobody").errors
+    short[0] = False   # all heard: a thing not tracked is gone
+    assert ask("bag").errors
+
+
 def test_timelines_are_built_a_few_at_a_time(tmp_path, monkeypatch):
     import asyncio
     hass = _hass_with_layout(tmp_path, _layout())

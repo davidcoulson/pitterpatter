@@ -229,6 +229,17 @@ def _tracked_things(hass, layout) -> tuple[set, dict]:
     return set(tracked) | set(robot_names), robot_names   # every robot, lined up or not, as the sweep has it
 
 
+def _shown_on_live(hass, ent) -> bool:
+    """Whether Live lists this thing: tracked now, or configured while the tracked set may be short
+    (a FindMy accessory not heard since a restart), as the card's own rows have it."""
+    layout = get_layout(hass)
+    tracked = _tracked_things(hass, layout)[0]
+    if ent in tracked:
+        return True
+    classes = (layout.get("thing_classes") or {}) if isinstance(layout, dict) else {}
+    return ent in classes and (not tracked or _core()._findmy_not_all_tracked(hass))
+
+
 @websocket_api.websocket_command({vol.Required("type"): "pitterpatter/layout/get"})
 @websocket_api.async_response
 async def ws_layout_get(hass, connection, msg):
@@ -1125,7 +1136,7 @@ async def ws_history_timeline(hass, connection, msg):
     thing tracked now, and is told of nothing outside the window.
     """
     admin = connection.user.is_admin
-    if not admin and msg["entity"] not in _tracked_things(hass, get_layout(hass))[0]:
+    if not admin and not _shown_on_live(hass, msg["entity"]):
         return _error(connection, msg, "Not a tracked thing")
     async with hass.data.setdefault("pitterpatter_timeline_jobs", asyncio.Semaphore(TIMELINE_JOBS)):
         # Not _history(): ageing every track is the flush's job, and the window below is bounded by time itself.

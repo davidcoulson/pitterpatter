@@ -557,13 +557,19 @@ class PitterPatterDevices extends LitElement {
     if (r) { toast(this, `${w.name.trim() || w.placeholder} saved`); this._wizard = null; }
   }
 
-  /** The address Bermuda tracks a thing by; undefined for one that is not its to stop (a robot). */
-  _trackedAddress(slug) { return Object.entries(this._tracked || {}).find(([, d]) => d.slug === slug)?.[0]; }
+  /** The address Stop tracking removes: the one the dialog was opened for, as two devices may share a slug.
+   * A Tile is opened by its radio address, which Bermuda does not track: then the slug's, if only one has it.
+   * Undefined for a thing that is not Bermuda's to stop (a robot). */
+  _trackedAddress({ slug, address }) {
+    if (this._tracked?.[address]?.slug === slug) return address;
+    const named = Object.keys(this._tracked || {}).filter((a) => this._tracked[a].slug === slug);
+    return named.length === 1 ? named[0] : undefined;
+  }
 
   async _stopTracking(w) {
     const name = thingName(this.data, w.slug);
     if (!(await confirmAsync(`Stop tracking ${name}?\n\nIts PitterPatter sensors are removed now. About an hour later its settings and PitterPatter history are cleared, unless you add it back first. If it is the only thing Bermuda tracks, they are kept; a Home Assistant restart starts the hour again. Accuracy pins and Home Assistant's own history are not touched.`, { ok: "Stop tracking", danger: true }))) return;
-    if (await this._track([], [this._trackedAddress(w.slug)], name)) this._wizard = null;
+    if (await this._track([], [this._trackedAddress(w)], name)) this._wizard = null;
   }
 
   _renderWizard() {
@@ -680,7 +686,7 @@ class PitterPatterDevices extends LitElement {
         <p class="small muted">Which model's floor and position PitterPatter shows for this thing. The other one runs beside it, to compare on the map.</p>`}`}
         </details>
         ${w.new ? nothing : this._renderKeys(w)}
-        ${w.new || !this._trackedAddress(w.slug) ? nothing : html`<div class="row stop">${uiButton({ label: `Stop tracking ${w.name || w.placeholder}`, kind: "danger", icon: "mdi:trash-can-outline", disabled: this._busy, onClick: () => this._stopTracking(w) })}</div>`}
+        ${w.new || !this._trackedAddress(w) ? nothing : html`<div class="row stop">${uiButton({ label: `Stop tracking ${w.name || w.placeholder}`, kind: "danger", icon: "mdi:trash-can-outline", disabled: this._busy, onClick: () => this._stopTracking(w) })}</div>`}
         <div class="row end">
           ${uiButton({ label: "Cancel", kind: "text", onClick: () => { this._wizard = null; } })}
           ${uiButton({ label: this._busy ? (w.new ? "Tracking…" : "Saving…") : (w.new ? "Track" : "Save"), kind: "primary", disabled: this._busy, onClick: () => this._saveWizard() })}
