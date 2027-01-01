@@ -5,7 +5,7 @@
 Your household, the people, pets and things PitterPatter tracks, in one list:
 **+** on the map, or **Settings → Household**. Administrators only.
 
-![The Household page: people, pets and things, and where each one is](../img/screenshots/pitterpatter-things.png)
+![The Household page: people, pets and things, and where each one is](../img/screenshots/pitterpatter-household.png)
 
 A person with a thing of their own is listed by name under **People** (or under
 **Pets**, when all they carry are pet tags), with their things below them. A

@@ -1,4 +1,7 @@
-![PitterPatter](img/logo.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/dark_logo.png">
+  <img src="img/logo.png" alt="PitterPatter" width="320">
+</picture>
 
 # PitterPatter
 
@@ -12,10 +15,7 @@ spot: the sofa, the bed, the dog basket.
 
 [![Open your Home Assistant instance and show PitterPatter in the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=davidcoulson&repository=pitterpatter&category=Integration)
 
-<!-- SCREENSHOT TO REPLACE: hero image. See "Shot list" in the PR description.
-     A cropped Live page: one floor, a few people and pets, one pet's card open,
-     with fewer overlapping labels than the current image. -->
-![The map: the floor plan with everyone and everything on it, a list grouped by person with pets on their own, and the dog's card open showing its room, spot and the last few hours](img/screenshots/pitterpatter-live.png)
+![The map of an invented house: the ground floor with a person in the kitchen, another on the sofa and a dog in the hall, the list of people and pets beside it, and the dog's card open showing its room, its floor and where it has been](img/screenshots/pitterpatter-map.png)
 
 ## What you can do with it
 
@@ -41,8 +41,7 @@ spot: the sofa, the bed, the dog basket.
   home?" with Home Assistant's voice assistant.
   ([Voice setup](docs/voice.md#voice-assist))
 
-<!-- SCREENSHOT TO ADD: the Rooms list, every room at a glance with
-     who is in it. See "Shot list" in the PR description. -->
+![The same house by room: each room with the people and pets in it, and the rooms nobody is in listed as empty](img/screenshots/pitterpatter-rooms.png)
 
 ## How it works
 
@@ -124,8 +123,10 @@ and units:
   [Tuning](docs/tuning.md) with Expert on, and the pages some
   [add-ons](#add-ons) add.
 
-<!-- SCREENSHOTS TO ADD: a small strip of Edit (drawing a room), Things
-     (giving a tag an owner) and Advice. See "Shot list" in the PR description. -->
+<p>
+<img src="img/screenshots/pitterpatter-edit.png" alt="Edit floor plan: the rooms, a spot and the proxies drawn on a floor plan, with the floor's details beside it" width="49%">
+<img src="img/screenshots/pitterpatter-household.png" alt="Household: the people, pets and things PitterPatter tracks, and where each one is" width="49%">
+</p>
 
 A few more things it does:
 
