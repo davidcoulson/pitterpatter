@@ -61,13 +61,14 @@ You do not have to change:
   proxies have it in their firmware; only new installs call it `binary_sensor.pitterpatter_calibrating`. The first
   PitterPatter versions (2026.12.31.4 to 2027.1.1.2) did rename it. If yours was, give it the old entity id back in its settings, or
   change the id in your ESPHome configuration and install that on each proxy. Until then those proxies send nothing to a
-  calibration.
+  calibration. Those versions also left the people's device trackers as they were: set them under **Settings → People**.
 
 ## Good to know
 
 - A room, person or thing whose own name starts with or contains "sextant" may get new sensors without their history.
 - The logs move from `.cache/sextant` to `.cache/pitterpatter` in the configuration folder. They are not copied, so
   the old folder is gone afterwards; a script of your own that reads them needs the new path.
+- Earlier saved versions of the floor plan are not carried over. They stay in the `sextant_snapshots` folder.
 - Your Expert switch carries over, and so does what your browser remembered (the map's look, auto-save) the first
   time you open the PitterPatter page in it.
 - The old files stay in place, so you can go back: `custom_components/sextant…`, `.storage/sextant…`,

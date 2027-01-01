@@ -296,9 +296,10 @@ def test_the_sensor_the_proxies_read_keeps_its_entity_id(house):
     assert house.hass._store_backing["pitterpatter"]["note_entity"] == "binary_sensor.sextant_calibrating"
 
 
-@pytest.mark.parametrize("taken_over, there, expected", [(True, False, True), (False, True, True), (False, False, False)])
+@pytest.mark.parametrize("taken_over, there, expected", [(True, False, True), (True, True, True), (False, True, False), (False, False, False)])
 def test_the_notice_can_be_confirmed_and_then_stays_away(house, monkeypatch, taken_over, there, expected):
-    """Home Assistant deletes a fixable issue once its flow is confirmed. One an earlier version made could not be."""
+    """Home Assistant deletes a fixable issue once its flow is confirmed. One an earlier version made could not be,
+    and its take-over did less than the notice now says: that one is removed."""
     class Stop(Exception):
         pass
 
@@ -311,7 +312,7 @@ def test_the_notice_can_be_confirmed_and_then_stays_away(house, monkeypatch, tak
     monkeypatch.setattr(from_sextant, "take_over", take_over)
     monkeypatch.setattr(from_sextant, "set_aside_addons", stop)
     if there:
-        house.hass.data["issues"] = {("pitterpatter", "from_sextant"): {"is_fixable": False}}
+        house.hass.data["issues"] = {("pitterpatter", "from_sextant"): types.SimpleNamespace(is_fixable=False)}   # as Home Assistant keeps it
     with pytest.raises(Stop):
         asyncio.run(pitterpatter.async_setup(house.hass, {}))
     issue = house.hass.data.get("issues", {}).get(("pitterpatter", "from_sextant"))
