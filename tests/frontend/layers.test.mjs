@@ -535,3 +535,15 @@ test("a calm map with no scale has no zoom levels: every name and icon", () => {
   const out = written(map);
   assert.deepEqual(["Sam", "Bag", "Couch"].filter((t) => out.includes(t)), ["Sam", "Bag", "Couch"]);
 });
+
+test("with no scale a small thing is drawn full size and clicked that way; a wrapped name leaves room for its icon", () => {
+  const map = mapOf("live", { ...rooms(), scale: 0 });
+  map.setOptions({ calm: true });
+  map.setThings([{ ent: "a", cords: [200, 100], small: true }, { ent: "b", cords: [215, 100], small: true }]);
+  written(map);
+  assert.equal(map.hitTest({ x: 206, y: 100 })?.ent, "b", "topmost of the two it is inside");
+  const plates = [];
+  map._labels = [{ text: "Dining Room", x: 30, y: 30, px: 10, alpha: 1, prio: 1, order: 0, room: 60, glyph: new globalThis.Path2D() }];
+  map._flushLabels(new Proxy({ measureText: (t) => ({ width: t.length * 7 }), fillRect: (x, y, w) => plates.push(w) }, { get: (own, name) => own[name] ?? (() => {}) }));
+  assert.equal(plates[0], 6 * 7 + 11.5 + 3 + 8);
+});

@@ -1298,7 +1298,7 @@ export class PitterPatterMap {
       const order = [...this.things.keys()].reverse();
       if (fi >= 0) order.unshift(fi);
       // What is drawn under the pointer, topmost first; else the nearest within reach, so one small dot does not take another's clicks.
-      const near = [], dots = this._pxPerM() < CLOSE_PX_PER_M;
+      const near = [], dots = !this._close();
       for (const i of order) {
         const t = this.things[i], seat = this._seats?.get(t?.ent);
         if (!t?.cords || seat === null) continue;   // null: only counted in its room
@@ -1594,6 +1594,9 @@ export class PitterPatterMap {
   /** Screen px per metre of the house; 0 on a floor with no scale. */
   _pxPerM() { return this.floor?.scale > 0 ? this.view.k * this.floor.scale : 0; }
 
+  /** Zoomed right in: every name and icon. A floor with no scale has no zoom levels. */
+  _close() { return !(this.floor?.scale > 0) || this._pxPerM() >= CLOSE_PX_PER_M; }
+
   /** A calm map zoomed out shows rooms, not positions. Picking a thing or asking for rings or lines ends it. */
   _roomsView() {
     const o = this.options, px = this._pxPerM();
@@ -1618,7 +1621,7 @@ export class PitterPatterMap {
       const wide = Math.max(...xs) - x0, tall = Math.max(...ys) - y0;
       const lines = nameLines(ctx, name, wide - 8 / k), at = this._labelPoint(pts);
       // Someone without a picture needs their name under them, so places are wider and taller.
-      const bare = this.options.labels ? who.filter((t) => !isPictured(t)) : [];
+      const bare = who.filter((t) => !isPictured(t) && (this.options.labels || staleness(t, this.options.staleAfter).ghost));   // who gets a name drawn
       let cell = Math.max(step, ...bare.map((t) => ctx.measureText(t.label || t.ent).width + 8 / k));
       let rowH = step + (bare.length ? line : 0), named = true;
       let per = Math.max(1, Math.min(who.length, Math.floor(wide / cell)));
@@ -1627,7 +1630,7 @@ export class PitterPatterMap {
         // Too many for the room: overlap them, without names, rather than spill into the next one.
         named = false; rowH = step;
         per = Math.max(Math.min(who.length, Math.floor(wide / step)), Math.ceil(who.length / Math.max(1, Math.floor((tall - fixed) / step))), 1);
-        cell = per > 1 ? Math.max(r, Math.min(step, (wide - 2 * r) / (per - 1))) : step;
+        cell = per > 1 ? Math.max(r / 2, Math.min(step, (wide - 2 * r) / (per - 1))) : step;   // never so close they cannot be told apart
       }
       const rows = Math.ceil(who.length / per), height = fixed + rows * rowH;
       // shortcut: kept inside the room's bounding box, not its exact outline; clip to the polygon if an L-shaped room spills.
@@ -1850,7 +1853,7 @@ export class PitterPatterMap {
       // A room's name wider than its room goes on two lines.
       const split = L.room ? nameLines(ctx, L.text, L.room - gs - gap - pad * 2 - 5 / k) : [];
       const lines = split.length > 1 ? split : null;
-      const total = lines ? Math.max(...lines.map((t) => ctx.measureText(t).width)) : ctx.measureText(L.text).width + gs + gap;
+      const total = (lines ? Math.max(...lines.map((t) => ctx.measureText(t).width)) : ctx.measureText(L.text).width) + gs + gap;
       const w = total + pad * 2, h = size * (lines ? 2 : 1) + pad;
       const at = L.corner ? { x: L.x + w / 2 + 5 / k, y: L.y + h / 2 + 5 / k } : null;
       return { ...L, ...at, alt: L.pole, m: { size, pad, total, gs, gap, lines }, w, h, gap: 2 / k };
@@ -2279,7 +2282,7 @@ export class PitterPatterMap {
     const focus = this.options.focus || null;
     // Markers that would overlap at this zoom become one marker with a count
     // (see clusterThings). The thing you picked out always stays its own.
-    const seats = this._seats, close = !(this.floor?.scale > 0) || this._pxPerM() >= CLOSE_PX_PER_M;   // no scale, no zoom levels
+    const seats = this._seats, close = this._close();
     // In the rooms view each sits in its room, and what is only counted there is not drawn.
     const things = seats ? this.things.flatMap((t) => (seats.get(t.ent) === null ? [] : [seats.has(t.ent) ? { ...t, cords: seats.get(t.ent) } : t])) : this.things;
     const picked = new Set([focus, this.selection?.kind === "thing" ? this.selection.ent : null, ...things.filter((t) => t.faint || t.small || seats?.has(t.ent)).map((t) => t.ent)].filter(Boolean));
