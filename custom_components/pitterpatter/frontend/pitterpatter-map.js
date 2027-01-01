@@ -1599,8 +1599,8 @@ export class PitterPatterMap {
   _look() { return this.dark ? LOOKS.dark : LOOKS.light; }
   _font(weight, size) { return this._styled() ? `600 ${size}px ${SANS}` : `${weight} ${size}px system-ui, sans-serif`; }
 
-  /** The plan's linework in one colour: what is dark in the drawing is ink, its white is nothing.
-   * Null where the pixels cannot be read. Made once per image and colour. */
+  /** The plan's linework in one colour: what is dark in the drawing is ink, its white is nothing
+   * (the other way round for a plan drawn light on dark). Null where the pixels cannot be read. Made once per image and colour. */
   _inkedPlan(color, size) {
     const img = this.image;
     if (this._inkCache?.image === img && this._inkCache.color === color) return this._inkCache.canvas;
@@ -1611,8 +1611,12 @@ export class PitterPatterMap {
       c.width = w; c.height = h;
       const cx = c.getContext("2d");
       cx.drawImage(img, 0, 0, w, h);
-      const data = cx.getImageData(0, 0, w, h), a = data.data;
-      for (let i = 0; i < a.length; i += 4) a[i + 3] = a[i + 3] * (765 - a[i] - a[i + 1] - a[i + 2]) / 765;
+      // shortcut: a photo or a colour render comes out as one-colour shading; give it its own look if anyone uses one.
+      const data = cx.getImageData(0, 0, w, h), a = data.data, ink = (i) => 765 - a[i] - a[i + 1] - a[i + 2];
+      let total = 0;
+      for (let i = 0; i < a.length; i += 4) total += a[i + 3] * ink(i);
+      const onDark = total > (a.length / 4) * 255 * 765 / 2;   // over half the sheet is dark: the lines are the light part
+      for (let i = 0; i < a.length; i += 4) a[i + 3] = a[i + 3] * (onDark ? 765 - ink(i) : ink(i)) / 765;
       cx.putImageData(data, 0, 0);
       cx.globalCompositeOperation = "source-in";
       cx.fillStyle = color;
@@ -1801,11 +1805,11 @@ export class PitterPatterMap {
       }
       ctx.lineWidth = (selected ? 3 : hovered ? 2 : 1.25) / k;
       if (noGo || item.off) ctx.setLineDash([6 / k, 4 / k]);
-      const plain = kind === "zone" && this._styled();   // painted by _drawFloor
+      const plain = kind === "zone" && !noGo && this._styled();   // painted by _drawFloor
       if (!plain) ctx.fill();
       if (!plain || selected || hovered) ctx.stroke();
       ctx.setLineDash([]);
-      if (noGo && !plain) this._hatch(ctx, pts);
+      if (noGo) this._hatch(ctx, pts);
       const farOff = this.options.calm && kind === "subzone" && this.mode !== "edit" && this.floor?.scale > 0 && this._pxPerM() < DETAIL_PX_PER_M;
       if (this.options.labels && item.entity_id && !farOff) {
         // Read only: a room's name sits in its top-left corner, clear of who is in it.

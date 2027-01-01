@@ -542,6 +542,23 @@ test("a calm map glows in each person's colour in their room only, and an unclut
   assert.deepEqual(stops, ["#123456"]);
 });
 
+test("a calm map inks the plan's lines, whether they are drawn dark on light or light on dark", () => {
+  const map = mapOf("live", rooms()), was = globalThis.document;
+  const inked = (line, sheet) => {
+    const pixels = [line, sheet, sheet, sheet].flatMap((v) => [v, v, v, 255]);
+    globalThis.document = { createElement: () => ({ getContext: () => ({ drawImage() {}, fillRect() {}, putImageData() {}, getImageData: () => ({ data: pixels }) }) }) };
+    map.image = { naturalWidth: 4, naturalHeight: 1 };
+    assert.ok(map._inkedPlan("#000000"));
+    return pixels.filter((_, i) => i % 4 === 3);
+  };
+  try {
+    assert.deepEqual(inked(0, 255), [255, 0, 0, 0]);
+    assert.deepEqual(inked(255, 0), [255, 0, 0, 0]);
+  } finally {
+    globalThis.document = was;
+  }
+});
+
 test("a calm map with no scale has no zoom levels: every name and icon", () => {
   const map = mapOf("live", { ...rooms(), scale: 0 });
   map.setOptions({ calm: true });
