@@ -732,7 +732,7 @@ class PitterPatterEdit extends LitElement {
     f.receivers = f.receivers || [];
     f.receivers.push({ entity_id: slug, cords: { x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000 }, type: "receiver", address: this._placing });
     this._placing = null;
-    this._tool = "select";
+    this._setTool("select");   // not the field alone: Select has the rooms to hand back
     this._dirty = true;
     this._pushFloor();
     this._selection = { kind: "receiver", index: f.receivers.length - 1 };
@@ -753,8 +753,7 @@ class PitterPatterEdit extends LitElement {
     const px = Math.hypot(m.b.x - m.a.x, m.b.y - m.a.y);
     f.scale = Math.round((px / metres) * 10000) / 10000;
     this._dirty = true;
-    this._measure = null;
-    this._tool = "select";
+    this._setTool("select");
     toast(this, `Scale set to ${fmtScale(f.scale, this.hass)}`);
   }
 
@@ -782,7 +781,7 @@ class PitterPatterEdit extends LitElement {
       this._selection = { kind: "subzone", index: f.subzones.length - 1 };
     }
     this._dirty = true;
-    this._tool = "select";
+    this._setTool("select");
     this._map.setTool("select");
     this._map.setSelection(this._selection);
     this._map.invalidate();
@@ -1145,8 +1144,13 @@ class PitterPatterEdit extends LitElement {
     const mapFile = url ? decodeURIComponent(url.split("/").pop()) : null;
     const before = this._draft.floor;
     this._draft.floor = before.filter((x) => x !== f);
+    // The steps before this one have the floor in them, and its picture is deleted: undoing would bring it back without
+    // one. Emptied before the save, so that no Undo lands while it is on its way.
+    const undo = this._undo, redo = this._redo;
+    this._undo = [];
+    this._redo = [];
     // A failed save leaves the floor where it was, in the draft as in the store.
-    if (!(await this._save(mapFile))) { this._draft.floor = before; this._pushFloor(); this.requestUpdate(); return; }
+    if (!(await this._save(mapFile))) { Object.assign(this, { _undo: undo, _redo: redo }); this._draft.floor = before; this._pushFloor(); this.requestUpdate(); return; }
     this.dispatchEvent(new CustomEvent("floor-changed", { detail: this._draft.floor[0]?.name || null }));
   }
 

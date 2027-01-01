@@ -93,6 +93,9 @@ class _FakeStore:
     async def async_delay_save(self, data_func, delay=None):
         self._hass._store_delay_saves.append(self._key)
 
+    async def async_remove(self):
+        self._hass._store_backing.pop(self._key, None)
+
 
 class _Response:
     def __init__(self, status=200, text="", **k):

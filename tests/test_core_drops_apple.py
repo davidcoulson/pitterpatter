@@ -43,8 +43,8 @@ def home(house, tmp_path, monkeypatch):  # noqa: F811
     hass.states.get = {f"device_tracker.{ent}": types.SimpleNamespace(entity_id=f"device_tracker.{ent}", state="home", attributes={"current_address": at})
                        for ent, at in ((WATCH, WATCH_AT), (IPAD, IPAD_AT))}.get
     run(st.save_layout(hass, copy.deepcopy(LAYOUT)))
-    house.log = tmp_path / "pitterpatter_watch_log" / "2026-12-20.jsonl"
-    house.log.parent.mkdir()
+    house.log = tmp_path / ".cache" / "pitterpatter" / "pitterpatter_watch_log" / "2026-12-20.jsonl"
+    house.log.parent.mkdir(parents=True)
     house.log.write_text("{}\n")
     listen = hass.bus.async_listen
     hass.bus.async_listen = lambda event, listener, **_: listen(event, listener)

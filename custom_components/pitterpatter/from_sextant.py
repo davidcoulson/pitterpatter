@@ -17,6 +17,7 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN, FAMILY, LOG_ROOT
+from .storage import _confirm_written
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -31,14 +32,14 @@ URLS = ("/local/sextant_icons/", "/local/sextant_maps/", "/api/sextant/", "/sext
 KEPT_IDS = ("binary_sensor.sextant_calibrating",)
 
 
-def renamed(name: str) -> str:
+def renamed(name: str, was: str = OLD, now: str = DOMAIN) -> str:
     """An id the old name made, as the new one makes it: 'sextant_people_home', 'pepper_sextant_room'."""
     # shortcut: a room or thing that itself is called "sextant ..." can be read as the integration's word, and then gets
     # new sensors without its history; upgrade to the exact id shapes if anybody has one.
-    if name.startswith(OLD):
-        return DOMAIN + name[len(OLD):]
-    head, word, tail = name.rpartition(OLD)
-    return head + DOMAIN + tail if word else name
+    if name.startswith(was):
+        return now + name[len(was):]
+    head, word, tail = name.rpartition(was)
+    return head + now + tail if word else name
 
 
 def new_entity_id(entity_id: str) -> str:
@@ -134,6 +135,73 @@ def copy_files(config_dir: str, ids: dict) -> list[dict]:
     return stores
 
 
+SNAPSHOTS = "sextant_snapshots"   # the plan's restore points: files of a plan each, so read for their new names like the plan
+
+
+def copy_snapshots(config_dir: str, ids: dict) -> bool:
+    """Copy the old restore points to the new folder, beside any made since. Never over one that is there.
+    False when one could not be written (a full disk): worth another try. Blocking."""
+    old, new = Path(config_dir) / SNAPSHOTS, Path(config_dir) / SNAPSHOTS.replace(OLD, DOMAIN)
+    whole = True
+    for file in sorted(old.glob("*.json")) if old.is_dir() else ():
+        to = new / file.name
+        if to.exists():
+            continue
+        try:
+            plan = mapped(json.loads(file.read_text(encoding="utf-8")), ids)
+        except (OSError, ValueError) as err:   # one that cannot be read is not worth stopping for, or trying again
+            _LOGGER.warning("The restore point %s was not copied: %s", file, err)
+            continue
+        own_settings(plan)
+        try:
+            new.mkdir(parents=True, exist_ok=True)
+            part = to.with_name(f"{to.name}.copying")   # under its own name only once it is whole
+            part.write_text(json.dumps(plan, separators=(",", ":"), sort_keys=True), encoding="utf-8")
+            part.rename(to)
+        except OSError as err:
+            _LOGGER.warning("The restore point %s was not copied, it is tried again at the next start: %s", file, err)
+            whole = False
+    return whole
+
+
+async def finish(hass, took: bool = False) -> None:
+    """End a take-over, also one an earlier version made: the restore points are copied, and the mark goes.
+
+    Without the mark, a Sextant that is set up again later (somebody going back) is an install of its own and is left alone.
+    At every start; on an install that has no mark, one look for its file. The mark stays over the start that took the
+    install over (``took``): Home Assistant saves the old entry's removal a moment later, and after a crash before that
+    Sextant is back and must still be this take-over's.
+    """
+    if hass.config_entries.async_entries(OLD):   # not taken over yet, or left alone
+        return
+    if not await hass.async_add_executor_job((Path(hass.config.path()) / ".storage" / MARK).exists):
+        return
+    ent_reg = er.async_get(hass)
+    ids = {}   # by what they were: the ids the registry has now, and those an add-on's take-over will still give
+    for entry in ent_reg.entities.values():
+        if not isinstance(entry.platform, str):
+            continue
+        kind, _, name = entry.entity_id.partition(".")
+        if entry.platform.startswith(DOMAIN):
+            was = f"{kind}.{renamed(name, DOMAIN, OLD)}"
+            if was != entry.entity_id and ent_reg.async_get(was) is None:
+                ids[was] = entry.entity_id
+        elif entry.platform.startswith(OLD) and ent_reg.async_get(now := new_entity_id(entry.entity_id)) is None:
+            ids[entry.entity_id] = now
+    if await hass.async_add_executor_job(copy_snapshots, hass.config.path(), ids) and not took:
+        await Store(hass, 1, MARK).async_remove()
+
+
+async def _save(hass, store, data) -> None:
+    """Save, and see it on the disk: Home Assistant only logs a write that failed (a full disk), and going on would
+    remove the old entry with nothing under the new name."""
+    await store.async_save(data)
+    try:
+        await _confirm_written(hass, store, data)
+    except OSError as err:
+        raise HomeAssistantError(f"{err}: the take-over stopped before anything was moved, and goes on at the next start") from err
+
+
 @callback
 def move_registry(hass, old, new, domain: str) -> None:
     """Make the old entry's devices and entities the new entry's (of ``domain``), under the ids the new name makes."""
@@ -208,6 +276,9 @@ async def take_over(hass, entry, domain: str = DOMAIN, files: bool = True) -> bo
     olds = hass.config_entries.async_entries(OLD + domain.removeprefix(DOMAIN))
     if not olds:
         return False
+    if not files and hass.config_entries.async_entries(OLD):
+        _LOGGER.warning("The Sextant install was left as it is, so %s stays with it", olds[0].domain)
+        return False
     if files and await hass.async_add_executor_job(own_plan, hass.config.path()):
         _LOGGER.warning("PitterPatter has a floor plan of its own here, so the Sextant install is left as it is. "
                         "To take it over instead, remove PitterPatter and its saved files and add it again")
@@ -215,20 +286,25 @@ async def take_over(hass, entry, domain: str = DOMAIN, files: bool = True) -> bo
     for old in olds:
         if old.state in (ConfigEntryState.SETUP_IN_PROGRESS, ConfigEntryState.UNLOAD_IN_PROGRESS):
             raise HomeAssistantError(f"{old.domain} is still starting or stopping: reload {domain} in a moment")
+    if files:   # the old add-ons first, so that what they save as they stop is in what is copied
+        for addon in FAMILY[1:]:
+            for theirs in hass.config_entries.async_entries(OLD + addon.removeprefix(DOMAIN)):
+                if theirs.state is ConfigEntryState.LOADED and not await hass.config_entries.async_unload(theirs.entry_id):
+                    _LOGGER.warning("%s could not be stopped: what it had not saved yet is not taken over", theirs.domain)
     for old in olds:   # a loaded entity cannot be moved
         if old.state in (ConfigEntryState.LOADED, ConfigEntryState.SETUP_RETRY) and not await hass.config_entries.async_unload(old.entry_id):
             raise HomeAssistantError(f"{old.domain} could not be unloaded: restart Home Assistant")
     if files:
         # From here a plan under the new name is this take-over's own: a second try goes on where the first stopped.
         # A store of its own, written at once: a mark in the entry is saved a moment later, and a crash could lose it.
-        await Store(hass, 1, MARK).async_save({"from": OLD})
+        await _save(hass, Store(hass, 1, MARK), {"from": OLD})
         ent_reg = er.async_get(hass)
         ids = {e.entity_id: new_entity_id(e.entity_id) for e in ent_reg.entities.values()
                if isinstance(e.platform, str) and e.platform.startswith(OLD)}
         ids = {was: now for was, now in ids.items() if ent_reg.async_get(now) is None}   # a taken id is not ours to point at
         for doc in await hass.async_add_executor_job(copy_files, hass.config.path(), ids):
             # Through Home Assistant: it does not see a store file that appears beside it until its next start.
-            await Store(hass, doc["version"], doc["key"], private=True, minor_version=doc.get("minor_version", 1)).async_save(doc["data"])
+            await _save(hass, Store(hass, doc["version"], doc["key"], private=True, minor_version=doc.get("minor_version", 1)), doc["data"])
     for old in olds:
         move_registry(hass, old, entry, domain)
         await update_persons(hass, domain)

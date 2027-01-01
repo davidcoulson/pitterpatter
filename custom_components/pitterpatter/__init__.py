@@ -10598,8 +10598,9 @@ async def async_setup(hass, config):
         return True  # Abort if already running
 
     # Before anything is read or made: an install under the old name, Sextant, becomes this one's. A failure fails the setup.
+    took = False
     for entry in hass.config_entries.async_entries(DOMAIN)[:1]:
-        if await from_sextant.take_over(hass, entry):
+        if took := await from_sextant.take_over(hass, entry):
             # Fixable with no flow of our own: Home Assistant asks for a confirmation, then deletes it.
             ir.async_create_issue(
                 hass, DOMAIN, "from_sextant", is_fixable=True, is_persistent=True, severity=ir.IssueSeverity.WARNING,
@@ -10609,6 +10610,7 @@ async def async_setup(hass, config):
             # An earlier version's notice, which could not be confirmed and whose take-over did less than the text now says.
             ir.async_delete_issue(hass, DOMAIN, "from_sextant")
         await from_sextant.set_aside_addons(hass, entry)
+    await from_sextant.finish(hass, took)
 
     hass.data["pitterpatter_initialized"] = True  # Set flag
     # At a restart this runs before the entry is set up: the first point before either start step.

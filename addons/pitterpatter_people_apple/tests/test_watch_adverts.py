@@ -40,10 +40,10 @@ def test_a_new_address_is_logged_once_private_ble_names_it(monkeypatch):
     monkeypatch.setattr(bluetooth, "async_register_callback", lambda h, cb, m, mode: adverts.append(cb) or (lambda: None), raising=False)
     monkeypatch.setattr(bluetooth, "async_last_service_info", lambda h, a, c: info if a == info.address else None, raising=False)
     tracker = NS(entity_id="device_tracker.private_ble_device_david_s_watch", attributes={"current_address": "11:22:33:44:55:66"})
-    hass = NS(states=NS(async_all=lambda d: [tracker]), config=NS(path=lambda n: n),
+    hass = NS(states=NS(async_all=lambda d: [tracker]), config=NS(path=lambda *n: "/".join(n)),
               bus=NS(async_listen=lambda ev, cb, event_filter: listeners.append((event_filter, cb)) or (lambda: None)),
               loop=NS(call_later=lambda s, cb: NS(cancel=lambda: None)),
-              async_add_executor_job=lambda fn, *a: jobs.append(a[1]))
+              async_add_executor_job=lambda fn, *a: fn is wa._into_cache or jobs.append(a[1]))
     stop = wa.setup(hass)
     adverts[0](info, None)          # before the tracker knows the address: a miss
     assert not jobs
@@ -125,7 +125,7 @@ def test_every_scanners_adverts_keep_the_reading_fresh(monkeypatch):
     monkeypatch.setattr(comps, "bluetooth", bluetooth, raising=False)
     tracker = NS(entity_id="device_tracker.private_ble_device_david_phone", attributes={"current_address": "aa:bb"})
     listeners = []
-    hass = NS(states=NS(async_all=lambda d: [tracker], get={tracker.entity_id: tracker}.get), config=NS(path=lambda n: n),
+    hass = NS(states=NS(async_all=lambda d: [tracker], get={tracker.entity_id: tracker}.get), config=NS(path=lambda *n: "/".join(n)),
               bus=NS(async_listen=lambda ev, cb, event_filter: listeners.append(cb) or (lambda: None)),
               loop=NS(call_later=lambda s, cb: NS(cancel=lambda: None)), async_add_executor_job=lambda fn, *a: None)
     stop = wa.setup(hass)
@@ -274,7 +274,24 @@ def test_a_start_that_fails_halfway_takes_everything_back(monkeypatch):
         raise RuntimeError("no bus")
 
     tracker = NS(entity_id="device_tracker.private_ble_device_david_s_watch", attributes={"current_address": info.address})
-    hass = NS(states=NS(async_all=lambda d: [tracker]), config=NS(path=lambda n: n), bus=NS(async_listen=no_listener),
-              loop=NS(call_later=lambda s, cb: NS(cancel=on("timer"))), async_add_executor_job=lambda fn, *a: written.append(a[1]))
+    hass = NS(states=NS(async_all=lambda d: [tracker]), config=NS(path=lambda *n: "/".join(n)), bus=NS(async_listen=no_listener),
+              loop=NS(call_later=lambda s, cb: NS(cancel=on("timer"))), async_add_executor_job=lambda fn, *a: fn is wa._into_cache or written.append(a[1]))
     assert wa.setup(hass) is None
     assert live == [] and len(written) == 1
+
+
+def test_the_log_kept_in_the_configuration_folder_moves_beside_the_other_logs(tmp_path):
+    """Where it was written before: backups took it, and a take-over from Sextant had put the older files in the cache."""
+    old, new = tmp_path / "pitterpatter_watch_log", tmp_path / ".cache" / "pitterpatter" / "pitterpatter_watch_log"
+    old.mkdir()
+    new.mkdir(parents=True)
+    (old / "2027-01-01T10Z.jsonl").write_text("new\n")
+    (old / "2027-01-01T09Z.jsonl").write_text("in both\n")
+    (new / "2027-01-01T09Z.jsonl").write_text("there already\n")
+    wa._into_cache(str(old), str(new))
+    assert (new / "2027-01-01T10Z.jsonl").read_text() == "new\n" and (new / "2027-01-01T09Z.jsonl").read_text() == "there already\n"
+    assert [p.name for p in old.iterdir()] == ["2027-01-01T09Z.jsonl"]       # not written over: left for the user
+    (old / "2027-01-01T09Z.jsonl").unlink()
+    wa._into_cache(str(old), str(new))
+    assert not old.exists()
+    wa._into_cache(str(old), str(new))       # nothing there: nothing to do
