@@ -122,7 +122,7 @@ where people are. What it adds, and what PitterPatter has in its place:
   and double-height rooms where both floors hear a thing equally.
 - Alignment anchors that say how the floors stack, with an elevation per
   floor: shared named points on every plan, fitted into one house frame,
-  with misplaced pins found and named and each floor's scale audited.
+  with misplaced anchors found and named and each floor's scale audited.
 - Proxy calibration with 3D heights, written into Bermuda if you like, in
   the add-on [PitterPatter: Calibration](https://github.com/davidcoulson/pitterpatter-calibration).
 - Location pins: say where a thing really is and PitterPatter finds the settings
@@ -145,6 +145,6 @@ where people are. What it adds, and what PitterPatter has in its place:
   pets and things in it, ready for an aggregator such as Area Occupancy
   Detection, and a count of the people home. See
   [How occupancy works](occupancy.md).
-- Five sensors per thing, a map card, services and a websocket push per
+- Six sensors per thing, a map card, services and a websocket push per
   cycle. Pure numpy, no SciPy.
 

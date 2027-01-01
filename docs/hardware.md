@@ -4,13 +4,40 @@
 
 PitterPatter wants many proxies. Three per floor is the floor, not the target,
 and the difference between a room fix and a spot fix is usually one more
-proxy in the right place. That runs into a practical problem: a purpose-
-built BLE proxy is a box with a wall wart, and nobody wants twenty of those.
+proxy in the right place. That runs into a practical problem: a
+purpose-built BLE proxy is a box with a wall wart, and nobody wants twenty of those.
 
-The way out is that every room already has mains-powered devices screwed into
-the walls. This page is about turning those into proxies. None of it is
-required to run PitterPatter, and none of it is PitterPatter's code - it is what the
-test-bed house actually does, written down because the question comes up.
+## Your first proxies
+
+You don't need to solder anything to start. Put three or more on every floor
+you want positions on, from either of these:
+
+- **ESPHome's ready-made Bluetooth proxy.** On
+  [Ready-Made Projects](https://esphome.io/projects/), pick Bluetooth proxy and
+  your board; it installs from your browser, with no programming. The page
+  needs Firefox, Chrome or Edge on a desktop. The device can be adopted in the
+  ESPHome dashboard, which is where you then add the
+  [iBeacon block](install.md#what-you-need).
+- **A Shelly you already have**, Gen2 or newer and not battery-powered: set
+  Bluetooth scanning mode in the Shelly integration's options
+  ([how](https://www.home-assistant.io/integrations/shelly/#bluetooth-support)).
+
+### Then Bermuda
+
+PitterPatter needs Bermuda to hear the proxies. In the Marketplace (HACS on
+Home Assistant 2026.9 and 2026.10), search for **Bermuda** and install it,
+restart, add **Bermuda BLE Trilateration** under Settings → Devices & services,
+then press **Configure** to choose the devices to track
+([Bermuda's own steps](https://github.com/agittins/bermuda#installation)). To
+use the [Bermuda fork](bermuda.md) instead, add `davidcoulson/bermuda` the
+[way you add PitterPatter](getting-started.md#1-install).
+
+## Proxies in the walls (optional)
+
+Every room already has mains-powered devices screwed into the walls. The rest
+of this page is about turning those into proxies. None of it is required to run
+PitterPatter, and none of it is PitterPatter's code - it is what the test-bed
+house actually does, written down because the question comes up.
 
 > **Mains voltage, and a soldering iron inside a device that plugs into it.**
 > Everything below involves opening something wired to a live circuit and
@@ -62,7 +89,8 @@ reason the config carries a map per module rather than one set of pins:
 | Status LED | GPIO2 | GPIO2 | GPIO5 |
 
 A device's own YAML is then four lines - its MAC suffix, its area, which
-module it has - and everything else comes from a shared package.
+module it has - and everything else comes from a shared package of the
+author's, which is not part of PitterPatter and is not linked here.
 
 ## s2224 in-wall outlets
 

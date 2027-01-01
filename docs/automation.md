@@ -276,6 +276,10 @@ now" can be checked against where it is.
 
 ## Map card
 
+First add `/pitterpatter/pitterpatter-map-card.js` as a dashboard resource
+(JavaScript module), once, as for the
+[where card](recipes.md#where-everyone-is).
+
 ```yaml
 type: custom:pitterpatter-map-card
 floor: Ground Floor

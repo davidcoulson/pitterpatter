@@ -25,9 +25,8 @@ that**: PitterPatter takes over what is still there. Copy the files by hand inst
 4. Restart Home Assistant.
 
 Then do [the take-over](#let-pitterpatter-take-over). After it, let the Marketplace know the new names, or it offers no
-updates: remove each of the Sextant repositories there and download it again. Until there is a full PitterPatter release,
-pick a version by name when you download. Until then the Marketplace also logs "changed its domain from pitterpatter to
-sextant" at each start, which is harmless.
+updates: remove each of the Sextant repositories there and download it again. Until you do, the
+Marketplace also logs "changed its domain from pitterpatter to sextant" at each start, which is harmless.
 
 <!-- Install steps: end. -->
 

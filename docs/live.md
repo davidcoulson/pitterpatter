@@ -143,7 +143,7 @@ is installed (administrators), and **Report a problem** and **Copy debug info**.
 Proxies heard but not placed on the plan are counted, but do not turn the dot
 orange: some are left off on purpose.
 
-**Batteries.** A thing can name its own battery sensor (Things → the thing →
+**Batteries.** A thing can name its own battery sensor (Household → the thing →
 *Battery sensor*; the list offers percentage sensors, the thing's own first).
 Its level shows under **Details** on the thing's card, and once it drops to 20 % a
 battery badge appears in the bottom corner of its disc - amber, then red at
@@ -237,7 +237,8 @@ For an administrator, the card of a selected thing has two buttons at its top:
   floor over the retention window, with a room band, playback and a
   jump-to-time picker. Press the button again to clear the map.
 - **That's wrong** records a [location pin](#location-pins). A robot vacuum
-  has **Dock** there instead.
+  has **Dock** there instead (with the add-on
+  **PitterPatter: Vacuums**).
 
 A thing that is away also has **Forget**.
 

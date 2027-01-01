@@ -358,17 +358,17 @@ how long they have been there, and a ring that fills and colours with how sure
 PitterPatter is (green confident, amber likely, red unsure). The ring reads the
 sensor's `settled_conf` when it has one, so a long stay while heard lifts it a
 little (it closes at most half the gap to 100%). The badge on the photo
-is the device that placed them (phone, watch, collar tag). Tap anyone for the
-location sensor's details. Add the resource
-`/pitterpatter/v/<version>/pitterpatter-where-card.js` (JavaScript module) first, with
-the installed PitterPatter version in place of `<version>`. After each update, edit
-the resource (do not add a second one) to the new version, the same version for
-every PitterPatter card, and reload the dashboard. The version in the path only
-names the files; PitterPatter always serves the installed ones. Home Assistant's
-service worker can hand out a cached copy of a file before it checks for a new
-one, so with the plain `/pitterpatter/pitterpatter-where-card.js` the first load after an
-update can mix old and new files and show an error card until the next reload;
-a new path means nothing old matches. The card has a visual editor; a person or pet picked there
+is the device that placed them (phone, watch, collar tag). Tap anyone for their last
+24 hours. First add
+`/pitterpatter/pitterpatter-where-card.js` as a dashboard resource (JavaScript
+module), once. At each start PitterPatter points it at the installed version
+(`/pitterpatter/v/<version>/…`), so there is nothing to edit after an update;
+reload the dashboard. Resources written in YAML are left alone: there, use the
+versioned path yourself and change the version after each update, the same for
+every PitterPatter card you add as a resource. The version matters because Home Assistant's service
+worker can hand out a cached copy of a file before it checks for a new one, so
+the plain path can mix old and new files and show an error card until the next
+reload. The card has a visual editor; a person or pet picked there
 brings their photo and name.
 
 ```yaml
@@ -554,8 +554,8 @@ stayed on after them, and who was in it last (from the recorder). Set
 anyone in it, or been empty of everyone. A pet whose collar has motion slots
 gets a small moon or runner on its face, read from its
 `*_pitterpatter_pet_location` sensor. Add the resource
-`/pitterpatter/v/<version>/pitterpatter-room-chip.js` (JavaScript module), and change the
-version after each update as for the where card. The chip has a visual editor.
+`/pitterpatter/pitterpatter-room-chip.js` (JavaScript module), as for the
+[where card](#where-everyone-is). The chip has a visual editor.
 
 ```yaml
 type: custom:pitterpatter-room-chip
@@ -785,9 +785,9 @@ The PitterPatter conditional card shows another card only while the person
 viewing the dashboard is in one of some rooms or on one of some floors, so
 one dashboard can show the kitchen's cards in the kitchen and the theater's
 in the theater. Add the resource
-`/pitterpatter/v/<version>/pitterpatter-conditional-card.js` (JavaScript module), and
-change the version after each update as for the where card; it has a visual
-editor like Home Assistant's own conditional card.
+`/pitterpatter/pitterpatter-conditional-card.js` (JavaScript module), as for the
+[where card](#where-everyone-is); it has a visual editor like Home Assistant's
+own conditional card.
 
 ```yaml
 type: custom:pitterpatter-conditional-card
