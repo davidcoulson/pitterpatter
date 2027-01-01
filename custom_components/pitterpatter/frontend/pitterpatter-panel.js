@@ -1170,6 +1170,7 @@ class PitterPatterLive extends LitElement {
       ${!admin ? nothing : own
         ? btn(own.words.icon, own.words.label, own.words.title, false, () => this._startPin(ent))
         : btn("mdi:map-marker-check", "That's wrong", st.ghost ? `Tap where ${name} really is. Not heard for ${fmtAge(st.age)}: there is nothing recent to re-solve` : `Tap where ${name} really is`, false, () => this._startPin(ent))}
+      ${!admin || own ? nothing : btn("mdi:refresh", "Check location again", `Stop holding ${pn.obj} in this room or floor (a room lock, or a door PitterPatter never saw open) and find ${pn.obj} afresh`, false, () => this._release(ent))}
       ${admin && st.away && !own ? btn("mdi:delete-outline", "Forget", `Forget ${name}: remove ${pn.poss} last sighting, history and - if nothing tracks ${pn.obj} any more - settings`, false, () => this._forget(ent)) : nothing}
     </div>
     ${admin && (this._history?.ent === ent || this._heatHours > 0) ? this._renderHeat(sel) : nothing}`;
@@ -2500,7 +2501,6 @@ class PitterPatterLive extends LitElement {
         ${role ? html`<dt>Tracking</dt><dd>${role}</dd>` : nothing}
         ${this._battery(sel.ent) === null ? nothing : html`<dt>Battery</dt><dd class="battery ${this._batteryTone(sel.ent)}">${this._batteryIcon(sel.ent)}${Math.round(this._battery(sel.ent))}%</dd>`}
       </dl>
-      ${!admin || own ? nothing : uiButton({ label: "Check location again", icon: "mdi:lock-open-variant-outline", kind: "outline", title: `Stop holding ${pn.obj} in this room or floor (a room lock, or a door PitterPatter never saw open) and find ${pn.obj} afresh`, onClick: () => this._release(sel.ent) })}
       ${own ? nothing : html`${this._renderHeardBy(sel)}
       <details class="telemetry">
         <summary>How sure is this? <span class="muted small">floor and spot odds</span></summary>
@@ -2794,6 +2794,8 @@ class PitterPatterLive extends LitElement {
     .proxycard dd { margin: 0; font-variant-numeric: tabular-nums; }
     .quick { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; margin: 2px 0 8px; }
     .quick .qa { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 6px 2px; border: 1px solid var(--divider-color, #ddd); border-radius: 10px; background: var(--ha-card-background, var(--card-background-color, #fff)); color: var(--primary-text-color); font: inherit; font-size: 11px; cursor: pointer; }
+    /* Four (with Forget) are too narrow side by side on a phone. */
+    .quick:has(> :nth-child(4)) { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
     .quick .qa:hover { filter: brightness(0.97); }
     .quick .qa ha-icon { --mdc-icon-size: 22px; }
     .quick .qa.on, .qa.opt.on { ${pickedStyle} }

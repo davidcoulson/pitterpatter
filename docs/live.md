@@ -24,8 +24,8 @@ questions: **Where has it been?** and **That's wrong** (see
 [below](#where-it-has-been-and-thats-wrong)).
 
 Under **Details**, the card also has how many proxies its place comes from, the
-standard or 3D fit beside the published one, its location pins, **Check location
-again**, a **How sure is this?** disclosure with the floor and spot odds and
+standard or 3D fit beside the published one, its location pins, a **How sure is
+this?** disclosure with the floor and spot odds and
 speed, and (administrators) a **Troubleshooting** disclosure with the raw 3D and
 barometer readings, estimator telemetry, trust and a **blend slider** from
 distance to signal pattern that sets how this thing's position is estimated (the
@@ -203,7 +203,7 @@ its owner's location is being read from.
 In a thing's details, a lock beside the room means it is held there because it
 has been still, and a locked door means the door shut with it inside. A door
 opened and shut again between two updates is never seen open, so a pet that
-slipped out can stay "in" that room. An administrator's **Check location again** button under **Details** lets go of both, and the next update places the thing afresh. The same
+slipped out can stay "in" that room. An administrator's **Check location again** button at the top of the card lets go of both, and the next update places the thing afresh. The same
 is the `pitterpatter.release` action and each thing's Release button in Home
 Assistant ([automation](automation.md#services)).
 
