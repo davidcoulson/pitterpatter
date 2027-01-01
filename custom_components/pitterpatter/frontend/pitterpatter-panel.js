@@ -1652,7 +1652,7 @@ class PitterPatterLive extends LitElement {
     const own = (ent) => sure(this.hass?.states?.[`sensor.${ent}_pitterpatter_location`]);
     const nameOf = (person) => this.hass?.states?.[person]?.attributes?.friendly_name || person.slice(7);
     // Everyone who owns a thing, home or not: a label does not change as the other Sam comes and goes.
-    const everyone = [...new Set(Object.values(this.data?.layout?.thing_owners || {}))].filter((o) => typeof o === "string" && o.startsWith("person."));
+    const everyone = [...new Set(Object.values(this.data?.layout?.thing_owners || {}))].filter((o) => typeof o === "string" && o.startsWith("person.") && this.hass?.states?.[o]);   // not one deleted since
     const short = (person, name) => (everyone.some((o) => o !== person && firstName(nameOf(o)).toLowerCase() === firstName(name).toLowerCase()) ? name : firstName(name));
     return leadsOf(this.positions?.positions || [], this.data, this.hass).flatMap((b) => {
       if (!b.person) return [{ ...b.lead, sure: own(b.lead.ent), color: colors[b.lead.ent] || null, label: this._label(b.lead.ent), small: calm && this._kind(b) === "Other" }];
