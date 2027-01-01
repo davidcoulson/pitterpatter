@@ -2,8 +2,7 @@
 
 # Proxies
 
-**Settings → Expert tools → Proxies** (administrators; the Expert switch is not
-needed), or **All proxies** on the [Is it working?](live.md) page.
+**Settings → Advanced → Proxies** (administrators), or **All proxies** on the [Is it working?](live.md) page.
 
 ![The Proxies page: every proxy grouped by floor and room with a health count per group](../img/screenshots/pitterpatter-proxies.png)
 

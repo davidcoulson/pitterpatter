@@ -21,6 +21,7 @@ class _Conn:
     def __init__(self):
         self.results = []
         self.errors = []
+        self.user = types.SimpleNamespace(is_admin=True)
 
     def send_result(self, msg_id, result=None):
         self.results.append((msg_id, result))
@@ -119,7 +120,7 @@ def test_no_command_open_to_every_user_sends_a_device_id(tmp_path):
     hass.config.components = set()
     hass.states.get = lambda entity_id: None
     fields = {"ws_thing_readings": {"entity": "davids_iphone"}, "ws_feedback_get": {"things": ["davids_iphone"], "classes": []},
-              "ws_proxy_info": {"proxy": "r0"}}
+              "ws_proxy_info": {"proxy": "r0"}, "ws_history_timeline": {"entity": "davids_iphone"}}
     open_ = [f for f in ws.COMMANDS if not getattr(f, "_ws_admin", False)]
     assert len(open_) >= 5
     for handler in open_:
@@ -552,7 +553,8 @@ def test_every_write_and_bermuda_command_requires_admin():
             "ws_truth_apply", "ws_history_clear", "ws_calibration_action", "ws_adjust_zones",
             "ws_kpi_baseline_save", "ws_kpi_baseline_delete"} <= admin
     assert not any(name.startswith("ws_bermuda_") for name in open_)
-    assert {"ws_history_get", "ws_history_timeline", "ws_history_index", "ws_truth_list"} <= admin
+    assert {"ws_history_get", "ws_history_index", "ws_truth_list"} <= admin
+    assert "ws_history_timeline" in open_   # one thing's rooms, a day for a non-admin: "Where has X been?"
     assert {"ws_layout_get", "ws_thing_readings", "ws_property", "ws_proxy_info", "ws_beacon_links"} <= open_
     # Heavy jobs and network details: administrators only (the Live page does not call them).
     assert {"ws_selftest", "ws_advice", "ws_floor_bias_map", "ws_calibration_status", "ws_scanner_linking",
@@ -730,6 +732,24 @@ def test_history_timeline_is_served_for_the_last_hours(tmp_path):
     assert result["last_heard"] == round(now - 60, 1)
 
 
+def test_a_non_admin_gets_one_things_timeline_for_a_day_at_most(tmp_path):
+    import time as _time
+    hass = _hass_with_layout(tmp_path, _layout())
+    h = pitterpatter.get_position_history(hass)
+    now = _time.time()
+    for dt in range(-30 * 3600, -59, 600):
+        h.record("cat", now + dt, 1.0, 1.0, "F", 100.0, "Office", None)
+    for hours in (None, 24 * 31, float("nan")):
+        conn = _Conn()
+        conn.user.is_admin = False
+        msg = {"id": 1, "type": "pitterpatter/history/timeline", "entity": "cat", **({} if hours is None else {"hours": hours})}
+        run(ws.ws_history_timeline(hass, conn, msg))
+        result = conn.results[-1][1]
+        assert set(result) == {"ent", "from", "to", "stays", "last_heard", "now", "retained"}
+        assert now - 24 * 3600 - 5 <= result["from"] and all(s["start"] >= result["from"] for s in result["stays"]), hours
+        assert all(set(s) <= {"start", "end", "floor", "room", "spot", "partial", "unheard"} for s in result["stays"])   # no coordinates
+
+
 def test_thing_tune_sets_and_clears_an_owner_and_pronouns(tmp_path):
     hass = _hass_with_layout(tmp_path, _layout())
     conn = _Conn()
@@ -796,7 +816,7 @@ def test_thing_tune_sets_and_clears_the_fit_model(tmp_path):
 def test_history_and_kpi_are_admin_only():
     """Where things have been - the scrubber, timeline, index and the
     stability KPI (room transitions from the recorder) - is for admins."""
-    for cmd in (ws.ws_history_index, ws.ws_history_get, ws.ws_history_timeline,
+    for cmd in (ws.ws_history_index, ws.ws_history_get,
                 ws.ws_kpi, ws.ws_kpi_baselines, ws.ws_kpi_baseline_save, ws.ws_kpi_baseline_delete):
         assert getattr(cmd, "_ws_admin", False), cmd.__name__
 

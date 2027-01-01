@@ -118,10 +118,10 @@ and units:
   **Show it on the map**.
 - **Settings** (the gear): [Edit floor plan](docs/edit.md) (draw rooms and
   spots, place proxies and sensors), how the map looks, clearing history, the
-  [add-ons](#add-ons), and the **Expert** switch.
-- **Expert tools**: [Proxies](docs/proxies.md), [Find My and
+  [add-ons](#add-ons), and for administrators an **Advanced** section.
+- **Advanced** and **More tools**: [Proxies](docs/proxies.md), [Find My and
   Tiles](docs/bermuda.md) (with everything heard but not tracked),
-  [Tuning](docs/tuning.md) with Expert on, and the pages some
+  [Tuning](docs/tuning.md), and the pages some
   [add-ons](#add-ons) add.
 
 <!-- SCREENSHOTS TO ADD: a small strip of Edit (drawing a room), Things

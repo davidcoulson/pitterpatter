@@ -39,8 +39,7 @@ map), who it belongs to (a Home Assistant person), a colour used everywhere it
 is drawn and a photo framed in a circle that replaces the icon. **More
 options** holds pronouns (he, she, they or it: how the panel refers to it; left
 unset, a man is he, a woman she, a device it, and a person, child or pet they),
-the charger, the home tracker and **Always treat as home**. With **Expert** on
-it also holds the battery and pressure sensors, the height it is carried at, a
+the charger, the home tracker and **Always treat as home**. For administrators it also holds the battery and pressure sensors, the height it is carried at, a
 reference-power trim and its own position estimator. An AirTag's dialog shows
 whether its keys are finding it and can remove them; a Tile's shows the address
 it is bound to and can **Adopt** another.
@@ -136,7 +135,7 @@ to say never takes a thing out of the running. The location sensor's
 ## Where a person is
 
 Under each person Household says where they read as being (by their things, or
-the last place held while unheard) and, with **Expert** on, what says so.
+the last place held while unheard) and, for administrators, what says so.
 With the add-on
 [PitterPatter: People](https://github.com/davidcoulson/pitterpatter/blob/main/addons/pitterpatter_people/README.md#gps)
 a GPS tracker can place them too, and their GPS sources are listed there.

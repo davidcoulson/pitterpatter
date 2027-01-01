@@ -2,7 +2,7 @@
  *  on a phone, a panel on the right when wide. The Occupancy tab and the Where card open it. Read only. */
 import { said, connectionLost } from "./pitterpatter-addons.js";
 import { LitElement, html, css, nothing } from "./lit.js";
-import { sharedStyles, fmtAge, fmtLen, fmtDistance, classIcon, THING_CLASSES, thingName, mapUrlFor, subscribePositions, savedExpert } from "./pitterpatter-ui.js";
+import { sharedStyles, fmtAge, fmtLen, fmtDistance, classIcon, THING_CLASSES, thingName, mapUrlFor, subscribePositions } from "./pitterpatter-ui.js";
 import { chipDetail, WHERE_SOURCE, WHERE_ICON, trackedPeople, staysFromHistory, subjectHistory, joinRepeats, modeStays, modeEntityOf,
   awayPlace, clockAt, confidenceLevel, firstName, SHORT_VISIT_SECS, roomTime, hourModes, modeIcon, MODE_COLOR, personTime, awaySpans, emptySpells, partOfDay, thingGroups, ownName, occupancySensorOf, spotInRoom, heardNow } from "./pitterpatter-occupancy-data.js";
 import { thingColor, PitterPatterMap } from "./pitterpatter-map.js";
@@ -133,7 +133,6 @@ class PitterPatterHistory extends LitElement {
   async open(subject, opener = null) {
     this._opener = opener;
     this._subject = subject;
-    this._hist = null; this._page = 0; this._who = null; this._positions = null; this._models = null; this._expert = null; this._modelsAsked = (this._modelsAsked || 0) + 1; this._thing = this._asked = null; this._mapBig = false; this._allRooms = false;
     if (subject.kind === "person") this._subscribe(); else this._unsubscribe();
     const token = (this._token = {});
     const all = trackedPeople(this.hass?.states);
@@ -240,20 +239,21 @@ class PitterPatterHistory extends LitElement {
     if (this._unsub) { this._unsub.then((u) => u()).catch(() => {}); this._unsub = null; }
   }
 
-  /** What the other floor models say of the tag that places them, as Live's details have it: administrators with Expert on. */
+  /** What the other floor models say of the tag that places them, as Live's details have it: administrators only. */
   async _loadModels() {
     this._asked = this._thing;
     const ent = this._subject?.kind === "person" ? this._thing : null, asked = (this._modelsAsked = (this._modelsAsked || 0) + 1);
     if (!ent || this.hass?.user?.is_admin === false) return;
-    this._expert ||= savedExpert(this.hass);   // once an opening: the switch is in the panel, behind this sheet
     let row = null;   // none, rather than old ones, when it cannot be read
-    try { if (await this._expert) row = (await this.hass.callWS({ type: "pitterpatter/feedback/get", things: [ent] })).rows[0]; } catch (e) { /* left out */ }
+    try { row = (await this.hass.callWS({ type: "pitterpatter/feedback/get", things: [ent] })).rows[0]; } catch (e) { /* left out */ }
     if (asked === this._modelsAsked) this._models = row?.fresh ? { ent, said: row.said, at: row.at, model: row.model } : null;
   }
 
   _modelsBlock(thing) {
     const m = this._models;
-    return m && m.ent === thing ? otherModels(m.said, m.model).map((o) => html`<div class=${o.differs ? "hint warn" : "hint"}>${o.label}: ${o.text}</div>`) : nothing;
+    const others = m && m.ent === thing ? otherModels(m.said, m.model) : [];
+    return others.length ? html`<details><summary class="hint">Details</summary>
+      ${others.map((o) => html`<div class=${o.differs ? "hint warn" : "hint"}>${o.label}: ${o.text}</div>`)}</details>` : nothing;
   }
 
   _toggleMap() {

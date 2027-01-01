@@ -1,5 +1,5 @@
 // What the panel does for PitterPatter: Lab: a tab gets the map code, "show-spots" opens the editor, and its tabs are
-// listed under Expert tools.
+// listed with the setup tools.
 // Run: node --test tests/frontend/*.test.mjs
 import { elements } from "./fixtures/fake-dom.js";
 import { test, beforeEach } from "node:test";
@@ -58,13 +58,13 @@ test("Tuning and the Proxies fold say what comes with PitterPatter: Lab, only wh
   for (const section of ["tuning", "proxies"]) assert.doesNotMatch(page(section), /PitterPatter: Lab/, section);
 });
 
-test("Advice and Lab are listed under Expert tools, only once the add-on has registered them", () => {
+test("Advice and Lab are listed among the setup tools, only once the add-on has registered them", () => {
   const el = new (elements.get("pitterpatter-panel"))();
   Object.assign(el, { requestUpdate() {}, performUpdate() {}, hass: { user: { is_admin: true }, states: {} }, _data: { layout: { floor: [] } } });
   const tools = () => el._listed().tools.map(([id]) => id);
-  assert.deepEqual(tools(), ["proxies", "bermuda"]);
+  assert.deepEqual(tools(), ["proxies", "bermuda", "tuning"]);
   globalThis.pitterpatterAddons = { interface: 1, pictures: [], tabs: [{ ...lab, id: "advice", label: "Advice" }, lab] };
-  assert.deepEqual(tools(), ["proxies", "bermuda", "advice", "lab"]);
+  assert.deepEqual(tools(), ["proxies", "bermuda", "tuning", "advice", "lab"]);
   el._mode = "advice";
   assert.match(el._renderMode().strings[0], /<pitterpatter-addon-tab/);
 });

@@ -6,7 +6,6 @@
  * frontend versions and the elements it needs are always defined.
  */
 import { css } from "./lit.js";
-import { expertFrom } from "./pitterpatter-saved.js";
 import { said } from "./pitterpatter-addons.js";
 
 export const sharedStyles = css`
@@ -302,14 +301,7 @@ export function uiSwitch({ label, checked, onChange, disabled = false }) {
   return html`<label class="inline"><input type="checkbox" .checked=${!!checked} ?disabled=${disabled} @change=${(e) => onChange?.(e.target.checked)}> ${label ?? ""}</label>`;
 }
 
-/** Button. kind: "primary" | "outline" | "text" | "danger" */
-/** An overflow menu behind a ⋮ button: occasional actions that do not earn a
- * permanent button each. `items` are {label, onClick, icon?, title?, danger?,
- * disabled?} or {divider: true}. Built on <details> so it opens, closes and
- * takes focus without a click-outside listener. */
-/** Expert mode: more detail, which any user may switch on and which never adds a control they may not use.
- * Kept per Home Assistant user. */
-export const savedExpert = expertFrom;
+
 
 export function uiMenu({ items, label = "More actions", icon = "mdi:dots-vertical" }) {
   // Opening one menu closes the others beside it, so two never overlap.

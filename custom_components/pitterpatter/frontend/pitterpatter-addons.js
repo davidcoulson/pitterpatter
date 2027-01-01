@@ -21,7 +21,7 @@
 //   id      your own, or the id of one of the panel's pages to take its place; "setup", "settings", "tools" and "extras"
 //           are refused
 //   label, icon  the page's title, and its icon ("mdi:...")
-//   admin, setup, floors  true or false: only administrators see it; it is listed under Expert tools (else in Settings);
+//   admin, setup, floors  true or false: only administrators see it; it is listed under More tools (else in Settings);
 //           it has the floor picker
 //   load({ lit, ui, map })  define the tab's element and answer its tag name, or a promise of it. Asked once, when the tab
 //     is first opened (again only after a failure). lit, ui and map are the panel's own lit.js, pitterpatter-ui.js and
@@ -38,8 +38,8 @@
 //   id       a non-empty string; of two with one id the later wins, in the earlier one's place, also over a built-in
 //   order    optional number; when absent the replaced one's, else 100. Equal ones stay in registration order
 //   admin    optional true or false (false when absent): for administrators only
-//   expert   optional true or false (false when absent): detail for Live's Expert view. A layer, overlay or
-//            liveDetails with it is left out of Live while Expert is off; the editor draws such a layer either way
+//   expert   optional true or false (false when absent): detail for administrators. A layer, overlay or
+//            liveDetails with it is left out of Live for other users (liveDetails sit under Details; the editor draws such a layer either way)
 // and these, which must be functions: layers draw; tools, thingsSections, proxySections and liveOverlays create;
 // thingOptions render, read and write; roomOptions, personSections, liveBadges and cardBadges render; liveDetails rows; ownPlaces applies, words and mark. A
 // registration without them, or with a wrong field, is skipped with a warning. Every field is read once, into a frozen copy: register a new object to change one.

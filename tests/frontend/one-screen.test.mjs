@@ -19,22 +19,19 @@ function panel({ admin = true, addons = [] } = {}) {
 const rows = (page) => [...text(page).matchAll(/<span class="navtext"><span>([^<]*)<\/span>/g)].map((m) => m[1]);
 const lab = { id: "lab", label: "Lab", icon: "mdi:flask", admin: true, setup: true, floors: false, load: () => "x-lab" };
 
-test("Settings lists an administrator's pages, and a non-admin's two", () => {
-  assert.deepEqual(rows(panel()._renderSettings()), ["Is it working?", "Household", "Edit floor plan", "Map look", "Privacy and data", "Extras", "About", "Expert tools"]);
+test("Settings lists an administrator's pages, with Advanced under them, and a non-admin's three", () => {
+  const page = panel()._renderSettings();
+  assert.deepEqual(rows(page), ["Is it working?", "Household", "Edit floor plan", "Map look", "Privacy and data", "Extras", "About", "Proxies", "Tuning", "More tools"]);
+  assert.match(text(page), /<h3>Advanced<\/h3>/);
   assert.deepEqual(rows(panel({ admin: false })._renderSettings()), ["Is it working?", "Map look", "About"]);
-  for (const admin of [true, false]) assert.match(text(panel({ admin })._renderSettings()), /> Expert<\/label>/, "anyone can switch Expert on");
+  assert.doesNotMatch(text(panel({ admin: false })._renderSettings()), /Advanced|Expert/);
 });
 
-test("Expert tools has Tuning only in Expert, and an add-on's tabs either way", () => {
+test("More tools lists what Advanced does not name, an add-on's tabs among them", () => {
   const el = panel();
-  assert.deepEqual(rows(el._renderTools()), ["Proxies", "Find My and Tiles"], "the proxies table needs no Expert switch");
-  assert.ok(!rows(panel({ admin: false })._renderSettings()).includes("Expert tools"));
-  el._expert = true;
-  assert.deepEqual(rows(el._renderTools()), ["Proxies", "Find My and Tiles", "Tuning"]);
+  assert.deepEqual(rows(el._renderTools()), ["Find My and Tiles"]);
   globalThis.pitterpatterAddons = { interface: 1, pictures: [], tabs: [lab] };
-  el._expert = false;
-  assert.ok(rows(el._renderSettings()).includes("Expert tools"));
-  assert.deepEqual(rows(el._renderTools()), ["Proxies", "Find My and Tiles", "Lab"]);
+  assert.deepEqual(rows(el._renderTools()), ["Find My and Tiles", "Lab"]);
 });
 
 test("Back goes the way the page was reached, and by the page that lists it after a reload", async () => {
@@ -45,9 +42,8 @@ test("Back goes the way the page was reached, and by the page that lists it afte
   assert.equal(el._mode, "settings");
   await el._back();
   assert.deepEqual([el._mode, el._trail], ["live", []]);
-  for (const [remembered, parent] of [["proxies", "tools"], ["status", "live"], ["privacy", "settings"], ["tuning", "tools"], ["settings", "live"]]) {
+  for (const [remembered, parent] of [["proxies", "settings"], ["bermuda", "tools"], ["status", "live"], ["privacy", "settings"], ["tuning", "settings"], ["settings", "live"]]) {
     const again = panel();
-    again._expert = true;
     again._mode = remembered;
     await again._back();
     assert.equal(again._mode, parent, remembered);
@@ -55,9 +51,8 @@ test("Back goes the way the page was reached, and by the page that lists it afte
 });
 
 test("Back after a reload ends at the map, not between a page and its parent", async () => {
-  for (const [remembered, way] of [["proxies", ["tools", "settings", "live"]], ["status", ["live"]], ["tuning", ["tools", "settings", "live"]]]) {
+  for (const [remembered, way] of [["proxies", ["settings", "live"]], ["status", ["live"]], ["bermuda", ["tools", "settings", "live"]]]) {
     const el = panel(), went = [];
-    el._expert = true;
     el._mode = remembered;
     while (el._mode !== "live" && went.length < 5) { await el._back(); went.push(el._mode); }
     assert.deepEqual(went, way, remembered);
@@ -66,20 +61,49 @@ test("Back after a reload ends at the map, not between a page and its parent", a
 
 test("an add-on in a core page's place is listed once, where its setup flag says", () => {
   const el = panel();
-  el._expert = true;
   globalThis.pitterpatterAddons = { interface: 1, pictures: [], tabs: [{ ...lab, id: "tuning", label: "My tuning", setup: false }, { ...lab, id: "proxies", label: "My proxies" }] };
   const settings = rows(el._renderSettings()), tools = rows(el._renderTools());
   assert.deepEqual([settings.filter((r) => r === "My tuning").length, tools.includes("My tuning")], [1, false]);
-  assert.deepEqual([settings.includes("My proxies"), tools.filter((r) => r === "My proxies").length], [false, 1]);
+  assert.deepEqual([settings.filter((r) => r === "My proxies").length, tools.includes("My proxies")], [1, false]);
 });
 
-test("Expert off takes Tuning away from the way back too", () => {
-  const el = panel();
-  el._expert = true;
-  for (const mode of ["settings", "tools", "tuning"]) el._setMode(mode);
-  el._setExpert(false);
-  assert.equal(el._mode, "settings");
-  assert.ok(!el._trail.includes("tuning"));
+test("Back closes what is open on the map, then goes back a page; the browser keeps one entry for each", async () => {
+  const stack = [null], went = [];
+  globalThis.location = { pathname: "/pitterpatter" };
+  globalThis.history = { get state() { return stack.at(-1); }, pushState: (s) => stack.push(s), go: (n) => { went.push(n); stack.length += n; } };
+  const el = panel(), map = { _selected: "pepper", depth: 0, closeTop() { this.depth -= 1; } };
+  el.renderRoot = { querySelector: (q) => (q === "pitterpatter-live" ? map : null) };
+  Object.assign(el, { isConnected: true, _path: "/pitterpatter", _mode: "live", _popping: false, _backing: false });
+  const back = async () => { stack.pop(); await el._onPop(); };
+  map.depth = 2;   // a card, and "That's wrong" over it
+  el._syncHistory();
+  assert.equal(stack.length, 3);
+  await back();
+  assert.deepEqual([map.depth, stack.length], [1, 2]);
+  await el._setMode("settings");   // the card is kept for the way back
+  el._syncHistory();
+  assert.equal(history.state.pitterpatter, 2);
+  await back();
+  assert.deepEqual([el._mode, el._show.thing], ["live", "pepper"]);
+  map.depth = 0;   // closed with its own button: our entry is taken back
+  el._show = null;
+  el._syncHistory();
+  assert.deepEqual([went, stack], [[-1], [null]]);
+  await el._onPop();
+  delete globalThis.location; delete globalThis.history;
+});
+
+test("Escape closes the card, and leaves a field or a dialog its own", () => {
+  const el = panel(), map = { closed: 0, closeTop() { this.closed += 1; } };
+  el.renderRoot = { querySelector: () => map };
+  el._mode = "live";
+  const press = (path, over) => el._onEscape({ key: "Escape", defaultPrevented: false, composedPath: () => path, ...over });
+  press([{ localName: "div" }]);
+  press([{ localName: "input" }]);
+  press([{ localName: "ha-more-info-dialog" }]);
+  press([{ localName: "div" }], { defaultPrevented: true });
+  press([{ localName: "div" }], { key: "Enter" });
+  assert.equal(map.closed, 1);
 });
 
 test("Extras says which add-ons are installed", () => {
@@ -139,7 +163,6 @@ test("Settings and back keeps Live's view and pick, from the map or from a list"
     el.renderRoot = { querySelector: (q) => (q === "pitterpatter-live" ? left : null) };
     el._mode = "live";
     await el._setMode("settings");
-    el._setExpert(true);
     await el._setMode("tools");
     await el._back();
     await el._back();

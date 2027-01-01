@@ -91,7 +91,7 @@ function drawings() {
   const out = {};
   for (const [name, mode] of [["live", "view"], ["edit, a radar selected", "edit"]]) {
     const map = mapOf(mode);
-    map.setOptions({ labels: true });
+    map.setOptions({ labels: true, radar_targets: true });
     map.setLayerData("radars", { wall: { name: "Wall one", range_m: 4, fov_deg: 100 }, ceil: { range_m: 5 } });
     map.setLayerData("radar_targets", [
       { cords: [150, 450], state: "new" }, { cords: [250, 450], state: "held" }, { cords: [350, 450] }, { cords: [450, 450], thing: "phone" },

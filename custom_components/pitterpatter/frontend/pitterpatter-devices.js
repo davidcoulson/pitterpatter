@@ -166,6 +166,13 @@ class PitterPatterDevices extends LitElement {
     this._dialogWasOpen = open;
   }
 
+  /** Back: close the dialog that is open; false when none is. */
+  closeTop() {
+    const open = ["_findmyWizard", "_wizard", "_addWizard"].find((k) => this[k]);
+    if (open) this[open] = null;
+    return !!open;
+  }
+
   _dialogKey(e, close) {
     if (e.key === "Escape") { e.stopPropagation(); close(); }
   }

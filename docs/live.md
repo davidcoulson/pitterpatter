@@ -22,13 +22,13 @@ without hunting for it in the list, and two buttons answer the usual
 questions: **Where has it been?** and **That's wrong** (see
 [below](#where-it-has-been-and-thats-wrong)).
 
-With **Expert** on, the card also has the proxy it is anchored to if any, every
+Under **Details**, the card also has the proxy it is anchored to if any, every
 proxy that hears it with the distance, the other floor models, its location
 pins, **Release**, a **Confidence** disclosure with the floor odds, spot
 shares, estimator telemetry, trust and speed, and (administrators) a **blend
 slider** from geometric to fingerprint that sets how this thing's position is
 estimated (the two ends are drawn on the map when the fingerprint switch is
-on). Click a **proxy**, also with Expert on, and a card says what it is and
+on). Click a **proxy** and a card says what it is and
 what it is doing: its ESPHome release and project version, uptime, how many
 things it is hearing, how many adverts it forwarded and ignored (and the IRKs
 behind that, where the BLE filter publishes them), its Wi-Fi - with the band,
@@ -44,7 +44,7 @@ all floors. Labels names the rooms and the things (and whichever proxy you
 point at); a room's name sits in its top-left corner. Proxies (off by default) draws the
 points themselves, which a busy plan is often better without.
 
-With Expert on, the sheet also has signal lines, all lines, the solver's distance
+For administrators the sheet also has, under **Advanced**, signal lines, all lines, the solver's distance
 circles, the fingerprint fix, a grid and (with the add-on **PitterPatter: Wi-Fi**)
 the Wi-Fi access points and signal map; the map has its scale bar and signal key;
 and under the floor tabs a countdown says how many seconds until the
@@ -77,7 +77,7 @@ survives an update rather than resetting to it. That holds however many
 restarts it has been quiet through: a thing's last sighting stays in the
 saved state until it is heard again.
 
-**What the other floor models say.** With Expert on, under *Floor*, the focused thing's panel
+**What the other floor models say.** Under **Details**, the focused thing's card
 names the published model, *Standard (published)*, and has a row for each other model that has something to say
 about it while it is heard: *3D fit* and *Raw 3D* (floor and room, with `shadow_model` on and
 the thing's class in `shadow_classes`) and *Barometer* (a floor, for a thing
@@ -87,7 +87,7 @@ amber. The names are those of the
 here they are only shown, to everyone who can see the page.
 
 The history sheet of a person or pet has the same rows under its map, and the
-marks on it, for the tag that places them, to administrators with Expert on.
+marks on it, for the tag that places them, to administrators.
 
 For a thing [set to the 3D model](positioning.md#publishing-the-3d-model-for-a-thing)
 the two change places: *3D fit (published)* under *Floor*, and a *Standard* row
@@ -128,7 +128,7 @@ orange: some are left off on purpose.
 
 **Batteries.** A thing can name its own battery sensor (Things → the thing →
 *Battery sensor*; the list offers percentage sensors, the thing's own first).
-Its level shows in the focused thing's card, and once it drops to 20 % a
+Its level shows under **Details** on the thing's card, and once it drops to 20 % a
 battery badge appears in the bottom corner of its disc - amber, then red at
 10 %. It sits apart from the status badge in the top corner because both can
 be true at once, and usually are: a tag that has gone quiet because its
@@ -181,14 +181,13 @@ A small badge on the disc says what is special about it: an hourglass while
 it is late, a ghost once it is away, a lock on a watch that says it is
 locked (off a wrist, so it does not place its owner; the add-on
 [PitterPatter: Apple Devices](https://github.com/davidcoulson/pitterpatter-people-apple)
-reads that), and with Expert on a location marker or combined shapes for what
+reads that), and under **Details** a line for what
 its owner's location is being read from.
 
 In a thing's details, a lock beside the room means it is held there because it
 has been still, and a locked door means the door shut with it inside. A door
 opened and shut again between two updates is never seen open, so a pet that
-slipped out can stay "in" that room. With Expert on, an administrator's **Release** button beside
-the room lets go of both, and the next update places the thing afresh. The same
+slipped out can stay "in" that room. An administrator's **Release** button under **Details** lets go of both, and the next update places the thing afresh. The same
 is the `pitterpatter.release` action and each thing's Release button in Home
 Assistant ([automation](automation.md#services)).
 
@@ -229,7 +228,7 @@ above them change floor when the thing is shown on the wrong one. Your finger ne
 caption under the ring names the room and spot it is over. **Undo pin** takes
 it back.
 
-With Expert on, the result also shows which setting would have put the thing
+Under **Details**, the result also shows which setting would have put the thing
 closest to your pin, with **Apply**.
 PitterPatter keeps the solver inputs of the last few minutes for every
 thing, so it re-solves those cycles under every blend of geometric fit
@@ -267,7 +266,7 @@ and nothing else: a pin records how one device looks from one place, and
 a watch on a wrist does not look like a phone in a hand
 (`fingerprint_marks_scope`: `own`, `class` or `all`).
 
-With Expert on, a selected thing lists its own pins - which pin, its floor, when it was
+Under **Details**, a selected thing lists its own pins - which pin, its floor, when it was
 placed and over how many cycles - each with a bin to forget it.
 
 A pin for something that never moves - a wallet on its hook, a tag on a
@@ -307,7 +306,7 @@ week. Asking for more than is kept says how far back it goes.
 
 ## Signal lines
 
-With a thing selected, **Signal lines** (off by default, in Map look with Expert on) draws a line from it
+With a thing selected, **Signal lines** (off by default, under **Advanced** in Map look) draws a line from it
 to every proxy the solver used for it this cycle. Each line is green when the
 proxy is close and red by ten metres, labelled with the distance, and thicker
 for the proxies the solver weighted most. With the add-on [PitterPatter: Wi-Fi](https://github.com/davidcoulson/pitterpatter/blob/main/addons/pitterpatter_wifi/README.md#access-points),
@@ -319,7 +318,7 @@ show. The thing's details list the same proxies under **In the solve**: each one
 name, how far it reads the thing, and its share of the weight, the ones that
 count most first, with the line's colour beside it.
 
-**All lines** (off by default, with Expert on) draws one line from every thing on the floor
+**All lines** (off by default, under **Advanced** in Map look) draws one line from every thing on the floor
 to the proxy that heard it best, without selecting anything, in the same
 colours: a glance says which proxy is carrying what, and a proxy with no
 lines to it is one the solver is not leaning on. The selected thing still
@@ -327,15 +326,14 @@ gets its full set.
 
 ## Scale bar
 
-With Expert on, the bottom-left corner of the map has a scale bar, a round length
+While a measuring switch is on, the bottom-left corner of an administrator's map has a scale bar, a round length
 (1, 2 or 5 metres or feet, or a power of ten of them) that grows and shrinks as
-you zoom. A floor with no scale shows an administrator **No scale** there, with
-Expert on or off; it opens the Edit page, where the Scale tool sets one.
+you zoom. A floor with no scale shows an administrator **No scale** there; it opens the Edit page, where the Scale tool sets one.
 
 ## Wi-Fi signal
 
 With the add-on [PitterPatter: Wi-Fi](https://github.com/davidcoulson/pitterpatter/blob/main/addons/pitterpatter_wifi/README.md#wi-fi-signal-map), the
-**Signal** switch in Map look (admins only, with Expert on) shows how strong the Wi-Fi is
+**Signal** switch in Map look (admins only, under **Advanced**) shows how strong the Wi-Fi is
 across the floor.
 
 ## Rooms

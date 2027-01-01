@@ -47,7 +47,7 @@ gets a notice in Repairs saying so.
    nothing to fill in.
 4. Refresh the browser.
 
-It adds the **Calibration** page to PitterPatter, under Settings → Expert tools and for
+It adds the **Calibration** page to PitterPatter, under Settings → More tools and for
 administrators, and `binary_sensor.pitterpatter_calibrating`. If PitterPatter made that
 sensor before calibration was an add-on, it takes it over, with its history. On an
 install that [came from Sextant](https://github.com/davidcoulson/pitterpatter/blob/main/docs/from-sextant.md)

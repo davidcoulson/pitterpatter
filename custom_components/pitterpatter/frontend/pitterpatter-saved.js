@@ -15,11 +15,3 @@ export function carryOverSaved(storage = () => globalThis.localStorage) {
     s.setItem("pitterpatter.carriedOver", "1");
   } catch { /* no storage, or it is blocked: nothing to carry over */ }
 }
-
-/** Expert mode, kept per Home Assistant user: the old name's choice counts until one is made under the new. */
-export async function expertFrom(hass) {
-  try {
-    const saved = async (key) => (await hass.callWS({ type: "frontend/get_user_data", key }))?.value;
-    return ((await saved("pitterpatter.expert")) ?? (await saved("sextant.expert"))) === true;
-  } catch { return false; }
-}

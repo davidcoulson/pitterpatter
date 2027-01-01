@@ -71,8 +71,8 @@ You do not have to change:
   the old folder is gone afterwards; a script of your own that reads them needs the new path.
 - Earlier saved versions of the floor plan are copied too, so they are in the Restore list. If your install was taken
   over by a version before this, they are copied at the next restart.
-- Your Expert switch carries over, and so does what your browser remembered (the map's look, auto-save) the first
-  time you open the PitterPatter page in it.
+- What your browser remembered (the map's look, auto-save) the first
+  time you open the PitterPatter page in it, carries over.
 - The old files stay in place, so you can go back: `custom_components/sextant…`, `.storage/sextant…`,
   `sextant_maps`, `sextant_snapshots` and `www/sextant_icons` in the configuration folder. Delete them when you are
   happy. If you do go back and set Sextant up again, PitterPatter leaves it alone from then on, and so do its add-ons.

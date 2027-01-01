@@ -1107,7 +1107,6 @@ async def ws_history_get(hass, connection, msg):
     vol.Required("entity"): str,
     vol.Optional("hours"): vol.All(vol.Coerce(float), vol.Range(min=0.1, max=24 * 31)),
 })
-@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_history_timeline(hass, connection, msg):
     """Where one thing has been, as stays: floor, room, spot, from - to.
@@ -1117,7 +1116,10 @@ async def ws_history_timeline(hass, connection, msg):
     """
     hist = _history(hass)
     now = time.time()
-    span = min(float(msg.get("hours") or 24.0) * 3600.0, hist.cfg["max_age"])
+    hours = float(msg.get("hours") or 24.0)
+    if not connection.user.is_admin:
+        hours = min(24.0, hours)   # this one is open to everyone: a day at most. 24 first, so that "nan" is 24
+    span = min(hours * 3600.0, hist.cfg["max_age"])
     win = hist.window(msg["entity"], now - span, now)
     data = await hass.async_add_executor_job(history_mod.timeline_window, msg["entity"], win, now - span, now)
     data.update({"now": now, "retained": hist.retained(msg["entity"])})
