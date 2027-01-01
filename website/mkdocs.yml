@@ -1,6 +1,7 @@
 # Base settings. build.py writes _build/mkdocs.yml, which inherits this and adds the folders and the sidebar.
-# Set site_url here once the site has an address.
 site_name: PitterPatter
+# The not-found page takes its addresses from this, as it is shown at any depth.
+site_url: https://davidcoulson.github.io/pitterpatter/docs/
 site_description: See who's in which room, on your own floor plan.
 repo_url: https://github.com/davidcoulson/pitterpatter
 repo_name: davidcoulson/pitterpatter

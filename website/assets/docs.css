@@ -38,7 +38,7 @@
   .md-typeset .pp-settings .md-typeset__table { display: block; margin: 0; padding: 0; }
   .md-typeset .pp-settings table:not([class]) { display: block; border: 0; font-size: .8rem; overflow: visible; }
   .md-typeset .pp-settings tbody { display: block; }
-  .md-typeset .pp-settings thead { display: none; }
+  .md-typeset .pp-settings thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .md-typeset .pp-settings tr { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 .4rem; padding: .5rem 0; border-top: .05rem solid var(--md-default-fg-color--lightest); }
   .md-typeset .pp-settings table:not([class]) td { min-width: 0; padding: 0; border: 0; }
   .md-typeset .pp-settings td:first-child { font-weight: 700; }

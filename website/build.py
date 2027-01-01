@@ -75,6 +75,10 @@ def rewrite(text: str, page: str, published: set[str], root: Path) -> str:
         return f"[{label}]({url})" if re.match(r"https?:", src) else m[0]
 
     text = LINKED_IMAGE.sub(linked, text)
+    # An add-on's own repository has its README with the version numbers filled in; here they are @NAME@ placeholders.
+    text = re.sub(
+        rf"{GITHUB}/blob/main/addons/pitterpatter_(\w+)/README\.md", lambda m: f"{GITHUB}-{m[1].replace('_', '-')}", text
+    )
     # The "PitterPatter › Docs › Page" line is navigation for GitHub; the site has its own.
     text = re.sub(r"\A\[PitterPatter\]\([^)]*\) ›.*\n+", "", text)
     return LINK.sub(link, text)
@@ -170,9 +174,7 @@ def landing(html: str, published: set[str]) -> str:
     html = re.sub(r"\{doc:([\w-]+)\}", lambda m: url_of(m[1], published, f"{GITHUB}#readme"), html)
     return re.sub(
         r"\{extra:([\w-]+)\}",
-        lambda m: url_of(
-            f"extras/{m[1]}", published, f"{GITHUB}/tree/main/addons/pitterpatter_{m[1].replace('-', '_')}#readme"
-        ),
+        lambda m: url_of(f"extras/{m[1]}", published, f"{GITHUB}-{m[1]}#readme"),
         html,
     )
 
@@ -203,6 +205,7 @@ def build(root: Path) -> Path:
     env = os.environ | {"NO_MKDOCS_2_WARNING": "1"}
     subprocess.run([sys.executable, "-m", "mkdocs", "build", "--strict", "-f", str(config)], check=True, env=env)
     shutil.copytree(HERE / "assets", out / "assets")
+    shutil.copyfile(out / "docs/404.html", out / "404.html")  # GitHub Pages reads only the one at the top
     (out / "index.html").write_text(landing((HERE / "index.html").read_text(encoding="utf-8"), published), encoding="utf-8")
     check(out)
     return out

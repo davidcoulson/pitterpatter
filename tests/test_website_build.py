@@ -36,3 +36,10 @@ def test_only_settings_tables_are_marked_to_stack():
     table = "| Setting | Default | What it does |\n|---|---|---|\n| `a` | 1 | b |\n"
     assert build.stack_settings(table).startswith('<div class="pp-settings" markdown="1">')
     assert build.stack_settings("| Extra | What |\n|---|---|\n| a | b |\n").startswith("| Extra")
+
+
+def test_extras_link_to_their_own_repository_where_the_versions_are_filled_in():
+    text = f"[a]({build.GITHUB}/blob/main/addons/pitterpatter_people_apple/README.md#settings)"
+    assert build.rewrite(text, "a.md", set(), ROOT) == f"[a]({build.GITHUB}-people-apple#settings)"
+    assert build.landing("{extra:people-apple}", set()) == f"{build.GITHUB}-people-apple#readme"
+    assert build.landing("{extra:people-apple}", {"extras/people-apple.md"}) == "docs/extras/people-apple/"

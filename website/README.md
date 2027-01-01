@@ -23,8 +23,8 @@ python3 -m http.server -d website/_build/out
 - `docs/contributing/`, `docs/superpowers/` and `docs/development.md` stay on GitHub.
 - The sidebar order is `NAV` in `build.py`, by page name, so it survives pages moving between folders.
 
-Publishing is `.github/workflows/pages.yaml`, run by hand only. Nothing is public until GitHub Pages is enabled for
-the repository and that workflow is run.
+The site is <https://davidcoulson.github.io/pitterpatter/>. Publishing is `.github/workflows/pages.yaml`, run by hand
+from `main`: a change to the docs shows there only after the next run.
 
 Material for MkDocs reaches end of life on 5 May 2027. The versions are pinned in `build.py`, so the build keeps
 working; its successor, Zensical, reads `mkdocs.yml` and can be tried once it is past 0.x.
