@@ -239,5 +239,8 @@ test("Household says where a thing was last, as Live does, before it says never 
   assert.match(row("tag"), /away · last in Hall, 90s ago/);
   assert.match(row("old"), /away · last heard 90s ago/);
   assert.match(row("new"), /not heard yet/);
-  assert.match(row("tag", { last_seen_age: 5 }), /no position, seen 5s ago/);
+  assert.match(row("tag", { last_seen_age: 5 }), /no position, last in Hall, seen 5s ago/);
+  assert.match(row("old", { last_seen_age: 5 }), /no position, seen 5s ago/);
+  page.heard = { tag: { updated: Date.now() / 1000 - 20, zone: "Study" } };
+  assert.match(row("tag"), /away · last in Study, 20s ago/, "what the stream said since the layout was read");
 });

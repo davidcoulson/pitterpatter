@@ -1737,6 +1737,9 @@ def test_the_floor_election_is_left_out_of_the_stream_unless_asked_for():
     for sent in tool.sent[1:]:
         assert sent["event"]["positions"] == [{**row, "cords": [1.23, 2.0]}]
     assert "floor_cands" in row   # the stored row keeps it, for the logs
+    slim = _Conn()
+    run(pitterpatter._ws_subscribe(hass, slim, {"id": 3, "type": "pitterpatter/subscribe", "detail": False, "floor_cands": True}))
+    assert slim.sent[-1]["event"]["positions"] == [{"ent": "e", "cords": [1.23, 2.0], "floor_cands": row["floor_cands"]}]
 
     radar = {"stamp": 1, "radar": True, "radar_targets": []}
     pitterpatter.async_dispatcher_send(hass, pitterpatter.SIGNAL_BPS_UPDATE, radar)

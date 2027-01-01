@@ -741,6 +741,12 @@ test("the proxies that hear a thing are asked for by name, and only while they a
   el._refreshLinks();
   assert.equal(asked.length, 2, "and again while it stays open");
   assert.match(flat(el._renderLinks("wallet")), /Loading proxies/, "another thing's answer is not this one's");
+  el._detailsToggled(true);
+  assert.equal(asked.length, 2, "drawn open: picking it has asked already");
+  el._detailsToggled(false);
+  assert.equal(asked.length, 2);
+  el._detailsToggled(true);
+  assert.equal(asked.length, 3, "opened again, the old answer is not left standing");
 });
 
 test("a thing nothing hears says so once the answer is in, and is asked about again", async () => {
@@ -767,4 +773,6 @@ test("Find lists the thing that matched, not its owner", () => {
   assert.deepEqual(found("study"), ["Wallet · Robin @ Study"]);
   assert.deepEqual(found("office"), ["Robin @ Office"]);
   assert.equal(found("hall").length, 8);
+  assert.deepEqual(found("phone"), ["Phone · Robin @ Office"], "the thing they are read from too");
+  assert.deepEqual(found("tag_a"), ["Tag A @ Hall"], "a thing nobody owns is its own row");
 });

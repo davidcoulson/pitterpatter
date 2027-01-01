@@ -579,4 +579,6 @@ test("how long in the room: a blip does not reset it, and changing spot is not l
   assert.equal(roomSince([s("Hall", 0, 600)], "Kitchen"), null, "the recorder trails the room");
   assert.equal(roomSince([s("Kitchen", 0, 600), s("Kitchen", 600, 900, { unheard: true })], "Kitchen"), null);
   assert.equal(roomSince([], "Kitchen"), null);
+  assert.equal(roomSince([s("Hall", 0, 600)], "Hall", "up"), null, "a room of the same name on another floor");
+  assert.deepEqual(roomSince([s("Hall", 0, 600)], "Hall", "g"), { since: 0, over: false });
 });
