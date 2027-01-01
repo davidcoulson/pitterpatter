@@ -2,7 +2,7 @@
 site_name: PitterPatter
 # The not-found page takes its addresses from this, as it is shown at any depth.
 site_url: https://davidcoulson.github.io/pitterpatter/docs/
-site_description: See who's in which room, on your own floor plan.
+site_description: Real-time view of where every person, pet and thing is in your home, using your floor plan in Home Assistant.
 repo_url: https://github.com/davidcoulson/pitterpatter
 repo_name: davidcoulson/pitterpatter
 theme:

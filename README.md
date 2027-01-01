@@ -5,7 +5,7 @@
 
 # PitterPatter
 
-**Know which room every person, pet and phone is in, live on your own floor plan, in Home Assistant.**
+**Real-time view of where every person, pet and thing is in your home, using your floor plan in Home Assistant.**
 
 PitterPatter listens to the Bluetooth devices around your house (phones,
 watches, pet collar tags, key finders) through the small Bluetooth
