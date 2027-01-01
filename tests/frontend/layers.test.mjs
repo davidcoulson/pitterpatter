@@ -16,7 +16,7 @@ let log = [];
 globalThis.Path2D = class {
   constructor() { this.ops = []; for (const n of ["moveTo", "lineTo", "arc", "closePath", "rect"]) this[n] = (...a) => this.ops.push([n, ...a.map(round)]); }
 };
-const { PitterPatterMap } = await import("../../custom_components/pitterpatter/frontend/pitterpatter-map.js");
+const { PitterPatterMap, placeLabels } = await import("../../custom_components/pitterpatter/frontend/pitterpatter-map.js");
 globalThis.window.dispatchEvent ||= () => {};
 await import("../../addons/pitterpatter_wifi/custom_components/pitterpatter_wifi/frontend/pitterpatter-layer-wifi.js");   // PitterPatter: Wi-Fi's, in the places it has among the core's
 const { slot } = await import("../../custom_components/pitterpatter/frontend/pitterpatter-addons.js");
@@ -492,4 +492,11 @@ test("a calm map: a small dot for a bag, no name under a picture, spot names onl
   assert.deepEqual(["Sam", "Alex", "Couch"].filter((t) => out.includes(t)), ["Sam", "Alex", "Couch"]);
   map.setOptions({ calm: true, focus: "c" });
   assert.ok(written(map).includes("Bag"), "picked: named");
+});
+
+test("a room's name moves off a face, and stays when there is nowhere else", () => {
+  const face = { x0: 0, x1: 40, y0: 0, y1: 40 }, name = { x: 20, y: 20, w: 20, h: 10, prio: 1, order: 0, avoid: [face], soft: true };
+  assert.equal(placeLabels([{ ...name, alt: { x: 100, y: 100 } }])[0].y, 60 - 10);
+  assert.equal(placeLabels([{ ...name, within: (x, y) => y === 20 }])[0].y, 20);
+  assert.equal(placeLabels([{ ...name, soft: false, within: (x, y) => y === 20 }]).length, 0);
 });

@@ -93,17 +93,20 @@ export function placeLabels(labels, tries = LABEL_TRIES, clear = []) {
   const taken = [...clear], out = [];
   for (const L of [...labels].sort((a, b) => b.prio - a.prio || a.order - b.order)) {
     const halfW = L.w / 2, halfH = L.h / 2, step = L.h + (L.gap || 0);
-    let at = null;
-    for (const { x, y } of L.alt ? [L, L.alt] : [L]) {
-      for (let ring = 0; ring < (L.rings ?? tries) && at === null; ring++) {
-        for (const dy of ring === 0 ? [0] : [ring * step, -ring * step]) {
-          if (L.within && !L.within(x, y + dy)) continue;
-          const box = { x0: x - halfW, x1: x + halfW, y0: y + dy - halfH, y1: y + dy + halfH };
-          if (!taken.some((t) => clash(box, t)) && !L.avoid?.some((t) => clash(box, t))) { at = { x, y: y + dy, box }; break; }
+    const find = (avoid) => {
+      for (const { x, y } of L.alt ? [L, L.alt] : [L]) {
+        for (let ring = 0; ring < (L.rings ?? tries); ring++) {
+          for (const dy of ring === 0 ? [0] : [ring * step, -ring * step]) {
+            if (L.within && !L.within(x, y + dy)) continue;
+            const box = { x0: x - halfW, x1: x + halfW, y0: y + dy - halfH, y1: y + dy + halfH };
+            if (!taken.some((t) => clash(box, t)) && !avoid?.some((t) => clash(box, t))) return { x, y: y + dy, box };
+          }
         }
       }
-      if (at) break;
-    }
+      return null;
+    };
+    // `soft`: rather over what it avoids than gone (a room must keep its name).
+    const at = find(L.avoid) || (L.soft ? find() : null);
     if (at === null) continue;
     taken.push(at.box);
     out.push({ label: at.x === L.x ? L : { ...L, x: at.x }, y: at.y });
@@ -1749,9 +1752,9 @@ export class PitterPatterMap {
       const at = L.corner ? { x: L.x + w / 2 + 5 / k, y: L.y + h / 2 + 5 / k } : null;
       return { ...L, ...at, alt: L.pole, m: { size, pad, total, gs, gap, lines }, w, h, gap: 2 / k };
     });
-    // Spot names also keep off the dots themselves (room names are in the corners).
+    // Names keep off the dots themselves; a room's, only while there is somewhere else in the room for it.
     const dots = (this.mode === "edit" ? [] : this._thingMarks || []).map(({ x, y, r }) => ({ x0: x - r, x1: x + r, y0: y - r, y1: y + r }));
-    for (const L of measured) if (L.spot) L.avoid = dots;
+    for (const L of measured) if (L.spot || L.corner) { L.avoid = dots; L.soft = !!L.corner; }
     const marks = this.mode === "edit" ? [] : this.modelMarks.map(({ model, cords: [x, y] }) => {
       const r = (model === "raw" ? RAW_MARK : THING_RADIUS) / k;
       return { x0: x - r, x1: x + r, y0: y - r, y1: y + r };
