@@ -32,6 +32,7 @@ figcaption{font-size:14px;color:var(--soft);margin-top:8px}
 .grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));padding:0;margin:0;list-style:none}
 .grid li{background:var(--sheet);border:1px solid var(--line);border-radius:12px;padding:16px}
 .grid p{margin:0;color:var(--soft);font-size:15px}
+.icon{display:block;margin-bottom:10px}
 .two{grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr))}
 .art{display:block;width:100%;height:auto;margin-bottom:12px;border-radius:8px}
 .modes{grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));margin-top:16px}
@@ -103,15 +104,15 @@ footer{margin-top:64px;border-top:1px solid var(--line);padding:24px 0 40px;font
   <h2>Nine extras</h2>
   <p>PitterPatter works on its own. Each extra is a separate integration and needs Home Assistant 2026.10 or newer.</p>
   <ul class="grid">
-    <li><h3><a href="{extra:people}">People</a></h3><p>Events when people come, leave and change rooms, and a Slept In sensor.</p></li>
-    <li><h3><a href="{extra:people-apple}">Apple Devices</a></h3><p>Knows a worn watch or a phone in use, so the right device speaks for its owner.</p></li>
-    <li><h3><a href="{extra:pets}">Pets</a></h3><p>Rules for cats and dogs, and activity points from motion collars.</p></li>
-    <li><h3><a href="{extra:pets-toybox}">Pets Toybox</a></h3><p>A cat board card, and holiday and away pictures.</p></li>
-    <li><h3><a href="{extra:vacuums}">Vacuums</a></h3><p>Roborock and Ecovacs Deebot robots on the floor plan.</p></li>
-    <li><h3><a href="{extra:radar}">Radar</a></h3><p>mmWave sensors on the plan, and a count of people nothing tracked explains.</p></li>
-    <li><h3><a href="{extra:wifi}">Wi-Fi</a></h3><p>With UniFi: a phone on the home Wi-Fi keeps its owner home.</p></li>
-    <li><h3><a href="{extra:calibration}">Calibration</a></h3><p>Measures how far each proxy reads long or short, and corrects it.</p></li>
-    <li><h3><a href="{extra:lab}">Lab</a></h3><p>How steady positions are, and where one more proxy would help.</p></li>
+    <li><img class="icon" src="assets/extra-people.svg" alt="" width="48" height="48"><h3><a href="{extra:people}">People</a></h3><p>Events when people come, leave and change rooms, and a Slept In sensor.</p></li>
+    <li><img class="icon" src="assets/extra-people-apple.svg" alt="" width="48" height="48"><h3><a href="{extra:people-apple}">Apple Devices</a></h3><p>Knows a worn watch or a phone in use, so the right device speaks for its owner.</p></li>
+    <li><img class="icon" src="assets/extra-pets.svg" alt="" width="48" height="48"><h3><a href="{extra:pets}">Pets</a></h3><p>Rules for cats and dogs, and activity points from motion collars.</p></li>
+    <li><img class="icon" src="assets/extra-pets-toybox.svg" alt="" width="48" height="48"><h3><a href="{extra:pets-toybox}">Pets Toybox</a></h3><p>A cat board card, and holiday and away pictures.</p></li>
+    <li><img class="icon" src="assets/extra-vacuums.svg" alt="" width="48" height="48"><h3><a href="{extra:vacuums}">Vacuums</a></h3><p>Roborock and Ecovacs Deebot robots on the floor plan.</p></li>
+    <li><img class="icon" src="assets/extra-radar.svg" alt="" width="48" height="48"><h3><a href="{extra:radar}">Radar</a></h3><p>mmWave sensors on the plan, and a count of people nothing tracked explains.</p></li>
+    <li><img class="icon" src="assets/extra-wifi.svg" alt="" width="48" height="48"><h3><a href="{extra:wifi}">Wi-Fi</a></h3><p>With UniFi: a phone on the home Wi-Fi keeps its owner home.</p></li>
+    <li><img class="icon" src="assets/extra-calibration.svg" alt="" width="48" height="48"><h3><a href="{extra:calibration}">Calibration</a></h3><p>Measures how far each proxy reads long or short, and corrects it.</p></li>
+    <li><img class="icon" src="assets/extra-lab.svg" alt="" width="48" height="48"><h3><a href="{extra:lab}">Lab</a></h3><p>How steady positions are, and where one more proxy would help.</p></li>
   </ul>
 
   <h2 id="help">Help</h2>
