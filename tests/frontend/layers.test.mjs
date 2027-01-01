@@ -500,3 +500,18 @@ test("a room's name moves off a face, and stays when there is nowhere else", () 
   assert.equal(placeLabels([{ ...name, within: (x, y) => y === 20 }])[0].y, 20);
   assert.equal(placeLabels([{ ...name, soft: false, within: (x, y) => y === 20 }]).length, 0);
 });
+
+test("a calm map zoomed out seats who is in each room, counts the bags and leaves an empty room unnamed", () => {
+  const map = mapOf("live", rooms()), zone = "Great Room";   // 20 px a metre: the rooms view
+  map.setThings([{ ent: "a", label: "Sam", cords: [390, 10], zone, initial: "S" }, { ent: "c", label: "Bag", cords: [350, 150], zone, small: true }]);
+  map.setOptions({ calm: true });
+  let out = written(map);
+  assert.deepEqual(["Great Room", "+1 thing", "Dining", "Couch"].filter((t) => out.includes(t)), ["Great Room", "+1 thing"]);
+  const seat = map._seats.get("a");
+  assert.equal(map.hitTest({ x: seat[0], y: seat[1] })?.ent, "a", "picked where it is drawn");
+  assert.notEqual(map.hitTest({ x: 350, y: 150 })?.kind, "thing", "a counted bag has no place");
+  map.view = { k: 2, tx: 0, ty: 0 };   // 40 px a metre: exact places
+  out = written(map);
+  assert.deepEqual(["Dining", "+1 thing", "Couch"].filter((t) => out.includes(t)), ["Dining", "Couch"]);
+  assert.equal(map.hitTest({ x: 780, y: 20 })?.ent, "a");
+});

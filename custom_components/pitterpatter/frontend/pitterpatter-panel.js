@@ -2200,7 +2200,7 @@ class PitterPatterLive extends LitElement {
     const switches = [
       ["image", "Map image", "Show or hide the floor-plan drawing behind the rooms", "mdi:floor-plan"],
       ["labels", "Labels", "Room and thing names", "mdi:label-outline"],
-      ["calm", "Less clutter", "People and pets first: other things as small dots until picked, no name under a picture, and spot names only when zoomed in", "mdi:broom"],
+      ["calm", "Less clutter", "People and pets first: zoomed out, who is in each room; zoom in for where they are, then for every name", "mdi:broom"],
       ...(deep ? [
         ["walls", "Walls", "Stand the rooms' walls up a little, with their shadows", "mdi:wall"],
         ["all_floors", "All floors", "Every floor in one picture, stacked at their elevations, instead of this floor alone", "mdi:layers-triple-outline"],
