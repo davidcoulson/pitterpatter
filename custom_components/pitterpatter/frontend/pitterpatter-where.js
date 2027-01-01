@@ -20,6 +20,17 @@ export function confLevel(conf) {
   return { key: "unsure", icon: "mdi:crosshairs-question", color: "var(--red-color, #f44336)", label: "Unsure" };
 }
 
+// The confidence ring fills over the confidence actually seen (30-90%: the 1st to 99th percentile of a day's fixes,
+// 2026-12-02), not 0-100, so it shows the difference.
+export const ringFill = (conf) => Math.round(Math.min(1, Math.max(0, (conf - 0.3) / 0.6)) * 100);
+
+// What a card or the map shows as confidence, from a location sensor's attributes. settled_conf is conf lifted by a
+// long stay while heard (rooms.settled_confidence); a held fix is a frozen position, so its stay is no fresh evidence.
+export function shownConf(a) {
+  const v = typeof a?.settled_conf === "number" && a.source !== "held" ? a.settled_conf : a?.conf;
+  return typeof v === "number" ? v : null;
+}
+
 // "42m", "3h 5m", "2d 4h"; short drops the second unit.
 export function fmtStay(seconds, short = false) {
   if (typeof seconds !== "number" || !(seconds >= 0)) return "";
@@ -114,9 +125,7 @@ export function whereRows(states, entries, now) {
       place ||= null;
       where = zone || (moving ? `${moving.label}${place ? ` near ${place}` : ""}` : place || "Away");
     } else where = room || title(st.state);
-    // settled_conf is conf lifted by a long stay while heard (rooms.settled_confidence); a held fix is a frozen
-    // position, so its stay is no fresh evidence and only its own conf counts.
-    const shown = typeof a.settled_conf === "number" && a.source !== "held" ? a.settled_conf : a.conf;
+    const shown = shownConf(a);
     // A motion collar's resting / moving ({label, icon}); none away, where the collar is not heard.
     const activity = away || !st || st.state === "unavailable" ? null : activityOf(a);
     rows.push({
@@ -131,7 +140,7 @@ export function whereRows(states, entries, now) {
       floor: away ? null : floor,
       // Away has no since: time since the sensor last changed, when they left or reached the zone.
       stay: typeof a.since === "number" ? now - a.since : (away || outside) && st?.last_changed ? now - Date.parse(st.last_changed) / 1000 : null,
-      conf: typeof shown === "number" ? shown : null,
+      conf: shown,
       level: away || !st || st.state === "unavailable" ? null : confLevel(shown),  // an unavailable sensor keeps its last conf: no ring for it
       via: a.via_class || null, source: a.source || null,
       paired: !!a.with,   // a phone beside the worn watch: the two place them together

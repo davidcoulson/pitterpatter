@@ -25,6 +25,7 @@ import { distanceColour, PitterPatterMap, thingColor, thingHue, staleness, short
 import * as map from "./pitterpatter-map.js";   // whole, for the add-ons' tabs
 import { pickedStyle, sharedStyles, widgetStyles, fmtAge, fmtNum, toast, confirmAsync, ensureHaComponents, uiSelect, uiSwitch, uiButton, callWS, sortFloors, thingName, proxyName, fmtLen, fmtSpeed, classIcon, pronounsFor, uiIconButton, uiSegmented, isImperial, mapOverlayStyles, renderScaleBar, signalLegend, mapUrlFor, retryWait, loadLayout, subscribePositions } from "./pitterpatter-ui.js";
 import { markShapes, MARK_VIEWBOX } from "./pitterpatter-icons.js";
+import { shownConf } from "./pitterpatter-where.js";
 import { beings, face, locationOf, petBattery, PET_CLASSES } from "./pitterpatter-groups.js";
 import { batteryLevel, BATTERY_LOW, BATTERY_CRITICAL } from "./pitterpatter-live-battery.js";
 import { spotInRoom, askStrimmer, longStays, SHORT_VISIT_SECS } from "./pitterpatter-occupancy-data.js";
@@ -1637,13 +1638,16 @@ class PitterPatterLive extends LitElement {
   _markers() {
     const colors = this.data?.layout?.thing_colors || {};
     const calm = !!this._options.calm;
+    // The confidence their card shows; without a sensor the map keeps the position's own.
+    const sure = (st) => (!st ? undefined : st.state === "unavailable" ? null : shownConf(st.attributes));
+    const own = (ent) => sure(this.hass?.states?.[`sensor.${ent}_pitterpatter_location`]);
     return leadsOf(this.positions?.positions || [], this.data, this.hass).flatMap((b) => {
-      if (!b.person) return [{ ...b.lead, color: colors[b.lead.ent] || null, label: this._label(b.lead.ent), small: calm && this._kind(b) === "Other" }];
+      if (!b.person) return [{ ...b.lead, sure: own(b.lead.ent), color: colors[b.lead.ent] || null, label: this._label(b.lead.ent), small: calm && this._kind(b) === "Other" }];
       const f = face(b, this.data?.layout, this.hass);
       // Not the one being replayed: its marker is taken off, and its owner's would go with it.
       const shown = b.list.find((p) => p.ent === this._selected && !b.apart.has(p.ent) && !(this._scrub != null && this._history?.ent === p.ent)) || b.lead;
-      return [{ ...shown, key: b.person, color: f.color, label: f.name, picture: f.picture, initial: f.pet || f.picture ? null : f.name.slice(0, 1).toUpperCase() },
-        ...b.list.filter((p) => b.apart.has(p.ent)).map((p) => ({ ...p, key: b.person, color: f.color, label: this._label(p.ent), faint: true, small: calm }))];
+      return [{ ...shown, sure: sure(locationOf(this.hass, b.person)), key: b.person, color: f.color, label: f.name, picture: f.picture, initial: f.pet || f.picture ? null : f.name.slice(0, 1).toUpperCase() },
+        ...b.list.filter((p) => b.apart.has(p.ent)).map((p) => ({ ...p, sure: own(p.ent), key: b.person, color: f.color, label: this._label(p.ent), faint: true, small: calm }))];
     });
   }
 
@@ -1667,7 +1671,7 @@ class PitterPatterLive extends LitElement {
       const at = this._pointAt(h, this._scrub);
       things = things.filter((t) => t.ent !== h.ent);   // its own marker only: the owner's, worn as another thing, stays
       if (at && at.f === this.floor && f?.scale) {
-        things.push({ ent: h.ent, cords: [at.x * f.scale, at.y * f.scale], zone: at.z, conf: 1, label: `${this._label(h.ent)} · ${new Date(this._scrub * 1000).toLocaleTimeString()}`, icon: this._icon(h.ent), mdi: classIcon(classes[h.ent]), color: colors[h.ent] || null });
+        things.push({ ent: h.ent, cords: [at.x * f.scale, at.y * f.scale], zone: at.z, conf: 1, sure: null, label: `${this._label(h.ent)} · ${new Date(this._scrub * 1000).toLocaleTimeString()}`, icon: this._icon(h.ent), mdi: classIcon(classes[h.ent]), color: colors[h.ent] || null });
       }
       this._map.clearTrails();
       if (f?.scale) {

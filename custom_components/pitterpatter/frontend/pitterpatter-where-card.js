@@ -49,7 +49,7 @@
  */
 import { LitElement, html, css, unsafeCSS, nothing } from "./lit.js";
 import { classIcon } from "./pitterpatter-ui.js";
-import { whereRows, groupRooms, roomMode, stripChips, fmtStay, normEntry, withPerson, preciseWhere, petCompany, roomCompany, ownRoom, spotIn, joinNames, companyBadges, dropState, fmtDistance, balancedCols, floorColor, daySpans, dayTrips, tripLine } from "./pitterpatter-where.js";
+import { whereRows, groupRooms, roomMode, stripChips, fmtStay, normEntry, withPerson, preciseWhere, petCompany, roomCompany, ownRoom, spotIn, joinNames, companyBadges, dropState, fmtDistance, balancedCols, floorColor, daySpans, dayTrips, tripLine, ringFill } from "./pitterpatter-where.js";
 import { forwardHaContext, loadHaEditors, entityOptions } from "./pitterpatter-ha-editors.js";
 import { spotInRoom, trackedPeople, firstName, modeIcon, MODE_COLOR, askStrimmer } from "./pitterpatter-occupancy-data.js";
 import * as lit from "./lit.js";
@@ -60,9 +60,6 @@ import "./pitterpatter-history.js";
 const SOURCE_ICONS = { ble: "mdi:bluetooth", wifi: "mdi:wifi", gps: "mdi:map-marker-radius" };
 const LAYOUTS = ["tiles", "rooms", "strip", "rings", "pets", "glance", "faces"];
 const RING_STYLES = ["arc", "comet", "scaled", "plain"];
-// The ring fills over the confidence actually seen (30-90%: the 1st to 99th percentile of a day's fixes, 2026-12-02),
-// not 0-100, so it shows the difference; the colour and the tooltip keep the plain figure.
-const ringFill = (conf) => Math.round(Math.min(1, Math.max(0, (conf - 0.3) / 0.6)) * 100);
 const BAR_COLORS = ["full", "pastel", "muted"];
 const MODE_STYLES = ["pill", "badge"];
 const LOW_BATTERY = 20;

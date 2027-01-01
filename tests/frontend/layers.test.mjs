@@ -654,3 +654,23 @@ test("a thin slanted room still gets room for a face", () => {
   const b = mapOf("live")._roomBox(sliver);
   assert.ok(b.wide >= 30 && b.tall >= 30, JSON.stringify(b));
 });
+
+test("the picked thing wears the cards' confidence dial", () => {
+  const map = mapOf("live", rooms());
+  // The dial's arcs, from twelve o'clock: how much of the turn each covers.
+  const dial = (thing) => {
+    map.setThings([{ ent: "a", cords: [250, 100], initial: "A", ...thing }]);
+    map.setOptions({ focus: "a" });
+    log = [];
+    map.draw();
+    const sweeps = log.filter((c) => c[0] === "arc" && c[4] === -1.571).map((c) => Math.round(((c[5] - c[4]) / (2 * Math.PI)) * 100));
+    return { sweeps, colours: new Set(log.filter((c) => c[0] === "=" && c[1] === "strokeStyle").map((c) => c[2])), glow: log.some((c) => c[1] === "shadowBlur" && c[2] === 12) };
+  };
+  const sure = dial({ conf: 0.75 });
+  assert.deepEqual(sure.sweeps, [100, 75], "a track, filled over 30-90%");
+  assert.ok(sure.colours.has("#4caf50") && sure.glow);
+  assert.ok(dial({ conf: 0.5 }).colours.has("#ffc107"));
+  assert.ok(dial({ conf: 0.35 }).colours.has("#f44336"));
+  assert.deepEqual(dial({ conf: 0.35, sure: 0.9 }).sweeps, [100, 100], "what the card shows wins");
+  assert.deepEqual(dial({ conf: 0.9, sure: null }).sweeps, [100], "none: an empty dial");
+});
