@@ -15,10 +15,8 @@ import "./pitterpatter-option-battery.js";
 import "./pitterpatter-option-pressure.js";
 import { slot, said } from "./pitterpatter-addons.js";
 import { pointInPolygon, thingColor } from "./pitterpatter-map.js";
-import { PET_CLASSES } from "./pitterpatter-groups.js";
+import { LOCATES_BY_DEFAULT, PET_CLASSES } from "./pitterpatter-groups.js";
 
-// Mirrors persons.LOCATES_BY_DEFAULT: classes whose place is their owner's place.
-const LOCATES_BY_DEFAULT = new Set(["watch", "phone", "person", "man", "woman", "child", "cat", "dog", "paw"]);
 import { sortRows } from "./pitterpatter-sort.js";
 import { pickedStyle, sharedStyles, widgetStyles, fmtAge, fmtNum, toast, callWS, confirmAsync, uiField, uiSelect, uiSwitch, uiButton, thingName, lenUnit, toDisplayLen, fromDisplayLen, THING_CLASSES, classIcon, pronounKey } from "./pitterpatter-ui.js";
 
@@ -559,10 +557,13 @@ class PitterPatterDevices extends LitElement {
     if (r) { toast(this, `${w.name.trim() || w.placeholder} saved`); this._wizard = null; }
   }
 
+  /** The address Bermuda tracks a thing by; undefined for one that is not its to stop (a robot). */
+  _trackedAddress(slug) { return Object.entries(this._tracked || {}).find(([, d]) => d.slug === slug)?.[0]; }
+
   async _stopTracking(w) {
     const name = thingName(this.data, w.slug);
-    if (!(await confirmAsync(`Stop tracking ${name}?\n\nIts PitterPatter data is deleted after an hour unless you add it back. Home Assistant's own history is kept.`, { ok: "Stop tracking", danger: true }))) return;
-    if (await this._track([], [w.address], name)) this._wizard = null;
+    if (!(await confirmAsync(`Stop tracking ${name}?\n\nIts PitterPatter sensors are removed now. About an hour later its settings and PitterPatter history are cleared, unless you add it back first. If it is the only thing Bermuda tracks, they are kept; a Home Assistant restart starts the hour again. Accuracy pins and Home Assistant's own history are not touched.`, { ok: "Stop tracking", danger: true }))) return;
+    if (await this._track([], [this._trackedAddress(w.slug)], name)) this._wizard = null;
   }
 
   _renderWizard() {
@@ -679,7 +680,7 @@ class PitterPatterDevices extends LitElement {
         <p class="small muted">Which model's floor and position PitterPatter shows for this thing. The other one runs beside it, to compare on the map.</p>`}`}
         </details>
         ${w.new ? nothing : this._renderKeys(w)}
-        ${w.new ? nothing : html`<div class="row stop">${uiButton({ label: `Stop tracking ${w.name || w.placeholder}`, kind: "danger", icon: "mdi:trash-can-outline", disabled: this._busy, onClick: () => this._stopTracking(w) })}</div>`}
+        ${w.new || !this._trackedAddress(w.slug) ? nothing : html`<div class="row stop">${uiButton({ label: `Stop tracking ${w.name || w.placeholder}`, kind: "danger", icon: "mdi:trash-can-outline", disabled: this._busy, onClick: () => this._stopTracking(w) })}</div>`}
         <div class="row end">
           ${uiButton({ label: "Cancel", kind: "text", onClick: () => { this._wizard = null; } })}
           ${uiButton({ label: this._busy ? (w.new ? "Tracking…" : "Saving…") : (w.new ? "Track" : "Save"), kind: "primary", disabled: this._busy, onClick: () => this._saveWizard() })}
@@ -800,32 +801,41 @@ class PitterPatterDevices extends LitElement {
       .sort((a, b) => (b.rssi ?? -999) - (a.rssi ?? -999));
   }
 
-  /** The Home Assistant person of this name, made if there is none; its entity id, or null if that failed. */
-  async _ensurePerson(name) {
-    const had = this._haPeople().find((p) => p.name.toLowerCase() === name.toLowerCase());
-    if (had) return had.id;
+  /** The person or pet already called this: a name is never taken to mean them. */
+  _named(name) { return this._haPeople().find((p) => p.name.toLowerCase() === name.toLowerCase()); }
+
+  /** A new Home Assistant person of this name; their entity id, or null if that failed. */
+  async _createPerson(name) {
     const person = await callWS(this, this.hass, { type: "person/create", name });
     if (!person) return null;
     const entities = await callWS(this, this.hass, { type: "config/entity_registry/list" });
-    return entities?.find((e) => e.platform === "person" && e.unique_id === person.id)?.entity_id || null;
+    const id = entities?.find((e) => e.platform === "person" && e.unique_id === person.id)?.entity_id || null;
+    if (!id) toast(this, `${name} was added to Home Assistant, but nothing is tracked yet. Choose ${name} under Who? and press Add again.`, 10000);
+    return id;
   }
 
   async _saveAdd() {
     const w = this._addWizard, plan = this._addPlan(w);
     // The list moves under the dialog: what was picked may be gone (an address that rotated, or tracked meanwhile).
     if (this._waiting() || !this._nearby().some((n) => n.c.config_value === w.pick) || !plan.label || !plan.thing_class) return;
+    const create = w.kind === "person" && !w.who && this._isAdmin();
+    if (create && this._named(plan.label)) return;   // the dialog says so
     this._addWizard = { ...w, adding: plan.label };
-    if (w.kind === "person" && !w.who && this._isAdmin()) {
-      plan.owner = await this._ensurePerson(plan.label);
-      if (!plan.owner) { if (this._addWizard) this._addWizard = { ...this._addWizard, adding: "" }; return; }
-    }
-    // Tracked first; the settings follow once the device has a slug (_openPendingTrack).
-    this._pendingTrack = { value: w.pick, since: Date.now(), file: null,
-      // The owner even when nobody: a device added again keeps its old settings for a while.
+    // The one add at a time is taken before the first wait. The settings follow once the device has a slug (_openPendingTrack),
+    // the owner even when nobody: a device added again keeps its old settings for a while.
+    const pending = this._pendingTrack = { value: w.pick, since: Date.now(), file: null,
       settings: { name: plan.name, thing_class: plan.thing_class, owner: plan.owner } };
+    const back = (patch) => { this._pendingTrack = null; if (this._addWizard) this._addWizard = { ...this._addWizard, ...patch, adding: "" }; };
+    if (create) {
+      const owner = await this._createPerson(plan.label);
+      if (!owner) return back({});
+      pending.settings.owner = owner;
+    }
+    pending.since = Date.now();
     if (await this._track([w.pick], [])) return;
-    this._pendingTrack = null;
-    if (this._addWizard) this._addWizard = { ...this._addWizard, adding: "" };
+    // The person made stays: picked, so another try makes no second one.
+    back(create ? { who: pending.settings.owner } : {});
+    if (create) toast(this, `${plan.label} was added to Home Assistant, but the device was not tracked. Press Add to try again.`, 10000);
   }
 
   async _addIrk() {
@@ -879,13 +889,15 @@ class PitterPatterDevices extends LitElement {
     const owners = (none, mine) => uiSelect({ label: w.kind === "person" ? "Who?" : "Belongs to", value: w.who || "none",   // an empty value draws as an empty box
       options: [{ value: "none", label: none }, ...people.filter(mine).map((p) => ({ value: p.id, label: p.name }))], onChange: (v) => set({ who: v === "none" ? "" : v }), style: "width: 100%" });
     const nameField = uiField({ label: "Name", value: w.name, onInput: (v) => set({ name: v }), onChange: (v) => set({ name: v }), style: "width: 100%" });
+    const taken = w.kind === "person" && !w.who && this._isAdmin() && plan.label && this._named(plan.label);
     const nearby = this._nearby(), picked = nearby.find((n) => n.c.config_value === w.pick), waiting = this._waiting();
     const shown = w.all ? nearby : nearby.slice(0, NEARBY_SHOWN);
     if (picked && !shown.includes(picked)) shown.push(picked);   // the pick stays in sight when others come closer
     return dialog(html`
         <div class="classes kind">${ADD_KINDS.map(([kind, label, icon]) => chip(w.kind === kind, label, icon, () => set({ kind, cls: "", who: "" })))}</div>
         ${w.kind === "person" ? html`${people.length ? owners(this._isAdmin() ? "New person" : "Someone not in Home Assistant", (p) => !this._isPetPerson(p.id)) : nothing}
-            ${w.who ? nothing : html`${nameField}<p class="small muted">${this._isAdmin() ? `${plan.label || "They"} ${plan.label ? "is" : "are"} created in Home Assistant when you press Add.`
+            ${w.who ? nothing : html`${nameField}<p class="small muted" role=${taken ? "alert" : nothing}>${taken ? (this._isPetPerson(taken.id) ? `${taken.name} is already a pet here. Use another name.`
+              : `${taken.name} is already in Home Assistant. Choose them under Who?, or use another name.`) : this._isAdmin() ? `${plan.label || "They"} ${plan.label ? "is" : "are"} created in Home Assistant when you press Add.`
               : "To keep their things together and know which room they are in, an admin has to add them to Home Assistant."}</p>`}
             <h4>What do they carry?</h4>`
           : html`${nameField}
@@ -914,7 +926,7 @@ class PitterPatterDevices extends LitElement {
         </div>
         ${waiting ? html`<p class="small muted" role="status">${this._stillAdding()}</p>` : nothing}`,
       html`${uiButton({ label: "Cancel", kind: "text", onClick: close })}
-        ${uiButton({ label: plan.label ? `Add ${plan.label}` : "Add", kind: "primary", disabled: this._busy || !!waiting || !picked || !plan.label || !plan.thing_class, onClick: () => this._saveAdd() })}`);
+        ${uiButton({ label: plan.label ? `Add ${plan.label}` : "Add", kind: "primary", disabled: this._busy || !!waiting || !picked || !plan.label || !plan.thing_class || !!taken, onClick: () => this._saveAdd() })}`);
   }
 
   _renderFindMyWizard() {

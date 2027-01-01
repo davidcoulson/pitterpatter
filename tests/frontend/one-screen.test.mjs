@@ -181,3 +181,72 @@ test("an explicit thing to show beats the one kept", async () => {
   await el._setMode({ mode: "live", show: { proxy: "hall" } });
   assert.deepEqual(el._show, { proxy: "hall" });
 });
+
+// A browser history as a stack, and a panel that reads it. ``go`` moves at once; no popstate is sent.
+function browsing(t) {
+  const stack = [null], went = [];
+  globalThis.location = { pathname: "/pitterpatter" };
+  globalThis.history = { get state() { return stack.at(-1); }, pushState: (s) => stack.push(s), go: (n) => { went.push(n); stack.length += n; } };
+  t.after(() => { delete globalThis.location; delete globalThis.history; });
+  const el = panel(), editor = { unsaved: false, asked: 0, answer: true, async confirmLeave() { this.asked += 1; this.meanwhile?.(); return this.answer; } };
+  el.renderRoot = { querySelector: (q) => (q === "pitterpatter-edit" ? editor : null) };
+  Object.assign(el, { isConnected: true, _path: "/pitterpatter", _mode: "live", _popping: false, _backing: false });
+  return { el, editor, stack, went, back: async () => { stack.pop(); await el._onPop(); } };
+}
+
+test("Forward is left alone", async (t) => {
+  const { el, went } = browsing(t);
+  history.pushState({ pitterpatter: 1 });   // the browser's Forward, onto an entry of a page already left
+  await el._onPop();
+  assert.deepEqual([el._mode, went], ["live", []]);
+});
+
+test("Back pressed again over the unsaved-plan question counts once it is answered; a refusal asks only once", async (t) => {
+  const { el, editor, stack, back } = browsing(t);
+  for (const mode of ["settings", "edit"]) await el._setMode(mode);
+  el._syncHistory();
+  assert.equal(stack.length, 3);
+  editor.unsaved = true;
+  editor.answer = false;
+  stack.length = 2; await back();   // two entries back at once, and the answer is Cancel
+  assert.deepEqual([el._mode, editor.asked, stack.length], ["edit", 1, 3]);
+  editor.answer = true;
+  editor.meanwhile = () => { stack.pop(); };   // Back once more while the question is up
+  await back();
+  assert.deepEqual([el._mode, editor.asked, stack.length], ["live", 2, 1]);
+});
+
+test("Back closes a proxy's card and a replay before the thing's card", () => {
+  const live = new (elements.get("pitterpatter-live"))();
+  Object.assign(live, { performUpdate() {}, requestUpdate() {}, _proxy: { slug: "p" }, _history: { ent: "a" }, _selected: "a", _optionsOpen: false, _pin: null, hass: { user: { is_admin: true }, states: {} } });
+  live._loadHistory = (e) => { live._history = e; };
+  assert.equal(live.depth, 3);
+  live.closeTop();
+  assert.deepEqual([live._proxy, !!live._history], [null, true]);
+  live.closeTop();
+  assert.deepEqual([live._history, live._selected], [null, "a"]);
+});
+
+test("picking another thing ends a replay, and a replay takes only its own marker", () => {
+  const live = new (elements.get("pitterpatter-live"))();
+  const ended = [], drawn = [];
+  Object.assign(live, { performUpdate() {}, requestUpdate() {}, _history: { ent: "bag", points: [] }, _selected: "bag", _scrub: 5, floor: "F",
+    hass: { user: { is_admin: true }, states: {}, callWS: async () => ({}) }, data: { layout: { floor: [], thing_owners: { bag: "person.alex" } } } });
+  live._map = { setThings: (v) => drawn.push(v.map((x) => x.ent)), clearTrails() {}, setTrail() {}, setOffline() {}, setOptions() {}, setLayerData() {}, setMarks() {} };
+  live._markers = () => [{ ent: "watch", key: "person.alex", floor: "F" }, { ent: "bag", key: "person.alex", floor: "F", faint: true }];
+  live._pushThings();
+  assert.deepEqual(drawn.at(-1), ["watch"]);
+  live._loadHistory = (e) => { ended.push(e); live._history = null; };
+  live._select(null);
+  assert.deepEqual(ended, [null]);
+});
+
+test("an add-on's administrators' detail is not drawn for others", () => {
+  globalThis.pitterpatterAddons = { interface: 1, pictures: [], liveDetails: [{ id: "deep", expert: true, rows: () => [{ label: "L", value: "V" }] }] };
+  const shown = (admin) => {
+    const live = new (elements.get("pitterpatter-live"))();
+    live.hass = { user: { is_admin: admin }, states: {} };
+    return live._liveDetails({ ent: "a" }, true).length;
+  };
+  assert.deepEqual([shown(true), shown(false)], [1, 0]);
+});

@@ -6,7 +6,7 @@ import { beings, face } from "../../custom_components/pitterpatter/frontend/pitt
 const row = (ent, zone, extra = {}) => ({ ent, floor: "Ground", zone, ...extra });
 const layout = {
   thing_owners: { alex_phone: "person.alex", alex_watch: "person.alex", alex_tablet: "person.alex", olive_tag: "person.olive" },
-  thing_classes: { alex_phone: "phone", alex_watch: "watch", olive_tag: "cat" }, thing_colors: { alex_watch: "#112233" },
+  thing_classes: { alex_phone: "phone", alex_watch: "watch", olive_tag: "cat" }, thing_colors: { alex_watch: "#112233" }, thing_locates_owner: { alex_bag: false },
 };
 const rows = [row("alex_phone", "Kitchen"), row("alex_watch", "Kitchen"), row("alex_tablet", "Study"), row("olive_tag", "Hall"), row("wallet", "Hall")];
 const ents = (b) => b.list.map((p) => p.ent);
@@ -20,14 +20,28 @@ test("one entry per person or pet, and one per thing nobody owns", () => {
 
 test("the location sensor's own thing leads; an away or quiet one does not", () => {
   const hass = { states: { "sensor.alex_pitterpatter_person_location": { attributes: { via: "alex_tablet" } } } };
-  const [alex] = beings(rows, layout, hass);
+  const tablet = { ...layout, thing_locates_owner: { alex_tablet: true } };
+  const [alex] = beings(rows, tablet, hass);
   assert.equal(alex.lead.ent, "alex_tablet");
+  assert.equal(beings(rows, layout, hass)[0].lead.ent, "alex_watch", "a via that may not locate its owner does not lead");
+  assert.equal(beings(rows, tablet, hass, (p) => p.ent === "alex_tablet")[0].lead.ent, "alex_watch", "nor a quiet one");
   assert.deepEqual([...alex.apart], ["alex_phone", "alex_watch"]);
   const quiet = beings(rows, layout, undefined, (p) => p.ent === "alex_watch");
   assert.equal(quiet[0].lead.ent, "alex_phone");
   const away = beings([row("alex_watch", "Hall", { away: true }), row("alex_phone", "Kitchen")], layout, undefined);
   assert.equal(away[0].lead.ent, "alex_phone");
   assert.equal(away[0].apart.size, 0, "an away thing has no marker");
+});
+
+test("a locked watch, a charging phone and a bag do not say where their owner is", () => {
+  const own = { ...layout, thing_owners: { alex_phone: "person.alex", alex_watch: "person.alex", alex_bag: "person.alex" },
+    thing_charging_entity: { alex_phone: "sensor.charge" } };
+  const mine = [row("alex_bag", "Hall"), row("alex_phone", "Bedroom"), row("alex_watch", "Study")];
+  const states = (watches, charge) => ({ states: { "sensor.alex_pitterpatter_person_location": { attributes: { watches, via: "alex_watch" } }, "sensor.charge": { state: charge } } });
+  assert.equal(beings(mine, own, states({ alex_watch: false }, "off"))[0].lead.ent, "alex_phone");
+  assert.equal(beings(mine, own, states({ alex_watch: true }, "Charging"))[0].lead.ent, "alex_watch");
+  const none = beings(mine, own, states({ alex_watch: false }, "Charging"));
+  assert.deepEqual(none.map((b) => [b.person, b.of, b.lead.ent]), [[null, "person.alex", "alex_bag"], [null, "person.alex", "alex_phone"], [null, "person.alex", "alex_watch"]]);
 });
 
 test("a face: the person's name, any colour picked for their things, and whether a pet", () => {

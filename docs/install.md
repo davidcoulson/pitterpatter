@@ -53,7 +53,7 @@ wrong room.
    floor-plan image, set its scale by measuring a known distance, place the
    proxies (picked from the list Bermuda reports), draw the rooms. The first
    time, PitterPatter shows these steps as a checklist.
-4. Press **+** on the map (or **Settings → Household**) and **Add** your people, pets and things.
+4. Open **Settings → Household** and **Add** your people, pets and things.
    Positions appear on the map within a cycle.
 
 The integration's options (⋮ on its card) hold the sidebar toggle and the

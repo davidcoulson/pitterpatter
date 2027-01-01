@@ -118,6 +118,15 @@ function shortSpan(secs) {
 }
 
 
+/** Seconds unheard before a thing is shown as a ghost (tuning stale_after_secs). */
+const staleAfterOf = (data) => {
+  const own = data?.layout?.tuning?.stale_after_secs, dflt = data?.tuning_spec?.stale_after_secs?.default;
+  return typeof own === "number" ? own : typeof dflt === "number" ? dflt : 120;
+};
+
+/** Who is shown and as which thing: the one choice for the map, the list and the floor counts. */
+const leadsOf = (rows, data, hass) => beings(rows, data?.layout, hass, (p) => staleness(p, staleAfterOf(data)).ghost);
+
 class PitterPatterPanel extends LitElement {
   static properties = {
     _spots: { state: true },
@@ -312,7 +321,7 @@ class PitterPatterPanel extends LitElement {
   async _setMode(target) {
     const { mode: wanted, thing, add, look, show, tool, floor } = typeof target === "string" ? { mode: target } : (target || {});
     const mode = shown(wanted, this._modes());
-    if (this._mode === "edit" && mode !== "edit" && !(await this._mayLeaveEdit(`Leave the floor plan`))) return;
+    if (this._mode === "edit" && mode !== "edit" && !(await this._mayLeaveEdit(`Leave the floor plan`))) return false;
     this._awaited = null;
     if (mode !== this._mode) {
       const at = this._trail.indexOf(mode);
@@ -382,9 +391,17 @@ class PitterPatterPanel extends LitElement {
   _onPop = async () => {
     if (this._popping) { this._popping = false; this._syncHistory(); return; }
     if (location.pathname !== this._path || this._backing) return;   // another panel's history
+    if ((history.state?.pitterpatter || 0) > this._depth()) return;   // Forward: nothing to reopen, and not to be undone
     this._backing = true;
     try {
-      for (let n = this._depth() - (history.state?.pitterpatter || 0); n > 0; n--) await this._backOne();
+      let seen;
+      // Again while the history went further back: Back pressed over the unsaved-plan question counts too.
+      all: do {
+        seen = history.state?.pitterpatter || 0;
+        for (let n = this._depth() - seen; n > 0; n--) {
+          if (await this._backOne() === false) break all;   // Leave was declined, or nothing to close
+        }
+      } while (location.pathname === this._path && (history.state?.pitterpatter || 0) < seen);
     } finally { this._backing = false; }
     this._depthWas = this._depth();
     this._syncHistory();   // Leave was cancelled on an unsaved floor plan: the entry goes back
@@ -606,7 +623,7 @@ class PitterPatterPanel extends LitElement {
   /** How many things are on a floor right now, for the Live tabs: where
    * everyone is, without switching to look. */
   _thingsOn(floorName) {
-    return beings(this._positions?.positions || [], this._data?.layout, this.hass).filter((b) => b.lead.floor === floorName).length;
+    return leadsOf(this._positions?.positions || [], this._data, this.hass).filter((b) => b.lead.floor === floorName).length;
   }
 
   /** Seconds until the next positioning cycle; the age of the last one while
@@ -1039,7 +1056,10 @@ class PitterPatterLive extends LitElement {
 
   _select(ent) {
     this._spotlight = null;
-    if (ent !== this._selected) { this._truth = null; this._blend = null; this._heat = null; this._models = null; }
+    if (ent !== this._selected) {
+      this._truth = null; this._blend = null; this._heat = null; this._models = null;
+      if (this._history || this._scrub != null) this._loadHistory(null);   // a replay is of one thing
+    }
     this._selected = ent;
     this._pushLayers();
     // The card opens at the top of the list's column.
@@ -1050,18 +1070,18 @@ class PitterPatterLive extends LitElement {
 
   /** Seconds unheard before a thing is shown as a ghost (tuning stale_after_secs). */
   _staleAfter() {
-    const own = this.data?.layout?.tuning?.stale_after_secs;
-    const dflt = this.data?.tuning_spec?.stale_after_secs?.default;
-    return typeof own === "number" ? own : typeof dflt === "number" ? dflt : 120;
+    return staleAfterOf(this.data);
   }
 
   /** Levels Back and Escape close, one at a time. */
-  get depth() { return [this._selected, this._pin, this._optionsOpen].filter(Boolean).length; }
+  get depth() { return [this._selected, this._pin, this._optionsOpen, this._proxy, this._history].filter(Boolean).length; }
 
   /** Close what is on top of the map: false when nothing is. */
   closeTop() {
     if (this._optionsOpen) this._optionsOpen = false;
     else if (this._pin) this._endPin();
+    else if (this._proxy) this._proxy = null;
+    else if (this._history) this._loadHistory(null);
     else if (this._selected) this._select(null);
     else return false;
     return true;
@@ -1359,7 +1379,8 @@ class PitterPatterLive extends LitElement {
     const pin = this._pin, ent = pin.ent, name = this._label(ent), pn = this._pn(ent), t = pin.result;
     const rows = (t?.rows || []).filter((r) => !r.cross).slice(0, 6), best = rows[0];
     const where = pin.spot ? `${pin.spot} · ${pin.room || this.floor}` : (pin.room || this.floor);
-    return html`<div class="pinsheet" role="dialog" aria-label="Quick pin: done">
+    // Its own Escape: the panel's leaves a dialog's alone.
+    return html`<div class="pinsheet" role="dialog" aria-label="Quick pin: done" @keydown=${(e) => { if (e.key === "Escape") { e.preventDefault(); this._endPin(); } }}>
       <div class="pinhead">
         <span class="pincheck"><ha-icon icon="mdi:check"></ha-icon></span>
         <div><div class="muted small">Pin ${t.mark.id} · from ${t.mark.samples} cycle${t.mark.samples === 1 ? "" : "s"}${t.mark.span_secs != null ? ` (${t.mark.span_secs} s)` : ""}</div><h3>${name} · ${where}</h3></div>
@@ -1523,11 +1544,12 @@ class PitterPatterLive extends LitElement {
       if (this._optionsOpen) { this._sheetOpener = this.renderRoot?.activeElement; this.renderRoot?.querySelector(".opts-sheet")?.focus?.(); }
       else if (changed.get("_optionsOpen")) this._sheetOpener?.focus?.();
     }
-    if (["_selected", "_pin", "_optionsOpen"].some((k) => changed.has(k))) this.dispatchEvent(new CustomEvent("depth-changed"));
+    if (["_selected", "_pin", "_optionsOpen", "_proxy", "_history"].some((k) => changed.has(k))) this.dispatchEvent(new CustomEvent("depth-changed"));
     if (!this._map) return;
     if (changed.has("_selected")) this._restoreDetailHeight();
     if (changed.has("data") || changed.has("floor")) this._pushFloor();
-    if (changed.has("positions") || changed.has("floor") || changed.has("data") || changed.has("_scrub") || changed.has("_history")) this._pushThings();
+    if (changed.has("positions") || changed.has("floor") || changed.has("data") || changed.has("_scrub") || changed.has("_history")
+      || changed.has("_selected") || this._ownerMoved(changed)) this._pushThings();
     this._map.setModelMarks(this._modelMarks());   // each time, as the rows: they go when the thing is not heard any more, which no property tells
     if (changed.has("hass") && changed.get("hass")?.areas !== this.hass?.areas) this._map.setAreas(this.hass?.areas);
     if (changed.has("hass") && this._map.isAdmin !== this._isAdmin()) { this._map.isAdmin = this._map.expert = this._isAdmin(); this._map.setOptions?.(this._shown()); this._pushLayers(); this._map.invalidate(); }
@@ -1543,6 +1565,12 @@ class PitterPatterLive extends LitElement {
     if (this._selected && (changed.has("data") || (changed.has("positions") && changed.get("positions")?.positions !== this.positions?.positions))) this._loadModels(this._selected);
     // A stay grows every cycle; re-read the timeline once a minute while a thing is focused.
     if (changed.has("positions") && this._selected && (!this._timeline || Date.now() - this._timeline.at > 60000)) this._loadTimeline(this._selected);
+  }
+
+  /** Whether an owner's location sensor changed with this hass: it decides which thing the marker is. */
+  _ownerMoved(changed) {
+    const was = changed.get("hass");
+    return !!was && Object.values(this.data?.layout?.thing_owners || {}).some((o) => typeof o === "string" && locationOf(was, o) !== locationOf(this.hass, o));
   }
 
   _floorObj() { return (this.data?.layout?.floor || []).find((f) => f.name === this.floor) || null; }
@@ -1570,9 +1598,8 @@ class PitterPatterLive extends LitElement {
    * as that person, and a faint one for a thing of theirs in another room. A
    * picked thing in the same room takes its owner's marker. */
   _markers() {
-    const quiet = (p) => staleness(p, this._staleAfter()).ghost;
     const colors = this.data?.layout?.thing_colors || {};
-    return beings(this.positions?.positions || [], this.data?.layout, this.hass, quiet).flatMap((b) => {
+    return leadsOf(this.positions?.positions || [], this.data, this.hass).flatMap((b) => {
       if (!b.person) return [{ ...b.lead, color: colors[b.lead.ent] || null, label: this._label(b.lead.ent) }];
       const f = face(b, this.data?.layout, this.hass);
       const shown = b.list.find((p) => p.ent === this._selected && !b.apart.has(p.ent)) || b.lead;
@@ -1599,8 +1626,7 @@ class PitterPatterLive extends LitElement {
     if (h && this._scrub != null && h.ent) {
       const f = this._floorObj();
       const at = this._pointAt(h, this._scrub);
-      const own = this.data?.layout?.thing_owners?.[h.ent];
-      things = things.filter((t) => t.ent !== h.ent && !(own && t.key === own && !t.faint));
+      things = things.filter((t) => t.ent !== h.ent);   // its own marker only: the owner's, worn as another thing, stays
       if (at && at.f === this.floor && f?.scale) {
         things.push({ ent: h.ent, cords: [at.x * f.scale, at.y * f.scale], zone: at.z, conf: 1, label: `${this._label(h.ent)} · ${new Date(this._scrub * 1000).toLocaleTimeString()}`, icon: this._icon(h.ent), mdi: classIcon(classes[h.ent]), color: colors[h.ent] || null });
       }
@@ -1888,7 +1914,7 @@ class PitterPatterLive extends LitElement {
   /** Everyone, and every thing nobody owns, each once, by name. */
   _beings(rows) {
     const name = (b) => (b.person ? face(b, this.data?.layout, this.hass).name : this._label(b.lead.ent));
-    return beings(rows, this.data?.layout, this.hass, (p) => this._state(p).ghost)
+    return leadsOf(rows, this.data, this.hass)
       .map((b) => ({ ...b, name: name(b) })).sort((a, b) => a.name.localeCompare(b.name));
   }
 
@@ -1913,8 +1939,7 @@ class PitterPatterLive extends LitElement {
                 // from the status above, and both can be true at once - a tag
                 // going quiet BECAUSE its battery is dying is the whole point.
                 // A low battery on any of their things shows on their one row.
-                let more = this._liveBadges(p);
-                for (const x of b?.list || []) if (more.every((m) => m === nothing)) more = this._liveBadges(x);
+                const more = this._liveBadges([p, ...(b?.list || []).filter((x) => x !== p)]);
                 if (badge === nothing && more.every((m) => m === nothing)) return this._avatar(p.ent, b);
                 const why = badge === nothing ? "" : st.away ? lastSeen : st.ghost ? `Last heard ${fmtAge(st.age)} ago`
                   : "Locked: not on a wrist, so it places nobody";
@@ -2003,6 +2028,16 @@ class PitterPatterLive extends LitElement {
   /** He, she, they or it for a thing (its setting, else its class; people and pets are never "it"). */
   _pn(ent) { return pronounsFor(this.data?.layout, ent); }
 
+  /** An owner none of whose things may locate them: their own state; their things are rows of their own. */
+  _renderNobody({ person, list }) {
+    const b = { person, list }, name = face(b, this.data?.layout, this.hass).name;
+    const state = (locationOf(this.hass, person) || this.hass?.states?.[person])?.state;
+    const said = !state || state === "unknown" || state === "unavailable" ? "unknown" : state === "not_home" ? "away" : state;
+    return html`<li><button title=${`Nothing of ${name}'s is locating them now`} @click=${() => this._select(list[0].ent)}>
+      ${this._avatar(list[0].ent, b)}<span class="name">${name}</span><span class="where">${said}</span>
+      <span class="muted small floorline">not located by their things</span></button></li>`;
+  }
+
   /** The same disc the map draws: the thing's hue, with its custom icon, its class icon, or initials. */
   _avatar(ent, b = null) {
     const f = b?.person ? face(b, this.data?.layout, this.hass) : null;
@@ -2089,6 +2124,10 @@ class PitterPatterLive extends LitElement {
     const rows = this._allRows(), everyone = this._beings(rows);
     const find = everyone.length > 8 ? (this._find || "").trim().toLowerCase() : "";   // no box, no filter
     const shown = find ? everyone.filter((b) => `${b.name} ${b.list.map((p) => `${this._label(p.ent)} ${p.ent} ${p.zone || ""}`).join(" ")}`.toLowerCase().includes(find)) : everyone;
+    // Owners none of whose things may locate them still get a row, with their own state.
+    const owners = [...new Set(everyone.map((b) => b.of).filter(Boolean))];
+    const nobody = owners.map((person) => ({ person, list: everyone.filter((b) => b.of === person).map((b) => b.lead) }))
+      .filter((o) => !find || face(o, this.data?.layout, this.hass).name.toLowerCase().includes(find));
     const sel = rows.find((p) => p.ent === this._selected);
     const selBeing = sel && everyone.find((b) => b.list.includes(sel));
     const title = sel && (selBeing.person && selBeing.lead === sel ? selBeing.name : this._label(sel.ent));
@@ -2188,7 +2227,7 @@ class PitterPatterLive extends LitElement {
       </div>
       <aside class="side ${sel ? "picked" : ""}">
         <div class="searchrow">
-          ${uiSegmented({ value: this._group, options: [{ value: "who", label: `Who · ${everyone.length}` }, { value: "rooms", label: "Rooms" }], onChange: (v) => this._setGroup(v) })}
+          ${uiSegmented({ value: this._group, options: [{ value: "who", label: `Who · ${everyone.length + owners.length}` }, { value: "rooms", label: "Rooms" }], onChange: (v) => this._setGroup(v) })}
           ${finder ? html`<input class="tsearch" type="search" placeholder="Find" aria-label=${`Find a person, pet or thing, ${everyone.length} listed`} .value=${this._find || ""} @input=${(e) => { this._find = e.target.value; }}>`
             : nothing}
         </div>
@@ -2213,7 +2252,8 @@ class PitterPatterLive extends LitElement {
           </div>` : nothing}
         ${this._group === "rooms" ? html`<pitterpatter-occupancy compact .hass=${this.hass} .data=${this.data} @thing-picked=${(e) => this._onThingPicked(e)}></pitterpatter-occupancy>` : html`<ul class="list">
           ${shown.map((b) => this._renderRow(b.lead, b))}
-          ${rows.length ? (shown.length ? nothing : html`<li class="muted">Nothing matches "${this._find}".</li>`) : html`<li class="muted">No positions yet.${this._isAdmin() ? uiButton({ label: "Add", icon: "mdi:plus", onClick: () => this._goto({ mode: "things", add: true }) }) : nothing}</li>`}
+          ${nobody.map((o) => this._renderNobody(o))}
+          ${rows.length ? (shown.length || nobody.length ? nothing : html`<li class="muted">Nothing matches "${this._find}".</li>`) : html`<li class="muted">No positions yet.${this._isAdmin() ? uiButton({ label: "Add", icon: "mdi:plus", onClick: () => this._goto({ mode: "things", add: true }) }) : nothing}</li>`}
         </ul>`}
       </aside>
         ${this._pin?.step === "done" ? this._renderPinDone() : nothing}
@@ -2272,17 +2312,25 @@ class PitterPatterLive extends LitElement {
   /** What a slot is handed. */
   _slotArgs(thing) { return { lit, ui, thing, hass: this.hass, data: this.data }; }
 
-  _liveBadges(p) {
+  /** One badge per registration for a row's things: the first that has one, the emptiest battery asked first. */
+  _liveBadges(things) {
     const regs = this._badgeRegs ?? this._slot("liveBadges");
     if (!regs.length) return [];
-    const thing = this._frozen(p);
-    return regs.map((r) => drawn(r, "render", answered(r, "render", () => r.render(this._slotArgs(thing)), nothing) || nothing));
+    const level = (p) => this._battery(p.ent) ?? 101;
+    const frozen = things.map((p) => this._frozen(p)), emptiest = [...frozen].sort((a, b) => level(a) - level(b));
+    return regs.map((r) => {
+      for (const thing of r.id === "battery" ? emptiest : frozen) {
+        const badge = answered(r, "render", () => r.render(this._slotArgs(thing)), nothing) || nothing;
+        if (badge !== nothing) return drawn(r, "render", badge);
+      }
+      return nothing;
+    });
   }
 
   /** The add-ons' rows: the plain ones on the card, those marked expert under its Details. */
   _liveDetails(sel, expert = false) {
     const thing = this._frozen(sel);
-    return slot("liveDetails").filter((r) => (!r.admin || this._isAdmin()) && !!r.expert === expert).map((r) => answered(r, "rows", () => {
+    return this._slot("liveDetails").filter((r) => !!r.expert === expert).map((r) => answered(r, "rows", () => {
       if (r.applies && !answered(r, "applies", () => r.applies(thing), false)) return nothing;
       return answered(r, "rows", () => r.rows(this._slotArgs(thing)), [])
         .map(({ label, value }) => html`<dt>${drawn(r, "rows", label)}</dt><dd>${drawn(r, "rows", value)}</dd>`);

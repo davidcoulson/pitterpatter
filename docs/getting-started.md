@@ -83,7 +83,8 @@ estimate is ([Edit](edit.md)).
 
 ## 3. Track something
 
-Press **+** on the map (or open **Settings → Household** and press **Add**).
+Open **Settings → Household** and press **Add** (while nothing is tracked yet,
+the empty list beside the map has an **Add** button too).
 Say whether it is a person, a pet or a thing, name it, hold the device near a
 proxy and pick it from the list, the closest first.
 

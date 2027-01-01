@@ -212,6 +212,23 @@ def _tidy_device_name(name: str) -> str:
 # --- layout ----------------------------------------------------------------------
 
 
+def _tracked_things(hass, layout) -> tuple[set, dict]:
+    """(the slug of every thing tracked now, Bermuda's and the robots; robot slug -> name)."""
+    core = _core()
+    tracked = bermuda_source.async_get_tracked_device_prefixes(hass)
+    if tracked is None:
+        try:
+            allowed = core._bermuda_distance_sensor_ids(hass)
+            tracked = {eid[len("sensor."):].split("_distance_to_")[0] for eid in allowed}
+        except Exception:  # noqa: BLE001 - no Bermuda, no registry: nothing tracked
+            tracked = set()
+    robot_names = {}
+    for vac in ((layout or {}).get("robots") or {}) if isinstance(layout, dict) else {}:
+        st = hass.states.get(vac)
+        robot_names[robots_mod.robot_thing(vac)] = (st.attributes.get("friendly_name") if st else None) or vac
+    return set(tracked) | set(robot_names), robot_names   # every robot, lined up or not, as the sweep has it
+
+
 @websocket_api.websocket_command({vol.Required("type"): "pitterpatter/layout/get"})
 @websocket_api.async_response
 async def ws_layout_get(hass, connection, msg):
@@ -227,22 +244,11 @@ async def ws_layout_get(hass, connection, msg):
         icons = await hass.async_add_executor_job(core.list_thing_icons, icons_path)
     except Exception:  # noqa: BLE001
         icons = []
-    tracked = bermuda_source.async_get_tracked_device_prefixes(hass)
-    if tracked is None:
-        try:
-            allowed = core._bermuda_distance_sensor_ids(hass)
-            tracked = {eid[len("sensor."):].split("_distance_to_")[0] for eid in allowed}
-        except Exception:  # noqa: BLE001 - no Bermuda, no registry: nothing tracked
-            tracked = set()
+    tracked, robot_names = _tracked_things(hass, layout)
     directory = bermuda_source.async_get_scanner_directory(hass) or {}
     dom = hass.data.get(core.DOMAIN, {})
-    robot_names = {}
-    for vac in ((layout or {}).get("robots") or {}) if isinstance(layout, dict) else {}:
-        st = hass.states.get(vac)
-        robot_names[robots_mod.robot_thing(vac)] = (st.attributes.get("friendly_name") if st else None) or vac
     names = _safe(lambda: _thing_names(hass, tracked, layout), {})
     names = {**robot_names, **(names if isinstance(names, dict) else {})}
-    tracked = set(tracked) | set(robot_names)   # every robot, lined up or not, as the sweep has it
     connection.send_result(msg["id"], {
         # Without thing_ids, which Bermuda device each thing is: a phone's or a watch's is the key that
         # identifies it anywhere. No page reads it, and any signed-in user may ask for the layout. A save of
@@ -1052,6 +1058,8 @@ async def ws_truth_apply(hass, connection, msg):
 
 # --- history -----------------------------------------------------------------
 
+TIMELINE_JOBS = 2   # timelines built at once; the rest wait their turn
+
 
 def _history(hass):
     core = _core()
@@ -1113,16 +1121,26 @@ async def ws_history_timeline(hass, connection, msg):
 
     What the Live page's timeline and its "here for" line are drawn from.
     Covers the last ``hours`` (default 24), capped at what history retains.
+    Open to every user, so one who is not an administrator may ask only about a
+    thing tracked now, and is told of nothing outside the window.
     """
-    hist = _history(hass)
-    now = time.time()
-    hours = float(msg.get("hours") or 24.0)
-    if not connection.user.is_admin:
-        hours = min(24.0, hours)   # this one is open to everyone: a day at most. 24 first, so that "nan" is 24
-    span = min(hours * 3600.0, hist.cfg["max_age"])
-    win = hist.window(msg["entity"], now - span, now)
-    data = await hass.async_add_executor_job(history_mod.timeline_window, msg["entity"], win, now - span, now)
-    data.update({"now": now, "retained": hist.retained(msg["entity"])})
+    admin = connection.user.is_admin
+    if not admin and msg["entity"] not in _tracked_things(hass, get_layout(hass))[0]:
+        return _error(connection, msg, "Not a tracked thing")
+    async with hass.data.setdefault("pitterpatter_timeline_jobs", asyncio.Semaphore(TIMELINE_JOBS)):
+        # Not _history(): ageing every track is the flush's job, and the window below is bounded by time itself.
+        hist = _core().get_position_history(hass)
+        hist.configure(history_mod.history_config(get_layout(hass)))
+        now = time.time()
+        hours = float(msg.get("hours") or 24.0)
+        if not admin:
+            hours = min(24.0, hours)   # a day at most. 24 first, so that "nan" is 24
+        span = min(hours * 3600.0, hist.cfg["max_age"])
+        win = hist.window(msg["entity"], now - span, now)
+        data = await hass.async_add_executor_job(history_mod.timeline_window, msg["entity"], win, now - span, now)
+        data["now"] = now
+        if admin:
+            data["retained"] = hist.retained(msg["entity"])   # the whole record's span: not for others
     connection.send_result(msg["id"], data)
 
 

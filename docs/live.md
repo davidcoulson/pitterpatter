@@ -47,8 +47,8 @@ points themselves, which a busy plan is often better without.
 For administrators the sheet also has, under **Advanced**, signal lines, all lines, the solver's distance
 circles, the fingerprint fix, a grid and (with the add-on **PitterPatter: Wi-Fi**)
 the Wi-Fi access points and signal map; the map has its scale bar and signal key;
-and under the floor tabs a countdown says how many seconds until the
-next positioning cycle, and falls back to how long ago the last one was
+and under **Settings → Advanced**, **Next update** says how many seconds until the
+next positioning cycle and falls back to how long ago the last one was
 when a cycle is late. For an admin it is also a menu: pick 5 or 10 seconds
 to watch something move (or 30 or 60 to go easy on the box) and PitterPatter
 refreshes that often for the next 15 minutes, then goes back to the

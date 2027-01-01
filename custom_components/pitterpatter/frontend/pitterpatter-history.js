@@ -133,6 +133,7 @@ class PitterPatterHistory extends LitElement {
   async open(subject, opener = null) {
     this._opener = opener;
     this._subject = subject;
+    this._hist = null; this._page = 0; this._who = null; this._positions = null; this._models = null; this._modelsAsked = (this._modelsAsked || 0) + 1; this._thing = this._asked = null; this._mapBig = false; this._allRooms = false;
     if (subject.kind === "person") this._subscribe(); else this._unsubscribe();
     const token = (this._token = {});
     const all = trackedPeople(this.hass?.states);

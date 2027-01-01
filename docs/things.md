@@ -3,7 +3,8 @@
 # Household
 
 Your household, the people, pets and things PitterPatter tracks, in one list:
-**+** on the map, or **Settings → Household**. Administrators only.
+**Settings → Household** (while nothing is tracked yet, the empty list beside
+the map has an **Add** button too). Administrators only.
 
 ![The Household page: people, pets and things, and where each one is](../img/screenshots/pitterpatter-household.png)
 

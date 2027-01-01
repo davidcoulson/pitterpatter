@@ -199,3 +199,28 @@ test("adding a new person creates them in Home Assistant first, and a refusal ad
   assert.deepEqual(sent, []);
   assert.equal(page._addWizard.adding, "");
 });
+
+test("a new person is never an existing one by name, and one made is kept when tracking fails", async () => {
+  const sent = [];
+  const page = household({ _candidates: [heard("AA", -50)], _addWizard: { kind: "person", who: "", name: "olive", cls: "phone", pick: "AA" } });
+  page._track = async () => (sent.push("track"), false);
+  page.hass.callWS = async (m) => (sent.push(m.type), m.type === "person/create" ? { id: "p1" } : [{ platform: "person", unique_id: "p1", entity_id: "person.robin" }]);
+  await page._saveAdd();   // a pet's name
+  assert.deepEqual(sent, []);
+  assert.match(said(page._renderAddWizard()), /already a pet here/);
+  page._addWizard = { ...page._addWizard, name: "sam" };
+  await page._saveAdd();
+  assert.deepEqual(sent, []);
+  assert.match(said(page._renderAddWizard()), /Choose them under Who\?/);
+  page._addWizard = { ...page._addWizard, name: "Robin" };
+  const first = page._saveAdd();
+  assert.ok(page._waiting(), "held before the first wait, so no second add slips in");
+  await first;
+  assert.deepEqual([page._addWizard.who, page._addWizard.adding, page._pendingTrack], ["person.robin", "", null]);
+});
+
+test("Stop tracking is offered only for a thing Bermuda tracks", () => {
+  const page = household({ _tracked: { AA: { slug: "rex" } } });
+  assert.equal(page._trackedAddress("rex"), "AA");
+  assert.equal(page._trackedAddress("vacuum"), undefined);
+});

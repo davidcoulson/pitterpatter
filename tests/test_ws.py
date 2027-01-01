@@ -732,8 +732,9 @@ def test_history_timeline_is_served_for_the_last_hours(tmp_path):
     assert result["last_heard"] == round(now - 60, 1)
 
 
-def test_a_non_admin_gets_one_things_timeline_for_a_day_at_most(tmp_path):
+def test_a_non_admin_gets_one_things_timeline_for_a_day_at_most(tmp_path, monkeypatch):
     import time as _time
+    monkeypatch.setattr(ws.bermuda_source, "async_get_tracked_device_prefixes", lambda _h: {"cat"})
     hass = _hass_with_layout(tmp_path, _layout())
     h = pitterpatter.get_position_history(hass)
     now = _time.time()
@@ -745,9 +746,54 @@ def test_a_non_admin_gets_one_things_timeline_for_a_day_at_most(tmp_path):
         msg = {"id": 1, "type": "pitterpatter/history/timeline", "entity": "cat", **({} if hours is None else {"hours": hours})}
         run(ws.ws_history_timeline(hass, conn, msg))
         result = conn.results[-1][1]
-        assert set(result) == {"ent", "from", "to", "stays", "last_heard", "now", "retained"}
+        assert set(result) == {"ent", "from", "to", "stays", "last_heard", "now"}   # nothing about the whole record
         assert now - 24 * 3600 - 5 <= result["from"] and all(s["start"] >= result["from"] for s in result["stays"]), hours
         assert all(set(s) <= {"start", "end", "floor", "room", "spot", "partial", "unheard"} for s in result["stays"])   # no coordinates
+
+
+def test_a_non_admin_is_told_nothing_of_a_thing_not_tracked_or_of_older_days(tmp_path, monkeypatch):
+    import time as _time
+    monkeypatch.setattr(ws.bermuda_source, "async_get_tracked_device_prefixes", lambda _h: {"cat"})
+    hass = _hass_with_layout(tmp_path, _layout())
+    h = pitterpatter.get_position_history(hass)
+    now = _time.time()
+    for ent in ("cat", "former"):
+        h.record(ent, now - 3 * 86400, 1.0, 1.0, "F", 100.0, "Office", None)
+    monkeypatch.setattr(h, "evict_all", lambda *a: pytest.fail("the public path ages no tracks"))
+
+    def ask(ent, admin):
+        conn = _Conn()
+        conn.user.is_admin = admin
+        run(ws.ws_history_timeline(hass, conn, {"id": 1, "type": "pitterpatter/history/timeline", "entity": ent}))
+        return conn
+
+    got = ask("cat", False).results[-1][1]   # last heard three days ago: nothing about when
+    assert got["stays"] == [] and got["last_heard"] is None and "retained" not in got
+    for ent in ("former", "nobody"):
+        conn = ask(ent, False)
+        assert conn.errors and not conn.results, ent
+    assert ask("former", True).results[-1][1]["retained"]["points"] == 1   # an administrator still may
+
+
+def test_timelines_are_built_a_few_at_a_time(tmp_path, monkeypatch):
+    import asyncio
+    hass = _hass_with_layout(tmp_path, _layout())
+    running, most = [0], [0]
+
+    async def job(fn, *args):
+        running[0] += 1
+        most[0] = max(most[0], running[0])
+        await asyncio.sleep(0.01)
+        running[0] -= 1
+        return fn(*args)
+
+    monkeypatch.setattr(hass, "async_add_executor_job", job)
+
+    async def many():
+        await asyncio.gather(*(ws.ws_history_timeline(hass, _Conn(), {"id": i, "entity": "cat"}) for i in range(6)))
+
+    run(many())
+    assert most[0] == ws.TIMELINE_JOBS
 
 
 def test_thing_tune_sets_and_clears_an_owner_and_pronouns(tmp_path):

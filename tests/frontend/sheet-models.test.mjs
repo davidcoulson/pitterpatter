@@ -60,3 +60,10 @@ test("another tag placing them is asked about at once, and a mark that moves is 
   for (const x of [10, 20, 900]) el._drawPlan({ name: "Cat" }, v(x));
   assert.equal(fits, 2);
 });
+
+test("opening the sheet for another subject starts without the last one's filter or data", async () => {
+  const { el } = await sheet(true);
+  Object.assign(el, { _hist: { people: [] }, _who: ":pets", _allRooms: true, hass: { states: {}, callWS: async () => ({}) } });
+  el.open({ kind: "person", name: "Nobody" });
+  assert.deepEqual([el._who, el._allRooms, el._models, el._hist], [null, false, null, { untracked: true }]);
+});

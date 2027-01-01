@@ -44,7 +44,7 @@ const UNDO_DEPTH = 50;
 // Auto-save waits this long after the last change before it writes the plan.
 const AUTOSAVE_DELAY_MS = 2500;
 
-const CHANGED_ELSEWHERE = "The floor plan was changed somewhere else since this page loaded it: another tab or person, or a proxy moved from the Health page.\n\nSaving writes your copy of every floor over that change. The plan as it is now is kept under History (with Expert on).\n\nSave anyway?";
+const CHANGED_ELSEWHERE = "The floor plan was changed somewhere else since this page loaded it: another tab or person, or a proxy moved from the Health page.\n\nSaving writes your copy of every floor over that change. The plan as it is now is kept under Floor setup, History.\n\nSave anyway?";
 
 function uid(prefix) { return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`; }
 
@@ -1171,7 +1171,7 @@ class PitterPatterEdit extends LitElement {
     // bedside tables that went out as one point each. (Auto-save checked
     // already and holds off rather than asking: see _autosaveTick.)
     const lost = auto ? [] : lostShapes(this.data?.layout, draft);
-    if (lost.length && !(await confirmAsync(`This save would break ${lost.length === 1 ? "a shape" : `${lost.length} shapes`}:\n\n${lost.join("\n")}\n\nSave anyway? The plan as it is now is kept under History (with Expert on).`))) return null;
+    if (lost.length && !(await confirmAsync(`This save would break ${lost.length === 1 ? "a shape" : `${lost.length} shapes`}:\n\n${lost.join("\n")}\n\nSave anyway? The plan as it is now is kept under Floor setup, History.`))) return null;
     this._busy = true;
     const sent = layoutKey(draft);
     // A save sends every floor whole, so it would undo whatever another tab,
@@ -1199,7 +1199,7 @@ class PitterPatterEdit extends LitElement {
       const n = r.confined?.length || 0;
       toast(this, n ? `Floor plan saved; ${n === 1 ? `${r.confined[0]} was` : `${n} spots were`} fitted inside ${n === 1 ? "its room" : "their rooms"}` : auto ? "Saved" : "Floor plan saved", auto && !n ? 1200 : undefined);
       // The server's own check, in case a shape went wrong on the way in.
-      if (r.lost?.length) toast(this, `Saved, but ${r.lost.length === 1 ? "a shape was" : `${r.lost.length} shapes were`} lost: ${r.lost[0]}${r.lost.length > 1 ? " …" : ""}. Switch Expert on to restore the earlier copy from History if that was not meant.`, 10000);
+      if (r.lost?.length) toast(this, `Saved, but ${r.lost.length === 1 ? "a shape was" : `${r.lost.length} shapes were`} lost: ${r.lost[0]}${r.lost.length > 1 ? " …" : ""}. If that was not meant, restore the earlier copy under Floor setup, History.`, 10000);
       this._history = null;   // stale now: a copy was just added
       // Anything changed while the save was on its way is still unsaved, and
       // the reload that follows must not replace it (updated() keeps a dirty
