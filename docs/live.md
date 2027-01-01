@@ -113,8 +113,8 @@ Close it with the × or by clicking the row again.
 needs, and the list under it. Tapping a name shows it on the map, and its card
 takes the list's place.
 
-**Is it working?** A dot beside the gear is green, or orange with the number of
-things that need somebody. It opens a page open to everyone, with the faults
+**Is it working?** When something needs somebody, a worded warning (such as
+"1 proxy quiet") shows beside the gear; the page is also under Settings. It opens a page open to everyone, with the faults
 first: a proxy that has gone quiet (shown at once; its repair waits an hour), a
 thing not heard for so long that something is wrong (a flat battery, GPS saying
 it is home, or a day's silence from a thing that never leaves), a low battery,

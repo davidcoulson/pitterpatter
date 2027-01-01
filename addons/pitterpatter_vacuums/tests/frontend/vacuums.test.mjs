@@ -55,7 +55,7 @@ const Page = runInNewContext(frontend("pitterpatter-devices.js").replace(/^impor
   LitElement: class { connectedCallback() {} disconnectedCallback() {} }, customElements: { get: () => true, define() {} },
   window: { addEventListener() {}, removeEventListener() {} }, setInterval: () => 0, clearInterval() {}, setTimeout, clearTimeout,
   CustomEvent: class { constructor(type) { this.type = type; } },
-  sharedStyles: "", widgetStyles: "", thingColor: () => "", classIcon: () => null, pronounKey: () => "it", lenUnit: () => "m",
+  pickedStyle: "", sharedStyles: "", widgetStyles: "", thingColor: () => "", classIcon: () => null, pronounKey: () => "it", lenUnit: () => "m",
   toDisplayLen: (v) => v ?? "", fromDisplayLen: Number, THING_CLASSES: [["tag", "Tag"]], PET_CLASSES: [],
 });
 

@@ -6,7 +6,7 @@
  * with every other page opened from it and a way back:
  *   live         the floor plan with things, trails, a history scrubber and who
  *                is where, listed by thing or by room (pitterpatter-occupancy)
- *   status       "Is it working?", opened by the header's dot (pitterpatter-status)
+ *   status       "Is it working?", under Settings and from the header's warning chip (pitterpatter-status)
  *   settings     the way to the pages below
  *   things       the household: people, pets and things, and the guided add
  *   edit         the floor-plan editor
@@ -23,7 +23,7 @@ import * as ui from "./pitterpatter-ui.js";
 import { LitElement, html, css, nothing } from "./lit.js";
 import { distanceColour, PitterPatterMap, thingColor, thingHue, staleness, shortAge, longAge, heatCells, pointInPolygon, polygonCentroid } from "./pitterpatter-map.js";
 import * as map from "./pitterpatter-map.js";   // whole, for the add-ons' tabs
-import { sharedStyles, widgetStyles, fmtAge, fmtNum, toast, confirmAsync, ensureHaComponents, uiSelect, uiSwitch, uiButton, callWS, sortFloors, thingName, proxyName, fmtLen, fmtSpeed, classIcon, pronounsFor, uiIconButton, uiSegmented, isImperial, mapOverlayStyles, renderScaleBar, signalLegend, mapUrlFor, retryWait, loadLayout, subscribePositions } from "./pitterpatter-ui.js";
+import { pickedStyle, sharedStyles, widgetStyles, fmtAge, fmtNum, toast, confirmAsync, ensureHaComponents, uiSelect, uiSwitch, uiButton, callWS, sortFloors, thingName, proxyName, fmtLen, fmtSpeed, classIcon, pronounsFor, uiIconButton, uiSegmented, isImperial, mapOverlayStyles, renderScaleBar, signalLegend, mapUrlFor, retryWait, loadLayout, subscribePositions } from "./pitterpatter-ui.js";
 import { markShapes, MARK_VIEWBOX } from "./pitterpatter-icons.js";
 import { beings, face, locationOf, petBattery, PET_CLASSES } from "./pitterpatter-groups.js";
 import { batteryLevel, BATTERY_LOW, BATTERY_CRITICAL } from "./pitterpatter-live-battery.js";
@@ -31,7 +31,7 @@ import { spotInRoom, askStrimmer } from "./pitterpatter-occupancy-data.js";
 import { panelTabs, allowed, shown, tabTag, said, slot, guarded, answered, drawn } from "./pitterpatter-addons.js";
 import { otherModels, fittedBy } from "./pitterpatter-feedback.js";
 import "./pitterpatter-addon-box.js";
-import { statusOf } from "./pitterpatter-status.js";
+import { statusOf, chipText } from "./pitterpatter-status.js";
 import { setupSteps } from "./pitterpatter-setup.js";
 import { debugInfo, reportUrl, copyText } from "./pitterpatter-debug.js";
 
@@ -164,6 +164,13 @@ class PitterPatterPanel extends LitElement {
     // HA's form elements are loaded by HA itself; make sure they exist before
     // the first render so the modes pick them instead of the plain fallbacks.
     ensureHaComponents().then(() => this.requestUpdate());
+    // "Add a pet" on a dashboard card links here (?add=pet).
+    const add = typeof location !== "undefined" && new URLSearchParams(location.search).get("add");
+    if (add === "pet") {
+      this._mode = "things";
+      this._openAdd = add;
+      history.replaceState(history.state, "", location.pathname);
+    }
     this._load();
     this._subscribe();
     this._clock = setInterval(() => { this._now = Date.now() / 1000; }, 1000);
@@ -448,11 +455,13 @@ class PitterPatterPanel extends LitElement {
       now: this._now, loadedAt: this._loadedAt, error: this._subError, version: PANEL_VERSION });
   }
 
-  /** The header's dot: the way to "Is it working?", with how many things need somebody. */
-  _renderDot() {
-    const n = this._data ? this._status().faults.length : 1;
-    const label = `Is it working? ${n ? `${n} ${n === 1 ? "thing needs" : "things need"} you` : "All is well"}`;
-    return html`<button class="headbtn" title=${label} aria-label=${label} @click=${() => this._setMode("status")}><span class="statusdot ${n ? "warn" : ""}">${n || ""}</span></button>`;
+  /** A worded warning in the header when something needs somebody; nothing when all is well (the status page is
+   * still under Settings). */
+  _renderChip() {
+    const faults = this._data ? this._status().faults : [{ kind: "error" }];
+    if (!faults.length) return nothing;
+    const text = chipText(faults);
+    return html`<button class="warnchip" title=${`Is it working? ${faults[0].title || text}`} @click=${() => this._setMode("status")}><ha-icon icon="mdi:alert"></ha-icon>${text}</button>`;
   }
 
   /** The button that puts one fault right, when there is one for this user. */
@@ -491,7 +500,8 @@ class PitterPatterPanel extends LitElement {
   _renderReport() {
     return html`<div class="card">
         <h3>Something wrong?</h3>
-        <div class="muted small">A report needs this browser's details, which Home Assistant's diagnostics file does not have, and that file too: Settings → Devices &amp; services → PitterPatter → ⋮ → Download diagnostics. It has counts and timings only, no names, addresses or plan.</div>
+        <div class="muted small">Send this browser's details and Home Assistant's diagnostics file with a report.</div>
+        <details class="more"><summary>Learn more</summary><p class="muted small">The diagnostics file does not have the browser's details. Download it from Settings → Devices &amp; services → PitterPatter → ⋮ → Download diagnostics. It has counts and timings only, no names, addresses or plan.</p></details>
         <div class="row">
           ${uiButton({ label: "Report a problem", kind: "outline", icon: "mdi:github", onClick: () => window.open(reportUrl(debugInfo(this.hass, this._data)), "_blank", "noopener") })}
           ${uiButton({ label: "Copy debug info", kind: "text", icon: "mdi:content-copy", onClick: async () => toast(this, (await copyText(debugInfo(this.hass, this._data))) ? "Debug info copied" : "Could not copy: use Report a problem") })}
@@ -520,7 +530,7 @@ class PitterPatterPanel extends LitElement {
             <h1 class="title">${this._modes().find(([id]) => id === mode)?.[1]}</h1>`}
         <div class="spacer"></div>
         <div class="wide-only floorstamp">${this._renderFloorAndStamp(floors)}</div>
-        ${home && mode && (this._data || this._error) ? this._renderDot() : nothing}
+        ${home && mode && (this._data || this._error) ? this._renderChip() : nothing}
         ${!mode ? nothing : home
           ? html`<button class="headbtn" title="Settings" aria-label="Settings" @click=${() => this._setMode("settings")}><ha-icon icon="mdi:cog-outline"></ha-icon></button>`
           : html`<button class="headbtn" title="Back to the map" aria-label="Back to the map" @click=${() => this._setMode("live")}><ha-icon icon="mdi:close"></ha-icon></button>`}
@@ -768,7 +778,9 @@ class PitterPatterPanel extends LitElement {
     .spacer { flex: 1; }
     /* The status dot: its colour, and a count so that colour is not all that says it. */
     .statusdot { display: inline-flex; align-items: center; justify-content: center; flex: none; box-sizing: border-box; width: 12px; height: 12px; border-radius: 50%; background: var(--success-color, #43a047); color: #000; font-size: 11px; font-weight: 700; line-height: 1; }
-    .headbtn .statusdot { width: 18px; height: 18px; border: 2px solid var(--app-header-text-color, #fff); }
+    .warnchip { display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 36px; padding: 4px 12px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+      border: 1px solid var(--warning-color, #ffa600); background: linear-gradient(rgba(255,166,0,0.18), rgba(255,166,0,0.18)), var(--card-background-color, #fff); color: var(--primary-text-color); white-space: nowrap; }
+    .warnchip ha-icon { --mdc-icon-size: 18px; color: var(--warning-color, #ffa600); }
     .statusdot.warn { background: var(--warning-color, #ffa600); }
     .statusrow { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 4px; }
     .statusrow .navtext { display: flex; flex-direction: column; flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -791,15 +803,14 @@ class PitterPatterPanel extends LitElement {
       display: flex; gap: 2px; padding: 3px; border-radius: 9px; background: color-mix(in srgb, var(--ink) 12%, transparent); flex: none; }
     .floor-tabs button { display: flex; align-items: center; gap: 6px; background: transparent; border: 0; color: inherit; font: inherit; font-size: 13px; padding: 5px 12px; border-radius: 7px; cursor: pointer; opacity: 0.85; white-space: nowrap; }
     .floor-tabs button:hover { opacity: 1; background: color-mix(in srgb, var(--ink) 10%, transparent); }
-    .floor-tabs button.active { opacity: 1; font-weight: 600; background: var(--ink); color: var(--paper); }
+    .floor-tabs button.active { opacity: 1; font-weight: 600; ${pickedStyle} }
     .floor-tabs button:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
     .floor-tabs .n { font-size: 11px; font-weight: 600; min-width: 16px; padding: 0 4px; border-radius: 8px; background: color-mix(in srgb, var(--ink) 18%, transparent); text-align: center; }
-    .floor-tabs button.active .n { background: color-mix(in srgb, var(--paper) 28%, transparent); color: inherit; }
+    .floor-tabs button.active .n { background: rgba(127,127,127,0.18); color: inherit; }
     .floorbar .floor-tabs { background: var(--secondary-background-color, rgba(0,0,0,0.05)); }
     .floorbar .floor-tabs button:hover { background: rgba(0,0,0,0.05); }
-    .floorbar .floor-tabs button.active { background: var(--primary-color, #03a9f4); color: var(--text-primary-color, #fff); }
+    .floorbar .floor-tabs button.active { ${pickedStyle} }
     .floorbar .floor-tabs .n { background: rgba(0,0,0,0.08); }
-    .floorbar .floor-tabs button.active .n { background: rgba(255,255,255,0.25); color: inherit; }
     .stamp { display: inline-flex; align-items: center; gap: 3px; font-variant-numeric: tabular-nums; opacity: 0.8; font-size: 12px; min-width: 40px; justify-content: flex-end; }
     .stamp ha-icon { --mdc-icon-size: 16px; }
     /* The countdown as a menu button (admins): it keeps the stamp's look, and
@@ -1332,9 +1343,9 @@ class PitterPatterLive extends LitElement {
           <button class="iconbtn round" title="Cancel" aria-label="Cancel" @click=${() => this._endPin()}><ha-icon icon="mdi:arrow-left"></ha-icon></button>
           <div class="grow"><div class="muted small">That's wrong · ${this.floor}</div><h3>${own ? own.where : `Where is ${name} really?`}</h3></div>
         </div>
-        ${floors.length > 1 ? html`<div class="pinchips floors" aria-label="Floor">${sortFloors(floors, true).map((x) => chip(x.name, x.name === this.floor, () => this._pinToFloor(x.name)))}</div>` : nothing}
-        <div class="pinchips">${rooms.map((r) => chip(r, !focus.spot && focus.room === r, go({ room: r })))}${chip("Whole floor", !focus.spot && !focus.room, go({}))}</div>
-        ${spots.length ? html`<div class="pinchips spots">${spots.map((s) => chip(s, focus.spot === s, go({ spot: s, room: focus.room }), "spot"))}</div>` : nothing}
+        <div class="pinchips">${floors.length > 1 ? html`${sortFloors(floors, true).map((x) => chip(x.name, x.name === this.floor, () => this._pinToFloor(x.name), "floor"))}<span class="pinsep" role="separator"></span>` : nothing}
+          ${rooms.map((r) => chip(r, !focus.spot && focus.room === r, go({ room: r })))}${chip("Whole floor", !focus.spot && !focus.room, go({}))}
+          ${spots.map((s) => chip(s, focus.spot === s, go({ spot: s, room: focus.room }), "spot"))}</div>
       </div>
       <div class="pinring" aria-hidden="true"><span class="n"></span><span class="s"></span><span class="w"></span><span class="e"></span><span class="dot"></span></div>
       <div class="pinhint">Drag the plan until the ring is on ${own ? own.ring : pn.obj}</div>
@@ -1887,7 +1898,7 @@ class PitterPatterLive extends LitElement {
     const lastSeen = st.age ? `Not heard for ${fmtAge(st.age)}: this is where ${name} ${pn.was} last placed` : `${name} has not been heard from`;
     const mine = b ? b.list.some((x) => x.ent === this._selected) : p.ent === this._selected;
     return html`
-            <li class="${mine ? "selected" : ""} ${st.ghost ? "ghost" : ""} ${st.away ? "away" : ""}" title=${st.ghost ? lastSeen : ""} @click=${() => { this._select(mine && !this._narrow() ? null : p.ent); if (p.floor && p.floor !== this.floor) this.dispatchEvent(new CustomEvent("floor-changed", { detail: p.floor })); }}>
+            <li class="${mine ? "selected" : ""} ${st.ghost ? "ghost" : ""} ${st.away ? "away" : ""}" title=${st.ghost ? lastSeen : ""}><button aria-pressed=${mine ? "true" : "false"} @click=${() => { this._select(mine && !this._narrow() ? null : p.ent); if (p.floor && p.floor !== this.floor) this.dispatchEvent(new CustomEvent("floor-changed", { detail: p.floor })); }}>
               ${(() => {
                 // A locked watch places nobody, even while a held place still names it as via.
                 const locked = this._watchLocked(p.ent);
@@ -1920,7 +1931,7 @@ class PitterPatterLive extends LitElement {
                 ].filter(Boolean);
                 return html`<span class="muted small floorline" title=${here ? `Here since ${here[1]}` : ""}>${parts.join(" · ")}</span>`;
               })()}
-            </li>`;
+            </button></li>`;
   }
 
   /** The person this thing is speaking for right now, or null: the owner's
@@ -2497,7 +2508,7 @@ class PitterPatterLive extends LitElement {
     .overlay .qa.opt { flex-direction: row; min-width: 0; width: 34px; height: 34px; padding: 0; gap: 0; justify-content: center; border: 0; border-radius: 8px; background: transparent; position: relative; }
     .overlay .qa.opt > span { display: none; }
     .overlay .qa.opt:hover { background: var(--secondary-background-color, rgba(0,0,0,0.06)); filter: none; }
-    .overlay .qa.opt.on { background: var(--primary-color, #03a9f4); color: var(--text-primary-color, #fff); }
+    .overlay .qa.opt.on { ${pickedStyle} }
     .zoom { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 2px; padding: 4px; border-radius: 12px; background: var(--card-background-color); box-shadow: var(--ha-card-box-shadow, 0 2px 6px rgba(0,0,0,0.25)); z-index: 2; }
     .zoom.lifted { bottom: 62px; }
     .maplegends { position: absolute; right: 10px; bottom: 62px; z-index: 2; display: flex; flex-direction: column; gap: 6px; max-width: min(340px, calc(100% - 20px)); }
@@ -2521,7 +2532,7 @@ class PitterPatterLive extends LitElement {
     .detail { margin: 0 0 10px; }
     .devices { list-style: none; margin: 4px 0 8px; padding: 0; }
     .devices button { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; min-height: 34px; padding: 4px 8px; border: 0; border-top: 1px solid var(--divider-color); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-    .devices button[aria-pressed="true"] { background: var(--secondary-background-color); font-weight: 600; }
+    .devices button[aria-pressed="true"] { ${pickedStyle} font-weight: 600; }
     .detail h4 { display: flex; align-items: center; gap: 6px; }
     .here { margin: 0 0 8px; font-size: 13px; }
     .here .headline { font-size: 18px; }
@@ -2531,13 +2542,15 @@ class PitterPatterLive extends LitElement {
     .searchrow { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; }
     .searchrow .segctl-wrap { flex: none; }
     .tsearch { flex: 1; min-width: 0; box-sizing: border-box; margin: 0; padding: 6px 8px; font: inherit; color: var(--primary-text-color); background: var(--card-background-color); border: 1px solid var(--divider-color); border-radius: 6px; }
-    .list li { display: grid; grid-template-columns: 30px 1fr auto; grid-template-rows: auto auto; column-gap: 10px; align-items: center; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+    .list li > button { width: 100%; text-align: start; font: inherit; color: inherit; background: none; border: 0; display: grid; grid-template-columns: 30px 1fr auto; grid-template-rows: auto auto; column-gap: 10px; align-items: center; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
     .avatar { grid-row: 1 / 3; width: 30px; height: 30px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,0.15); display: flex; align-items: center; justify-content: center; overflow: hidden; color: #fff; }
     .avatar ha-icon { --mdc-icon-size: 18px; }
     .avatar img { width: 100%; height: 100%; object-fit: cover; }
     .avatar .initials { font-size: 11px; font-weight: 700; }
-    .list li:hover, .list li.selected { background: var(--secondary-background-color); }
-    .list li.selected { outline: 2px solid var(--primary-color); }
+    .list li.muted { padding: 6px 8px; }
+    .list li:hover { background: var(--secondary-background-color); border-radius: 6px; }
+    .list li.selected { ${pickedStyle} border-radius: 6px; }
+    .list li > button:focus-visible { outline: 2px solid var(--primary-color, #03a9f4); outline-offset: -2px; }
     .list .name { font-weight: 600; grid-column: 2; }
     /* A badge on the disc of the thing its owner's location is read from. */
     .list .avslot { grid-row: 1 / 3; position: relative; display: inline-flex; }
@@ -2613,7 +2626,7 @@ class PitterPatterLive extends LitElement {
     .quick .qa { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 6px 2px; border: 1px solid var(--divider-color, #ddd); border-radius: 10px; background: var(--ha-card-background, var(--card-background-color, #fff)); color: var(--primary-text-color); font: inherit; font-size: 11px; cursor: pointer; }
     .quick .qa:hover { filter: brightness(0.97); }
     .quick .qa ha-icon { --mdc-icon-size: 22px; }
-    .quick .qa.on, .qa.opt.on { background: var(--primary-color, #03a9f4); border-color: var(--primary-color, #03a9f4); color: var(--text-primary-color, #fff); }
+    .quick .qa.on, .qa.opt.on { ${pickedStyle} }
     /* The map's switches: the same button as a thing's quick actions. */
     .qa.opt { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 66px; padding: 5px 8px; border: 1px solid var(--divider-color, #ddd); border-radius: 10px; background: var(--ha-card-background, var(--card-background-color, #fff)); color: var(--primary-text-color); font: inherit; font-size: 11px; line-height: 1.1; white-space: nowrap; cursor: pointer; }
     .qa.opt ha-icon { --mdc-icon-size: 20px; }
@@ -2664,7 +2677,8 @@ class PitterPatterLive extends LitElement {
     .pinchips::-webkit-scrollbar { display: none; }
     .pinchip { flex: none; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--divider-color, #e0e0e0); background: var(--secondary-background-color, rgba(0,0,0,0.04)); color: var(--primary-text-color); font: inherit; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
     .pinchip.spot { font-weight: 400; }
-    .pinchip.on { background: var(--primary-color, #03a9f4); border-color: var(--primary-color, #03a9f4); color: var(--text-primary-color, #fff); }
+    .pinsep { flex: none; width: 1px; margin: 6px 2px; background: var(--divider-color, #e0e0e0); }
+    .pinchip.on { ${pickedStyle} }
     .pinring { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; border: 2px solid var(--warning-color, #ffb648); box-shadow: 0 0 0 1px rgba(0,0,0,0.5), inset 0 0 0 1px rgba(0,0,0,0.5); pointer-events: none; z-index: 1; }
     .pinring span { position: absolute; background: var(--warning-color, #ffb648); box-shadow: 0 0 0 1px rgba(0,0,0,0.4); }
     .pinring .n, .pinring .s { left: 50%; width: 2px; height: 16px; margin-left: -1px; }

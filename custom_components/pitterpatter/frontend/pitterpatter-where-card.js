@@ -323,7 +323,18 @@ class PitterPatterWhereCard extends LitElement {
 
   // Pets: each dog a card (inside, outside or away; where; trackers), the rest as tiles. A person in the same
   // room puts their first letter in a badge on the left of the pet's ring; people themselves are not drawn.
+  /** A pets card with nothing to show says why, and takes somebody who can to the guided add. */
+  _noPets() {
+    return html`<div class="nopets"><ha-icon icon="mdi:paw"></ha-icon><b>No pets on this card</b>
+      <span class="why">It has no pet to show. A pet needs a tag and a person of the same name in Home Assistant; then pick it in the card's settings.</span>
+      ${this.hass.user?.is_admin === false ? nothing : html`<button class="addpet" @click=${() => {
+        history.pushState(null, "", "/pitterpatter?add=pet");
+        window.dispatchEvent(new CustomEvent("location-changed"));
+      }}><ha-icon icon="mdi:plus"></ha-icon>Add a pet</button>`}</div>`;
+  }
+
   _pets(rows) {
+    if (!rows.some((r) => r.pet)) return this._noPets();
     const company = petCompany(rows), pets = rows.filter((r) => r.pet);
     const dogs = pets.filter((r) => r.roams), rest = pets.filter((r) => !r.roams);
     const where = (r) => r.away ? this._where(r) : this._place(r);
@@ -432,6 +443,10 @@ class PitterPatterWhereCard extends LitElement {
     button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: start; cursor: pointer; }
     button:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; border-radius: 8px; }
     .sub, .stay, .fl { color: var(--secondary-text-color); }
+    .nopets { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding: 8px 0; --mdc-icon-size: 24px; }
+    .nopets .why { color: var(--secondary-text-color); }
+    .nopets > ha-icon { color: var(--secondary-text-color); --mdc-icon-size: 40px; }
+    .addpet { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 18px; border-radius: 999px; background: var(--primary-color); color: var(--text-primary-color, #fff); font-weight: 600; }
     .room, .sub, .who { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
     .ring { position: relative; flex: none; display: inline-grid; padding: var(--pad); border-radius: 50%; isolation: isolate; --pad: 3px;

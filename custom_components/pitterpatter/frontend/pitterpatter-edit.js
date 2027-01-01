@@ -12,7 +12,7 @@ import { LitElement, html, css, nothing } from "./lit.js";
 import { PitterPatterMap, polygonCentroid, roundShape, snapToVertex, squareUp, thingHue } from "./pitterpatter-map.js";
 import { roomRows } from "./pitterpatter-settings.js";
 import { optionMatcher } from "./pitterpatter-find.js";
-import { sharedStyles, widgetStyles, toast, callWS, confirmAsync, fmtNum, fmtLen, uiField, uiSelect, uiSwitch, uiButton, uiIconButton, uiMenu, uiSegmented, proxyName, lenUnit, toDisplayLen, fromDisplayLen, fmtScale, isImperial, THING_CLASSES, CLASS_FAMILIES, mapOverlayStyles, renderScaleBar, uiColour, mapUrlFor } from "./pitterpatter-ui.js";
+import { pickedStyle, sharedStyles, widgetStyles, toast, callWS, confirmAsync, fmtNum, fmtLen, uiField, uiSelect, uiSwitch, uiButton, uiIconButton, uiMenu, uiSegmented, proxyName, lenUnit, toDisplayLen, fromDisplayLen, fmtScale, isImperial, THING_CLASSES, CLASS_FAMILIES, mapOverlayStyles, renderScaleBar, uiColour, mapUrlFor } from "./pitterpatter-ui.js";
 import * as ui from "./pitterpatter-ui.js";
 import { absent, slot, answered, drawn, said, toolRows, mapTool } from "./pitterpatter-addons.js";
 import "./pitterpatter-addon-box.js";
@@ -1302,6 +1302,8 @@ class PitterPatterEdit extends LitElement {
     const rooms = (f?.zones || []).filter((z) => !z.no_go && z.cords?.length >= 3);
     const focused = rooms.find((z) => z.zone_id === this._focus);
     this.toggleAttribute("list", listing);
+    // The phone's short plan: a proxy on the bottom wall has its name below the picture.
+    if (this._map && this._map.fitPad !== (listing ? 24 : 0)) { this._map.fitPad = listing ? 24 : 0; this._map._fitted = false; this._map.invalidate?.(); }
     const scanners = Object.entries(this.data?.scanners || {}).sort((a, b) => (a[1].name || "").localeCompare(b[1].name || ""));
     const placedAddr = new Set((this._draft?.floor || []).flatMap((fl) => (fl.receivers || []).map((r) => r.address)));
     const proxyHit = optionMatcher(this._proxyFilter);
@@ -1660,13 +1662,13 @@ class PitterPatterEdit extends LitElement {
     .next-pin .pair { display: inline-flex; }
     .next-pin .pair .chip:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
     .next-pin .pair .chip.skip { border-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; color: var(--secondary-text-color); }
-    .next-pin .chip.on { background: var(--primary-color, #03a9f4); border-color: var(--primary-color, #03a9f4); color: var(--text-primary-color, #fff); }
+    .next-pin .chip.on { ${pickedStyle} }
     .proxypick .chip { border: 1px solid var(--divider-color, #ccc); border-radius: 14px; padding: 3px 9px; background: transparent; color: var(--primary-text-color); cursor: pointer; font: inherit; font-size: 12px; }
-    .proxypick .chip.on { background: var(--primary-color, #03a9f4); border-color: var(--primary-color, #03a9f4); color: var(--text-primary-color, #fff); }
+    .proxypick .chip.on { ${pickedStyle} }
     .proxypick .chip.on .muted { color: inherit; opacity: .8; }
     .classpick .cls { padding: 3px; border: 1px solid transparent; border-radius: 7px; background: transparent; line-height: 0; cursor: pointer; color: var(--disabled-text-color, #c4c4c4); }
     .classpick .cls ha-icon { --mdc-icon-size: 20px; }
-    .classpick .cls.on { color: var(--primary-text-color); background: var(--secondary-background-color); border-color: var(--divider-color); }
+    .classpick .cls.on { ${pickedStyle} }
     /* Pulled in by a family: the same ink as a picked one, but no fill, so it
        reads as "counts, though you did not pick it yourself". */
     .classpick .cls.implied { color: var(--primary-text-color); background: transparent; }
@@ -1691,7 +1693,7 @@ class PitterPatterEdit extends LitElement {
     .zoom button:hover { background: var(--secondary-background-color, rgba(0,0,0,0.06)); }
     .zoom button:disabled { opacity: 0.35; cursor: default; background: transparent; }
     .zoom ha-icon { --mdc-icon-size: 20px; }
-    .toolbar button.active { background: var(--primary-color); color: var(--text-primary-color, #fff); border-color: var(--primary-color); }
+    .toolbar button.active { ${pickedStyle} }
     .toolbar button.lock.locked { background: var(--secondary-background-color); color: var(--secondary-text-color); }
     .card h4 { display: flex; align-items: center; gap: 6px; }
     .lockicons { position: relative; display: inline-block; }
@@ -1712,7 +1714,7 @@ class PitterPatterEdit extends LitElement {
     .toolbar details.menu .menu-items { left: 0; right: auto; }
     .toolbar details.menu > summary { width: 36px; height: 36px; color: var(--primary-text-color); }
     .chip { padding: 2px 9px; border-radius: 999px; border: 1px solid var(--divider-color); background: var(--secondary-background-color); color: var(--primary-text-color); font: inherit; font-size: 12px; cursor: pointer; }
-    .chip.on { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); }
+    .chip.on { ${pickedStyle} }
     .chip:hover { border-color: var(--primary-color); }
     .warn { color: var(--warning-color, #9a5b00); }
     .side { border-left: 1px solid var(--divider-color); overflow: auto; padding: 12px; }

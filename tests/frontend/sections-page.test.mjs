@@ -21,7 +21,7 @@ const Page = runInNewContext(frontend("pitterpatter-devices.js").replace(/^impor
   LitElement: class { connectedCallback() {} disconnectedCallback() {} }, customElements: { get: () => true, define() {} },
   window: { addEventListener() {}, removeEventListener() {} }, setInterval: () => 0, clearInterval() {}, setTimeout, clearTimeout,
   CustomEvent: class { constructor(type) { this.type = type; } },
-  sharedStyles: "", widgetStyles: "", thingColor: () => "", thingName: (data, slug) => slug, classIcon: () => null, pronounKey: () => "it", lenUnit: () => "m",
+  pickedStyle: "", sharedStyles: "", widgetStyles: "", thingColor: () => "", thingName: (data, slug) => slug, classIcon: () => null, pronounKey: () => "it", lenUnit: () => "m",
   toDisplayLen: (v) => v ?? "", fromDisplayLen: Number, THING_CLASSES: [["", "No class"], ["person", "Person"], ["cat", "Cat"], ["tag", "Tag"]], PET_CLASSES: ["cat", "dog", "paw"],
 });
 
@@ -181,4 +181,21 @@ test("a track still waiting is looked for with its dialog closed, until the sett
   await page._addTick();
   assert.equal(calls.find((m) => m.type === "pitterpatter/thing/tune")?.name, "Keys");
   assert.equal(page._addTimer, null);
+});
+
+test("adding a new person creates them in Home Assistant first, and a refusal adds nothing", async () => {
+  const sent = [];
+  const page = household({ _candidates: [heard("AA", -50)], _addWizard: { kind: "person", who: "", name: "Robin", cls: "phone", pick: "AA" } });
+  page._track = async () => (sent.push("track"), true);
+  page.hass.callWS = async (m) => (sent.push(m.type), m.type === "person/create" ? { id: "p1" } : [{ platform: "person", unique_id: "p1", entity_id: "person.robin" }]);
+  await page._saveAdd();
+  assert.deepEqual(sent, ["person/create", "config/entity_registry/list", "track"]);
+  assert.equal(page._pendingTrack.settings.owner, "person.robin");
+  Object.assign(page, { _pendingTrack: null, _addWizard: { kind: "person", who: "", name: "Pepper", cls: "phone", pick: "AA" } });
+  page.hass.callWS = async () => null;   // what callWS gives for a refusal
+  sent.length = 0;
+  page._track = async () => (sent.push("track"), true);
+  await page._saveAdd();
+  assert.deepEqual(sent, []);
+  assert.equal(page._addWizard.adding, "");
 });

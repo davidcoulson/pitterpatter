@@ -44,7 +44,7 @@ reference-power trim and its own position estimator. An AirTag's dialog shows
 whether its keys are finding it and can remove them; a Tile's shows the address
 it is bound to and can **Adopt** another.
 
-**Stop tracking** (the bin) removes it from Bermuda and removes its six
+**Stop tracking** (at the bottom of the edit dialog) removes it from Bermuda and removes its six
 PitterPatter sensors and its device with it; a device untracked while Home
 Assistant was down is cleaned up on the next cycle.
 

@@ -815,7 +815,8 @@ export class PitterPatterMap {
     const rect = this.canvas.getBoundingClientRect();
     const size = this._mapSize();
     if (!size.w || !size.h || !rect.width) return null;
-    const k = Math.min(rect.width / size.w, rect.height / size.h) * 0.96;
+    // fitPad: screen pixels kept clear above and below, for names drawn under marks at the plan's edge.
+    const k = Math.min(rect.width / size.w, (rect.height - 2 * (this.fitPad || 0)) / size.h) * 0.96;
     return { k, tx: (rect.width - size.w * k) / 2, ty: (rect.height - size.h * k) / 2 };
   }
 

@@ -1,4 +1,4 @@
-// "Is it working?" and the header's dot: what needs somebody, worked out from what the panel already has. A quiet
+// "Is it working?" and the header's warning chip: what needs somebody, worked out from what the panel already has. A quiet
 // proxy shows here at once; its repair waits an hour (__init__.py _update_receiver_issues).
 import { thingName, proxyName } from "./pitterpatter-ui.js";
 import { batteryLevel, BATTERY_LOW } from "./pitterpatter-live-battery.js";
@@ -54,7 +54,16 @@ function things({ data, positions, heard }) {
   return out;
 }
 
-/** What the status page and the dot show. `faults` is what needs somebody, the worst first. */
+/** The header chip's few words for what needs somebody. */
+export function chipText(faults) {
+  const kind = faults.every((f) => f.kind === faults[0].kind) ? faults[0].kind : null, n = faults.length;
+  if (kind === "proxy") return `${n} ${n === 1 ? "proxy" : "proxies"} quiet`;
+  if (kind === "battery") return `${n} ${n === 1 ? "battery" : "batteries"} low`;
+  if (kind === "thing") return `${n} not heard`;
+  return ({ error: "Updates stopped", setup: "Setup needed", restart: "Restart needed", reload: "Reload needed" })[kind] || `${n} things need you`;
+}
+
+/** What the status page and the header chip show. `faults` is what needs somebody, the worst first. */
 export function statusOf(input) {
   const { data, hass, now, error, version } = input;
   const layout = data.layout || {};

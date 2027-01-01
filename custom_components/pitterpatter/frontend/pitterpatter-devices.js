@@ -20,7 +20,7 @@ import { PET_CLASSES } from "./pitterpatter-groups.js";
 // Mirrors persons.LOCATES_BY_DEFAULT: classes whose place is their owner's place.
 const LOCATES_BY_DEFAULT = new Set(["watch", "phone", "person", "man", "woman", "child", "cat", "dog", "paw"]);
 import { sortRows } from "./pitterpatter-sort.js";
-import { sharedStyles, widgetStyles, fmtAge, fmtNum, toast, callWS, confirmAsync, uiField, uiSelect, uiSwitch, uiButton, thingName, lenUnit, toDisplayLen, fromDisplayLen, THING_CLASSES, classIcon, pronounKey } from "./pitterpatter-ui.js";
+import { pickedStyle, sharedStyles, widgetStyles, fmtAge, fmtNum, toast, callWS, confirmAsync, uiField, uiSelect, uiSwitch, uiButton, thingName, lenUnit, toDisplayLen, fromDisplayLen, THING_CLASSES, classIcon, pronounKey } from "./pitterpatter-ui.js";
 
 const KIND_FILTERS = [["all", "Everything"], ["tile", "Tiles"], ["ibeacon", "iBeacons"], ["device", "Other devices"]];
 const RECENT_SECS = 60;
@@ -190,7 +190,7 @@ class PitterPatterDevices extends LitElement {
     this._dialogFocus();
     if (this.openAdd && !this._addOpened) {
       this._addOpened = true;
-      this._openAddWizard();
+      this._openAddWizard(typeof this.openAdd === "string" ? this.openAdd : undefined);
     }
     // While the guided add is open the nearby list keeps up, and while a track is waiting its device is looked for.
     if ((this._addWizard || this._pendingTrack) && !this._addTimer) this._addTimer = setInterval(() => this._addTick(), 3000);
@@ -298,12 +298,12 @@ class PitterPatterDevices extends LitElement {
     }
   }
 
-  async _track(add, remove) {
+  async _track(add, remove, name) {
     this._busy = true;
     const r = await callWS(this, this.hass, { type: "pitterpatter/bermuda/track", add, remove });
     this._busy = false;
     if (r) {
-      toast(this, add.length ? "Adding it. This takes a few seconds…" : `Stopped tracking ${remove.join(", ")}.`);
+      toast(this, add.length ? "Adding it. This takes a few seconds…" : `Stopped tracking ${name || "it"}.`);
       for (const ms of [4000, 9000, 15000]) setTimeout(() => { this._refresh(); this.dispatchEvent(new CustomEvent("layout-changed")); }, ms);
     }
     return r;
@@ -559,13 +559,19 @@ class PitterPatterDevices extends LitElement {
     if (r) { toast(this, `${w.name.trim() || w.placeholder} saved`); this._wizard = null; }
   }
 
+  async _stopTracking(w) {
+    const name = thingName(this.data, w.slug);
+    if (!(await confirmAsync(`Stop tracking ${name}?\n\nIts PitterPatter data is deleted after an hour unless you add it back. Home Assistant's own history is kept.`, { ok: "Stop tracking", danger: true }))) return;
+    if (await this._track([], [w.address], name)) this._wizard = null;
+  }
+
   _renderWizard() {
     const w = this._wizard;
     if (!w) return nothing;
     const unit = lenUnit(this.hass);
     return html`<div class="modal" @click=${(e) => { if (e.target === e.currentTarget) this._wizard = null; }}>
       <div class="dialog card" role="dialog" aria-modal="true" tabindex="-1" aria-label="Thing settings" @keydown=${(e) => this._dialogKey(e, () => { this._wizard = null; })}>
-        <h3>${w.new ? "Track " : ""}${w.placeholder} <span class="muted small">${w.address}</span></h3>
+        <h3>${w.new ? "Track " : ""}${w.placeholder}</h3>
         ${w.new ? html`<p class="small muted">Nothing changes until you press Track.</p>` : nothing}
         <div class="row">
           ${uiField({ label: "Name", value: w.name, placeholder: w.placeholder, onChange: (v) => { w.name = v; this.requestUpdate(); }, style: "flex: 1; min-width: 220px" })}
@@ -673,6 +679,7 @@ class PitterPatterDevices extends LitElement {
         <p class="small muted">Which model's floor and position PitterPatter shows for this thing. The other one runs beside it, to compare on the map.</p>`}`}
         </details>
         ${w.new ? nothing : this._renderKeys(w)}
+        ${w.new ? nothing : html`<div class="row stop">${uiButton({ label: `Stop tracking ${w.name || w.placeholder}`, kind: "danger", icon: "mdi:trash-can-outline", disabled: this._busy, onClick: () => this._stopTracking(w) })}</div>`}
         <div class="row end">
           ${uiButton({ label: "Cancel", kind: "text", onClick: () => { this._wizard = null; } })}
           ${uiButton({ label: this._busy ? (w.new ? "Tracking…" : "Saving…") : (w.new ? "Track" : "Save"), kind: "primary", disabled: this._busy, onClick: () => this._saveWizard() })}
@@ -729,7 +736,7 @@ class PitterPatterDevices extends LitElement {
 
   // --- Guided add ------------------------------------------------------------
 
-  _openAddWizard() { this._addWizard = { kind: "person", who: "", name: "", cls: "", pick: "", key: false, irk: "", all: false }; }
+  _openAddWizard(kind = "person") { this._addWizard = { kind, who: "", name: "", cls: "", pick: "", key: false, irk: "", all: false }; }
 
   async _addTick() {
     if (this._addWizard && !this._addWizard.adding) await this._refreshLight();
@@ -793,11 +800,25 @@ class PitterPatterDevices extends LitElement {
       .sort((a, b) => (b.rssi ?? -999) - (a.rssi ?? -999));
   }
 
+  /** The Home Assistant person of this name, made if there is none; its entity id, or null if that failed. */
+  async _ensurePerson(name) {
+    const had = this._haPeople().find((p) => p.name.toLowerCase() === name.toLowerCase());
+    if (had) return had.id;
+    const person = await callWS(this, this.hass, { type: "person/create", name });
+    if (!person) return null;
+    const entities = await callWS(this, this.hass, { type: "config/entity_registry/list" });
+    return entities?.find((e) => e.platform === "person" && e.unique_id === person.id)?.entity_id || null;
+  }
+
   async _saveAdd() {
     const w = this._addWizard, plan = this._addPlan(w);
     // The list moves under the dialog: what was picked may be gone (an address that rotated, or tracked meanwhile).
     if (this._waiting() || !this._nearby().some((n) => n.c.config_value === w.pick) || !plan.label || !plan.thing_class) return;
     this._addWizard = { ...w, adding: plan.label };
+    if (w.kind === "person" && !w.who && this._isAdmin()) {
+      plan.owner = await this._ensurePerson(plan.label);
+      if (!plan.owner) { if (this._addWizard) this._addWizard = { ...this._addWizard, adding: "" }; return; }
+    }
     // Tracked first; the settings follow once the device has a slug (_openPendingTrack).
     this._pendingTrack = { value: w.pick, since: Date.now(), file: null,
       // The owner even when nobody: a device added again keeps its old settings for a while.
@@ -855,16 +876,17 @@ class PitterPatterDevices extends LitElement {
     const classes = w.kind === "person" ? [["phone", "Phone", "mdi:cellphone"], ["watch", "Watch", "mdi:watch"], ["person", "Tag", "mdi:tag-outline"]]
       : w.kind === "pet" ? [["cat", "Cat", "mdi:cat"], ["dog", "Dog", "mdi:dog"], ["paw", "Other pet", "mdi:paw"]]
       : null;   // a thing has too many kinds for buttons
-    const owners = (none, mine) => uiSelect({ label: w.kind === "person" ? "Who?" : "Belongs to", value: w.who,
-      options: [{ value: "", label: none }, ...people.filter(mine).map((p) => ({ value: p.id, label: p.name }))], onChange: (v) => set({ who: v }), style: "width: 100%" });
+    const owners = (none, mine) => uiSelect({ label: w.kind === "person" ? "Who?" : "Belongs to", value: w.who || "none",   // an empty value draws as an empty box
+      options: [{ value: "none", label: none }, ...people.filter(mine).map((p) => ({ value: p.id, label: p.name }))], onChange: (v) => set({ who: v === "none" ? "" : v }), style: "width: 100%" });
     const nameField = uiField({ label: "Name", value: w.name, onInput: (v) => set({ name: v }), onChange: (v) => set({ name: v }), style: "width: 100%" });
     const nearby = this._nearby(), picked = nearby.find((n) => n.c.config_value === w.pick), waiting = this._waiting();
     const shown = w.all ? nearby : nearby.slice(0, NEARBY_SHOWN);
     if (picked && !shown.includes(picked)) shown.push(picked);   // the pick stays in sight when others come closer
     return dialog(html`
         <div class="classes kind">${ADD_KINDS.map(([kind, label, icon]) => chip(w.kind === kind, label, icon, () => set({ kind, cls: "", who: "" })))}</div>
-        ${w.kind === "person" ? html`${people.length ? owners("Someone not in Home Assistant", (p) => !this._isPetPerson(p.id)) : nothing}
-            ${w.who ? nothing : html`${nameField}<p class="small muted">To keep their things together and know which room they are in, add them in Home Assistant first, under Settings → People.</p>`}
+        ${w.kind === "person" ? html`${people.length ? owners(this._isAdmin() ? "New person" : "Someone not in Home Assistant", (p) => !this._isPetPerson(p.id)) : nothing}
+            ${w.who ? nothing : html`${nameField}<p class="small muted">${this._isAdmin() ? `${plan.label || "They"} ${plan.label ? "is" : "are"} created in Home Assistant when you press Add.`
+              : "To keep their things together and know which room they are in, an admin has to add them to Home Assistant."}</p>`}
             <h4>What do they carry?</h4>`
           : html`${nameField}
             ${w.kind === "pet" && plan.owner ? html`<p class="small muted">Goes with ${plan.label} in Home Assistant.</p>` : nothing}
@@ -1063,18 +1085,20 @@ class PitterPatterDevices extends LitElement {
   _renderBermuda() {
     return html`<div class="cols">
       <section class="card">
-        <h3>Bermuda global options</h3>
+        <h3>Signal settings <span class="muted small">Bermuda global options</span></h3>
+        <p class="small muted">How Bluetooth signals are turned into distances.</p>
+        <details class="more"><summary>Learn more</summary><p class="small muted">Bermuda reloads to apply a save. These are Bermuda's units, metres and dBm.</p></details>
         ${this._options ? html`
           <form @submit=${(e) => { e.preventDefault(); this._saveOptions(); }}>
             <div class="row">
-              ${[["ref_power", "Ref power (dBm at 1 m)", 1], ["attenuation", "Attenuation", 0.1], ["max_area_radius", "Max area radius (m)", 0.1],
-                 ["max_velocity", "Max velocity (m/s)", 0.1], ["devtracker_nothome_timeout", "Not-home timeout (s)", 1],
-                 ["update_interval", "Update interval (s)", 0.1], ["smoothing_samples", "Smoothing samples", 1]].map(([k, l, step]) =>
-                uiField({ label: l, type: "number", step, value: this._options[k] ?? "", style: "width: 170px", onChange: (v) => { this._options = { ...this._options, [k]: v === "" ? null : Number(v) }; } }))}
+              ${[["ref_power", "Signal strength at 1 m", "Ref power, dBm", 1], ["attenuation", "Signal fade", "Attenuation", 0.1], ["max_area_radius", "Room reach", "Max area radius, m", 0.1],
+                 ["max_velocity", "Fastest movement", "Max velocity, m/s", 0.1], ["devtracker_nothome_timeout", "Away after", "Not-home timeout, s", 1],
+                 ["update_interval", "Refresh every", "Update interval, s", 0.1], ["smoothing_samples", "Smoothing", "Smoothing samples", 1]].map(([k, l, term, step]) =>
+                html`<div class="named">${uiField({ label: l, type: "number", step, value: this._options[k] ?? "", style: "width: 170px", onChange: (v) => { this._options = { ...this._options, [k]: v === "" ? null : Number(v) }; } })}<span class="muted small">${term}</span></div>`)}
               <span class="chips">${uiSwitch({ label: "Create scanner entities", checked: !!this._options.create_scanner_entities, onChange: (v) => { this._options = { ...this._options, create_scanner_entities: v }; } })}</span>
               <span class="chips" title="Read Tile IDs over Bluetooth. Off by default: Private ID Tiles rotate the readable ID with the address, and a connection makes them rotate on the spot.">${uiSwitch({ label: "Tile identity probes", checked: !!this._options.tile_identity_probes, onChange: (v) => { this._options = { ...this._options, tile_identity_probes: v }; } })}</span>
             </div>
-            <div class="row">${uiButton({ label: "Save options", kind: "primary", onClick: () => this._saveOptions() })}<span class="muted small">Bermuda reloads to apply. These are Bermuda's units, metres and dBm.</span></div>
+            <div class="row">${uiButton({ label: "Save options", kind: "primary", onClick: () => this._saveOptions() })}</div>
           </form>` : html`<div class="muted">Loading…</div>`}
       </section>
 
@@ -1156,15 +1180,12 @@ class PitterPatterDevices extends LitElement {
     const where = p ? `${p.zone}${p.sub_zone && p.sub_zone !== "unknown" ? ` · ${p.sub_zone}` : ""} · ${p.floor}`
       : d.last_seen_age != null ? `no position, seen ${fmtAge(d.last_seen_age)} ago` : "not heard yet";
     const estimator = this.expert && layout.thing_estimators?.[slug];
-    return html`<div class="hrow">
-      <button class="iconpick" title="Change the icon or class of ${name}" @click=${() => this._openWizard(slug, address)}>
-        ${icon ? html`<img class="icon round" src=${icon} alt="" style="box-shadow: 0 0 0 2px ${color}">` : html`<ha-icon class="icon" icon=${classIcon(cls) || "mdi:tag-outline"} style="color: ${color}"></ha-icon>`}
-      </button>
-      <div class="grow"><a href="#" class="name" title="Change ${name}" @click=${(e) => { e.preventDefault(); this._openWizard(slug, address); }}>${name}</a><br>
-        <span class="muted small">${where}${estimator ? ` · ${estimator} only` : ""}</span></div>
-      <button class="iconbtn" title="Edit ${name}" aria-label="Edit ${name}" @click=${() => this._openWizard(slug, address)}><ha-icon icon="mdi:pencil-outline"></ha-icon></button>
-      <button class="iconbtn danger" title="Stop tracking ${name}" aria-label="Stop tracking ${name}" ?disabled=${this._busy} @click=${async () => { if (await confirmAsync(`Stop tracking ${name} (${address})?`, { ok: "Stop tracking", danger: true })) this._track([], [address]); }}><ha-icon icon="mdi:trash-can-outline"></ha-icon></button>
-    </div>`;
+    return html`<button class="hrow thing" aria-label=${`Edit ${name}`} title="Edit ${name}" @click=${() => this._openWizard(slug, address)}>
+      ${icon ? html`<img class="icon round" src=${icon} alt="" style="box-shadow: 0 0 0 2px ${color}">` : html`<ha-icon class="icon" icon=${classIcon(cls) || "mdi:tag-outline"} style="color: ${color}"></ha-icon>`}
+      <span class="grow"><b class="name">${name}</b><br>
+        <span class="muted small">${where}${estimator ? ` · ${estimator} only` : ""}</span></span>
+      <ha-icon class="go" icon="mdi:chevron-right"></ha-icon>
+    </button>`;
   }
 
   _renderTiles(only) {
@@ -1178,7 +1199,8 @@ class PitterPatterDevices extends LitElement {
       .map((c) => { const w = this._heardWhere(c, index); return { address: c.address, where: w ? `${w.room || w.floor} · ${w.proxy} (${w.rssi} dBm)` : c.area_name || "unplaced proxies only" }; })
       .sort((a, b) => a.where.localeCompare(b.where));
     return html`
-      ${only ? html`<p class="small muted">A Tile changes its address. If this one is marked not heard, pick the live address where it is and press Adopt.</p>` : html`<p class="small muted">Click a Tile's name to call it "Kitchen keys"; the map and the Household page use that name. Bermuda follows each Tile across its address rotations by RSSI pattern and remembers where it last was, so it finds it again after a restart; that works while the Tile is not sitting among other Tiles. A Tile marked <span class="pill warn">not heard</span> has rotated away unseen: pick the live address that is where the Tile is and Adopt. On Private ID Tiles the ID readable over Bluetooth rotates too, so it cannot name a tag; probing stays off unless "Tile identity probes" is on above.</p>`}
+      ${only ? html`<p class="small muted">A Tile changes its address. If this one is marked not heard, pick the live address where it is and press Adopt.</p>` : html`<p class="small muted">Click a Tile's name to call it "Kitchen keys"; the map and the Household page use that name.</p>
+        <details class="more"><summary>Learn more</summary><p class="small muted">Bermuda follows each Tile across its address rotations by RSSI pattern and remembers where it last was, so it finds it again after a restart; that works while the Tile is not sitting among other Tiles. A Tile marked <span class="pill warn">not heard</span> has rotated away unseen: pick the live address that is where the Tile is and Adopt. On Private ID Tiles the ID readable over Bluetooth rotates too, so it cannot name a tag; probing stays off unless "Tile identity probes" is on above.</p></details>`}
       <div class="wrap"><table class="compact p-4 stack">
         <tr>${only ? nothing : html`<th>Tile</th>`}<th>Bound address</th><th>This Tile is…</th>${only ? nothing : html`<th>History</th>`}</tr>
         ${bindings.map(([id, sources]) => { const lost = t.bound_age?.[id] == null || t.bound_age[id] > 300; return html`<tr>
@@ -1247,12 +1269,13 @@ class PitterPatterDevices extends LitElement {
     .owned { padding-left: 38px; }
     .nearby { display: grid; gap: 6px; }
     button.near { display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: left; padding: 8px 12px; border: 1px solid var(--divider-color); border-radius: 10px; background: var(--card-background-color); color: inherit; font: inherit; cursor: pointer; min-width: 0; overflow-wrap: anywhere; }
-    button.near.on { border-color: var(--primary-color); box-shadow: 0 0 0 1px var(--primary-color); }
+    button.near.on { ${pickedStyle} }
     button.near ha-icon { color: var(--primary-color); flex: none; }
     .classes.kind { grid-template-columns: repeat(3, 1fr); }
     h3 .grow { flex: 1; }
     th button.sort { all: unset; cursor: pointer; font: inherit; color: inherit; }
     th button.sort:hover, th[aria-sort="ascending"] button.sort, th[aria-sort="descending"] button.sort { color: var(--primary-text-color); }
+    @media (pointer: coarse), (max-width: 720px) { th button.sort { display: inline-block; min-height: 44px; } }
     th button.sort:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; border-radius: 2px; }
     h3 { display: flex; align-items: center; gap: 8px; }
     :host { display: block; overflow: auto; position: relative; }
@@ -1261,10 +1284,17 @@ class PitterPatterDevices extends LitElement {
     .card.wide { grid-column: 1 / -1; }
     table.compact th, table.compact td { padding: 5px 8px; }
     .icon { width: 28px; height: 28px; object-fit: contain; flex: none; color: var(--secondary-text-color); --mdc-icon-size: 26px; }
-    button.iconpick { padding: 2px; border-radius: 50%; border-color: transparent; line-height: 0; }
-    button.iconpick:hover { border-color: var(--primary-color); }
     a.name { font-weight: 600; color: var(--primary-text-color); text-decoration: none; border-bottom: 1px dotted var(--secondary-text-color); }
     a.name:hover { color: var(--primary-color); border-bottom-color: var(--primary-color); }
+    @media (pointer: coarse) { a.name { display: inline-block; padding: 6px 0; } }
+    /* A household row is one button: tap or Enter opens its dialog. */
+    button.hrow.thing { width: 100%; min-height: 48px; border: 0; border-radius: 0; background: none; text-align: start; font: inherit; color: inherit; }
+    .household h4 ~ button.hrow.thing { border-top: 1px solid var(--divider-color); }
+    button.hrow.thing:hover { background: var(--secondary-background-color, rgba(0,0,0,0.06)); }
+    button.hrow.thing:focus-visible { outline: 2px solid var(--primary-color, #03a9f4); outline-offset: -2px; }
+    button.hrow.thing .go { color: var(--secondary-text-color); flex: none; }
+    .named { display: flex; flex-direction: column; gap: 2px; }
+    .row.stop { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--divider-color); }
     /* The pinned column held a long id on one line and took the whole screen,
        leaving a letter's width of the next column: here it wraps instead. */
     @media (max-width: 720px) { .wrap td:first-child { min-width: 150px; max-width: 46vw; overflow-wrap: anywhere; } }
@@ -1284,7 +1314,6 @@ class PitterPatterDevices extends LitElement {
       .stack.sortable tr:first-child { display: flex; flex-wrap: wrap; gap: 4px 16px; padding-bottom: 6px; }
       .stack.sortable tr:first-child th { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
     }
-    @media (pointer: coarse) { a.name { display: inline-block; padding: 6px 0; } }
     td.actions { white-space: nowrap; }
     button.iconbtn.danger { color: var(--error-color, #b00020); border-color: transparent; }
     button.iconbtn.danger:hover { border-color: var(--error-color, #b00020); }
@@ -1307,7 +1336,7 @@ class PitterPatterDevices extends LitElement {
     .classes { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 6px; margin: 4px 0 10px; }
     button.cls { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; font-size: 11px; line-height: 1.1; }
     button.cls ha-icon { --mdc-icon-size: 26px; }
-    button.cls.on { background: var(--primary-color); color: var(--text-primary-color, #fff); border-color: var(--primary-color); }
+    button.cls.on { ${pickedStyle} }
     .initials { font-weight: 700; font-size: 16px; line-height: 26px; }
     ol.steps { padding-left: 20px; margin: 4px 0 10px; }
     ol.steps li { margin: 6px 0; font-size: 13px; }

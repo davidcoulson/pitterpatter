@@ -113,7 +113,7 @@ and units:
   thing or by **Rooms**: every room at a glance, with who is in it.
 - **[Household](docs/things.md)**, from **+** or Settings: add people, pets and
   things, with names, colours and owners.
-- **[Is it working?](docs/live.md)**, the dot beside the gear: what needs a
+- **[Is it working?](docs/live.md)**, under Settings: what needs a
   look (a quiet proxy, a low battery, something not heard), with
   **Show it on the map**.
 - **Settings** (the gear): [Edit floor plan](docs/edit.md) (draw rooms and

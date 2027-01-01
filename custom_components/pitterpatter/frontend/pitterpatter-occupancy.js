@@ -73,7 +73,7 @@ class PitterPatterOccupancy extends LitElement {
     .foot { font-size: 12px; color: var(--secondary-text-color); }
     .who { position: relative; display: inline-block; max-width: 100%; }
     button.chip { font: inherit; font-size: 12px; color: var(--primary-text-color); cursor: pointer; text-align: start; max-width: 100%; white-space: nowrap; }
-    @media (pointer: coarse) { button.chip { min-height: 32px; padding: 4px 10px; } }
+    @media (pointer: coarse) { button.chip { padding: 4px 10px; } }
     button.chip.locked ha-icon { color: var(--secondary-text-color); }
     /* One line: a long spot ends in an ellipsis (the details have it whole). */
     .chip .spot { color: var(--secondary-text-color); overflow: hidden; text-overflow: ellipsis; min-width: 0; }

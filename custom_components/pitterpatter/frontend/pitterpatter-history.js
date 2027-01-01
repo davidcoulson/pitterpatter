@@ -2,7 +2,7 @@
  *  on a phone, a panel on the right when wide. The Occupancy tab and the Where card open it. Read only. */
 import { said, connectionLost } from "./pitterpatter-addons.js";
 import { LitElement, html, css, nothing } from "./lit.js";
-import { sharedStyles, fmtAge, fmtLen, fmtDistance, classIcon, THING_CLASSES, thingName, mapUrlFor, subscribePositions } from "./pitterpatter-ui.js";
+import { pickedStyle, sharedStyles, fmtAge, fmtLen, fmtDistance, classIcon, THING_CLASSES, thingName, mapUrlFor, subscribePositions } from "./pitterpatter-ui.js";
 import { chipDetail, WHERE_SOURCE, WHERE_ICON, trackedPeople, staysFromHistory, subjectHistory, joinRepeats, modeStays, modeEntityOf,
   awayPlace, clockAt, confidenceLevel, firstName, SHORT_VISIT_SECS, roomTime, hourModes, modeIcon, MODE_COLOR, personTime, awaySpans, emptySpells, partOfDay, thingGroups, ownName, occupancySensorOf, spotInRoom, heardNow } from "./pitterpatter-occupancy-data.js";
 import { thingColor, PitterPatterMap } from "./pitterpatter-map.js";
@@ -421,7 +421,7 @@ class PitterPatterHistory extends LitElement {
     .who + .who { margin-top: 0; }
     .pills button, .who button { font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 999px; cursor: pointer; color: var(--primary-text-color);
       border: 1px solid var(--c, var(--divider-color)); background: none; }
-    .pills button.on, .who button.on { background: var(--c, var(--primary-color)); border-color: var(--c, var(--primary-color)); color: var(--text-primary-color, #fff); }
+    .pills button.on, .who button.on { ${pickedStyle} }
     .pages { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
     .pages::-webkit-scrollbar { display: none; }
     .page { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; box-sizing: border-box; }

@@ -8,6 +8,11 @@
 import { css } from "./lit.js";
 import { said } from "./pitterpatter-addons.js";
 
+// The one look for "this one is picked": a pale tint of the theme's colour (over the card colour, so it reads on
+// any surface), dark text, a line under it.
+export const pickedStyle = css`background: linear-gradient(rgba(var(--rgb-primary-color, 3, 169, 244), 0.18), rgba(var(--rgb-primary-color, 3, 169, 244), 0.18)), var(--card-background-color, #fff);
+  border-color: var(--primary-color, #03a9f4); color: var(--primary-text-color); box-shadow: inset 0 -3px 0 var(--primary-color, #03a9f4);`;
+
 export const sharedStyles = css`
   * { box-sizing: border-box; }
   h3 { margin: 0 0 8px; font-size: 14px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--secondary-text-color); }
@@ -58,17 +63,25 @@ export const sharedStyles = css`
   details.menu hr { width: 100%; border: 0; border-top: 1px solid var(--divider-color); margin: 4px 0; }
   button.iconbtn { padding: 6px; line-height: 0; border-radius: 50%; border: 0; background: transparent; color: var(--secondary-text-color); cursor: pointer; }
   button.iconbtn:hover:not([disabled], .on) { background: var(--secondary-background-color, rgba(0,0,0,0.06)); color: var(--primary-text-color); }
-  button.iconbtn.on { background: var(--primary-text-color); color: var(--card-background-color); }
+  button.iconbtn.on { ${pickedStyle} }
   button.iconbtn[disabled] { opacity: 0.4; cursor: default; }
   button.iconbtn ha-icon { --mdc-icon-size: 22px; }
-  @media (pointer: coarse) { button.iconbtn { min-width: 40px; min-height: 40px; } }
+  /* A finger needs 44px. :host, so a component's own later size for the same thing does not win. */
+  @media (pointer: coarse), (max-width: 720px) {
+    :host .headbtn, :host .zoom button, :host .overlay .qa.opt, :host button.iconbtn, :host .toolbar button.tool, :host button.swatch { min-width: 44px; min-height: 44px; }
+    :host .pinchip, :host .floor-tabs button, :host .devices button, :host .list li > button, :host .segctl button, :host summary, :host .stampbtn, :host .warnchip,
+    :host button.chip, :host button.link, :host input.tfilter, :host input.grow { min-height: 44px; }
+    :host .segctl button { min-width: 64px; }
+    :host details:not(.menu) > summary { box-sizing: border-box; padding-block: 12px; }
+    :host ha-button { --ha-button-height: 44px; }
+  }
   /* The boxed kind, for a row of controls in a card (turn this way, nudge that
      way): the Edit toolbar's rounded squares, with an outline so they read as
      buttons away from the toolbar's own panel. */
   button.iconbtn.box { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border-radius: 8px;
     border: 1px solid var(--divider-color, rgba(127,127,127,0.35)); color: var(--primary-text-color); }
   button.iconbtn.box ha-icon { --mdc-icon-size: 20px; }
-  button.iconbtn.box.on { background: var(--primary-text-color); color: var(--card-background-color); border-color: var(--primary-text-color); }
+  button.iconbtn.box.on { ${pickedStyle} }
   button.iconbtn:focus-visible { outline: 2px solid var(--primary-color, #03a9f4); outline-offset: 1px; }
   .iconrow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 4px 0 8px; }
   .iconrow .gap { width: 10px; }
@@ -78,7 +91,7 @@ export const sharedStyles = css`
   .segctl button { border: 0; background: transparent; padding: 4px 11px; font: inherit; font-size: 12px; color: var(--secondary-text-color); cursor: pointer; }
   .segctl button + button { border-left: 1px solid var(--divider-color); }
   .segctl button:hover:not([disabled], .on) { color: var(--primary-text-color); }
-  .segctl button.on { background: var(--primary-text-color); color: var(--card-background-color); font-weight: 600; }
+  .segctl button.on { ${pickedStyle} font-weight: 600; }
   .segctl button[disabled] { opacity: 0.4; cursor: default; }
   .pill.ok { background: rgba(44,110,73,0.18); color: var(--success-color, #2c6e49); }
   .pill.warn { background: rgba(224,165,74,0.22); color: var(--warning-color, #9a5b00); }

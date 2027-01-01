@@ -69,9 +69,9 @@ function panel(admin, data = house(), offline = ["hall"]) {
   return el;
 }
 
-test("the dot counts, the page shows the fault, and only an admin gets the proxies table", () => {
-  assert.match(text(panel(true)._renderDot()), /Is it working\? 1 thing needs you/);
-  assert.match(text(panel(true, house(), [])._renderDot()), /All is well/);
+test("the chip words the fault, the page shows the fault, and only an admin gets the proxies table", () => {
+  assert.match(text(panel(true)._renderChip()), /1 proxy quiet/);
+  assert.equal(text(panel(true, house(), [])._renderChip()), "");
   for (const admin of [true, false]) {
     const page = text(panel(admin)._renderStatus());
     assert.match(page, /Hall went quiet|hall went quiet/i);
@@ -83,7 +83,7 @@ test("the dot counts, the page shows the fault, and only an admin gets the proxi
 test("with no layout the page still reports a problem; a failed subscription outlives a reload", () => {
   const el = panel(false);
   Object.assign(el, { _data: null, _error: "boom" });
-  assert.match(text(el._renderDot()), /1 thing needs you/);
+  assert.match(text(el._renderChip()), /Updates stopped/);
   assert.match(text(el._renderStatus()), /did not load.*boom/s);
   assert.match(text(el._renderStatus()), /Something wrong/);
   const up = panel(false, house(), []);
@@ -125,4 +125,11 @@ test("Live shows a proxy whatever the switches say, until something else is pick
   assert.deepEqual([live._shown().receivers, live._shown().labels], [true, true]);
   live._select(null);
   assert.deepEqual([live._spotlight, live._shown().receivers], [null, false]);
+});
+
+test("the chip names one kind of fault, and counts a mix", async () => {
+  const { chipText } = await import("../../custom_components/pitterpatter/frontend/pitterpatter-status.js");
+  const of = (...kinds) => chipText(kinds.map((kind) => ({ kind })));
+  assert.deepEqual([of("proxy", "proxy"), of("battery"), of("thing"), of("setup"), of("proxy", "battery")],
+    ["2 proxies quiet", "1 battery low", "1 not heard", "Setup needed", "2 things need you"]);
 });
