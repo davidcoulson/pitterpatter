@@ -106,3 +106,19 @@ test("a label keeps clear of what is told to stay in sight, and is not printed o
   const [{ label, y }] = placeLabels([lab(100, 100)], undefined, [mark]);
   assert.ok(!overlaps(boxOf({ label, y }), mark));
 });
+
+test("a room's name never steps out of its room: it moves to the room's middle, or is left out", () => {
+  const within = (x, y) => x >= 0 && x <= 200 && y >= 90 && y <= 300;
+  const room = { ...lab(100, 100, 1), within, alt: { x: 100, y: 250 } };
+  assert.deepEqual(placeLabels([lab(100, 100, 5), room]).map((p) => p.y), [100, 116]);   // one step down is still inside
+  const tight = { ...lab(100, 100, 1), within: (x, y) => y >= 95 && y <= 105 || y === 250, alt: { x: 100, y: 250 } };
+  const out = placeLabels([lab(100, 100, 5), tight]);
+  assert.deepEqual([out[1].label.x, out[1].y], [100, 250]);
+  assert.equal(placeLabels([lab(100, 100, 5), { ...lab(100, 100, 1), within: (x, y) => y === 100 }]).length, 1);
+});
+
+test("rings caps how far one label may step from its anchor", () => {
+  const blockers = [lab(100, 100, 5), lab(100, 116, 5), lab(100, 84, 5)];
+  assert.equal(placeLabels([...blockers, lab(100, 100, 1)]).length, 4);
+  assert.equal(placeLabels([...blockers, { ...lab(100, 100, 1), rings: 2 }]).length, 3);
+});

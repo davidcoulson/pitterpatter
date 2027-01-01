@@ -305,6 +305,19 @@ export const SHORT_VISIT_SECS = 180;
 // Stays a moment apart are a hand-over between people, not an empty room.
 const HANDOVER_SECS = 60;
 
+/** One thing's stays (oldest first) for its card's list: those shorter than ``min`` are left out, all but the newest,
+ *  and what is then side by side in one place is one row. */
+export function longStays(stays, min = SHORT_VISIT_SECS) {
+  const out = [];
+  stays.forEach((s, i) => {
+    if (i < stays.length - 1 && s.end - s.start < min) return;
+    const last = out[out.length - 1];
+    if (last && last.room === s.room && last.spot === s.spot && last.floor === s.floor && !last.unheard === !s.unheard) last.end = s.end;
+    else out.push({ ...s });
+  });
+  return out;
+}
+
 /** [[start, end]] spans joined where they overlap or are under ``gap`` seconds apart, oldest first. */
 export function mergeSpans(spans, gap = HANDOVER_SECS) {
   const out = [];

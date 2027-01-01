@@ -82,23 +82,29 @@ const LABEL_TRIES = 7;           // how far a label may step from its marker bef
  * Each label carries `x`, `y` (the anchor), `w`, `h` (its plate), `gap` (the
  * breathing room between stacked labels), `prio` (who gets first refusal) and
  * `order` (the tiebreak, so a frame draws the same way twice running).
- * `clear` holds boxes no label may cover. Returns `{label, y}` for the ones
- * that found room, in paint order. */
+ * `clear` holds boxes no label may cover. A label may also carry `within(x, y)`
+ * (where its centre may go: a room's name must not step into the next room),
+ * `alt` (a second anchor, tried after the first) and `rings` (its own limit on
+ * stepping). Returns `{label, y}` for the ones that found room, in paint order. */
 export function placeLabels(labels, tries = LABEL_TRIES, clear = []) {
   const clash = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
   const taken = [...clear], out = [];
   for (const L of [...labels].sort((a, b) => b.prio - a.prio || a.order - b.order)) {
     const halfW = L.w / 2, halfH = L.h / 2, step = L.h + (L.gap || 0);
     let at = null;
-    for (let ring = 0; ring < tries && at === null; ring++) {
-      for (const dy of ring === 0 ? [0] : [ring * step, -ring * step]) {
-        const box = { x0: L.x - halfW, x1: L.x + halfW, y0: L.y + dy - halfH, y1: L.y + dy + halfH };
-        if (!taken.some((t) => clash(box, t)) && !L.avoid?.some((t) => clash(box, t))) { at = { y: L.y + dy, box }; break; }
+    for (const { x, y } of L.alt ? [L, L.alt] : [L]) {
+      for (let ring = 0; ring < (L.rings ?? tries) && at === null; ring++) {
+        for (const dy of ring === 0 ? [0] : [ring * step, -ring * step]) {
+          if (L.within && !L.within(x, y + dy)) continue;
+          const box = { x0: x - halfW, x1: x + halfW, y0: y + dy - halfH, y1: y + dy + halfH };
+          if (!taken.some((t) => clash(box, t)) && !L.avoid?.some((t) => clash(box, t))) { at = { x, y: y + dy, box }; break; }
+        }
       }
+      if (at) break;
     }
     if (at === null) continue;
     taken.push(at.box);
-    out.push({ label: L, y: at.y });
+    out.push({ label: at.x === L.x ? L : { ...L, x: at.x }, y: at.y });
   }
   return out;
 }
@@ -1603,8 +1609,8 @@ export class PitterPatterMap {
         this._label(ctx, item.off ? `${item.entity_id} (off)` : item.entity_id, c.x, c.y, kind === "subzone" ? 11 : 13, kind === "subzone" ? 0.75 : 0.9,
           icon ? mdiPath(icon, () => this.invalidate()) : null, LABEL_PRIO.place);
         const queued = this._labels?.[this._labels.length - 1];
-        if (queued && corner) queued.corner = true;
-        if (queued && kind === "subzone" && this.mode !== "edit") queued.spot = true;
+        if (queued && corner) Object.assign(queued, { corner: true, pole: this._labelPoint(pts), within: (x, y) => pointInPolygon({ x, y }, pts) });
+        if (queued && kind === "subzone" && this.mode !== "edit") Object.assign(queued, { spot: true, rings: 3 });   // two steps: enough to clear a dot
       }
       if (this.mode === "edit" && selected && !this._locked(kind, this.selection.index)) {
         for (let v = 0; v < pts.length; v++) this._handle(ctx, pts[v], VERTEX_SIZE / k, "#ffffff", ctx.strokeStyle);
@@ -1730,7 +1736,7 @@ export class PitterPatterMap {
       const total = ctx.measureText(L.text).width + gs + gap;
       const w = total + pad * 2, h = size + pad;
       const at = L.corner ? { x: L.x + w / 2 + 5 / k, y: L.y + h / 2 + 5 / k } : null;
-      return { ...L, ...at, m: { size, pad, total, gs, gap }, w, h, gap: 2 / k };
+      return { ...L, ...at, alt: L.pole, m: { size, pad, total, gs, gap }, w, h, gap: 2 / k };
     });
     // Spot names also keep off the dots themselves (room names are in the corners).
     const dots = (this.mode === "edit" ? [] : this._thingMarks || []).map(({ x, y, r }) => ({ x0: x - r, x1: x + r, y0: y - r, y1: y + r }));

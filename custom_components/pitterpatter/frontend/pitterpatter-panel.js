@@ -27,7 +27,7 @@ import { pickedStyle, sharedStyles, widgetStyles, fmtAge, fmtNum, toast, confirm
 import { markShapes, MARK_VIEWBOX } from "./pitterpatter-icons.js";
 import { beings, face, locationOf, petBattery, PET_CLASSES } from "./pitterpatter-groups.js";
 import { batteryLevel, BATTERY_LOW, BATTERY_CRITICAL } from "./pitterpatter-live-battery.js";
-import { spotInRoom, askStrimmer } from "./pitterpatter-occupancy-data.js";
+import { spotInRoom, askStrimmer, longStays, SHORT_VISIT_SECS } from "./pitterpatter-occupancy-data.js";
 import { panelTabs, allowed, shown, tabTag, said, slot, guarded, answered, drawn } from "./pitterpatter-addons.js";
 import { otherModels, fittedBy } from "./pitterpatter-feedback.js";
 import "./pitterpatter-addon-box.js";
@@ -777,6 +777,8 @@ class PitterPatterPanel extends LitElement {
     .brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
     .brand .mark { width: 28px; height: 28px; flex: none; }
     .brand-name { font-weight: 600; font-size: 18px; }
+    /* A phone has no room for the name beside the warning: the mark stays. */
+    @media (max-width: 480px) { .topbar:has(.warnchip) .brand-name { display: none; } }
     .title { margin: 0; font-size: 18px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
     .headbtn { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; }
     .headbtn:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
@@ -2431,7 +2433,7 @@ class PitterPatterLive extends LitElement {
     const at = (s) => new Date(s * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
     const place = (s) => s.unheard ? "not heard" : `${s.room || "unknown"}${s.spot ? ` · ${spotInRoom(s.spot, s.room)}` : ""}`;
     const colour = (s) => s.unheard ? "transparent" : `hsl(${thingHue(s.room || "?")}, 55%, ${s.spot ? 42 : 58}%)`;
-    const newest = stays.slice().reverse();
+    const newest = longStays(stays).reverse();   // the band above keeps every stay
     const shown = this._timelineAll ? newest : newest.slice(0, 8);
     const now = Date.now() / 1000;
     return html`
@@ -2441,6 +2443,7 @@ class PitterPatterLive extends LitElement {
           ${stays.map((s) => html`<span class="seg ${s.unheard ? "unheard" : ""}" style="left: min(${(100 * (s.start - from)) / span}%, calc(100% - 1px)); width: ${(100 * (s.end - s.start)) / span}%; background: ${colour(s)}" title="${at(s.start)}–${at(s.end)} · ${place(s)} · ${longAge(s.end - s.start)}"></span>`)}
         </div>
         <div class="band-ends muted small"><span>${at(from)}</span><span>${to >= now - 5 ? "now" : at(to)}</span></div>
+        ${newest.length < stays.length ? html`<div class="muted small">Stays under ${SHORT_VISIT_SECS / 60} min are left out of the list.</div>` : nothing}
         <ol class="stays">
           ${shown.map((s, n) => html`<li class=${s.unheard ? "muted" : ""}>
             <span class="swatch" style="background: ${colour(s)}"></span>
@@ -2635,10 +2638,13 @@ class PitterPatterLive extends LitElement {
     .band .seg { position: absolute; top: 0; bottom: 0; min-width: 1px; }
     .band .seg.unheard { background: repeating-linear-gradient(45deg, transparent 0 3px, var(--divider-color) 3px 5px) !important; }
     .band-ends { display: flex; justify-content: space-between; margin-top: 2px; }
-    ol.stays { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 3px; }
-    ol.stays li { display: grid; grid-template-columns: 10px auto 1fr auto; gap: 8px; align-items: center; font-size: 13px; }
+    /* Two lines a stay, where and how long over when: one line wrapped to three in the side column. */
+    ol.stays { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 6px; }
+    ol.stays li { display: grid; grid-template-columns: 10px 1fr auto; column-gap: 8px; align-items: center; font-size: 13px; }
     ol.stays .swatch { width: 10px; height: 10px; border-radius: 2px; }
-    ol.stays .when { font-variant-numeric: tabular-nums; color: var(--secondary-text-color); white-space: nowrap; }
+    ol.stays .what { grid-area: 1 / 2; min-width: 0; }
+    ol.stays .dur { grid-area: 1 / 3; }
+    ol.stays .when { grid-area: 2 / 2 / 3 / 4; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--secondary-text-color); white-space: nowrap; }
     ol.stays .dur { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
     .linkbtn { background: none; border: none; color: var(--primary-color); cursor: pointer; padding: 4px 0; font: inherit; }
     .list .small { grid-column: 2 / 4; }
