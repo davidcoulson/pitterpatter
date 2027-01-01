@@ -1,0 +1,51 @@
+/* PitterPatter "Footsteps": ink #1f2a44, coral #e2604c (darkened for text), Fredoka headings (OFL, fredoka-OFL.txt). */
+@font-face { font-family: Fredoka; src: url("fredoka.woff2") format("woff2"); font-weight: 500 600; font-display: swap; }
+[data-md-color-scheme="default"] { --md-primary-fg-color: #1f2a44; --md-accent-fg-color: #b93a28; --md-typeset-a-color: #b93a28; }
+[data-md-color-scheme="slate"] { --md-primary-fg-color: #1f2a44; --md-accent-fg-color: #ff8d79; --md-typeset-a-color: #ff8d79; --md-default-bg-color: #10131b; }
+.md-typeset h1, .md-typeset h2, .md-typeset h3, .md-header__title { font-family: Fredoka, system-ui, sans-serif; font-weight: 600; }
+.md-typeset h1 { color: var(--md-default-fg-color); }
+.md-typeset img[src$=".svg"]:not(.pp-icon) { background: #fff; border-radius: 6px; }
+[data-md-color-scheme="slate"] .md-typeset img:not(.pp-icon) { filter: brightness(.78) saturate(.9); }
+.md-content .md-typeset a:not(.headerlink, .md-button, .pp-card) { text-decoration: underline; }  /* not colour alone */
+.md-typeset :focus-visible, .md-sidebar :focus-visible { outline: 3px solid var(--md-default-fg-color); outline-offset: 3px; }
+.md-header :focus-visible, .md-tabs :focus-visible { outline: 3px solid #fff; }
+
+.md-typeset .pp-icon { width: 1.4em; height: 1.4em; vertical-align: -.3em; margin-right: .3em; }
+
+/* Docs front page */
+.md-typeset .pp-card { display: block; border: 1px solid var(--md-default-fg-color--lighter); border-radius: 12px; padding: .7em .9em; color: var(--md-default-fg-color); }
+.md-typeset .pp-card:hover { border-color: var(--md-accent-fg-color); color: var(--md-default-fg-color); }
+.md-typeset .pp-card span { display: block; color: var(--md-default-fg-color--light); }
+.md-typeset .pp-start { border: 2px solid var(--md-typeset-a-color); }
+.md-typeset .pp-start img { display: block; width: 100%; height: auto; border-radius: 8px; margin-bottom: .6em; }
+.md-typeset .pp-cards { display: grid; gap: .6em; grid-template-columns: repeat(auto-fit, minmax(14em, 1fr)); }
+.md-typeset .pp-cards p { margin: 0; display: grid; }
+
+/* Troubleshooting: one symptom per row, opened by tapping it (Material would style it as an admonition). */
+.md-typeset details.pp-symptom { margin: 0; border: 0; border-bottom: 1px solid var(--md-default-fg-color--lightest); border-radius: 0; box-shadow: none; font-size: inherit; padding: 0; }
+.md-typeset details.pp-symptom > summary { margin: 0; background: none; border: 0; padding: .7em 2em .7em 0; font-weight: 700; }
+.md-typeset details.pp-symptom > summary::before { display: none; }
+.md-typeset details.pp-symptom > summary::after { color: var(--md-default-fg-color--light); right: 0; top: .7em; }
+
+/* The closed phone menu must not take keyboard focus. */
+@media screen and (max-width: 76.1875em) {
+  [data-md-toggle="drawer"]:not(:checked) ~ .md-container .md-sidebar--primary { visibility: hidden; }
+}
+
+/* Settings tables on a phone: name and default on one line, what it does below. */
+@media screen and (max-width: 37.5em) {
+  .md-typeset .pp-settings .md-typeset__scrollwrap { margin: 0; overflow: visible; }
+  .md-typeset .pp-settings .md-typeset__table { display: block; margin: 0; padding: 0; }
+  .md-typeset .pp-settings table:not([class]) { display: block; border: 0; font-size: .8rem; overflow: visible; }
+  .md-typeset .pp-settings tbody { display: block; }
+  .md-typeset .pp-settings thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .md-typeset .pp-settings tr { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 .4rem; padding: .5rem 0; border-top: .05rem solid var(--md-default-fg-color--lightest); }
+  .md-typeset .pp-settings table:not([class]) td { min-width: 0; padding: 0; border: 0; }
+  .md-typeset .pp-settings td:first-child { font-weight: 700; }
+  .md-typeset .pp-settings td:nth-child(2) { margin-left: auto; color: var(--md-default-fg-color--light); }
+  .md-typeset .pp-settings td:nth-child(2)::before { content: "default "; }
+  .md-typeset .pp-settings td:nth-child(n+3) { flex-basis: 100%; }
+}
+
+/* A setting name never breaks mid-word. */
+.md-typeset .pp-settings td:first-child code { white-space: nowrap; }
