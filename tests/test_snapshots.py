@@ -237,8 +237,9 @@ def test_old_snapshots_are_thinned_as_they_are_written(tmp_path):
     path = Path(sn.snapshot_dir(hass))
     path.mkdir(parents=True, exist_ok=True)
     now = time.time()
-    # Four saves in one hour, a fortnight ago: only one should survive.
-    stale = int(now - 14 * DAY)
+    # Four saves in one hour, a fortnight ago: only one should survive. From the start of a UTC day, since one is kept
+    # for each: at 14 days to the second they fell on two days when the test ran just before midnight UTC.
+    stale = int((now - 14 * DAY) // DAY * DAY)
     for i in range(4):
         (path / sn.snapshot_name(stale + i * 60, i)).write_text("{}")
     run(st.save_layout(hass, _layout(spots=[("Couch", 8)])))
