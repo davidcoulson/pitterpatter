@@ -210,6 +210,7 @@ def test_no_kind_of_hook_is_handed_an_id(hass, kind):
     # As the positioning calls them, not by what LAYOUT_ARGUMENT says: that may be wrong.
     asked = {"things": lambda all_: hooks.things(all_, LAYOUT), "adjust_fix": lambda all_: hooks.adjusted_fix(all_, "socks", "F", LAYOUT),
              "forget": lambda all_: hooks.forget(all_, "socks"), "floor_moved": lambda all_: hooks.floor_moved(all_, "F"),
+             "floor_renamed": lambda all_: hooks.floor_renamed(all_, "F", "G"),
              "payload": lambda all_: hooks.payload(all_, "positions"),
              "floor_factors": lambda all_: hooks.floor_factors(all_, "socks", LAYOUT, ["F"]),
              "floor_cells": lambda all_: all_["floor_cells"][ADDON_WIFI]("F")}

@@ -295,3 +295,9 @@ def test_a_kept_answer_is_replaced_when_the_radar_went_during_the_reload(tmp_pat
     _keeping(hass)
     _cycle(hass)
     assert core.rooms == [{}]
+
+
+def test_a_renamed_floor_keeps_what_the_rooms_hold(monkeypatch):
+    monkeypatch.setattr(engine, "_room_presence_on", {("Ground", "Den"): 1.0, ("Upstairs", "Den"): 2.0})
+    engine.floor_renamed("Ground", "Main")
+    assert engine._room_presence_on == {("Upstairs", "Den"): 2.0, ("Main", "Den"): 1.0}

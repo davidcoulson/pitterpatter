@@ -89,7 +89,7 @@ class FakeCore:
         return lambda: table.pop(key, None) and None
 
     def register_hook(self, addon, kind, function):
-        table = {"adjust_fix": self.adjusters, "forget": self.forgets, "floor_moved": self.moves, "payload": self.payloads}[kind]
+        table = {"adjust_fix": self.adjusters, "forget": self.forgets, "floor_moved": self.moves, "floor_renamed": [], "payload": self.payloads}[kind]
         table.append(function)
         return lambda: table.remove(function) if function in table else None
 

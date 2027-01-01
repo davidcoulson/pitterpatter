@@ -1046,3 +1046,13 @@ def test_a_saved_window_without_times_for_each_pair_still_restores(tmp_path, mon
     again = _restored(hass)
     assert list(again["samples"]) == [live, silent]
     assert {w.at for w in again["samples"].values()} == {calibration.time.time() - 3600}
+
+
+def test_a_renamed_floor_keeps_its_solves():
+    hass = types.SimpleNamespace(data={}, async_create_task=lambda coro: coro.close())
+    cal = calibration.get_state(hass)
+    cal.update(floor="Ground", results={"Ground": {"floor": "Ground"}}, applied={"Ground": {"a": 1.1}},
+               receivers={"a": {"floor": "Ground"}, "b": {"floor": "Upstairs"}})
+    calibration.floor_renamed(hass, "Ground", "Main")
+    assert cal["floor"] == "Main" and cal["results"] == {"Main": {"floor": "Main"}} and cal["applied"] == {"Main": {"a": 1.1}}
+    assert [r["floor"] for r in cal["receivers"].values()] == ["Main", "Upstairs"]

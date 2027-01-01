@@ -413,6 +413,21 @@ async def ws_layout_save(hass, connection, msg):
 
 
 @websocket_api.websocket_command({
+    vol.Required("type"): "pitterpatter/floor/rename",
+    vol.Required("floor"): str,
+    vol.Required("name"): str,
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_floor_rename(hass, connection, msg):
+    try:   # shielded: a page that goes away must not stop it half done
+        await asyncio.shield(_core().async_rename_floor(hass, msg["floor"], msg["name"]))
+    except Exception as e:  # noqa: BLE001 - ValueError, HomeAssistantError or OSError: message for the user
+        return _error(connection, msg, f"Not renamed: {e}")
+    connection.send_result(msg["id"], {"name": msg["name"].strip()})
+
+
+@websocket_api.websocket_command({
     vol.Required("type"): "pitterpatter/tuning/set",
     vol.Optional("keep_maps"): bool,
     vol.Optional("settings", default=dict): dict,
@@ -2310,7 +2325,7 @@ COMMANDS = (
     ws_wifi_heat, ws_wifi_heat_clear, ws_property,
     ws_robot_list, ws_robot_align, ws_robot_dock, ws_robot_remove, ws_election_log_clear, ws_election_log_usage, ws_receiver_report, ws_interval_set,
     ws_radar_devices, ws_radar_targets,
-    ws_layout_get, ws_layout_save, ws_tuning_set, ws_thing_tune,
+    ws_layout_get, ws_layout_save, ws_floor_rename, ws_tuning_set, ws_thing_tune,
     ws_history_index, ws_history_get, ws_history_timeline, ws_history_clear, ws_thing_readings, ws_floor_bias_map,
     ws_calibration_status, ws_calibration_action, ws_selftest, ws_replay, ws_scanner_linking, ws_receivers, ws_beacon_links,
     ws_proxy_info,

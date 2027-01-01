@@ -433,6 +433,18 @@ class PositionHistory:
         self.tracks.pop(ent, None)
         self._pending = [row for row in self._pending if row[1] != ent]
 
+    def rename_floor(self, old, new):
+        """A floor renamed: the points held and those waiting to be written say so."""
+        for track in self.tracks.values():
+            track.floors[:] = [new if name == old else name for name in track.floors]
+        pending = []
+        for day, ent, line in self._pending:
+            row = json.loads(line)
+            if row.get("f") == old:
+                line = json.dumps({**row, "f": new}, separators=(",", ":"))
+            pending.append((day, ent, line))
+        self._pending = pending
+
     def mark_all_gaps(self):
         for track in self.tracks.values():
             track.force_gap = True
@@ -891,14 +903,15 @@ def restore_recent(dirpath, cfg, now=None):
     return read_segments(dirpath, days)
 
 
-def drop_entity(dirpath, ent):
-    """Rewrite every segment without one thing's rows. Returns rows removed.
+def _rewrite(dirpath, edit):
+    """Rewrite every segment: ``edit(row)`` is the row to keep, or None to drop it.
 
-    Segments are shared by all things, so forgetting one means a rewrite.
+    Segments are shared by all things, so a change to one means a rewrite.
     Each file is written to a sibling temp and os.replace()d, so a crash
     mid-rewrite leaves the original segment intact rather than a truncated one.
+    Returns the days that could not be rewritten.
     """
-    removed = 0
+    failed = []
     for day in list_day_keys(dirpath):
         path = segment_path(dirpath, day)
         tmp = path + ".tmp"
@@ -914,9 +927,12 @@ def drop_entity(dirpath, ent):
                         row = json.loads(stripped)
                     except ValueError:
                         continue          # torn line: dropping it is the repair
-                    if isinstance(row, dict) and row.get("e") == ent:
-                        removed += 1
-                        continue
+                    if isinstance(row, dict):
+                        out = edit(row)
+                        if out is None:
+                            continue
+                        if out is not row:
+                            stripped = json.dumps(out, separators=(",", ":"))
                     dst.write(stripped + "\n")
                     kept += 1
         except OSError:
@@ -924,6 +940,7 @@ def drop_entity(dirpath, ent):
                 os.remove(tmp)
             except OSError:
                 pass
+            failed.append(day)
             continue
         try:
             if kept:
@@ -932,8 +949,31 @@ def drop_entity(dirpath, ent):
                 os.remove(tmp)            # nothing left: drop the segment
                 os.remove(path)
         except OSError:
-            pass
+            failed.append(day)
+    return failed
+
+
+def drop_entity(dirpath, ent):
+    """Rewrite every segment without one thing's rows. Returns rows removed."""
+    removed = 0
+
+    def edit(row):
+        nonlocal removed
+        if row.get("e") == ent:
+            removed += 1
+            return None
+        return row
+
+    _rewrite(dirpath, edit)
     return removed
+
+
+def rename_floor(dirpath, old, new):
+    """Rewrite the segments with a floor's new name."""
+    # shortcut: points from an earlier, deleted floor that was already called ``new`` are not told apart from
+    # these, so renaming back takes them along.
+    if failed := _rewrite(dirpath, lambda row: {**row, "f": new} if row.get("f") == old else row):
+        raise OSError(f"position history of {', '.join(failed)} keeps the old floor name")
 
 
 def clear_segments(dirpath):

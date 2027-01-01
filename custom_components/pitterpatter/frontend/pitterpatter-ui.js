@@ -165,7 +165,8 @@ export async function callWS(host, hass, message) {
 
 /** An in-page yes/no dialog. Resolves true on OK, false on Cancel, Escape or a
  * click outside. Focus goes to the confirm button and returns to where it was. */
-export function confirmAsync(text, { ok = "OK", cancel = "Cancel", danger = false } = {}) {
+/** True or false; with ``input`` (the text to start from), a field too, and OK answers what it holds. */
+export function confirmAsync(text, { ok = "OK", cancel = "Cancel", danger = false, input = null } = {}) {
   return new Promise((resolve) => {
     const prev = document.activeElement;
     const overlay = document.createElement("div");
@@ -190,7 +191,15 @@ export function confirmAsync(text, { ok = "OK", cancel = "Cancel", danger = fals
     };
     const cancelBtn = mk(cancel, false), okBtn = mk(ok, true);
     row.append(cancelBtn, okBtn);
-    box.append(msg, row);
+    let field = null;
+    if (input !== null) {
+      field = document.createElement("input");
+      field.type = "text";
+      field.value = input;
+      field.setAttribute("aria-label", text);
+      field.style.cssText = "font:inherit;box-sizing:border-box;width:100%;margin-bottom:14px;padding:6px 10px;border-radius:8px;border:1px solid var(--divider-color,#888);background:transparent;color:inherit";
+    }
+    box.append(msg, ...(field ? [field] : []), row);
     overlay.appendChild(box);
     let done = false;
     const finish = (v) => {
@@ -199,14 +208,16 @@ export function confirmAsync(text, { ok = "OK", cancel = "Cancel", danger = fals
       document.removeEventListener("keydown", onKey, true);
       overlay.remove();
       try { prev?.focus?.(); } catch { /* element gone */ }
-      resolve(v);
+      resolve(v && field ? field.value : v);
     };
     function onKey(e) {
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); }
+      else if (e.key === "Enter" && field && document.activeElement === field) { e.preventDefault(); finish(true); }
       else if (e.key === "Tab") {
-        // Keep focus inside the two buttons.
+        // Keep focus inside the dialog.
         e.preventDefault();
-        (document.activeElement === okBtn ? cancelBtn : okBtn).focus();
+        const stops = [field, cancelBtn, okBtn].filter(Boolean);
+        stops[(stops.indexOf(document.activeElement) + (e.shiftKey ? stops.length - 1 : 1)) % stops.length].focus();
       }
     }
     okBtn.addEventListener("click", () => finish(true));
@@ -214,7 +225,7 @@ export function confirmAsync(text, { ok = "OK", cancel = "Cancel", danger = fals
     overlay.addEventListener("click", (e) => { if (e.target === overlay) finish(false); });
     document.addEventListener("keydown", onKey, true);
     document.body.appendChild(overlay);
-    okBtn.focus();
+    (field || okBtn).focus();
   });
 }
 

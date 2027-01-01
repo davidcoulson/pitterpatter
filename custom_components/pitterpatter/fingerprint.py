@@ -179,6 +179,12 @@ class ReferenceDB:
     def pairs(self):
         return sum(1 for dq in self._samples.values() if dq)
 
+    def rename_floor(self, old, new):
+        """A floor renamed: the proxies on it stand where they did."""
+        for address, spots in self.at.items():
+            self.at[address] = sorted(([new if floor == old else floor, x, y] for floor, x, y in spots), key=_by_place)
+        self.revision += 1
+
     def forget_moved(self, positions, now=None):
         """Drop the samples of every receiver that is not where they were taken; returns how many.
 
@@ -256,6 +262,10 @@ def _moved(then, now):
     return now is None or then != now
 
 
+def _by_place(p):
+    return p[0], p[1] is None, p[1] or 0.0, p[2] is None, p[2] or 0.0
+
+
 def receiver_positions(layout):
     """``{address: [[floor, x, y], ...]}``, sorted, for every receiver on the layout with a scanner
     address: one proxy can be placed on several floors (x and y None while it is not placed)."""
@@ -269,7 +279,7 @@ def receiver_positions(layout):
                 out.setdefault(address.lower(), []).append(
                     [str(floor.get("name")), float(x) if _finite(x) else None, float(y) if _finite(y) else None])
     for spots in out.values():
-        spots.sort(key=lambda p: (p[0], p[1] is None, p[1] or 0.0, p[2] is None, p[2] or 0.0))
+        spots.sort(key=_by_place)
     return out
 
 
