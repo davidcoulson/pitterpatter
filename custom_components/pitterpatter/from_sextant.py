@@ -27,6 +27,8 @@ LOG_KINDS = ("election", "person", "collar", "cycle", "watch")   # <config>/sext
 FOLDERS = ("sextant_maps", "www/sextant_maps", "www/sextant_icons", ".storage/sextant_history")
 # What a saved value may start with that names one of those, or the old web paths.
 URLS = ("/local/sextant_icons/", "/local/sextant_maps/", "/api/sextant/", "/sextant/")
+# Entity ids that devices outside Home Assistant read: ESPHome proxies have this one in their firmware.
+KEPT_IDS = ("binary_sensor.sextant_calibrating",)
 
 
 def renamed(name: str) -> str:
@@ -40,6 +42,8 @@ def renamed(name: str) -> str:
 
 
 def new_entity_id(entity_id: str) -> str:
+    if entity_id in KEPT_IDS:
+        return entity_id
     kind, _, name = entity_id.partition(".")
     return f"{kind}.{renamed(name)}"
 
@@ -53,6 +57,17 @@ def mapped(value, ids: dict):
     if isinstance(value, dict):
         return {mapped(k, ids) if isinstance(k, str) else k: mapped(v, ids) for k, v in value.items()}
     return value
+
+
+def own_settings(plan) -> None:
+    """The plan's settings that hold the integration's name itself: where calibration writes to. In place."""
+    if not isinstance(plan, dict):
+        return
+    floors = plan.get("floor")
+    for holder, key in ((plan.get("tuning"), "calibration_target"),
+                        *((floor.get("calibration"), "target") for floor in (floors if isinstance(floors, list) else ()) if isinstance(floor, dict))):
+        if isinstance(holder, dict) and holder.get(key) == OLD:
+            holder[key] = DOMAIN
 
 
 MARK = f"{DOMAIN}_from_{OLD}"   # the store that says a take-over began here
@@ -79,7 +94,10 @@ def copy_files(config_dir: str, ids: dict) -> list[dict]:
         except (OSError, ValueError) as err:   # going on would start the new install without it, and remove the old entry
             raise HomeAssistantError(f"{old} cannot be read, so nothing was taken over: {err}") from err
         if isinstance(doc, dict) and doc.get("key") == old.name and isinstance(doc.get("version"), int):
-            stores.append({**doc, "key": new.name, "data": mapped(doc.get("data"), ids)})
+            data = mapped(doc.get("data"), ids)
+            if new.name == DOMAIN:
+                own_settings(data)
+            stores.append({**doc, "key": new.name, "data": data})
     for folder in FOLDERS:
         old, new = root / folder, root / folder.replace(OLD, DOMAIN)
         if new.is_dir() and not any(new.iterdir()):
@@ -149,6 +167,34 @@ def move_registry(hass, old, new, domain: str) -> None:
             dev_reg.async_update_device(device.id, add_config_entry_id=new.entry_id, remove_config_entry_id=old.entry_id, **changes)
 
 
+async def update_persons(hass, domain: str) -> None:
+    """Point Home Assistant's persons at the trackers of ``domain`` that got a new entity id: they do not follow one.
+
+    It looks at what the registry has now, so a second try also finds what the first had renamed. Persons written in YAML
+    are the user's to change. A failure is only warned of."""
+    ent_reg = er.async_get(hass)
+
+    def now(tracker: str) -> str:
+        wanted = new_entity_id(tracker)
+        entry = ent_reg.async_get(wanted)
+        return wanted if entry and entry.platform == domain and ent_reg.async_get(tracker) is None else tracker
+
+    try:
+        persons = hass.data["person"].storage_collection if "person" in hass.data else None
+        for person in persons.async_items() if persons else ():
+            was = person["device_trackers"]
+            trackers = list(dict.fromkeys(map(now, was)))
+            if trackers == was:
+                continue
+            try:
+                await persons.async_update_item(person["id"], {"device_trackers": trackers})
+            except Exception as err:  # noqa: BLE001 - the others, and the take-over, go on
+                _LOGGER.warning("The person %s could not be given its renamed trackers, set them by hand: %s (%s)",
+                                person["name"], ", ".join(trackers), err)
+    except Exception as err:  # noqa: BLE001 - Home Assistant's own collection: another version may have another shape
+        _LOGGER.warning("The persons could not be checked for renamed trackers, set them by hand under Settings > People: %s", err)
+
+
 async def take_over(hass, entry, domain: str = DOMAIN, files: bool = True) -> bool:
     """Take over what the entry of ``domain``'s old name left, before anything of this one is made.
 
@@ -181,6 +227,7 @@ async def take_over(hass, entry, domain: str = DOMAIN, files: bool = True) -> bo
             await Store(hass, doc["version"], doc["key"], private=True, minor_version=doc.get("minor_version", 1)).async_save(doc["data"])
     for old in olds:
         move_registry(hass, old, entry, domain)
+        await update_persons(hass, domain)
         if old.options and not entry.options:
             hass.config_entries.async_update_entry(entry, options=dict(old.options))
         await hass.config_entries.async_remove(old.entry_id)

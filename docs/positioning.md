@@ -58,7 +58,8 @@ from its dialog on the Household page (with **Expert** on, under More options): 
 that thing alone, so a tag the fingerprint makes worse can be geometric
 only. The references are sampled from the proxies' own beacons, and a proxy
 set up to forward those only during a calibration run (it follows
-`binary_sensor.pitterpatter_calibrating`) sends none otherwise: a home with such
+`binary_sensor.pitterpatter_calibrating`, or `binary_sensor.sextant_calibrating` on an install
+that [came from Sextant](from-sextant.md#what-has-a-new-name)) sends none otherwise: a home with such
 proxies on the fused or fingerprint estimator wants the add-on
 [PitterPatter: Calibration](https://github.com/davidcoulson/pitterpatter-calibration) installed, with auto-calibration on.
 Proxies that forward them all the time need no add-on for this.

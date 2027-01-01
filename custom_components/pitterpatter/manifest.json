@@ -1,7 +1,7 @@
 {
     "domain": "pitterpatter",
     "name": "PitterPatter",
-    "after_dependencies": ["bermuda", "bluetooth", "lovelace", "recorder"],
+    "after_dependencies": ["bermuda", "bluetooth", "lovelace", "person", "recorder"],
     "categories": ["presence_location"],
     "codeowners": ["@davidcoulson", "@maxi1134"],
     "config_flow": true,
