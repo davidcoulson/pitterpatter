@@ -196,8 +196,10 @@ Assistant ([automation](automation.md#services)).
 
 ## Less clutter
 
-**Less clutter** (on by default) shows more as you zoom in. Zoomed out, a room
-with someone in it is lit and their pictures sit in it, other things are
+**Less clutter** (on by default) shows more as you zoom in. The map is drawn on
+paper, or at night on a dark theme: your floor plan's lines in one ink, and each
+person's and pet's own colour glowing in the room they are in. Zoomed out, their
+pictures sit in that room, other things are
 counted (*+2 things*) and an empty room has no name. Closer, everyone is drawn
 where they are, with the spot names. Closer still, every name is shown. The
 rooms are the ones the list gives, so a picture can sit in a different room
