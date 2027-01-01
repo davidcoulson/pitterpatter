@@ -440,7 +440,7 @@ class PitterPatterStack extends LitElement {
       const name = t.label || thingName(this.data, t.ent);
       // Labels off still names the picked thing: it is the one being looked at. A picture says who it is.
       if (focused || (!focus && opt.labels !== false && !small && !(opt.calm && isPictured(t)))) labels.push([name, sx, sy - r - (focused ? 20 : 11), focused]);
-      this._hits.push({ x: sx, y: sy, r: r + 4, ent: t.ent });
+      this._hits.push({ x: sx, y: sy, r: r + 4, ent: t.ent, under: [] });
     };
     const names = (labels) => {
       ctx.font = "600 11px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
@@ -463,7 +463,7 @@ class PitterPatterStack extends LitElement {
       if (lit && f.name !== lit) { this._outlineFloor(ctx, f, frame, z, line); continue; }
       this._paintFloor(ctx, f, frame, z, W, H, dpr, dark, line, floors.length === 1, occupied);
       // What was drawn before is behind this floor now, and can't be tapped through it.
-      this._hits = this._hits.filter((h) => h.ent === focus || !this._covered(f, frame, z, h));
+      for (const h of this._hits) if (h.ent !== focus) h.under.push([f, frame, z]);
       // Proxies and access points stand on the floor, on a stem.
       const mounts = this._proxyHeights(f.name);
       for (const p of opt.receivers === false ? [] : f.proxies) {
@@ -804,9 +804,13 @@ class PitterPatterStack extends LitElement {
     this._startGesture();
   }
 
+  /** The dot under the pointer; the one on top was drawn last. A floor above hides the part of it that it covers. */
+  _hitAt(p) {
+    return [...this._hits].reverse().find((h) => Math.hypot(h.x - p.x, h.y - p.y) <= h.r && !h.under.some(([f, frame, z]) => this._covered(f, frame, z, p)));
+  }
+
   _click(p) {
-    // The nearest dot under the pointer; the one on top was drawn last.
-    const hit = [...this._hits].reverse().find((h) => Math.hypot(h.x - p.x, h.y - p.y) <= h.r);
+    const hit = this._hitAt(p);
     // A tap on no one, with no one picked, is a tap on a floor.
     if (!hit && !this.focus && this._all()) { this.dispatchEvent(new CustomEvent("floor-tapped", { detail: this._floorAt(p) })); return; }
     this.focus = hit && hit.ent !== this.focus ? hit.ent : null;

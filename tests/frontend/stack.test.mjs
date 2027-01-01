@@ -38,10 +38,11 @@ test("a floor above covers what is below it: not tappable through it, except thr
       { ent: "up", label: "Alex", floor: "Up", cords: [40, 40] }] }),
   });
   view._paint();
-  assert.deepEqual(view._hits.map((h) => h.ent).sort(), ["seen", "up"]);
+  const at = (x, y) => view._hitAt({ x, y })?.ent;
+  assert.deepEqual([at(20, 20), at(75, 75), at(40, 40)], [undefined, "seen", "up"]);
   view.focus = "under";
   view._paint();
-  assert.ok(view._hits.some((h) => h.ent === "under"));
+  assert.equal(at(20, 20), "under");
 });
 
 test("with a floor standing, the others have nothing on them, and a tap finds the floor under it", () => {

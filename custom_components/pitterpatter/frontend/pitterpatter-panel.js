@@ -2189,7 +2189,7 @@ class PitterPatterLive extends LitElement {
   /** A floor tapped while the whole house shows: it stands and the others go to
    * outlines with nothing on them. Tapped again, or beside the house, all stand. */
   _lightFloor(name) {
-    if (!this._wholeHouse()) return;
+    if (!this._wholeHouse()) { this._lit = null; return; }   // a floor picked elsewhere: none is standing any more
     this._lit = name && name !== this._lit ? name : null;
     const sel = (this.positions?.positions || []).find((p) => p.ent === this._selected);
     if (this._lit && sel && sel.floor !== this._lit) this._select(null);

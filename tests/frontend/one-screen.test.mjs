@@ -338,4 +338,8 @@ test("in the whole house a floor's tab lights that floor, again puts them all ba
   assert.deepEqual([live._lit, picked], ["Ground", [null]], "someone picked on another floor is let go");
   live._lightFloor("Ground");
   assert.equal(live._lit, null);
+  live._lit = "Ground";
+  live._options = { view: "2d" };
+  live._lightFloor("Upstairs");
+  assert.equal(live._lit, null, "not kept for the next look at the whole house");
 });
