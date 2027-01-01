@@ -185,9 +185,8 @@ card says how long it has been where it is - *Pepper's Cafe for 1h 12m, since
 2:41 pm*, and when that is a spot, how long it has been in the room around
 it too. Below is the **timeline**: the last day as a band, one colour per
 room (a spot is the darker shade of its room, a stretch nobody heard it is
-hatched), then the stays newest first with their times and lengths. A `+`
-means the stay began before the start of what history keeps, so it is at
-least that long. Stays come from the position history, which records a
+hatched), then where it was, newest first: when each stay began, the room and
+how long it lasted, a dot on a line for each in the room's colour. Stays come from the position history, which records a
 point on every room and spot change.
 
 Each row carries the name, with the floor, spot and how long it has been

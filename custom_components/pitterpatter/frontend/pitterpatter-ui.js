@@ -628,3 +628,22 @@ export function subscribePositions(host, onPayload, onError, { detail = true } =
   const sub = host._unsub;   // a failure clears only its own subscription, not one that has replaced it since
   sub.then(() => { host._subFailedAt = 0; }, (e) => { if (host._unsub === sub) host._unsub = null; host._subFailedAt = Date.now(); onError?.(e); });
 }
+
+/** A timeline's rows, ``ol.tl > li.ev``: the history sheet's and the card's. */
+export const timelineStyles = css`
+    /* The history: a timeline, a ring on a line for each row, newest at the top. */
+    .tl { position: relative; list-style: none; margin: 6px 0 0; padding: 0 0 0 22px; font-size: 14px; }
+    /* The line runs from each dot to the next one, so a wrapped last row has none hanging below its dot. */
+    .ev:not(:last-child)::after { content: ""; position: absolute; left: -16px; top: 24px; bottom: -12px; width: 2px; background: var(--divider-color); }
+    .ev { position: relative; display: flex; align-items: baseline; gap: 10px; padding: 7px 0; }
+    .ev::before { content: ""; position: absolute; left: -21px; top: 12px; width: 8px; height: 8px; border-radius: 50%;
+      border: 2px solid var(--who, var(--primary-color)); background: var(--card-background-color); }
+    .ev.cur::before { background: var(--who, var(--primary-color)); }
+    .ev.nowhere::before { border-color: var(--secondary-text-color); }
+    .ev .t, .ev .d, .ev .from, .ev small { color: var(--secondary-text-color); }
+    .ev .t { flex: none; min-width: 64px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .ev .what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .ev .d { flex: none; white-space: nowrap; font-size: 12px; }
+    .ev.cur .d { color: var(--primary-color); }
+    .ev.nowhere .to { color: var(--secondary-text-color); font-style: italic; }
+`;
