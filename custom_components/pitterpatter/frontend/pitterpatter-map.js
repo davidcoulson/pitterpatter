@@ -127,6 +127,8 @@ export function placeLabels(labels, tries = LABEL_TRIES, clear = []) {
  * centre is within `radius`, else starts one; `skip` names the things to
  * leave out (the one you clicked stays its own marker). Returns clusters of
  * two or more, with the centroid and the members in input order. */
+const isPictured = (t) => !!(t.icon && t.icon.complete && t.icon.naturalWidth);
+
 /** A name on one line, or on two when it is wider than `max`, split where they come out most even. */
 function nameLines(ctx, text, max) {
   const words = text.split(" ");
@@ -1295,12 +1297,16 @@ export class PitterPatterMap {
       const fi = this.things.findIndex((t) => t.ent === this.options.focus);
       const order = [...this.things.keys()].reverse();
       if (fi >= 0) order.unshift(fi);
+      // What is drawn under the pointer, topmost first; else the nearest within reach, so one small dot does not take another's clicks.
+      const near = [], dots = this._pxPerM() < CLOSE_PX_PER_M;
       for (const i of order) {
         const t = this.things[i], seat = this._seats?.get(t?.ent);
         if (!t?.cords || seat === null) continue;   // null: only counted in its room
-        const [x, y] = seat || t.cords;
-        if (Math.hypot(x - m.x, y - m.y) <= (THING_RADIUS + 4) / this.view.k) return { kind: "thing", index: i, ent: t.ent };
+        const [x, y] = seat || t.cords, d = Math.hypot(x - m.x, y - m.y);
+        if (d <= (THING_RADIUS + 4) / this.view.k) near.push({ d, drawn: (t.small && dots ? SMALL_RADIUS : THING_RADIUS) / this.view.k, hit: { kind: "thing", index: i, ent: t.ent } });
       }
+      const found = near.find((c) => c.d <= c.drawn) || near.sort((a, b) => a.d - b.d)[0];
+      if (found) return found.hit;
     }
     const edit = this.mode === "edit";
     // Topmost first: the reverse of the order they are drawn in.
@@ -1608,18 +1614,35 @@ export class PitterPatterMap {
       const here = this.things.filter((t) => t.cords && t.zone === name);
       if (!here.length) continue;   // an empty room goes without a name until zoomed in
       const who = here.filter((t) => !t.small), things = here.length - who.length;
-      const xs = pts.map((p) => p.x), wide = Math.max(...xs) - Math.min(...xs);
+      const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y), x0 = Math.min(...xs), y0 = Math.min(...ys);
+      const wide = Math.max(...xs) - x0, tall = Math.max(...ys) - y0;
       const lines = nameLines(ctx, name, wide - 8 / k), at = this._labelPoint(pts);
-      const per = Math.max(1, Math.min(who.length, Math.floor(wide / step)));
-      const top = at.y - (lines.length * line + Math.ceil(who.length / per) * step + (things ? line : 0)) / 2;
+      // Someone without a picture needs their name under them, so places are wider and taller.
+      const bare = this.options.labels ? who.filter((t) => !isPictured(t)) : [];
+      let cell = Math.max(step, ...bare.map((t) => ctx.measureText(t.label || t.ent).width + 8 / k));
+      let rowH = step + (bare.length ? line : 0), named = true;
+      let per = Math.max(1, Math.min(who.length, Math.floor(wide / cell)));
+      const fixed = lines.length * line + (things ? line : 0);
+      if (fixed + Math.ceil(who.length / per) * rowH > tall) {
+        // Too many for the room: overlap them, without names, rather than spill into the next one.
+        named = false; rowH = step;
+        per = Math.max(Math.min(who.length, Math.floor(wide / step)), Math.ceil(who.length / Math.max(1, Math.floor((tall - fixed) / step))), 1);
+        cell = per > 1 ? Math.max(r, Math.min(step, (wide - 2 * r) / (per - 1))) : step;
+      }
+      const rows = Math.ceil(who.length / per), height = fixed + rows * rowH;
+      // shortcut: kept inside the room's bounding box, not its exact outline; clip to the polygon if an L-shaped room spills.
+      const within = (v, lo, size, need) => (need >= size ? lo + (size - need) / 2 : Math.max(lo, Math.min(lo + size - need, v)));
+      const across = (Math.min(per, who.length || 1) - 1) * cell + 2 * r;
+      const x = within(at.x - across / 2, x0, wide, across) + across / 2;
+      const top = within(at.y - height / 2, y0, tall, height);
       const below = top + lines.length * line;
       for (const t of here) seats.set(t.ent, null);
       who.forEach((t, i) => {
         const row = Math.floor(i / per), n = Math.min(per, who.length - row * per);
-        seats.set(t.ent, [at.x + (i % per - (n - 1) / 2) * step, below + row * step + step / 2]);
+        seats.set(t.ent, [x + (i % per - (n - 1) / 2) * cell, below + row * rowH + step / 2, named]);
       });
-      rooms.push({ zone, x: at.x, lines: lines.map((text, i) => [text, top + (i + 0.5) * line]), lit: who.length > 0,
-        count: things ? [`+${things} ${things === 1 ? "thing" : "things"}`, below + Math.ceil(who.length / per) * step + line / 2] : null });
+      rooms.push({ zone, x, lines: lines.map((text, i) => [text, top + (i + 0.5) * line]), lit: who.length > 0,
+        count: things ? [`+${things} ${things === 1 ? "thing" : "things"}`, below + rows * rowH + line / 2] : null });
     }
     return { seats, rooms };
   }
@@ -1696,7 +1719,7 @@ export class PitterPatterMap {
         // Read only: a room's name sits in its top-left corner, clear of who is in it.
         const corner = this.mode !== "edit" && kind === "zone";
         const c = corner ? pts.reduce((a, b) => (b.x + b.y < a.x + a.y ? b : a)) : this._labelPoint(pts);
-        const icon = kind === "zone" && !corner ? this.areaIcons[item.area_id] : null;   // read only: the name alone, and small
+        const icon = kind === "zone" && !(corner && this.options.calm) ? this.areaIcons[item.area_id] : null;   // calm: the name alone
         this._label(ctx, item.off ? `${item.entity_id} (off)` : item.entity_id, c.x, c.y, corner ? 11 : kind === "subzone" ? (this.mode === "edit" ? 11 : 10) : 13, kind === "subzone" ? 0.75 : 0.9,
           icon ? mdiPath(icon, () => this.invalidate()) : null, LABEL_PRIO.place);
         const queued = this._labels?.[this._labels.length - 1];
@@ -2256,7 +2279,7 @@ export class PitterPatterMap {
     const focus = this.options.focus || null;
     // Markers that would overlap at this zoom become one marker with a count
     // (see clusterThings). The thing you picked out always stays its own.
-    const seats = this._seats, close = this._pxPerM() >= CLOSE_PX_PER_M;
+    const seats = this._seats, close = !(this.floor?.scale > 0) || this._pxPerM() >= CLOSE_PX_PER_M;   // no scale, no zoom levels
     // In the rooms view each sits in its room, and what is only counted there is not drawn.
     const things = seats ? this.things.flatMap((t) => (seats.get(t.ent) === null ? [] : [seats.has(t.ent) ? { ...t, cords: seats.get(t.ent) } : t])) : this.things;
     const picked = new Set([focus, this.selection?.kind === "thing" ? this.selection.ent : null, ...things.filter((t) => t.faint || t.small || seats?.has(t.ent)).map((t) => t.ent)].filter(Boolean));
@@ -2341,7 +2364,7 @@ export class PitterPatterMap {
       ctx.lineWidth = (selected ? 3 : 2) / k; ctx.strokeStyle = selected ? "#ffd166" : "#ffffff"; ctx.stroke();
       ctx.setLineDash([]);
       const glyph = t.mdi ? mdiPath(t.mdi, () => this.invalidate()) : null;
-      const pictured = !!(t.icon && t.icon.complete && t.icon.naturalWidth);
+      const pictured = isPictured(t);
       if (pictured) {
         ctx.save(); ctx.beginPath(); ctx.arc(t.cords[0], t.cords[1], r * 0.85, 0, Math.PI * 2); ctx.clip();
         ctx.drawImage(t.icon, t.cords[0] - r * 0.85, t.cords[1] - r * 0.85, r * 1.7, r * 1.7); ctx.restore();
@@ -2358,7 +2381,7 @@ export class PitterPatterMap {
       const label = t.label || t.ent;
       // With one thing picked out, the others keep their faded dots and lose their names.
       // A calm map lets a picture say who it is, until zoomed right in.
-      if (focused || (!focus && (this.options.labels || ghost) && !(this.options.calm && pictured && !close))) {
+      if (focused || (!focus && (this.options.labels || ghost) && !(this.options.calm && pictured && !close) && seats?.get(t.ent)?.[2] !== false)) {
         this._label(ctx, label, t.cords[0], t.cords[1] + r + 9 / k, focused ? 13 : 11, 0.9, null,
                     focused ? LABEL_PRIO.focus : LABEL_PRIO.thing);
       }

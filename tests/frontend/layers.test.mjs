@@ -515,3 +515,23 @@ test("a calm map zoomed out seats who is in each room, counts the bags and leave
   assert.deepEqual(["Dining", "+1 thing", "Couch"].filter((t) => out.includes(t)), ["Dining", "Couch"]);
   assert.equal(map.hitTest({ x: 780, y: 20 })?.ent, "a");
 });
+
+test("a crowded room keeps its people inside it, and one small dot does not take another's clicks", () => {
+  const map = mapOf("live", rooms()), zone = "Great Room", icon = { complete: true, naturalWidth: 10 };   // 100..400 by 0..200
+  map.setOptions({ calm: true });
+  map.setThings(Array.from({ length: 30 }, (_, i) => ({ ent: `p${i}`, label: `P${i}`, cords: [200, 100], zone, icon })));
+  written(map);
+  for (const [x, y] of map._seats.values()) assert.ok(x >= 100 && x <= 400 && y >= 0 && y <= 200, `${x},${y}`);
+  map.setThings([{ ent: "a", cords: [200, 100], small: true }, { ent: "b", cords: [212, 100], small: true }]);
+  written(map);
+  assert.equal(map.hitTest({ x: 200, y: 100 })?.ent, "a");
+  assert.equal(map.hitTest({ x: 212, y: 100 })?.ent, "b");
+});
+
+test("a calm map with no scale has no zoom levels: every name and icon", () => {
+  const map = mapOf("live", { ...rooms(), scale: 0 });
+  map.setOptions({ calm: true });
+  map.setThings([{ ent: "a", label: "Sam", cords: [150, 100], icon: { complete: true, naturalWidth: 10 } }, { ent: "c", label: "Bag", cords: [350, 150], small: true }]);
+  const out = written(map);
+  assert.deepEqual(["Sam", "Bag", "Couch"].filter((t) => out.includes(t)), ["Sam", "Bag", "Couch"]);
+});

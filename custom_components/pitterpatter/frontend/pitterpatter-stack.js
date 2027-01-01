@@ -368,6 +368,7 @@ class PitterPatterStack extends LitElement {
       const faint = t.faint && !focused;
       if (ghost || faint) ctx.globalAlpha *= 0.45;
       const hue = t.key || t.ent, own = t.color || null;
+      const small = t.small && !focused;
       const color = small ? "#8a94a1" : thingColor(hue, own);
       // The stem and the shadow on the floor say where on the plan it is;
       // the dot floats at its height.
@@ -376,7 +377,6 @@ class PitterPatterStack extends LitElement {
       ctx.fillStyle = thingRgba(hue, own, 0.35); ctx.fill();
       ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(sx, sy);
       ctx.strokeStyle = thingRgba(hue, own, 0.7); ctx.lineWidth = 1.5; ctx.stroke();
-      const small = t.small && !focused;
       const r = focused ? 10 : faint || small ? 4.5 : 7;
       if (!ghost && !faint && !small) {
         ctx.beginPath(); ctx.arc(sx, sy, r * 1.8, 0, Math.PI * 2);

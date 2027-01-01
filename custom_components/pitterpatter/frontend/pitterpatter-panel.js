@@ -2825,6 +2825,7 @@ class PitterPatterLive extends LitElement {
       .tools { display: flex; position: absolute; right: 10px; bottom: 10px; gap: 6px; z-index: 2; }
       .tools.lifted { bottom: 62px; }
       .tools > .overlay, .tools > .zoom { position: static; flex-wrap: nowrap; }
+      pitterpatter-stack { --pitterpatter-stack-zoom-bottom: 62px; }   /* its seven buttons sit above that row */
       .side.picked { flex: 0 0 auto; display: flex; flex-direction: column; max-height: 55%; overflow: hidden; padding: 0; }
       .side.picked > :not(.detail) { display: none; }
       /* The card takes what it needs unless the grip has set a height; then
