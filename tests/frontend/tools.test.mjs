@@ -26,6 +26,7 @@ const { PitterPatterEdit, TOOLS, BASIC_TOOLS } = runInNewContext(source.replace(
   planKey: JSON.stringify, CustomEvent, customElements: { get: () => true }, performance, setTimeout, setInterval, clearInterval, slot, guarded, drawn: addonsJs.drawn, said, toolRows, mapTool, nothing: "",
   lit: { html: (s, ...v) => ({ s, v }), nothing: "" },
   ui: { uiButton: (o) => o, uiIconButton: (o) => o, uiSelect: (o) => o, uiSwitch: (o) => o, uiField: (o) => o, fmtLen: String, lenUnit: () => "m", toDisplayLen: (v) => v, fromDisplayLen: Number, isImperial: () => false }, html: (s, ...v) => ({ s, v }), uiButton: (o) => o, uiSelect: (o) => o, fmtLen: String,
+  freeName: (base) => base, uid: (kind) => kind, fmtScale: String, fromDisplayLen: Number,
   toast: (_el, text) => said_.push(text), confirmAsync: async (text) => { asked.push(text); heard.asking?.(); return true; },
 });
 
@@ -449,4 +450,36 @@ test("an add-on's tool cannot take the id of a tool that is only hidden", () => 
 
 test("auto-save is on unless it was turned off", () => {
   assert.equal(new PitterPatterEdit()._autosave, true);
+});
+
+test("a tool that ends by itself hands the rooms back to Select", () => {
+  const floor = { name: "F", scale: 50, zones: [], receivers: [] };
+  const el = editor(floor);
+  const locks = {};
+  Object.assign(el._map, { setLocks: (l) => Object.assign(locks, l), finishDraft: () => [{ x: 0, y: 0 }, { x: 9, y: 0 }, { x: 9, y: 9 }] });
+  el._pushFloor = () => {};
+  el._setTool("zone");
+  assert.equal(locks.zone, true);
+  el._closeDraft();
+  assert.deepEqual([el._tool, locks.zone, floor.zones.length], ["select", "others", 1]);
+  el._setTool("receiver");
+  el._placing = "aa:bb";
+  el._placeReceiver({ x: 1, y: 1 });
+  assert.deepEqual([el._tool, locks.zone, floor.receivers.length], ["select", "others", 1]);
+  el._setTool("measure");
+  el._measure = { a: { x: 0, y: 0 }, b: { x: 100, y: 0 } };
+  el._applyMeasure(1);
+  assert.deepEqual([el._tool, locks.zone, floor.scale], ["select", "others", 100]);
+});
+
+test("deleting a floor ends the undo history, which has the floor and not its picture", async () => {
+  const kept = { name: "F" }, gone = { name: "Up", zones: [], receivers: [] };
+  const el = editor(gone);
+  Object.assign(el, { _draft: { floor: [kept, gone] }, _undo: ["a step with the floor in it"], _redo: ["another"], _pushFloor() {}, dispatchEvent() {} });
+  el._save = async () => false;       // a save that failed: nothing is deleted, and nothing forgotten
+  await el._removeFloor();
+  assert.deepEqual([[...el._draft.floor], [...el._undo], [...el._redo]], [[kept, gone], ["a step with the floor in it"], ["another"]]);
+  el._save = async () => true;
+  await el._removeFloor();
+  assert.deepEqual([[...el._draft.floor], [...el._undo], [...el._redo]], [[kept], [], []]);
 });
