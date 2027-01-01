@@ -39,7 +39,7 @@ class FakeCore:
         self.adjusters, self.forgets, self.moves, self.commands, self.payloads = [], [], [], {}, []
 
     def sections(self, *names):
-        return {} if self.layout is None else {"floor": copy.deepcopy(self.layout["floor"])}
+        return {} if self.layout is None else {n: copy.deepcopy(self.layout[n]) for n in names if n in self.layout}
 
     def layout_version(self):
         self.version += 1   # a new one each time: the tests change the layout in place

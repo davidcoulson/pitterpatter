@@ -327,26 +327,48 @@ def merge(targets, radius):
         a["rooms"] |= b["rooms"]
 
 
-def pair(targets, things, radius):
+def pair(targets, things, radius, held=None, owner=None):
     """One-to-one pairs of targets and things, nearest first, within ``radius``.
 
     ``targets`` is [(key, (x, y))], ``things`` [(key, (x, y))], both in the
     same units as ``radius``. Returns ({target key: thing key}, [unpaired
     target keys]). Greedy on distance, which for a handful of each is the
     same answer the optimal assignment gives in all but contrived layouts.
+
+    ``held`` is the last reading's {target key: thing key}: a pair stays
+    together while the thing is still within ``radius`` of its target. Bluetooth
+    cannot tell two people a couple of metres apart, so without this someone
+    walking in takes the target of whoever is already there whenever their
+    fix lands the nearer of the two.
+
+    ``owner`` is {thing key: its person}: the things of one person take one
+    target between them, since a person is one body. A phone left on the
+    counter while its owner's watch is on their wrist across the room would
+    otherwise give their name to whoever sits down beside the phone.
     """
+    t_at, h_at, owner = dict(targets), dict(things), owner or {}
+    by_target, used = {}, set()
+
+    def take(tk, hk):
+        by_target[tk] = hk
+        used.add(hk)
+        if hk in owner:
+            used.update(k for k, who in owner.items() if who == owner[hk])
+
+    for tk, hk in (held or {}).items():
+        if tk in t_at and hk in h_at and hk not in used \
+                and math.hypot(t_at[tk][0] - h_at[hk][0], t_at[tk][1] - h_at[hk][1]) <= radius:
+            take(tk, hk)
     cand = sorted(
         (math.hypot(tp[0] - hp[0], tp[1] - hp[1]), tk, hk)
         for tk, tp in targets for hk, hp in things
     )
-    by_target, used = {}, set()
     for d, tk, hk in cand:
         if d > radius:
             break
         if tk in by_target or hk in used:
             continue
-        by_target[tk] = hk
-        used.add(hk)
+        take(tk, hk)
     return by_target, [tk for tk, _p in targets if tk not in by_target]
 
 

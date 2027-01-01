@@ -116,6 +116,25 @@ def test_pairing_is_one_to_one_nearest_first_within_the_radius():
     assert pairs == {"a": "phone", "b": "cat"} and free == ["c"]
 
 
+def test_a_thing_keeps_the_target_it_has_while_it_stays_near():
+    targets = [("a", (0.0, 0.0))]
+    things = [("watch", (3.0, 0.0)), ("phone", (1.0, 0.0))]
+    assert radars.pair(targets, things, radius=5.0)[0] == {"a": "phone"}
+    assert radars.pair(targets, things, radius=5.0, held={"a": "watch"})[0] == {"a": "watch"}, "a newcomer's nearer fix does not take it"
+    things = [("watch", (6.0, 0.0)), ("phone", (1.0, 0.0))]
+    assert radars.pair(targets, things, radius=5.0, held={"a": "watch"})[0] == {"a": "phone"}, "out of reach: let go"
+    assert radars.pair(targets, [("phone", (1.0, 0.0))], radius=5.0, held={"a": "watch", "gone": "phone"})[0] == {"a": "phone"}, "a thing or target that left holds nothing"
+
+
+def test_the_things_of_one_person_take_one_target_between_them():
+    targets = [("a", (0.0, 0.0)), ("b", (10.0, 0.0))]
+    things = [("watch", (1.0, 0.0)), ("phone", (9.0, 0.0)), ("guest", (12.0, 0.0))]
+    owner = {"watch": "person.sam", "phone": "person.sam"}
+    assert radars.pair(targets, things, radius=5.0)[0] == {"a": "watch", "b": "phone"}
+    assert radars.pair(targets, things, radius=5.0, owner=owner)[0] == {"a": "watch", "b": "guest"}, "the phone names nobody else"
+    assert radars.pair(targets, things, radius=5.0, held={"b": "phone"}, owner=owner) == ({"b": "phone"}, ["a"]), "the one with a target keeps it"
+
+
 # --- the cycle ----------------------------------------------------------------------
 
 def _thing(ent, raw, speed=0.0, robot=None, at=None):

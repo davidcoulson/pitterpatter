@@ -125,6 +125,10 @@ With its tracks, a placed sensor does four things:
   a thing with no class - because the radar sees people and animals, not
   objects: headphones on the desk or a Tile on the shelf never take the
   person sitting beside them.
+  A thing keeps its target while its fix stays within that distance, so
+  someone walking in does not take the target of whoever is already there.
+  The things of one person take one target between them: a phone left on
+  the counter does not give its owner's name to whoever sits beside it.
 - **Takes location pins.** When every sensor that sees someone sees only
   them (one target each), one thing has claimed them, and both have been still for a minute, that is a location
   pin nobody had to tap - at most one per thing per half hour, never within
