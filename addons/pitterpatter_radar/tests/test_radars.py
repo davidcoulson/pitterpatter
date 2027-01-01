@@ -146,7 +146,10 @@ def test_a_body_in_view_is_named_before_the_place_where_one_was():
     # A reflection, not yet verified, takes nobody's thing from where they sit out of view.
     targets = [("old", (0.0, 0.0)), ("flicker", (2.0, 0.0))]
     things = [("watch", (1.2, 0.0)), ("phone", (0.1, 0.0))]
-    assert radars.pair(targets, things, radius=3.0, held={"old": "watch"}, lost={"old", "flicker"})[0] == {"old": "watch", "flicker": "phone"}
+    assert radars.pair(targets, things, radius=3.0, held={"old": "watch"}, lost={"old"}, unverified={"flicker"})[0] == {"old": "watch", "flicker": "phone"}
+    # Someone just walked in, not verified yet: their phone is theirs, not the nearest verified person's.
+    targets = [("seated", (0.0, 0.0)), ("newcomer", (2.0, 0.0))]
+    assert radars.pair(targets, [("phone", (2.0, 0.0))], radius=3.0, unverified={"newcomer"})[0] == {"newcomer": "phone"}
 
 
 def test_the_things_of_one_person_take_one_target_between_them():

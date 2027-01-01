@@ -50,6 +50,19 @@ def test_someone_lost_and_seen_again_a_step_away_takes_their_phone_along(tmp_pat
     assert {t["state"]: t["thing"] for t in engine._radar_frame["targets"]} == {"held": None, "live": "phone"}
 
 
+def test_someone_walking_in_keeps_their_phone_while_the_radar_verifies_them(tmp_path):
+    hass, core, states = house(tmp_path)
+    core.tuned.update(mmwave_pair_m=3.0, mmwave_verify_s=2.0)
+    t0 = 1_800_000_000.0
+    for dt in (0, 3):                 # someone with no device, sitting: verified
+        _cycle(hass, t0 + dt)
+    states.update({"sensor.t2x": state(0, "in"), "sensor.t2y": state(118.1, "in")})   # the newcomer, two metres on
+    for dt in (4, 7):                 # not verified yet, then verified
+        core.rows = [fix("phone", (500, 600), at=t0 + dt)]
+        _cycle(hass, t0 + dt)
+        assert {t["thing"]: t["cords"] for t in engine._radar_frame["targets"]} == {None: [500.0, 800.0], "phone": [500.0, 600.0]}, dt
+
+
 def test_one_person_s_phone_and_watch_take_one_target_between_them(tmp_path):
     hass, core, states = house(tmp_path)
     core.layout["thing_owners"] = {"watch": "unknown", "phone": "unknown"}   # no person: each for itself

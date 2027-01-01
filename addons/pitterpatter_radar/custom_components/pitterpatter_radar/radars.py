@@ -327,7 +327,7 @@ def merge(targets, radius):
         a["rooms"] |= b["rooms"]
 
 
-def pair(targets, things, radius, held=None, owner=None, lost=()):
+def pair(targets, things, radius, held=None, owner=None, lost=(), unverified=()):
     """One-to-one pairs of targets and things, nearest first, within ``radius``.
 
     ``targets`` is [(key, (x, y))], ``things`` [(key, (x, y))], both in the
@@ -341,13 +341,14 @@ def pair(targets, things, radius, held=None, owner=None, lost=()):
     walking in takes the target of whoever is already there whenever their
     fix lands the nearer of the two.
 
-    ``lost`` are the target keys the radar is not sure of: a track in its
-    hold, which it no longer sees, or one not yet verified, which may be a
-    reflection. Such a target keeps its thing only while no target it is sure
-    of, and nobody has kept, is nearer to that thing: someone who sat still,
-    dropped out of view and shows up again a step away is a new target, and
-    their phone goes with it. The ones it is sure of are also paired first,
-    so a body in view is named before the place where one used to be.
+    ``lost`` are the target keys the radar no longer sees (a track in its
+    hold), ``unverified`` the ones it has only just seen, which may be a
+    reflection. A lost target keeps its thing only while no verified target
+    in view, that nobody has kept, is nearer to that thing: someone who sat
+    still, dropped out of view and shows up again a step away is a new
+    target, and their phone goes with it. The targets in view, verified or
+    not, are also paired before the lost ones, so a body in view is named
+    before the place where one used to be.
 
     ``owner`` is {thing key: its person}: the things of one person take one
     target between them, since a person is one body. A phone left on the
@@ -369,7 +370,7 @@ def pair(targets, things, radius, held=None, owner=None, lost=()):
     for tk, hk in sorted((held or {}).items(), key=lambda kv: kv[0] in lost):   # the targets in view first
         if tk not in t_at or hk not in h_at or hk in used or (d := apart(tk, hk)) > radius:
             continue
-        if tk in lost and any(o not in lost and o not in by_target and apart(o, hk) < d for o in t_at):
+        if tk in lost and any(o not in lost and o not in unverified and o not in by_target and apart(o, hk) < d for o in t_at):
             continue
         take(tk, hk)
     cand = sorted((tk in lost, d, tk, hk) for tk in t_at for hk in h_at if (d := apart(tk, hk)) <= radius)
