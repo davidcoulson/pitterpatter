@@ -23,7 +23,7 @@ import * as ui from "./pitterpatter-ui.js";
 import { LitElement, html, css, nothing } from "./lit.js";
 import { distanceColour, PitterPatterMap, thingColor, thingHue, staleness, shortAge, longAge, heatCells, pointInPolygon, polygonCentroid } from "./pitterpatter-map.js";
 import * as map from "./pitterpatter-map.js";   // whole, for the add-ons' tabs
-import { pickedStyle, sharedStyles, widgetStyles, fmtAge, fmtNum, toast, confirmAsync, ensureHaComponents, uiSelect, uiSwitch, uiButton, callWS, sortFloors, thingName, proxyName, fmtLen, fmtSpeed, classIcon, pronounsFor, uiIconButton, uiSegmented, isImperial, mapOverlayStyles, renderScaleBar, signalLegend, mapUrlFor, retryWait, loadLayout, subscribePositions } from "./pitterpatter-ui.js";
+import { pickedStyle, sharedStyles, widgetStyles, timelineStyles, fmtAge, fmtNum, toast, confirmAsync, ensureHaComponents, uiSelect, uiSwitch, uiButton, callWS, sortFloors, thingName, proxyName, fmtLen, fmtSpeed, classIcon, pronounsFor, uiIconButton, uiSegmented, isImperial, mapOverlayStyles, renderScaleBar, signalLegend, mapUrlFor, retryWait, loadLayout, subscribePositions } from "./pitterpatter-ui.js";
 import { markShapes, MARK_VIEWBOX } from "./pitterpatter-icons.js";
 import { shownConf } from "./pitterpatter-where.js";
 import { beings, face, locationOf, petBattery, PET_CLASSES } from "./pitterpatter-groups.js";
@@ -2535,6 +2535,7 @@ class PitterPatterLive extends LitElement {
     const place = (s) => s.unheard ? "not heard" : `${s.room || "unknown"}${s.spot ? ` · ${spotInRoom(s.spot, s.room)}` : ""}`;
     const colour = (s) => s.unheard ? "transparent" : `hsl(${thingHue(s.room || "?")}, 55%, ${s.spot ? 42 : 58}%)`;
     const newest = longStays(stays).reverse();   // the band above keeps every stay
+    const floors = new Set(newest.map((s) => s.floor).filter(Boolean));
     const shown = this._timelineAll ? newest : newest.slice(0, 8);
     const now = Date.now() / 1000;
     return html`
@@ -2545,13 +2546,14 @@ class PitterPatterLive extends LitElement {
         </div>
         <div class="band-ends muted small"><span>${at(from)}</span><span>${to >= now - 5 ? "now" : at(to)}</span></div>
         ${newest.length < stays.length ? html`<div class="muted small">Earlier stays under ${SHORT_VISIT_SECS / 60} min are left out of the list.</div>` : nothing}
-        <ol class="stays">
-          ${shown.map((s, n) => html`<li class=${s.unheard ? "muted" : ""}>
-            <span class="swatch" style="background: ${colour(s)}"></span>
-            <span class="when">${at(s.start)}–${n === 0 && s.end >= now - 5 ? "now" : at(s.end)}</span>
-            <span class="what">${place(s)}${s.floor && s.floor !== sel.floor ? html` <span class="muted small">${s.floor}</span>` : nothing}</span>
-            <span class="dur">${longAge(s.end - s.start)}</span>
-          </li>`)}
+        <ol class="tl">
+          ${shown.map((s, n) => {
+            const cur = n === 0 && s.end >= now - 5;
+            return html`<li class="ev ${cur ? "cur" : ""} ${s.unheard || !s.room ? "nowhere" : ""}" style="--who: ${colour(s)}">
+              <span class="t" title="${at(s.start)}–${cur ? "now" : at(s.end)}">${at(s.start)}</span>
+              <span class="what"><span class="to">${place(s)}</span>${floors.size > 1 && s.floor && !s.unheard ? html` <small>· ${s.floor}</small>` : nothing}</span>
+              <span class="d">${cur ? "now · " : ""}${fmtAge(s.end - s.start)}</span></li>`;
+          })}
         </ol>
         ${newest.length > 8 ? html`<button class="linkbtn" @click=${() => { this._timelineAll = !this._timelineAll; }}>${this._timelineAll ? "Show fewer" : `Show all ${newest.length}`}</button>` : nothing}
       </details>`;
@@ -2644,7 +2646,7 @@ class PitterPatterLive extends LitElement {
     </details>`;
   }
 
-  static styles = [sharedStyles, widgetStyles, mapOverlayStyles, css`
+  static styles = [sharedStyles, widgetStyles, mapOverlayStyles, timelineStyles, css`
     /* The map, and beside it a docked column: the picked card over the list.
        Under 720px they are stacked instead (see the end). */
     :host { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); grid-template-rows: minmax(0, 1fr); min-height: 0; position: relative; }
@@ -2747,14 +2749,6 @@ class PitterPatterLive extends LitElement {
     .band .seg { position: absolute; top: 0; bottom: 0; min-width: 1px; }
     .band .seg.unheard { background: repeating-linear-gradient(45deg, transparent 0 3px, var(--divider-color) 3px 5px) !important; }
     .band-ends { display: flex; justify-content: space-between; margin-top: 2px; }
-    /* Two lines a stay, where and how long over when: one line wrapped to three in the side column. */
-    ol.stays { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 6px; }
-    ol.stays li { display: grid; grid-template-columns: 10px 1fr auto; column-gap: 8px; align-items: center; font-size: 13px; }
-    ol.stays .swatch { width: 10px; height: 10px; border-radius: 2px; }
-    ol.stays .what { grid-area: 1 / 2; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    ol.stays .dur { grid-area: 1 / 3; }
-    ol.stays .when { grid-area: 2 / 2 / 3 / 4; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--secondary-text-color); white-space: nowrap; }
-    ol.stays .dur { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
     .linkbtn { background: none; border: none; color: var(--primary-color); cursor: pointer; padding: 4px 0; font: inherit; }
     .list .small { grid-column: 2 / 4; }
     .dot { width: 10px; height: 10px; border-radius: 50%; grid-row: 1 / 3; }

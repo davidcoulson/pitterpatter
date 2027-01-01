@@ -2,7 +2,7 @@
  *  on a phone, a panel on the right when wide. The Occupancy tab and the Where card open it. Read only. */
 import { said, connectionLost } from "./pitterpatter-addons.js";
 import { LitElement, html, css, nothing } from "./lit.js";
-import { pickedStyle, sharedStyles, fmtAge, fmtLen, fmtDistance, classIcon, THING_CLASSES, thingName, mapUrlFor, subscribePositions } from "./pitterpatter-ui.js";
+import { pickedStyle, sharedStyles, timelineStyles, fmtAge, fmtLen, fmtDistance, classIcon, THING_CLASSES, thingName, mapUrlFor, subscribePositions } from "./pitterpatter-ui.js";
 import { chipDetail, WHERE_SOURCE, WHERE_ICON, trackedPeople, staysFromHistory, subjectHistory, joinRepeats, modeStays, modeEntityOf,
   awayPlace, clockAt, confidenceLevel, firstName, SHORT_VISIT_SECS, roomTime, hourModes, modeIcon, MODE_COLOR, personTime, awaySpans, emptySpells, partOfDay, thingGroups, ownName, occupancySensorOf, spotInRoom, heardNow } from "./pitterpatter-occupancy-data.js";
 import { thingColor, PitterPatterMap } from "./pitterpatter-map.js";
@@ -368,7 +368,7 @@ class PitterPatterHistory extends LitElement {
     }
   }
 
-  static styles = [sharedStyles, detailStyles, css`
+  static styles = [sharedStyles, detailStyles, timelineStyles, css`
     :host { display: contents; }
     /* A modal <dialog>: it keeps Tab inside and closes on Escape. */
     .sheet { position: fixed; inset: auto 0 0 0; margin: 0; padding: 0; border: 0; width: 100%; max-width: none; box-sizing: border-box; max-height: 80vh; flex-direction: column;
@@ -384,21 +384,6 @@ class PitterPatterHistory extends LitElement {
     /* Fills the sheet, so only the backdrop is a click on the dialog itself (which closes it). */
     .sb { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 16px 16px; font-size: 13px; }
     .now { padding: 10px 0 12px; margin-bottom: 4px; border-bottom: 1px solid var(--divider-color); }
-    /* The history: a timeline, a ring on a line for each move, newest at the top. */
-    .tl { position: relative; list-style: none; margin: 6px 0 0; padding: 0 0 0 22px; font-size: 14px; }
-    /* The line runs from each dot to the next one, so a wrapped last row has none hanging below its dot. */
-    .ev:not(:last-child)::after { content: ""; position: absolute; left: -16px; top: 24px; bottom: -12px; width: 2px; background: var(--divider-color); }
-    .ev { position: relative; display: flex; align-items: baseline; gap: 10px; padding: 7px 0; }
-    .ev::before { content: ""; position: absolute; left: -21px; top: 12px; width: 8px; height: 8px; border-radius: 50%;
-      border: 2px solid var(--who, var(--primary-color)); background: var(--card-background-color); }
-    .ev.cur::before { background: var(--who, var(--primary-color)); }
-    .ev.nowhere::before { border-color: var(--secondary-text-color); }
-    .ev .t, .ev .d, .ev .from, .ev small { color: var(--secondary-text-color); }
-    .ev .t { flex: none; min-width: 64px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-    .ev .what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-    .ev .d { flex: none; white-space: nowrap; font-size: 12px; }
-    .ev.cur .d { color: var(--primary-color); }
-    .ev.nowhere .to { color: var(--secondary-text-color); font-style: italic; }
     .lbl { margin: 14px 0 6px; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--secondary-text-color); }
     .hint.warn { color: var(--warning-color, #ffa600); }
     .lbl.warn { color: var(--warning-color, #ffa600); }
