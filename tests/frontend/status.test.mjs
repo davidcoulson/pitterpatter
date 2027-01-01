@@ -184,3 +184,17 @@ test("a failed read of the layout is tried again once Home Assistant is back, da
   el.updated(new Map([["hass", null]]));
   assert.equal(loads, 1);
 });
+
+test("a read overtaken by a newer one neither retries nor reports", async () => {
+  const el = panel(false);
+  delete el._load;
+  let fail, asked = 0;
+  el.hass.callWS = () => (asked++ ? Promise.resolve(house()) : new Promise((_, reject) => { fail = reject; }));
+  const old = el._load();
+  await el._load();
+  fail(new Error("boom"));
+  await old;
+  assert.equal(asked, 2);
+  assert.equal(el._error, null);
+  assert.equal(el._loading, false);
+});

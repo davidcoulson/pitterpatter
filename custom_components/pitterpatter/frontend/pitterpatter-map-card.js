@@ -44,7 +44,7 @@ class PitterPatterMapCard extends LitElement {
   updated(changed) {
     const now = Date.now();
     if (changed.has("hass") && this.hass) {
-      if (!this._data && !this._loading && !retryWait(this._loadFailedAt, now)) this._load();
+      if ((!this._data || this._loadFailedAt) && !this._loading && !retryWait(this._loadFailedAt, now)) this._load();
       if (!this._unsub && !retryWait(this._subFailedAt, now)) this._subscribe();
     }
     let fresh = false;
@@ -73,7 +73,7 @@ class PitterPatterMapCard extends LitElement {
   _subscribe() {
     subscribePositions(this, (payload) => {
       this._positions = payload;
-      if (payload.layout_version != null && this._data?.version != null && payload.layout_version !== this._data.version && !this._loading) this._load();
+      if (payload.layout_version != null && this._data?.version != null && payload.layout_version !== this._data.version && !this._loading && !retryWait(this._loadFailedAt, Date.now())) this._load();
       if (this._config?.follow && this._config.entities?.length) {
         const first = payload.positions?.find((p) => p.ent === this._config.entities[0]);
         if (first?.floor && first.floor !== this._floor) this._floor = first.floor;

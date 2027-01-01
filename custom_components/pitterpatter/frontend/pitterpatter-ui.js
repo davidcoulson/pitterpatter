@@ -587,6 +587,7 @@ export function retryWait(failedAt, now = Date.now()) { return now - (failedAt |
  * host._error and host._loadFailedAt. Returns the data, or null on failure. */
 export async function loadLayout(host) {
   host._loading = true;
+  const mine = host._layoutAsk = (host._layoutAsk || 0) + 1;   // only the newest read is retried, or reports
   try {
     for (let again = 0; ; again++) {
       try {
@@ -597,14 +598,16 @@ export async function loadLayout(host) {
         // A phone's app drops the connection as it wakes, under this read, and it is back a moment later.
         if (!connectionLost(e) || again === 3) throw e;
         await new Promise((done) => setTimeout(done, 3000));
+        if (mine !== host._layoutAsk || host.isConnected === false) return null;
       }
     }
   } catch (e) {
+    if (mine !== host._layoutAsk) return null;
     host._error = said(e);
     host._loadFailedAt = Date.now();
     return null;
   } finally {
-    host._loading = false;
+    if (mine === host._layoutAsk) host._loading = false;
   }
 }
 
