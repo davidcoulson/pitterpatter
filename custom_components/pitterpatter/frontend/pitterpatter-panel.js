@@ -618,7 +618,8 @@ class PitterPatterPanel extends LitElement {
       ${floors.length && this._tabs().floors.has(this._mode) && !this._setup() ? html`
         <div class="floor-tabs" role="tablist" aria-label="Floor">
           ${sortFloors(floors, true).map((f) => {
-            const on = f.name === this._floor && !(this._mode === "live" && this._rooms);
+            const live = this._mode === "live" ? this.renderRoot?.querySelector("pitterpatter-live") : null;
+            const on = f.name === (live?._wholeHouse?.() ? live._lit : this._floor) && !(this._mode === "live" && this._rooms);
             const n = this._mode === "live" ? this._thingsOn(f.name) : null;
             const short = f.name.replace(/\s+floor$/i, ""), label = floors.some((o) => o.name === short) ? f.name : short;
             return html`<button role="tab" class=${on ? "active" : ""} aria-selected=${on}
@@ -634,8 +635,9 @@ class PitterPatterPanel extends LitElement {
    * the dropdown did: in Edit a floor switch is an unsaved plan being left. */
   async _pickFloor(name) {
     const live = this._mode === "live" ? this.renderRoot?.querySelector("pitterpatter-live") : null;
+    // Coming back from Rooms to the floor already standing must not drop it.
+    if (!(this._rooms && live?._lit === name)) live?._lightFloor?.(name);
     live?._setGroup("who");
-    live?._oneFloor();
     if (name === this._floor) return;
     if (!(await this._mayLeaveEdit(`Switch to ${name}`))) return;
     this._floor = name;
@@ -795,7 +797,7 @@ class PitterPatterPanel extends LitElement {
         if (!this._data) return nothing;   // the error banner says why
         const setup = this._setup();
         if (setup) return this._renderFirstRun(setup);
-        return html`<pitterpatter-live @depth-changed=${() => this.requestUpdate()} .look=${this._openLook} @look-opened=${() => { this._openLook = false; }} .show=${this._show} @map-shown=${() => { this._show = null; }} .hass=${this.hass} .data=${this._data} .positions=${this._positions} .floor=${this._floor}
+        return html`<pitterpatter-live @depth-changed=${(e) => { if (e.detail) this._floor = e.detail; this.requestUpdate(); }} .look=${this._openLook} @look-opened=${() => { this._openLook = false; }} .show=${this._show} @map-shown=${() => { this._show = null; }} .hass=${this.hass} .data=${this._data} .positions=${this._positions} .floor=${this._floor}
                                   @layout-changed=${() => this._onLayoutChanged()} @floor-changed=${(e) => { this._floor = e.detail; }}
                                   @rooms-view=${(e) => { this._rooms = e.detail; }}
                                   @quick-nav=${(e) => this._setMode(e.detail)}>${this._renderFloorBar("live", this._data.layout?.floor || [], true)}</pitterpatter-live>`;
@@ -930,6 +932,7 @@ class PitterPatterLive extends LitElement {
     _links: { state: true },
     _proxy: { state: true },       // the proxy card, opened by clicking one on the map
     _heat: { state: true },
+    _lit: { state: true },     // the floor standing in the whole-house picture; none = all
     _heatHours: { state: true },   // the range picked opens the selector before the answer is in
     _truth: { state: true },
     _marks: { state: true },
@@ -1583,7 +1586,7 @@ class PitterPatterLive extends LitElement {
       if (this._optionsOpen) { this._sheetOpener = this.renderRoot?.activeElement; this.renderRoot?.querySelector(".opts-sheet")?.focus?.(); }
       else if (changed.get("_optionsOpen")) this._sheetOpener?.focus?.();
     }
-    if (["_selected", "_pin", "_optionsOpen", "_proxy", "_history"].some((k) => changed.has(k))) this.dispatchEvent(new CustomEvent("depth-changed"));
+    if (["_selected", "_pin", "_optionsOpen", "_proxy", "_history", "_options", "_lit", "_spotlight", "_heat"].some((k) => changed.has(k))) this.dispatchEvent(new CustomEvent("depth-changed"));
     if (!this._map) return;
     if (changed.has("_selected")) this._restoreDetailHeight();
     if (changed.has("data") || changed.has("floor")) this._pushFloor();
@@ -2171,12 +2174,26 @@ class PitterPatterLive extends LitElement {
   /** The 3D button: into the dollhouse (the whole house) or back to the flat map. */
   _toggleDeep() {
     const on = this._options.view !== "3d";
+    this._lit = null;
     if (on) this._setOption("house", true);
     this._setOption("view", on ? "3d" : "2d");
   }
 
-  /** A floor tab was clicked: in the dollhouse that shows the floor alone. */
-  _oneFloor() { if (this._options.view === "3d" && this._options.house) this._setOption("house", false); }
+  /** The 2.5D picture takes the place of the flat map. Placing a pin, marking
+   * where a thing really is, and a thing's history (scrubbed or as a heatmap)
+   * are done on the flat map (the picture shows live positions). */
+  _isDeep() { return this._options.view === "3d" && !this._spotlight && this._pin?.step !== "where" && !this._history && !this._heat; }
+
+  _wholeHouse() { return this._isDeep() && this._shown().house !== false; }
+
+  /** A floor tapped while the whole house shows: it stands and the others go to
+   * outlines with nothing on them. Tapped again, or beside the house, all stand. */
+  _lightFloor(name) {
+    if (!this._wholeHouse()) return;
+    this._lit = name && name !== this._lit ? name : null;
+    const sel = (this.positions?.positions || []).find((p) => p.ent === this._selected);
+    if (this._lit && sel && sel.floor !== this._lit) this._select(null);
+  }
 
   _setOption(key, value) {
     this._options = { ...this._options, [key]: value };
@@ -2218,11 +2235,8 @@ class PitterPatterLive extends LitElement {
     const shownOptions = this._shown();
     const h = this._history;
     const pinning = this._pin?.step === "where";
-    // The 2.5D picture (pitterpatter-stack) takes the place of the flat map; it
-    // keeps the switches it can honour and adds its own. Placing a pin,
-    // marking where a thing really is, and a thing's history (scrubbed or as a
-    // heatmap) are done on the flat map (the picture shows live positions).
-    const deep = this._options.view === "3d" && !this._spotlight && !pinning && !this._history && !this._heat;
+    // The 2.5D picture (pitterpatter-stack) keeps the switches it can honour and adds its own.
+    const deep = this._isDeep();
     const switches = [
       ["image", "Map image", "Show or hide the floor-plan drawing behind the rooms", "mdi:floor-plan"],
       ["labels", "Labels", "Room and thing names", "mdi:label-outline"],
@@ -2274,7 +2288,7 @@ class PitterPatterLive extends LitElement {
     return html`
       <slot name="floorbar"></slot>
       <div class="stage ${sel || pinning ? "full" : ""}" ?hidden=${rooms}><canvas class=${deep ? "hidden" : ""}></canvas>
-        ${deep ? html`<pitterpatter-stack .hass=${this.hass} .data=${this.data} .positions=${{ ...this.positions, positions: this._dressed(this._markers()) }} .floor=${this.floor} .options=${shownOptions} .focus=${this._selected} .staleAfter=${this._staleAfter()}
+        ${deep ? html`<pitterpatter-stack .hass=${this.hass} .data=${this.data} .positions=${{ ...this.positions, positions: this._dressed(this._markers()) }} .floor=${this.floor} .lit=${this._lit} @floor-tapped=${(e) => { this._lightFloor(e.detail); if (this._lit) this.dispatchEvent(new CustomEvent("depth-changed", { detail: this._lit })); }} .options=${shownOptions} .focus=${this._selected} .staleAfter=${this._staleAfter()}
                                      @thing-selected=${(e) => { this._proxy = null; this._select(e.detail); }}></pitterpatter-stack>` : nothing}
         ${pinning ? this._renderPinWhere() : this._renderProxyCard()}
         <div class="tools ${this._history ? "lifted" : ""}"><div class="overlay" role="toolbar" aria-label="Map">
@@ -2860,8 +2874,8 @@ class PitterPatterLive extends LitElement {
       /* 3D, map look and zoom in one row in the bottom corner, so no button sits on the top rooms. */
       .tools { display: flex; position: absolute; right: 10px; bottom: 10px; gap: 6px; z-index: 2; }
       .tools.lifted { bottom: 62px; }
-      .tools > .overlay, .tools > .zoom { position: static; flex-wrap: nowrap; }
-      pitterpatter-stack { --pitterpatter-stack-zoom-bottom: 62px; }   /* its seven buttons sit above that row */
+      .tools > .overlay, .tools > .zoom { position: static; flex-wrap: nowrap; max-width: none; }
+      pitterpatter-stack { --pitterpatter-stack-zoom-right: 114px; }   /* its Fit button sits beside that row */
       .side.picked { flex: 0 0 auto; display: flex; flex-direction: column; max-height: 55%; overflow: hidden; padding: 0; }
       .side.picked > :not(.detail) { display: none; }
       /* The card takes what it needs unless the grip has set a height; then
