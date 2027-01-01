@@ -7,7 +7,7 @@
 ![The Proxies page: the proxies grouped by floor and room, each group with its health count](../img/screenshots/pitterpatter-proxies.png)
 
 Every placed proxy grouped by floor and room, with a count per group of
-online, quiet (no reading for two minutes), offline and unmatched (placed
+online, offline (nothing heard for 15 minutes) and unmatched (placed
 but no scanner by that name or address). A proxy is **behind** when its
 ESPHome or ble-proxy version is older than the one most proxies run: an
 update that failed or never reached it. Only ble-proxy builds are compared;

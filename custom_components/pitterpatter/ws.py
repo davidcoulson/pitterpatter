@@ -1912,6 +1912,13 @@ def ignored_scanners(layout) -> set:
     return {str(a).lower() for a in raw if isinstance(a, str) and a} if isinstance(raw, list) else set()
 
 
+def ignored_warnings(layout) -> set:
+    """The warnings the user has said to stop giving: "proxy:<address, else slug>" (an address
+    outlives a rename), "battery:<thing>" or "thing:<thing>" (not heard). A top-level layout key."""
+    raw = layout.get("ignored_warnings") if isinstance(layout, dict) else None
+    return {k for k in raw if isinstance(k, str) and k} if isinstance(raw, list) else set()
+
+
 def _unplaced_scanners(hass, layout):
     """Scanners Bermuda hears (in the last hour) that sit on no floor of the layout."""
     ignored = ignored_scanners(layout)
@@ -1971,6 +1978,32 @@ async def ws_scanner_ignore(hass, connection, msg):
         await save_layout(hass, layout)
     connection.send_result(msg["id"], {"ignored": _ignored_scanner_rows(hass, layout)})
 
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "pitterpatter/warning/ignore",
+    vol.Required("key"): str,
+    vol.Required("ignored"): bool,
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_warning_ignore(hass, connection, msg):
+    """Stop (or start again) warning about one proxy, battery or unheard thing. Returns the ignored list."""
+    kind, _, what = str(msg["key"]).partition(":")
+    if kind not in ("proxy", "battery", "thing") or not what:
+        return _error(connection, msg, "unknown warning")
+    async with LAYOUT_LOCK:
+        layout = get_layout_for_edit(hass)
+        if not isinstance(layout, dict):
+            return _error(connection, msg, "No layout yet")
+        current = ignored_warnings(layout)
+        if msg["ignored"]:
+            current.add(msg["key"])
+        else:
+            current.discard(msg["key"])
+        layout["ignored_warnings"] = sorted(current)
+        await save_layout(hass, layout)
+    connection.send_result(msg["id"], {"ignored": layout["ignored_warnings"]})
 
 
 @websocket_api.websocket_command({vol.Required("type"): "pitterpatter/advice"})
@@ -2281,7 +2314,7 @@ COMMANDS = (
     ws_history_index, ws_history_get, ws_history_timeline, ws_history_clear, ws_thing_readings, ws_floor_bias_map,
     ws_calibration_status, ws_calibration_action, ws_selftest, ws_replay, ws_scanner_linking, ws_receivers, ws_beacon_links,
     ws_proxy_info,
-    ws_adjust_zones, ws_registration, ws_scanner_ignore, ws_kpi, ws_kpi_baselines, ws_kpi_baseline_save, ws_kpi_baseline_delete,
+    ws_adjust_zones, ws_registration, ws_scanner_ignore, ws_warning_ignore, ws_kpi, ws_kpi_baselines, ws_kpi_baseline_save, ws_kpi_baseline_delete,
     ws_feedback_get, ws_feedback_answer, ws_feedback_undo,
     ws_truth_mark, ws_truth_list, ws_truth_delete, ws_truth_keep, ws_truth_evaluate, ws_truth_health, ws_truth_apply,
     ws_bermuda_candidates, ws_bermuda_tracked, ws_bermuda_track, ws_bermuda_findmy, ws_bermuda_findmy_add,

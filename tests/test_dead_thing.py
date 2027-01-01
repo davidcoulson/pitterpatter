@@ -213,3 +213,14 @@ def test_the_battery_read_from_its_adverts_counts_when_no_sensor_is_set_or_it_is
     assert hass.data["issues"][KEY]["translation_placeholders"]["battery"] == " Its battery last read 3%."
     pitterpatter._update_dead_issues(hass, {**LAYOUT, "thing_battery_entity": {}})
     assert KEY in hass.data["issues"]
+
+
+def test_an_ignored_warning_takes_the_repair_away_and_the_battery_one_with_it():
+    hass = _hass("1.0")
+    _heard(85)
+    pitterpatter._update_dead_issues(hass, LAYOUT)
+    assert KEY in hass.data["issues"]
+    muted = {**LAYOUT, "ignored_warnings": ["thing:primrose"]}
+    pitterpatter._update_dead_issues(hass, muted)
+    pitterpatter._update_battery_issues(hass, muted)
+    assert not hass.data["issues"]

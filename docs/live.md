@@ -115,11 +115,14 @@ takes the list's place.
 
 **Is it working?** When something needs somebody, a worded warning (such as
 "1 proxy quiet") shows beside the gear; the page is also under Settings. It opens a page open to everyone, with the faults
-first: a proxy that has gone quiet (shown at once; its repair waits an hour), a
+first: a proxy that has gone quiet (shown after 15 minutes; its repair waits another hour), a
 thing not heard for so long that something is wrong (a flat battery, GPS saying
 it is home, or a day's silence from a thing that never leaves), a low battery,
 an update waiting for a restart or a reload, and a house with no floor plan or
-proxies yet. **Show it on the map** goes to the proxy or thing. Below are how
+proxies yet. **Show it on the map** goes to the proxy or thing. An administrator can also
+**Ignore** a warning about a proxy, a thing or a battery (a proxy you know is
+dead, say): it leaves the warning beside the gear and Home Assistant's repairs
+for everyone, and stays under **Ignored** until you choose **Stop ignoring**. Below are how
 many proxies are working and things heard, **Improve accuracy** when
 [PitterPatter: Calibration](https://github.com/davidcoulson/pitterpatter-calibration)
 is installed (administrators), and **Report a problem** and **Copy debug info**.
@@ -194,7 +197,8 @@ Assistant ([automation](automation.md#services)).
 ## People and pets
 
 When things have owners (**Belongs to** on the Household page), each person or
-pet is one marker on the map and one row in the list, and their things are in
+pet is one marker on the map and one row in the list (grouped as People, Pets
+and Other), and their things are in
 the card. A thing heard in another room than its owner shows as a small faint
 marker there. With more than eight rows, a **Find** box above the list narrows
 it by name or room.
@@ -338,8 +342,9 @@ across the floor.
 
 ## Rooms
 
-The list beside the map (under it on a phone) goes by thing (**Who**) or by
-**Rooms**, and the browser remembers which. Rooms is read-only: floors stacked top to bottom, and on each floor a row per room with something going on (alphabetical), then one line naming the empty ones ("Empty: Pepper's Room"; "Nobody:" when the whole floor is empty). A row shows the room's name, its mode if it has one ("Sleep"), the people and pets in it as chips, and icons for why the room is on (Bluetooth, media playing, radar, door held; hover for the name; see [How occupancy works](occupancy.md)). The row's left edge says what kind of on it is: solid for people, faint for pets only, orange (with a tinted row) for a room in a mode. The chips sit under the room's name. It reads the room sensors, so it follows them live.
+**Rooms** is a tab beside the floors: it shows who is where, room by room, in
+the map's place, and the browser remembers it. A floor's tab brings the map
+back. It is read-only: floors stacked top to bottom, and on each floor a row per room with something going on (alphabetical), then one line naming the empty ones ("Empty: Pepper's Room"; "Nobody:" when the whole floor is empty). A row shows the room's name, its mode if it has one ("Sleep"), the people and pets in it as chips, and icons for why the room is on (Bluetooth, media playing, radar, door held; hover for the name; see [How occupancy works](occupancy.md)). The row's left edge says what kind of on it is: solid for people, faint for pets only, orange (with a tinted row) for a room in a mode. The chips sit under the room's name. It reads the room sensors, so it follows them live.
 
 A person's chip shows their first name (the full name is in the details), and a chip names the spot when the person or pet is in one ("Pepper · Cafe"). A chip's icon is grey while a locked iPhone is what tracks the person: a locked phone is heard less and is less sure than one in use (needs the add-on [PitterPatter: Apple Devices](https://github.com/davidcoulson/pitterpatter-people-apple)). With a mouse, hover a chip for a short summary: the room and spot, the floor, and icons for how long they have been in the room (a spot's own time is in brackets after it, "Robin's Room · Bedside Table (8m)"), when they were last heard (and by Bluetooth, Wi-Fi or GPS), how sure PitterPatter is of the room (crosshairs: Confident in green from 70%, Likely in amber from 40%, else Unsure in red; hover it for the percentages) and what tracks them. On a phone, tap the chip: the same summary heads its history, with the percentages written out.
 

@@ -608,6 +608,23 @@ def test_ignored_scanners_leave_the_unplaced_lists_and_survive_an_editor_save(tm
     assert getattr(ws.ws_scanner_ignore, "_ws_admin", False)
 
 
+def test_a_warning_is_ignored_and_brought_back(tmp_path):
+    hass = _hass_with_layout(tmp_path, {"floor": [{"name": "F", "scale": 100.0, "subzones": [], "zones": [], "receivers": []}]})
+    conn = _Conn()
+    say = lambda i, key, on: run(ws.ws_warning_ignore(hass, conn, {"id": i, "type": "pitterpatter/warning/ignore", "key": key, "ignored": on}))
+    say(1, "proxy:kiosk", True)
+    assert conn.results[-1][1] == {"ignored": ["proxy:kiosk"]}
+    # A save from the editor owns floor geometry only: it keeps the list.
+    run(ws.ws_layout_save(hass, conn, {"id": 2, "type": "pitterpatter/layout/save", "layout": {"floor": st.get_layout(hass)["floor"]}}))
+    assert st.get_layout(hass)["ignored_warnings"] == ["proxy:kiosk"]
+    say(3, "proxy:kiosk", False)
+    assert conn.results[-1][1] == {"ignored": []}
+    for i, key in ((4, "proxy:"), (5, "restart"), (6, "other:thing")):
+        say(i, key, True)
+    assert len(conn.errors) == 3 and st.get_layout(hass)["ignored_warnings"] == []
+    assert getattr(ws.ws_warning_ignore, "_ws_admin", False)
+
+
 def _flow_hass(tmp_path, result, *, init_raises=None):
     """A hass whose config-entry flow answers with `result`, recording the calls."""
     hass = _hass_with_layout(tmp_path, _layout())

@@ -143,6 +143,7 @@ class PitterPatterPanel extends LitElement {
     _show: { state: true },       // what Live is to show (the status page's "Show it on the map", or a view), until it has taken it
     _error: { state: true },
     _skipSetup: { state: true },   // "Show the map" on the first-run checklist, until the page is left
+    _rooms: { state: true },       // Live shows the rooms instead of the map: that tab is the picked one
   };
 
   constructor() {
@@ -221,7 +222,7 @@ class PitterPatterPanel extends LitElement {
 
   updated(changed) {
     const now = Date.now();
-    if (changed.has("hass") && this.hass && !this._data && !this._loading && !retryWait(this._loadFailedAt, now)) this._load();
+    if (changed.has("hass") && this.hass && (!this._data || this._loadFailedAt) && !this._loading && !retryWait(this._loadFailedAt, now)) this._load();
     if (changed.has("hass") && this.hass && !this._unsub && !retryWait(this._subFailedAt, now)) this._subscribe();
     this._autoReload();
     // Only when the depth changes: a dialog of Home Assistant's has its own entry on top of ours.
@@ -280,6 +281,9 @@ class PitterPatterPanel extends LitElement {
         // Heard with too little to place: the time is newer, the place is the last one.
         for (const [ent, updated] of Object.entries(payload.seen || {})) this._heard[ent] = { ...(this._heard[ent] || this._data?.last_seen?.[ent]), updated };
         this._now = Date.now() / 1000;
+        // Changed somewhere else (a warning ignored on a phone, say): read it again, but not under an editor's unsaved work.
+        if (["live", "status"].includes(this._mode) && payload.layout_version != null && this._data?.version != null && payload.layout_version !== this._data.version
+          && !this._loading && !retryWait(this._loadFailedAt, Date.now())) this._load();
       },
       (e) => { this._subError = said(e); this._error = `live updates: ${this._subError}`; },
     );
@@ -493,9 +497,15 @@ class PitterPatterPanel extends LitElement {
     return fault.show ? button("Show it on the map", "mdi:map-marker-radius", () => this._setMode({ mode: "live", show: fault.show })) : nothing;
   }
 
+  async _ignoreWarning(key, ignored) {
+    if (await callWS(this, this.hass, { type: "pitterpatter/warning/ignore", key, ignored })) this._onLayoutChanged();
+  }
+
   _renderStatus() {
     if (!this._data) return html`<div class="page menu"><div class="card"><h3 class="warntext">PitterPatter did not load</h3><div class="muted small">${this._error}</div></div>${this._renderReport()}</div>`;
-    const { faults, proxies, things, lowBatteries } = this._status();
+    const { faults, ignored, proxies, things, lowBatteries } = this._status();
+    const admin = this._isAdmin();
+    const ignore = (key, on, label) => (admin ? uiButton({ label, kind: "text", onClick: () => this._ignoreWarning(key, on) }) : nothing);
     const open = new Set(this._modes().map(([id]) => id)), n = faults.length;
     const row = (warn, label, hint, action = nothing) => html`<div class="statusrow"><span class="statusdot ${warn ? "warn" : ""}" aria-hidden="true"></span>
       <span class="navtext"><span>${label}</span>${hint ? html`<span class="muted small">${hint}</span>` : nothing}</span>${action}</div>`;
@@ -503,10 +513,13 @@ class PitterPatterPanel extends LitElement {
     return html`<div class="page menu">
       <div class="card">
         <h3 class=${n ? "warntext" : ""}>${n ? `${n} ${n === 1 ? "thing needs" : "things need"} you` : "All is well"}</h3>
-        ${faults.map((f) => html`<div class="fault">${row(true, f.title, f.detail)}<div class="faultact">${this._faultButton(f)}</div></div>`)}
+        ${faults.map((f) => html`<div class="fault">${row(true, f.title, f.detail)}<div class="faultact">${this._faultButton(f)}${f.key ? ignore(f.key, true, "Ignore") : nothing}</div></div>`)}
+        ${ignored.length ? html`<details class="more"><summary>Ignored (${ignored.length})</summary>${ignored.map((i) => html`<div class="fault">
+          <div class="statusrow"><span class="navtext"><span>${i.title}</span><span class="muted small">${i.detail}</span></span></div>
+          <div class="faultact">${ignore(i.key, false, "Stop ignoring")}</div></div>`)}</details>` : nothing}
       </div>
       <div class="card">
-        ${proxies.placed ? row(proxies.quiet.length > 0, `${proxies.placed - proxies.quiet.length} of ${proxies.placed} proxies working`,
+        ${proxies.placed ? row(faults.some((f) => f.kind === "proxy"), `${proxies.placed - proxies.quiet.length} of ${proxies.placed} proxies working`,
           proxies.unplaced ? `${proxies.unplaced} more heard, not on the plan` : "", go("proxies", "All proxies")) : nothing}
         ${things.total ? row(false, `${things.heard} of ${things.total} things heard lately`, things.heard < things.total ? "The others are away or switched off." : "") : nothing}
         ${lowBatteries || !things.total ? nothing : row(false, "No battery at 20% or below", "")}
@@ -604,12 +617,13 @@ class PitterPatterPanel extends LitElement {
       ${floors.length && this._tabs().floors.has(this._mode) && !this._setup() ? html`
         <div class="floor-tabs" role="tablist" aria-label="Floor">
           ${sortFloors(floors, true).map((f) => {
-            const on = f.name === this._floor;
+            const on = f.name === this._floor && !(this._mode === "live" && this._rooms);
             const n = this._mode === "live" ? this._thingsOn(f.name) : null;
             return html`<button role="tab" class=${on ? "active" : ""} aria-selected=${on}
               title=${n === null ? f.name : `${f.name}: ${n} here now`}
               @click=${() => this._pickFloor(f.name)}>${f.name}${n ? html`<span class="n">${n}</span>` : nothing}</button>`;
           })}
+          ${this._liveMap() ? html`<button role="tab" class=${this._rooms ? "active" : ""} aria-selected=${!!this._rooms} title="Rooms: who is where, without the map" @click=${() => this._pickRooms()}>Rooms</button>` : nothing}
         </div>` : nothing}
     `;
   }
@@ -617,9 +631,21 @@ class PitterPatterPanel extends LitElement {
   /** One click to another floor. It goes through the same unsaved-draft guard
    * the dropdown did: in Edit a floor switch is an unsaved plan being left. */
   async _pickFloor(name) {
+    if (this._mode === "live") this.renderRoot?.querySelector("pitterpatter-live")?._setGroup("who");
     if (name === this._floor) return;
     if (!(await this._mayLeaveEdit(`Switch to ${name}`))) return;
     this._floor = name;
+  }
+
+  /** The list by room, in the map's place: whatever is holding the map open is put away first. */
+  _pickRooms() {
+    const live = this.renderRoot?.querySelector("pitterpatter-live");
+    if (!live) return;
+    live._select(null);
+    live._loadHistory(null);
+    live._proxy = null;
+    live._optionsOpen = false;
+    live._setGroup("rooms");
   }
 
   /** How many things are on a floor right now, for the Live tabs: where
@@ -767,6 +793,7 @@ class PitterPatterPanel extends LitElement {
         if (setup) return this._renderFirstRun(setup);
         return html`<pitterpatter-live @depth-changed=${() => this.requestUpdate()} .look=${this._openLook} @look-opened=${() => { this._openLook = false; }} .show=${this._show} @map-shown=${() => { this._show = null; }} .hass=${this.hass} .data=${this._data} .positions=${this._positions} .floor=${this._floor}
                                   @layout-changed=${() => this._onLayoutChanged()} @floor-changed=${(e) => { this._floor = e.detail; }}
+                                  @rooms-view=${(e) => { this._rooms = e.detail; }}
                                   @quick-nav=${(e) => this._setMode(e.detail)}>${this._renderFloorBar("live", this._data.layout?.floor || [], true)}</pitterpatter-live>`;
     }
   }
@@ -774,11 +801,10 @@ class PitterPatterPanel extends LitElement {
   static styles = [sharedStyles, css`
     :host { display: flex; flex-direction: column; height: 100vh; height: 100dvh; background: var(--primary-background-color); color: var(--primary-text-color); }
     .topbar { display: flex; align-items: center; gap: 10px; padding: 0 12px; height: 56px; background: var(--app-header-background-color, var(--primary-color)); color: var(--app-header-text-color, #fff); flex: none; }
-    .brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    /* A name that does not fit beside the mark wraps under it, out of sight: never half of it. */
+    .brand { display: flex; flex-wrap: wrap; align-content: flex-start; align-items: center; gap: 8px; height: 28px; overflow: hidden; min-width: 0; }
     .brand .mark { width: 28px; height: 28px; flex: none; }
     .brand-name { font-weight: 600; font-size: 18px; }
-    /* A phone has no room for the name beside the warning: the mark stays. */
-    @media (max-width: 480px) { .topbar:has(.warnchip) .brand-name { display: none; } }
     .title { margin: 0; font-size: 18px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
     .headbtn { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; }
     .headbtn:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
@@ -1545,6 +1571,8 @@ class PitterPatterLive extends LitElement {
   }
 
   updated(changed) {
+    const rooms = this._roomsView();
+    if (rooms !== this._toldRooms) { this._toldRooms = rooms; this.dispatchEvent(new CustomEvent("rooms-view", { detail: rooms })); }
     if (changed.has("_optionsOpen")) {
       if (this._optionsOpen) { this._sheetOpener = this.renderRoot?.activeElement; this.renderRoot?.querySelector(".opts-sheet")?.focus?.(); }
       else if (changed.get("_optionsOpen")) this._sheetOpener?.focus?.();
@@ -1925,6 +1953,22 @@ class PitterPatterLive extends LitElement {
       .map((b) => ({ ...b, name: name(b) })).sort((a, b) => a.name.localeCompare(b.name));
   }
 
+  /** The Who list's rows as [title, rows]: people, then pets, then everything else (robots, bags, loose tags). */
+  _groupedRows(shown, nobody) {
+    const layout = this.data?.layout, classes = layout?.thing_classes || {};
+    const kind = (b) => {
+      if (b.person) return face(b, layout, this.hass).pet ? "Pets" : "People";
+      const cls = classes[b.lead.ent];
+      return PET_CLASSES.includes(cls) ? "Pets" : ["person", "man", "woman", "child"].includes(cls) ? "People" : "Other";
+    };
+    // An owner none of whose things locate them is still a person or a pet.
+    const owner = (o) => (face(o, layout, this.hass).pet ? "Pets" : "People");
+    return ["People", "Pets", "Other"].map((title) => [title, [
+      ...shown.filter((b) => kind(b) === title).map((b) => this._renderRow(b.lead, b)),
+      ...nobody.filter((o) => owner(o) === title).map((o) => this._renderNobody(o)),
+    ]]).filter(([, items]) => items.length);
+  }
+
   _renderRow(p, b = null) {
     const st = this._state(p);
     const name = this._label(p.ent), pn = this._pn(p.ent);
@@ -2193,10 +2237,10 @@ class PitterPatterLive extends LitElement {
       <button title="Zoom in" aria-label="Zoom in" @click=${() => this._map.zoomBy(1.3)}><ha-icon icon="mdi:plus"></ha-icon></button>
       <button title="Zoom out" aria-label="Zoom out" @click=${() => this._map.zoomBy(1 / 1.3)}><ha-icon icon="mdi:minus"></ha-icon></button>
     </div>`;
-    const finder = this._group === "who" && everyone.length > 8;
+    const rooms = this._roomsView(), finder = !rooms && everyone.length > 8;
     return html`
       <slot name="floorbar"></slot>
-      <div class="stage ${sel || pinning ? "full" : ""}"><canvas class=${deep ? "hidden" : ""}></canvas>
+      <div class="stage ${sel || pinning ? "full" : ""}" ?hidden=${rooms}><canvas class=${deep ? "hidden" : ""}></canvas>
         ${deep ? html`<pitterpatter-stack .hass=${this.hass} .data=${this.data} .positions=${{ ...this.positions, positions: this._markers() }} .floor=${this.floor} .options=${shownOptions} .focus=${this._selected} .staleAfter=${this._staleAfter()}
                                      @thing-selected=${(e) => { this._proxy = null; this._select(e.detail); }}></pitterpatter-stack>` : nothing}
         ${pinning ? this._renderPinWhere() : this._renderProxyCard()}
@@ -2232,12 +2276,9 @@ class PitterPatterLive extends LitElement {
             ${uiButton({ label: "Back to live", kind: "text", onClick: () => this._loadHistory(null) })}
           </div>` : nothing}
       </div>
-      <aside class="side ${sel ? "picked" : ""}">
-        <div class="searchrow">
-          ${uiSegmented({ value: this._group, options: [{ value: "who", label: `Who · ${everyone.length + owners.length}` }, { value: "rooms", label: "Rooms" }], onChange: (v) => this._setGroup(v) })}
-          ${finder ? html`<input class="tsearch" type="search" placeholder="Find" aria-label=${`Find a person, pet or thing, ${everyone.length} listed`} .value=${this._find || ""} @input=${(e) => { this._find = e.target.value; }}>`
-            : nothing}
-        </div>
+      <aside class="side ${sel ? "picked" : ""} ${rooms ? "rooms" : ""}">
+        ${finder ? html`<div class="searchrow"><input class="tsearch" type="search" placeholder="Find" aria-label=${`Find a person, pet or thing, ${everyone.length} listed`} .value=${this._find || ""} @input=${(e) => { this._find = e.target.value; }}></div>`
+          : nothing}
         ${sel ? html`
           <div class="card detail">
             <div class="grip narrow-only" role="separator" tabindex="0" aria-orientation="horizontal"
@@ -2257,9 +2298,8 @@ class PitterPatterLive extends LitElement {
             ${this._renderTimeline(sel)}
             ${this._renderMore(sel, own)}
           </div>` : nothing}
-        ${this._group === "rooms" ? html`<pitterpatter-occupancy compact .hass=${this.hass} .data=${this.data} @thing-picked=${(e) => this._onThingPicked(e)}></pitterpatter-occupancy>` : html`<ul class="list">
-          ${shown.map((b) => this._renderRow(b.lead, b))}
-          ${nobody.map((o) => this._renderNobody(o))}
+        ${rooms ? html`<pitterpatter-occupancy compact .hass=${this.hass} .data=${this.data} @thing-picked=${(e) => this._onThingPicked(e)}></pitterpatter-occupancy>` : html`<ul class="list">
+          ${this._groupedRows(shown, nobody).map(([title, items], i, all) => html`${all.length > 1 ? html`<li class="grouphead"><h3>${title}</h3></li>` : nothing}${items}`)}
           ${rows.length ? (shown.length || nobody.length ? nothing : html`<li class="muted">Nothing matches "${this._find}".</li>`) : html`<li class="muted">No positions yet.${this._isAdmin() ? uiButton({ label: "Add", icon: "mdi:plus", onClick: () => this._goto({ mode: "things", add: true }) }) : nothing}</li>`}
         </ul>`}
       </aside>
@@ -2274,6 +2314,12 @@ class PitterPatterLive extends LitElement {
     return html`<ul class="devices" aria-label=${`${b.name}'s things`}>${b.list.map((p) => html`<li><button aria-pressed=${p.ent === this._selected}
       @click=${() => { this._select(p.ent); if (p.floor && p.floor !== this.floor) this.dispatchEvent(new CustomEvent("floor-changed", { detail: p.floor })); }}>
       <span>${this._label(p.ent)}</span><span class="muted small">${this._state(p).away ? "away" : p.zone || "away"}${worn[p.ent] === true ? " · worn" : ""}</span></button></li>`)}</ul>`;
+  }
+
+  /** The Rooms tab: rooms and no map. Anything that needs the map (a pick, a proxy shown, a replay, the pin
+   * steps, Map look) brings it back until that is closed. */
+  _roomsView() {
+    return this._group === "rooms" && !this._selected && !this._spotlight && !this._pin && !this._optionsOpen && !this._history;
   }
 
   _setGroup(group) {
@@ -2443,7 +2489,7 @@ class PitterPatterLive extends LitElement {
           ${stays.map((s) => html`<span class="seg ${s.unheard ? "unheard" : ""}" style="left: min(${(100 * (s.start - from)) / span}%, calc(100% - 1px)); width: ${(100 * (s.end - s.start)) / span}%; background: ${colour(s)}" title="${at(s.start)}–${at(s.end)} · ${place(s)} · ${longAge(s.end - s.start)}"></span>`)}
         </div>
         <div class="band-ends muted small"><span>${at(from)}</span><span>${to >= now - 5 ? "now" : at(to)}</span></div>
-        ${newest.length < stays.length ? html`<div class="muted small">Stays under ${SHORT_VISIT_SECS / 60} min are left out of the list.</div>` : nothing}
+        ${newest.length < stays.length ? html`<div class="muted small">Earlier stays under ${SHORT_VISIT_SECS / 60} min are left out of the list.</div>` : nothing}
         <ol class="stays">
           ${shown.map((s, n) => html`<li class=${s.unheard ? "muted" : ""}>
             <span class="swatch" style="background: ${colour(s)}"></span>
@@ -2584,6 +2630,14 @@ class PitterPatterLive extends LitElement {
     .links table { margin-top: 6px; }
     .scrub { position: absolute; left: 10px; right: 10px; bottom: 10px; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; background: var(--card-background-color); box-shadow: var(--ha-card-box-shadow, 0 1px 4px rgba(0,0,0,0.2)); font-size: 12px; font-variant-numeric: tabular-nums; }
     .scrub input { flex: 1; }
+    .stage[hidden] { display: none; }
+    .side.rooms { grid-column: 1 / -1; border-left: 0; }
+    .side.rooms > pitterpatter-occupancy { max-width: 900px; margin: 0 auto; }
+    .side.rooms { padding-top: 10px; }
+    .side > .list:first-child { margin-top: 8px; }
+    .list li.grouphead:hover { background: none; }
+    .list .grouphead h3 { margin: 10px 4px 2px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--secondary-text-color); }
+    .list .grouphead:first-child h3 { margin-top: 0; }
     .side { grid-column: 2; grid-row: 1; min-height: 0; overflow: auto; padding: 10px 12px; background: var(--card-background-color); border-left: 1px solid var(--divider-color); }
     .detail { margin: 0 0 10px; }
     .devices { list-style: none; margin: 4px 0 8px; padding: 0; }
@@ -2596,7 +2650,6 @@ class PitterPatterLive extends LitElement {
     .here .pill ha-icon { --mdc-icon-size: 14px; margin-right: 3px; }
     .list { list-style: none; margin: 0 0 12px; padding: 0; }
     .searchrow { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; }
-    .searchrow .segctl-wrap { flex: none; }
     .tsearch { flex: 1; min-width: 0; box-sizing: border-box; margin: 0; padding: 6px 8px; font: inherit; color: var(--primary-text-color); background: var(--card-background-color); border: 1px solid var(--divider-color); border-radius: 6px; }
     .list li > button { width: 100%; text-align: start; font: inherit; color: inherit; background: none; border: 0; display: grid; grid-template-columns: 30px 1fr auto; grid-template-rows: auto auto; column-gap: 10px; align-items: center; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
     .avatar { grid-row: 1 / 3; width: 30px; height: 30px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,0.15); display: flex; align-items: center; justify-content: center; overflow: hidden; color: #fff; }
@@ -2642,7 +2695,7 @@ class PitterPatterLive extends LitElement {
     ol.stays { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 6px; }
     ol.stays li { display: grid; grid-template-columns: 10px 1fr auto; column-gap: 8px; align-items: center; font-size: 13px; }
     ol.stays .swatch { width: 10px; height: 10px; border-radius: 2px; }
-    ol.stays .what { grid-area: 1 / 2; min-width: 0; }
+    ol.stays .what { grid-area: 1 / 2; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     ol.stays .dur { grid-area: 1 / 3; }
     ol.stays .when { grid-area: 2 / 2 / 3 / 4; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--secondary-text-color); white-space: nowrap; }
     ol.stays .dur { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }

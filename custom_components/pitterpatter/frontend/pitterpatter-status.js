@@ -78,7 +78,7 @@ export function statusOf(input) {
   const px = proxies(input);
   if ((layout.floor || []).length && !px.placed) faults.push({ kind: "setup", title: "No proxies are on the plan yet", detail: "Nothing is placed until they are." });
   for (const p of px.quiet) {
-    faults.push({ kind: "proxy", title: `${p.name} went quiet`, show: { proxy: { slug: p.slug, floor: p.floor }, floor: p.floor },
+    faults.push({ key: `proxy:${p.address || p.slug}`, kind: "proxy", title: `${p.name} went quiet`, show: { proxy: { slug: p.slug, floor: p.floor }, floor: p.floor },
       detail: `${p.age === null ? p.floor : `Nothing heard from it for ${ago(p.age)}`}. Is it plugged in, and on Wi-Fi?` });
   }
 
@@ -101,7 +101,7 @@ export function statusOf(input) {
     if (!(level !== null && level <= DEAD_BATTERY_PCT) && !home && !(age >= DEAD_AFTER_S && always)) continue;
     dead.add(t.ent);
     const where = [t.zone, t.floor].filter((v) => v && v !== "unknown").join(", ");
-    faults.push({ kind: "thing", title: `${thingName(data, t.ent)} has not been heard for ${ago(age)}`, show: { thing: t.ent, floor: t.floor },
+    faults.push({ key: `thing:${t.ent}`, kind: "thing", title: `${thingName(data, t.ent)} has not been heard for ${ago(age)}`, show: { thing: t.ent, floor: t.floor },
       detail: `Last in ${where || "an unknown room"}.${level === null ? "" : ` Battery last read ${Math.round(level)}%.`}${home ? " It should be home." : ""}` });
   }
 
@@ -116,10 +116,20 @@ export function statusOf(input) {
     const charger = hass?.states?.[layout.thing_charging_entity?.[t.ent]]?.state;
     if (CHARGER_STATES.includes(String(charger || "").trim().toLowerCase())) continue;
     lowBatteries++;
-    batteries.push({ kind: "battery", title: `${thingName(data, t.ent)}'s battery is low`, show: { thing: t.ent, floor: t.floor },
+    batteries.push({ key: `battery:${t.ent}`, kind: "battery", title: `${thingName(data, t.ent)}'s battery is low`, show: { thing: t.ent, floor: t.floor },
       detail: `${Math.round(level)}%. Charge it or change the battery.` });
   }
   faults.push(...batteries);
 
-  return { faults, proxies: px, things: { total: all.length, heard: here }, lowBatteries };
+  // What somebody said to stop warning about: off the list, and named on its own so it can be brought back.
+  const muted = new Set(Array.isArray(layout.ignored_warnings) ? layout.ignored_warnings : []);
+  const ignored = [...muted].sort().map((key) => {
+    const live = faults.find((f) => f.key === key);
+    if (live) return { key, title: live.title, detail: live.detail };
+    const kind = key.slice(0, key.indexOf(":")), id = key.slice(kind.length + 1);
+    const name = kind === "proxy" ? proxyName(data, id) : thingName(data, id);
+    return { key, title: `${name}: ${({ proxy: "quiet proxy", battery: "low battery", thing: "not heard" })[kind]}`, detail: "Nothing to report just now." };
+  });
+
+  return { faults: faults.filter((f) => !muted.has(f.key)), ignored, proxies: px, things: { total: all.length, heard: here }, lowBatteries };
 }

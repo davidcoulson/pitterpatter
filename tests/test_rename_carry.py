@@ -295,3 +295,18 @@ def test_a_forgotten_thing_leaves_no_held_apple_answer(held):
     assert len(held) == 2, "a thing only released or unheard is still the same device"
     pitterpatter._forget_thing_state("gone")
     assert list(held) == [("worn", "other", 60)]
+
+
+def test_an_ignored_warning_follows_the_rename(tmp_path):
+    hass = _hass(tmp_path)
+    run(st.save_layout(hass, {**st.get_layout(hass), "ignored_warnings": ["battery:old_name", "proxy:aa:01", "thing:old_name"]}))
+    run(pitterpatter.carry_renamed_thing_settings(hass, {"new_name"}, {"new_name": "irk_1"}))
+    assert st.get_layout(hass)["ignored_warnings"] == ["battery:new_name", "proxy:aa:01", "thing:new_name"]
+
+
+def test_a_thing_with_only_an_ignored_warning_still_takes_it_along(tmp_path):
+    hass = make_hass(tmp_path)
+    run(st.save_layout(hass, {"floor": [{"name": "F", "scale": 100.0, "receivers": [], "zones": [], "subzones": []}],
+                              "ignored_warnings": ["battery:old_name"], "thing_ids": {"old_name": "irk_1"}}))
+    run(pitterpatter.carry_renamed_thing_settings(hass, {"new_name"}, {"new_name": "irk_1"}))
+    assert st.get_layout(hass)["ignored_warnings"] == ["battery:new_name"]

@@ -133,3 +133,54 @@ test("the chip names one kind of fault, and counts a mix", async () => {
   assert.deepEqual([of("proxy", "proxy"), of("battery"), of("thing"), of("setup"), of("proxy", "battery")],
     ["2 proxies quiet", "1 battery low", "1 not heard", "Setup needed", "2 things need you"]);
 });
+
+test("an ignored warning is off the list, named on its own, and stays named once the trouble is over", () => {
+  const data = house({ offline_receivers: ["hall"] }), positions = { stamp: NOW, positions: [], offline_receivers: ["hall"] };
+  data.layout.ignored_warnings = ["proxy:aa", "battery:pepper"];
+  const got = run(data, { positions });
+  assert.deepEqual(got.faults, []);
+  assert.deepEqual(got.ignored.map((i) => i.key), ["battery:pepper", "proxy:aa"]);
+  assert.match(got.ignored[1].title, /Hall went quiet/);
+  assert.equal(got.ignored[0].detail, "Nothing to report just now.");
+  assert.deepEqual(run(house()).ignored, []);
+});
+
+test("a layout changed elsewhere is read again on the live and status pages only", () => {
+  let push;
+  const el = new (customElements.get("pitterpatter-panel"))();
+  el.hass = { states: {}, connection: { subscribeMessage: (cb) => { push = cb; return Promise.resolve(() => {}); } } };
+  el._data = { version: 1 };
+  let loads = 0;
+  el._load = () => { loads++; };
+  el._subscribe();
+  const at = (mode, version) => { el._mode = mode; push({ stamp: NOW, positions: [], layout_version: version }); return loads; };
+  assert.equal(at("live", 1), 0);
+  assert.equal(at("edit", 2), 0);
+  assert.equal(at("live", 2), 1);
+  assert.equal(at("status", 2), 2);
+});
+
+const LOST = () => ({ type: "result", success: false, error: { code: 3, message: "Connection lost" } });
+
+test("a read cut off by a dropped connection is asked again, and says nothing", async () => {
+  const el = panel(false), real = globalThis.setTimeout;
+  delete el._load;
+  let asked = 0;
+  el.hass.callWS = async () => { if (!asked++) throw LOST(); return house(); };
+  globalThis.setTimeout = (f) => { f(); return 0; };
+  try { await el._load(); } finally { globalThis.setTimeout = real; }
+  assert.equal(asked, 2);
+  assert.equal(el._error, null);
+  assert.ok(el._data);
+});
+
+test("a failed read of the layout is tried again once Home Assistant is back, data on screen or not", () => {
+  const el = panel(false);
+  let loads = 0;
+  Object.assign(el, { _data: house(), _unsub: {}, _loadFailedAt: 1, _load: () => loads++, _autoReload() {}, _depth: () => el._depthWas });
+  el.updated(new Map([["hass", null]]));
+  assert.equal(loads, 1);
+  el._loadFailedAt = 0;
+  el.updated(new Map([["hass", null]]));
+  assert.equal(loads, 1);
+});

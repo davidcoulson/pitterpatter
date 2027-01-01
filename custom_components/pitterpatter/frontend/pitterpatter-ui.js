@@ -6,7 +6,7 @@
  * frontend versions and the elements it needs are always defined.
  */
 import { css } from "./lit.js";
-import { said } from "./pitterpatter-addons.js";
+import { said, connectionLost } from "./pitterpatter-addons.js";
 
 // The one look for "this one is picked": a pale tint of the theme's colour (over the card colour, so it reads on
 // any surface), dark text, a line under it.
@@ -588,9 +588,17 @@ export function retryWait(failedAt, now = Date.now()) { return now - (failedAt |
 export async function loadLayout(host) {
   host._loading = true;
   try {
-    const data = await host.hass.callWS({ type: "pitterpatter/layout/get" });
-    host._loadFailedAt = 0;
-    return data;
+    for (let again = 0; ; again++) {
+      try {
+        const data = await host.hass.callWS({ type: "pitterpatter/layout/get" });
+        host._loadFailedAt = 0;
+        return data;
+      } catch (e) {
+        // A phone's app drops the connection as it wakes, under this read, and it is back a moment later.
+        if (!connectionLost(e) || again === 3) throw e;
+        await new Promise((done) => setTimeout(done, 3000));
+      }
+    }
   } catch (e) {
     host._error = said(e);
     host._loadFailedAt = Date.now();
