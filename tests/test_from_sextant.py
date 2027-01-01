@@ -250,6 +250,14 @@ def test_a_person_none_of_whose_trackers_is_renamed_is_left_as_it_is(house):
     assert persons.updates == [] and persons.trackers()["robin"] == ["device_tracker.robin_phone", "device_tracker.robin_watch", "device_tracker.robin_phone"]
 
 
+def test_only_a_renamed_tracker_that_is_then_listed_twice_is_dropped(house):
+    house.add("device_tracker.sam_sextant", "sextant_person_tracker_sam")
+    persons = _with_persons(house, sam=["device_tracker.phone", "device_tracker.watch", "device_tracker.phone", "device_tracker.sam_sextant",
+                                        "device_tracker.sam_sextant", "device_tracker.sam_pitterpatter"])
+    assert house.run() is True
+    assert persons.trackers()["sam"] == ["device_tracker.phone", "device_tracker.watch", "device_tracker.phone", "device_tracker.sam_pitterpatter"]
+
+
 def test_a_person_that_cannot_be_changed_does_not_stop_the_take_over(house, caplog):
     for name in ("sam", "robin"):
         house.add(f"device_tracker.{name}_sextant", f"sextant_person_tracker_{name}")

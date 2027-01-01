@@ -183,10 +183,13 @@ async def update_persons(hass, domain: str) -> None:
         persons = hass.data["person"].storage_collection if "person" in hass.data else None
         for person in persons.async_items() if persons else ():
             was = person["device_trackers"]
-            trackers = list(map(now, was))
-            if trackers == was:
+            moved = list(map(now, was))
+            if moved == was:
                 continue
-            trackers = list(dict.fromkeys(trackers))   # a renamed one may now be listed twice
+            trackers = []
+            for old, new in zip(was, moved):
+                if new == old or (new not in trackers and new not in was):   # a renamed one may already be listed
+                    trackers.append(new)
             try:
                 await persons.async_update_item(person["id"], {"device_trackers": trackers})
             except Exception as err:  # noqa: BLE001 - the others, and the take-over, go on
