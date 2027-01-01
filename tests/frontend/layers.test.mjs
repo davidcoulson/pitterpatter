@@ -16,7 +16,7 @@ let log = [];
 globalThis.Path2D = class {
   constructor() { this.ops = []; for (const n of ["moveTo", "lineTo", "arc", "closePath", "rect"]) this[n] = (...a) => this.ops.push([n, ...a.map(round)]); }
 };
-const { pointInPolygon, roomBox, PitterPatterMap, placeLabels } = await import("../../custom_components/pitterpatter/frontend/pitterpatter-map.js");
+const { pointInPolygon, roomBox, fanThings, PitterPatterMap, placeLabels } = await import("../../custom_components/pitterpatter/frontend/pitterpatter-map.js");
 globalThis.window.dispatchEvent ||= () => {};
 await import("../../addons/pitterpatter_wifi/custom_components/pitterpatter_wifi/frontend/pitterpatter-layer-wifi.js");   // PitterPatter: Wi-Fi's, in the places it has among the core's
 const { slot } = await import("../../custom_components/pitterpatter/frontend/pitterpatter-addons.js");
@@ -641,4 +641,16 @@ test("zooming out from past the fitted floor neither shrinks it nor zooms in", (
   map.view = { k: map.view.k / 2, tx: 3, ty: 4 };
   map.zoomBy(0.8);
   assert.deepEqual([map.view.tx, map.view.ty], [3, 4]);
+});
+
+test("a row of faces takes in one it would cover, and keeps the order given", () => {
+  const out = fanThings([["a", 100], ["b", 134], ["c", 130]].map(([ent, x]) => ({ ent, cords: [x, 100] })), 33);
+  assert.deepEqual(["a", "b", "c"].map((e) => Math.round(out.get(e)[0])), [88, 121, 154]);
+  assert.equal(fanThings([{ ent: "a", cords: [0, 0] }, { ent: "b", cords: [100, 0] }], 33).size, 0);
+});
+
+test("a thin slanted room still gets room for a face", () => {
+  const sliver = [[0, 0], [80, 0], [1200, 1120], [1200, 1200]].map(([x, y]) => ({ x, y }));
+  const b = mapOf("live")._roomBox(sliver);
+  assert.ok(b.wide >= 30 && b.tall >= 30, JSON.stringify(b));
 });

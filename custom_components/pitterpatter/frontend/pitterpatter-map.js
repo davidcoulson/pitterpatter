@@ -329,6 +329,34 @@ export function pointInPolygon(pt, points) {
   return inside;
 }
 
+/** Where faces sit so that none covers another: overlapping ones join a row, side by side in the order given, and
+ *  rows that would then overlap join too. Returns ent -> [x, y] for those that move; `step` is a face plus its gap.
+ *  shortcut: a row is not held inside the screen, so its end can pass the edge until you pan. */
+export function fanThings(things, step, skip = new Set()) {
+  const rows = things.filter((t) => t.cords && !skip.has(t.ent)).map((t, i) => ({ x: t.cords[0], y: t.cords[1], members: [[i, t.ent]] }));
+  const gap = (n) => Math.min(step, (4 * step) / Math.max(1, n - 1));   // more than five overlap
+  const half = (row) => ((row.members.length - 1) * gap(row.members.length)) / 2;
+  for (let i = 0; i < rows.length; i++) {
+    for (let j = i + 1; j < rows.length; j++) {
+      const a = rows[i], b = rows[j];
+      if (Math.abs(a.y - b.y) >= step || Math.abs(a.x - b.x) >= half(a) + half(b) + step) continue;
+      const n = a.members.length, m = b.members.length;
+      a.x = (a.x * n + b.x * m) / (n + m);
+      a.y = (a.y * n + b.y * m) / (n + m);
+      a.members.push(...b.members);
+      rows.splice(j, 1);
+      i = -1;   // the longer row may now reach one already passed
+      break;
+    }
+  }
+  const out = new Map();
+  for (const row of rows) {
+    const n = row.members.length;
+    if (n > 1) row.members.sort((a, b) => a[0] - b[0]).forEach(([, ent], i) => out.set(ent, [row.x + (i - (n - 1) / 2) * gap(n), row.y]));
+  }
+  return out;
+}
+
 /** The roomiest upright rectangle inside a room's outline, squarish ones preferred so faces can sit in rows. An
  *  L-shaped or wrap-around room's outer box takes in its neighbours; this does not. null for an outline with no inside. */
 export function roomBox(pts) {
@@ -1937,7 +1965,10 @@ export class PitterPatterMap {
     this._boxCache = this._boxCache || new Map();
     if (!this._boxCache.has(key)) {
       if (this._boxCache.size > 500) this._boxCache.clear();
-      this._boxCache.set(key, roomBox(pts));
+      // A thin slanted room can slip between the grid lines: the square in its widest circle is the least it gets.
+      const box = roomBox(pts), at = polygonPole(pts), side = Math.max(0, signedEdgeDistance(at.x, at.y, pts)) * Math.SQRT2;
+      const square = { x0: at.x - side / 2, y0: at.y - side / 2, wide: side, tall: side };
+      this._boxCache.set(key, box && box.wide * box.tall >= side * side ? box : side > 0 ? square : box);
     }
     return this._boxCache.get(key);
   }
@@ -2441,17 +2472,13 @@ export class PitterPatterMap {
     // In the rooms view each sits in its room, and what is only counted there is not drawn.
     const things = seats ? this.things.flatMap((t) => (seats.get(t.ent) === null ? [] : [seats.has(t.ent) ? { ...t, cords: seats.get(t.ent) } : t])) : this.things;
     const picked = new Set([focus, this.selection?.kind === "thing" ? this.selection.ent : null, ...things.filter((t) => t.faint || t.small || seats?.has(t.ent)).map((t) => t.ent)].filter(Boolean));
-    // A calm map keeps faces as faces: ones that would overlap sit side by side rather than turn into a count,
+    // A calm map keeps faces as faces: overlapping ones move over for each other rather than turn into a count,
     // which would swap two faces for a number and back again on the way in.
-    // shortcut: one pass, so the end of a row can touch a face just outside its group.
-    const calm = this._styled(), step = 2 * radius + 3;
-    const clusters = this.options.cluster === false ? [] : clusterThings(things, (calm ? step : radius * 1.8) / k, picked);
+    const calm = this._styled(), grouped = this.options.cluster !== false;
+    const clusters = grouped && !calm ? clusterThings(things, (radius * 1.8) / k, picked) : [];
     const clustered = new Map();
-    this._fan = new Map();   // where a face sits when it has moved over for another; hit testing reads it
-    for (const c of clusters) {
-      const n = c.members.length, gap = Math.min(step, (4 * step) / (n - 1)) / k;   // more than five overlap
-      c.members.forEach((m, i) => (calm ? this._fan.set(m.ent, [c.x + (i - (n - 1) / 2) * gap, c.y]) : clustered.set(m.ent, c)));
-    }
+    for (const c of clusters) for (const m of c.members) clustered.set(m.ent, c);
+    this._fan = grouped && calm ? fanThings(things, (2 * radius + 3) / k, picked) : new Map();   // hit testing reads it
     // The focused thing is drawn last, on top of whatever shares its spot.
     for (const thing of focus ? [...things].sort((a, b) => (a.ent === focus) - (b.ent === focus)) : things) {
       const moved = this._fan.get(thing.ent), t = moved ? { ...thing, cords: moved } : thing;
@@ -2560,7 +2587,7 @@ export class PitterPatterMap {
       this._thingMarks.push({ x: t.cords[0], y: t.cords[1], r });
       ctx.restore();
     }
-    if (!calm) for (const c of clusters) this._drawCluster(ctx, c, focus);
+    for (const c of clusters) this._drawCluster(ctx, c, focus);
   }
 
   /** One marker for several things in one place: a dot in the first member's
