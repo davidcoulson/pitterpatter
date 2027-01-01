@@ -26,6 +26,58 @@ def test_a_thing_near_a_target_claims_it_and_is_placed_on_it(tmp_path):
     assert engine.adjust_fix(hass, "phone", "Office Floor") is None
 
 
+def test_a_newcomer_nearer_the_target_does_not_take_it_from_the_thing_that_has_it(tmp_path):
+    hass, core, _ = house(tmp_path)
+    core.rows = [fix("watch", (560, 830), cls="watch")]
+    _cycle(hass)
+    assert engine._radar_frame["targets"][0]["thing"] == "watch"
+    core.rows = [fix("watch", (560, 830), cls="watch"), fix("phone", (510, 805))]
+    _cycle(hass)
+    assert engine._radar_frame["targets"][0]["thing"] == "watch"
+    engine.reset()
+    assert engine._radar_held == {}, "nothing is kept over a new setup"
+
+
+def test_someone_lost_and_seen_again_a_step_away_takes_their_phone_along(tmp_path):
+    hass, core, states = house(tmp_path)
+    core.tuned["mmwave_pair_m"] = 3.0
+    t0 = 1_800_000_000.0
+    core.rows = [fix("phone", (520, 815), at=t0)]
+    _cycle(hass, t0)
+    states["sensor.t1y"] = state(39.37 * 3, "in")   # two metres on: past the tracker's reach, so a new track
+    core.rows = [fix("phone", (520, 610), at=t0 + 2)]
+    _cycle(hass, t0 + 2)
+    assert {t["state"]: t["thing"] for t in engine._radar_frame["targets"]} == {"held": None, "live": "phone"}
+
+
+def test_someone_walking_in_keeps_their_phone_while_the_radar_verifies_them(tmp_path):
+    hass, core, states = house(tmp_path)
+    core.tuned.update(mmwave_pair_m=3.0, mmwave_verify_s=2.0)
+    t0 = 1_800_000_000.0
+    for dt in (0, 3):                 # someone with no device, sitting: verified
+        _cycle(hass, t0 + dt)
+    states.update({"sensor.t2x": state(0, "in"), "sensor.t2y": state(118.1, "in")})   # the newcomer, two metres on
+    for dt in (4, 7):                 # not verified yet, then verified
+        core.rows = [fix("phone", (500, 600), at=t0 + dt)]
+        _cycle(hass, t0 + dt)
+        assert {t["thing"]: t["cords"] for t in engine._radar_frame["targets"]} == {None: [500.0, 800.0], "phone": [500.0, 600.0]}, dt
+
+
+def test_one_person_s_phone_and_watch_take_one_target_between_them(tmp_path):
+    hass, core, states = house(tmp_path)
+    core.layout["thing_owners"] = {"watch": "unknown", "phone": "unknown"}   # no person: each for itself
+    states.update({"sensor.t2x": state(0, "in"), "sensor.t2y": state(118.1, "in")})   # someone else, two metres on
+    core.rows = [fix("watch", (510, 805), cls="watch"), fix("phone", (510, 610)), fix("guest", (560, 640))]
+    _cycle(hass)
+    assert {t["thing"]: t["cords"] for t in engine._radar_frame["targets"]} == {"watch": [500.0, 800.0], "phone": [500.0, 600.0]}
+    hass, core, states = house(tmp_path)
+    states.update({"sensor.t2x": state(0, "in"), "sensor.t2y": state(118.1, "in")})
+    core.rows = [fix("watch", (510, 805), cls="watch"), fix("phone", (510, 610)), fix("guest", (560, 640))]
+    core.layout["thing_owners"] = {"watch": "person.sam", "phone": "person.sam", "tile": None}
+    _cycle(hass)
+    assert {t["thing"]: t["cords"] for t in engine._radar_frame["targets"]} == {"watch": [500.0, 800.0], "guest": [500.0, 600.0]}
+
+
 def test_only_what_goes_with_a_body_claims_and_a_robot_never_takes_the_fix(tmp_path):
     hass, core, _ = house(tmp_path)
     core.rows = [fix("tile", (500, 800), cls="tag")]

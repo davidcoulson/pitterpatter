@@ -116,6 +116,51 @@ def test_pairing_is_one_to_one_nearest_first_within_the_radius():
     assert pairs == {"a": "phone", "b": "cat"} and free == ["c"]
 
 
+def test_a_thing_keeps_the_target_it_has_while_it_stays_near():
+    targets = [("a", (0.0, 0.0))]
+    things = [("watch", (3.0, 0.0)), ("phone", (1.0, 0.0))]
+    assert radars.pair(targets, things, radius=5.0)[0] == {"a": "phone"}
+    assert radars.pair(targets, things, radius=5.0, held={"a": "watch"})[0] == {"a": "watch"}, "a newcomer's nearer fix does not take it"
+    things = [("watch", (6.0, 0.0)), ("phone", (1.0, 0.0))]
+    assert radars.pair(targets, things, radius=5.0, held={"a": "watch"})[0] == {"a": "phone"}, "out of reach: let go"
+    assert radars.pair(targets, [("phone", (1.0, 0.0))], radius=5.0, held={"a": "watch", "gone": "phone"})[0] == {"a": "phone"}, "a thing or target that left holds nothing"
+
+
+def test_a_target_out_of_view_gives_its_thing_to_a_nearer_one_in_view_that_nobody_has():
+    targets = [("old", (0.0, 0.0)), ("new", (2.0, 0.0))]
+    held = {"old": "phone"}
+    assert radars.pair(targets, [("phone", (2.0, 0.0))], radius=3.0, held=held)[0] == {"old": "phone"}, "both in view: kept"
+    assert radars.pair(targets, [("phone", (2.0, 0.0))], radius=3.0, held=held, lost={"old"})[0] == {"new": "phone"}, "they showed up again a step away"
+    assert radars.pair(targets, [("phone", (0.5, 0.0))], radius=3.0, held=held, lost={"old"})[0] == {"old": "phone"}, "still nearer where they were"
+    # Someone else has the one in view: the still person's watch stays with them.
+    things = [("watch", (1.2, 0.0)), ("phone", (2.1, 0.0))]
+    assert radars.pair(targets, things, radius=3.0, held={"old": "watch", "new": "phone"}, lost={"old"})[0] == {"old": "watch", "new": "phone"}
+
+
+def test_a_body_in_view_is_named_before_the_place_where_one_was():
+    # Sam walks two metres on, watch on the wrist, and leaves the phone behind.
+    targets = [("old", (0.0, 0.0)), ("new", (2.0, 0.0))]
+    things = [("watch", (2.1, 0.0)), ("phone", (0.0, 0.0))]
+    owner = {"watch": "person.sam", "phone": "person.sam"}
+    assert radars.pair(targets, things, radius=3.0, held={"old": "watch"}, owner=owner, lost={"old"})[0] == {"new": "watch"}
+    # A reflection, not yet verified, takes nobody's thing from where they sit out of view.
+    targets = [("old", (0.0, 0.0)), ("flicker", (2.0, 0.0))]
+    things = [("watch", (1.2, 0.0)), ("phone", (0.1, 0.0))]
+    assert radars.pair(targets, things, radius=3.0, held={"old": "watch"}, lost={"old"}, unverified={"flicker"})[0] == {"old": "watch", "flicker": "phone"}
+    # Someone just walked in, not verified yet: their phone is theirs, not the nearest verified person's.
+    targets = [("seated", (0.0, 0.0)), ("newcomer", (2.0, 0.0))]
+    assert radars.pair(targets, [("phone", (2.0, 0.0))], radius=3.0, unverified={"newcomer"})[0] == {"newcomer": "phone"}
+
+
+def test_the_things_of_one_person_take_one_target_between_them():
+    targets = [("a", (0.0, 0.0)), ("b", (10.0, 0.0))]
+    things = [("watch", (1.0, 0.0)), ("phone", (9.0, 0.0)), ("guest", (12.0, 0.0))]
+    owner = {"watch": "person.sam", "phone": "person.sam"}
+    assert radars.pair(targets, things, radius=5.0)[0] == {"a": "watch", "b": "phone"}
+    assert radars.pair(targets, things, radius=5.0, owner=owner)[0] == {"a": "watch", "b": "guest"}, "the phone names nobody else"
+    assert radars.pair(targets, things, radius=5.0, held={"b": "phone"}, owner=owner) == ({"b": "phone"}, ["a"]), "the one with a target keeps it"
+
+
 # --- the cycle ----------------------------------------------------------------------
 
 def _thing(ent, raw, speed=0.0, robot=None, at=None):
