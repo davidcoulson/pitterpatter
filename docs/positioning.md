@@ -122,11 +122,11 @@ only ever read at its own floor's fix, it needs nothing to line one floor's
 plan up against another's. It is sampled bilinearly, so a fix jittering
 across a cell edge moves the bias smoothly instead of flickering it.
 
-**Registration.** Pins placed on the [Edit page](edit.md#lining-the-floors-up)
+**Registration.** Anchors placed on the [Edit page](edit.md#lining-the-floors-up)
 - the same named point on two or more floors - give each floor a rigid
 motion into one *house frame* in metres, and an `elevation` gives it a
 height. The fit holds each floor's measured scale and reports the scale the
-pins imply rather than absorbing the difference, so a drawing error shows up
+anchors imply rather than absorbing the difference, so a drawing error shows up
 as a number instead of hiding inside the alignment. Registered floors
 publish each candidate fix in house coordinates as well.
 
@@ -329,7 +329,7 @@ What to know before reading the counts: they come from the times the two disagre
 
 ### Publishing the 3D model for a thing
 
-Once the counts say the 3D fit is right more often for, say, one cat, it can be published for that cat: Things → the thing → *Fit model* → *3D fit*. The choice is there while `shadow_model` is on. Everything else stays on *Standard*.
+Once the counts say the 3D fit is right more often for, say, one cat, it can be published for that cat: Household → the thing → *Fit model* → *3D fit*. The choice is there while `shadow_model` is on. Everything else stays on *Standard*.
 
 For such a thing the floor election runs on the leaned scores, and the position comes from the 3D model's best spot on that floor, blended with the fingerprint match. In a fused fix the match counts here by how sure it is: from a confidence of 0.75 (`fingerprint_3d_conf`) it has one and a half times its usual weight (at most all of it), at 0.60 and below nothing, because the 3D spot alone is nearer than a poor match but further off than a good one. With `fingerprint_3d_conf` at 0 it is blended as for any other thing. The rest is as for every thing: the filter, the room rules, shut doors, holds, radars, spots, Outside, and which device speaks for a person. The confidence and the residual shown are still those of the standard fit. Switching either way hands over at once: while the other model ran beside the published one, PitterPatter goes on from the floor, position and room that model already had, and the model published until then goes on beside it. Where it did not run (the thing's class is not in `shadow_classes`, or `shadow_model` was just turned on or off) there is nothing to take over: the thing keeps its floor, and its position and room are worked out afresh, so a room the other model had locked does not hold it.
 

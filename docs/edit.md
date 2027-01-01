@@ -28,11 +28,9 @@ card shows its main fields, and the rest are under **More options**. A new
 room offers this floor's Home Assistant areas first, and takes the name of
 the one you pick.
 
-Administrators also have the **No-go** and **Anchor** tools,
-a floor's level, elevation, scale in px/m, election bias and mode label, a
-room's mode and timings, and **History**. **Anchor** also shows without it
-while a house with two or more floor plans has a floor that does not line up
-with the others yet.
+**No-go** and **Anchor** are under **More tools** too. A floor's level,
+elevation, scale in px/m, election bias and mode label, and a room's mode and
+timings, are under **More options**; **History** is under **Floor setup**.
 
 What you select opens at the top of the side panel. The set-once parts -
 adding a floor, and with them alignment and the save history - are folded

@@ -15,12 +15,13 @@ You need these four. The first two are the ones people skip.
    the minimum a position can be solved from, not a target: a proxy every
    three to four metres is what gets you the right room. Smart outlets and
    switches can be turned into proxies; [Hardware](hardware.md) shows how.
+   No proxies yet? Start with [Your first proxies](hardware.md#your-first-proxies).
 2. **An iBeacon on every ESPHome proxy**, so the proxies can range each
    other. Calibration and fingerprinting are built on those proxy-to-proxy
    distances. The block to add is in
    [What you need](install.md#what-you-need). Shellys already advertise.
 3. **[Bermuda](https://github.com/agittins/bermuda)**, set up and hearing
-   your proxies. For everything PitterPatter can do, use the
+   your proxies ([how to install it](hardware.md#then-bermuda)). For everything PitterPatter can do, use the
    [Bermuda fork](https://github.com/davidcoulson/bermuda) (its latest
    release). Upstream Bermuda gives positions; the fork adds managing
    devices from the panel, Find My accessories, Tiles, calibration written
@@ -109,13 +110,13 @@ in the wrong room:
 - **Is it heard by at least three proxies?** The side panel lists them.
   Fewer, and it can only be placed near the loudest one. The
   **Advice** page of the add-on
-  [PitterPatter: Lab](https://github.com/davidcoulson/pitterpatter-lab) says which rooms are short of proxies and
+  [PitterPatter: Lab](https://github.com/davidcoulson/pitterpatter-lab) (needs Home Assistant 2026.10) says which rooms are short of proxies and
   where one more would help most.
 - **Are the proxies where the plan says they are?** A proxy placed a room
   away pulls everything toward the wrong room.
 - **Calibrate.** Install the add-on
   [PitterPatter: Calibration](https://github.com/davidcoulson/pitterpatter-calibration), which adds the
-  **Calibration** page. On it, turn **Auto calibration** on and
+  **Calibration** page (needs Home Assistant 2026.10). On it, turn **Auto calibration** on and
   leave it for an hour. The proxies range each other at known distances
   and each gets a correction for how loudly it hears.
 - **Pin the truth.** Select the thing, **That's wrong** and tap
@@ -138,15 +139,15 @@ Add each floor the same way. Then two things matter that did not with one:
   the ground floor's: the ceiling height below it plus about 30 cm of
   floor structure. A basement with 9 ft ceilings is about -3.05 m; a
   floor above an 11 ft ground floor is about +3.66 m.
-- **Line the floors up with pins.** Pick four to eight points that run
+- **Line the floors up with anchors.** Pick four to eight points that run
   straight up through the house and click them on every floor with the
-  **Pin** tool, in the same order. Outside corners and stair openings are
+  **Anchor** tool (under **⋯**), with the same names. Outside corners and stair openings are
   good; interior room corners are not, because interior walls move between
   floors. The **Alignment** card says how well they agree and names any
-  pin that is on the wrong corner - delete it rather than nudge it; a pin
-  does not have to exist on every floor. If the pins say the floor's scale
-  is off, take their word for it (**Use the pins' scale**), then re-run
-  calibration on that floor. [More on pins](edit.md#lining-the-floors-up).
+  anchor that is on the wrong corner - delete it rather than nudge it; an anchor
+  does not have to exist on every floor. If the anchors say the floor's scale
+  is off, take their word for it (**Use the anchors' scale**), then re-run
+  calibration on that floor. [More on anchors](edit.md#lining-the-floors-up).
 
 ## 6. Use it
 
@@ -186,6 +187,6 @@ are in [Sensors, card, services and API](automation.md).
 | A thing flips between two rooms | It is on the boundary. The room holds against small challenges by design; if it still flips, see [Tuning](tuning.md). A spot drawn over the boundary (a sofa against a wall) often fixes it. |
 | Nothing is placed at all | Fewer than three proxies hear it, or Bermuda is not tracking it. Check the proxy list on the map and Household. |
 | A proxy shows orange on Edit | Bermuda does not report it any more: renamed, offline, or its address changed. |
-| Everything on one floor is a little off | That floor's scale. Pins will tell you if it is. |
+| Everything on one floor is a little off | That floor's scale. Anchors will tell you if it is. |
 
 If none of that helps, or the page itself looks wrong, use **Report a problem** on the **Is it working?** page (the dot beside the gear). It opens a GitHub issue with this browser's details already filled in: versions, window size and scaling, theme, and any errors PitterPatter hit in this browser. **Copy debug info** copies the same text instead. Attach HA's diagnostics file too (Settings → Devices & services → PitterPatter → ⋮ → Download diagnostics). It has counts and timings only, no names, addresses or plan: whether the positioning cycle runs and how long it takes, its last error, and how long since each kind of thing was heard and last moved.

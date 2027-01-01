@@ -4,8 +4,8 @@
 
 ## What you need
 
-- **Home Assistant** 2026.x (developed on 2026.9).
-- **Bermuda** tracking at least one device. For positioning alone upstream
+- **Home Assistant** 2026.9 or newer; the add-ons need 2026.10.
+- **Bermuda** ([how to install it](hardware.md#then-bermuda)) tracking at least one device. For positioning alone upstream
   Bermuda is enough. For everything PitterPatter does, install
   [davidcoulson/bermuda](https://github.com/davidcoulson/bermuda) (the
   fork's latest release): it adds the device-management API behind the
@@ -17,19 +17,20 @@
 - **Three or more Bluetooth proxies per floor** you want positions on:
   ESPHome `bluetooth_proxy` boards or Shelly Plus/Gen2+ devices. More is
   better; a proxy every three to four metres gives room-level accuracy.
+  No proxies yet? See [Your first proxies](hardware.md#your-first-proxies).
 - For calibration (the add-on
   [PitterPatter: Calibration](https://github.com/davidcoulson/pitterpatter-calibration),
   installed separately) and fingerprint fusion, **each ESPHome proxy should
   advertise an iBeacon** so its siblings can range it (Shelly proxies
   already advertise). One block per proxy, same UUID across the fleet,
-  unique `minor`:
+  a different `minor`:
 
   ```yaml
   esp32_ble_beacon:
     type: iBeacon
     uuid: fde3b150-2f64-43ba-aee9-867f75ee4a6f
     major: 1
-    minor: ${ static_ip.split('.')[3] | int }
+    minor: 1  # a different number on each proxy
     min_interval: 500ms
     max_interval: 1000ms
   ```

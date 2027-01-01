@@ -49,3 +49,9 @@
 
 /* A setting name never breaks mid-word. */
 .md-typeset .pp-settings td:first-child code { white-space: nowrap; }
+
+/* The diagrams' labels are unreadable shrunk to a phone: keep them wide and scroll sideways. */
+@media screen and (max-width: 37.5em) {
+  .md-typeset p:has(> img[src*="images/occupancy-"]) { overflow-x: auto; }
+  .md-typeset img[src*="images/occupancy-"] { min-width: 47em; }
+}
