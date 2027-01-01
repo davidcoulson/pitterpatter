@@ -194,6 +194,15 @@ slipped out can stay "in" that room. An administrator's **Release** button under
 is the `pitterpatter.release` action and each thing's Release button in Home
 Assistant ([automation](automation.md#services)).
 
+## Less clutter
+
+**Less clutter** (on by default) shows more as you zoom in. Zoomed out, a room
+with someone in it is lit and their pictures sit in it, other things are
+counted (*+2 things*) and an empty room has no name. Closer, everyone is drawn
+where they are, with the spot names. Closer still, every name is shown. The
+rooms are the ones the list gives, so a picture can sit in a different room
+from where its dot lands when you zoom in.
+
 ## People and pets
 
 When things have owners (**Belongs to** on the Household page), each person or

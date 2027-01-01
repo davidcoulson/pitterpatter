@@ -368,7 +368,8 @@ class PitterPatterStack extends LitElement {
       const faint = t.faint && !focused;
       if (ghost || faint) ctx.globalAlpha *= 0.45;
       const hue = t.key || t.ent, own = t.color || null;
-      const color = thingColor(hue, own);
+      const small = t.small && !focused;
+      const color = small ? "#8a94a1" : thingColor(hue, own);
       // The stem and the shadow on the floor say where on the plan it is;
       // the dot floats at its height.
       const [fx, fy] = this._project(hx, hy, z);
@@ -376,8 +377,8 @@ class PitterPatterStack extends LitElement {
       ctx.fillStyle = thingRgba(hue, own, 0.35); ctx.fill();
       ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(sx, sy);
       ctx.strokeStyle = thingRgba(hue, own, 0.7); ctx.lineWidth = 1.5; ctx.stroke();
-      const r = focused ? 10 : faint ? 4.5 : 7;
-      if (!ghost && !faint) {
+      const r = focused ? 10 : faint || small ? 4.5 : 7;
+      if (!ghost && !faint && !small) {
         ctx.beginPath(); ctx.arc(sx, sy, r * 1.8, 0, Math.PI * 2);
         ctx.fillStyle = thingRgba(hue, own, 0.08 + 0.22 * (t.conf ?? 0.5)); ctx.fill();
       }
@@ -389,7 +390,7 @@ class PitterPatterStack extends LitElement {
       ctx.restore();
       const name = t.label || thingName(this.data, t.ent);
       // Labels off still names the picked thing: it is the one being looked at.
-      if (focused || (!focus && opt.labels !== false)) labels.push([name, sx, sy - r - 9, focused]);
+      if (focused || (!focus && opt.labels !== false && !small)) labels.push([name, sx, sy - r - 9, focused]);
       this._hits.push({ x: sx, y: sy, r: r + 4, ent: t.ent });
     }
     ctx.font = "600 11px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";

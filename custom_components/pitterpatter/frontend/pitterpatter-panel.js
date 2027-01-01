@@ -955,7 +955,7 @@ class PitterPatterLive extends LitElement {
     this._truth = null;     // the last mark's evaluation {mark, rows, current_weight}
     this._marks = [];       // the selected thing's marks
     this._blend = null;     // slider value while it is being dragged (0..100)
-    this._options = { circles: false, fingerprint: false, trails: true, grid: "off", labels: true, subzones: true, receivers: false, access_points: false, links: false, all_links: false, image: true,
+    this._options = { circles: false, fingerprint: false, trails: true, grid: "off", labels: true, subzones: true, receivers: false, access_points: false, links: false, all_links: false, image: true, calm: true,
                       view: "2d", walls: true, all_floors: false, spread: "apart" };
     try { Object.assign(this._options, JSON.parse(localStorage.getItem("pitterpatter.live.options") || "{}")); } catch { /* ignore */ }
     // Proxies, access points and signal lines used to be on by default, so a saved "on" from
@@ -1582,7 +1582,7 @@ class PitterPatterLive extends LitElement {
     if (changed.has("_selected")) this._restoreDetailHeight();
     if (changed.has("data") || changed.has("floor")) this._pushFloor();
     if (changed.has("positions") || changed.has("floor") || changed.has("data") || changed.has("_scrub") || changed.has("_history")
-      || changed.has("_selected") || this._ownerMoved(changed)) this._pushThings();
+      || changed.has("_selected") || changed.has("_options") || this._ownerMoved(changed)) this._pushThings();
     this._map.setModelMarks(this._modelMarks());   // each time, as the rows: they go when the thing is not heard any more, which no property tells
     if (changed.has("hass") && changed.get("hass")?.areas !== this.hass?.areas) this._map.setAreas(this.hass?.areas);
     if (changed.has("hass") && this._map.isAdmin !== this._isAdmin()) { this._map.isAdmin = this._map.expert = this._isAdmin(); this._map.setOptions?.(this._shown()); this._pushLayers(); this._map.invalidate(); }
@@ -1630,16 +1630,18 @@ class PitterPatterLive extends LitElement {
 
   /** The live positions as the map draws them: one marker per person or pet, worn
    * as that person, and a faint one for a thing of theirs in another room. A
-   * picked thing in the same room takes its owner's marker. */
+   * picked thing in the same room takes its owner's marker. With Less clutter on, what is neither a person
+   * nor a pet is `small`: a grey dot until picked. */
   _markers() {
     const colors = this.data?.layout?.thing_colors || {};
+    const calm = !!this._options.calm;
     return leadsOf(this.positions?.positions || [], this.data, this.hass).flatMap((b) => {
-      if (!b.person) return [{ ...b.lead, color: colors[b.lead.ent] || null, label: this._label(b.lead.ent) }];
+      if (!b.person) return [{ ...b.lead, color: colors[b.lead.ent] || null, label: this._label(b.lead.ent), small: calm && this._kind(b) === "Other" }];
       const f = face(b, this.data?.layout, this.hass);
       // Not the one being replayed: its marker is taken off, and its owner's would go with it.
       const shown = b.list.find((p) => p.ent === this._selected && !b.apart.has(p.ent) && !(this._scrub != null && this._history?.ent === p.ent)) || b.lead;
       return [{ ...shown, key: b.person, color: f.color, label: f.name, picture: f.picture, initial: f.pet || f.picture ? null : f.name.slice(0, 1).toUpperCase() },
-        ...b.list.filter((p) => b.apart.has(p.ent)).map((p) => ({ ...p, key: b.person, color: f.color, label: this._label(p.ent), faint: true }))];
+        ...b.list.filter((p) => b.apart.has(p.ent)).map((p) => ({ ...p, key: b.person, color: f.color, label: this._label(p.ent), faint: true, small: calm }))];
     });
   }
 
@@ -1953,14 +1955,18 @@ class PitterPatterLive extends LitElement {
       .map((b) => ({ ...b, name: name(b) })).sort((a, b) => a.name.localeCompare(b.name));
   }
 
+  /** "People", "Pets" or "Other" (a robot, a bag, a loose tag), for one of _beings. */
+  _kind(b) {
+    const layout = this.data?.layout;
+    if (b.person) return face(b, layout, this.hass).pet ? "Pets" : "People";
+    const cls = layout?.thing_classes?.[b.lead.ent];
+    return PET_CLASSES.includes(cls) ? "Pets" : ["person", "man", "woman", "child"].includes(cls) ? "People" : "Other";
+  }
+
   /** The Who list's rows as [title, rows]: people, then pets, then everything else (robots, bags, loose tags). */
   _groupedRows(shown, nobody) {
-    const layout = this.data?.layout, classes = layout?.thing_classes || {};
-    const kind = (b) => {
-      if (b.person) return face(b, layout, this.hass).pet ? "Pets" : "People";
-      const cls = classes[b.lead.ent];
-      return PET_CLASSES.includes(cls) ? "Pets" : ["person", "man", "woman", "child"].includes(cls) ? "People" : "Other";
-    };
+    const layout = this.data?.layout;
+    const kind = (b) => this._kind(b);
     // An owner none of whose things locate them is still a person or a pet.
     const owner = (o) => (face(o, layout, this.hass).pet ? "Pets" : "People");
     return ["People", "Pets", "Other"].map((title) => [title, [
@@ -2194,6 +2200,7 @@ class PitterPatterLive extends LitElement {
     const switches = [
       ["image", "Map image", "Show or hide the floor-plan drawing behind the rooms", "mdi:floor-plan"],
       ["labels", "Labels", "Room and thing names", "mdi:label-outline"],
+      ["calm", "Less clutter", "People and pets first: zoomed out, who is in each room; zoom in for where they are, then for every name", "mdi:broom"],
       ...(deep ? [
         ["walls", "Walls", "Stand the rooms' walls up a little, with their shadows", "mdi:wall"],
         ["all_floors", "All floors", "Every floor in one picture, stacked at their elevations, instead of this floor alone", "mdi:layers-triple-outline"],
@@ -2244,12 +2251,12 @@ class PitterPatterLive extends LitElement {
         ${deep ? html`<pitterpatter-stack .hass=${this.hass} .data=${this.data} .positions=${{ ...this.positions, positions: this._markers() }} .floor=${this.floor} .options=${shownOptions} .focus=${this._selected} .staleAfter=${this._staleAfter()}
                                      @thing-selected=${(e) => { this._proxy = null; this._select(e.detail); }}></pitterpatter-stack>` : nothing}
         ${pinning ? this._renderPinWhere() : this._renderProxyCard()}
-        <div class="overlay" role="toolbar" aria-label="Map">
+        <div class="tools ${this._history ? "lifted" : ""}"><div class="overlay" role="toolbar" aria-label="Map">
           ${deepBtn}
           <button class="qa opt" title="Map look: what the map shows" aria-label="Map look" aria-haspopup="dialog" aria-expanded=${this._optionsOpen}
             @click=${() => { this._optionsOpen = !this._optionsOpen; }}><ha-icon icon="mdi:tune-variant"></ha-icon></button>
         </div>
-        ${deep ? nothing : zoom}
+        ${deep ? nothing : zoom}</div>
         ${pinning || deep ? nothing : this._renderOverlays()}
         ${pinning || deep ? nothing : html`<div class="mapcorner ${this._history ? "lifted" : ""}">
           ${(sel && shownOptions.links !== false && sel.radii?.length && sel.floor === this.floor) || shownOptions.all_links ? signalLegend(isImperial(this.hass), this._slot("layers").some((l) => l.id === "wifi_link")) : nothing}
@@ -2611,6 +2618,7 @@ class PitterPatterLive extends LitElement {
     .overlay .qa.opt > span { display: none; }
     .overlay .qa.opt:hover { background: var(--secondary-background-color, rgba(0,0,0,0.06)); filter: none; }
     .overlay .qa.opt.on { ${pickedStyle} }
+    .tools { display: contents; }
     .zoom { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 2px; padding: 4px; border-radius: 12px; background: var(--card-background-color); box-shadow: var(--ha-card-box-shadow, 0 2px 6px rgba(0,0,0,0.25)); z-index: 2; }
     .zoom.lifted { bottom: 62px; }
     .maplegends { position: absolute; right: 10px; bottom: 62px; z-index: 2; display: flex; flex-direction: column; gap: 6px; max-width: min(340px, calc(100% - 20px)); }
@@ -2813,6 +2821,11 @@ class PitterPatterLive extends LitElement {
       .stage { order: 1; flex: none; height: min(calc(100vw / var(--pitterpatter-plan-aspect, 1.3) + 90px), 55%); }
       .stage.full { flex: 1 1 0; height: auto; }
       .side { order: 2; flex: 1 1 0; border-left: 0; padding: 0 12px 12px; }
+      /* 3D, map look and zoom in one row in the bottom corner, so no button sits on the top rooms. */
+      .tools { display: flex; position: absolute; right: 10px; bottom: 10px; gap: 6px; z-index: 2; }
+      .tools.lifted { bottom: 62px; }
+      .tools > .overlay, .tools > .zoom { position: static; flex-wrap: nowrap; }
+      pitterpatter-stack { --pitterpatter-stack-zoom-bottom: 62px; }   /* its seven buttons sit above that row */
       .side.picked { flex: 0 0 auto; display: flex; flex-direction: column; max-height: 55%; overflow: hidden; padding: 0; }
       .side.picked > :not(.detail) { display: none; }
       /* The card takes what it needs unless the grip has set a height; then

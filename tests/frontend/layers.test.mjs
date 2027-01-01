@@ -16,7 +16,7 @@ let log = [];
 globalThis.Path2D = class {
   constructor() { this.ops = []; for (const n of ["moveTo", "lineTo", "arc", "closePath", "rect"]) this[n] = (...a) => this.ops.push([n, ...a.map(round)]); }
 };
-const { PitterPatterMap } = await import("../../custom_components/pitterpatter/frontend/pitterpatter-map.js");
+const { PitterPatterMap, placeLabels } = await import("../../custom_components/pitterpatter/frontend/pitterpatter-map.js");
 globalThis.window.dispatchEvent ||= () => {};
 await import("../../addons/pitterpatter_wifi/custom_components/pitterpatter_wifi/frontend/pitterpatter-layer-wifi.js");   // PitterPatter: Wi-Fi's, in the places it has among the core's
 const { slot } = await import("../../custom_components/pitterpatter/frontend/pitterpatter-addons.js");
@@ -458,4 +458,92 @@ test("the same overlays given again do not redraw the map", () => {
   map.setOverlays([{ reg, made: {} }]);
   map.setOverlays([]);
   assert.equal(drawn, 3);
+});
+
+// The text a frame writes, with names as wide as 7 map units a letter.
+function written(map) {
+  const out = [];
+  const ctx = new Proxy({ fillText: (t) => out.push(t), measureText: (t) => ({ width: t.length * 7 }) }, { get: (own, name) => own[name] ?? (name === "globalAlpha" ? 1 : () => ({ addColorStop() {} })) });
+  map.canvas.getContext = () => ctx;
+  map.ctx = ctx;
+  map.draw();
+  return out;
+}
+const box = (x, y, w, h) => [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }];
+const rooms = () => ({ scale: 20, zones: [{ entity_id: "Dining Room", cords: box(0, 0, 60, 200) }, { entity_id: "Great Room", cords: box(100, 0, 300, 200) }], subzones: [{ entity_id: "Couch", cords: box(200, 60, 80, 60) }] });
+
+test("a room's name wraps when it is wider than its room", () => {
+  const out = written(mapOf("live", rooms()));
+  assert.ok(out.includes("Dining") && out.includes("Room"), out.join("|"));
+  assert.ok(out.includes("Great Room"));
+});
+
+test("a calm map: a small dot for a bag, no name under a picture, spot names only zoomed in", () => {
+  const map = mapOf("live", rooms()), icon = { complete: true, naturalWidth: 10 };
+  map.setThings([{ ent: "a", label: "Sam", cords: [150, 100], icon }, { ent: "b", label: "Alex", cords: [250, 150], initial: "A" }, { ent: "c", label: "Bag", cords: [350, 150], small: true }]);
+  map.setOptions({ calm: true });
+  let out = written(map);
+  assert.deepEqual(["Sam", "Alex", "Bag", "Couch"].filter((t) => out.includes(t)), ["Alex"]);
+  map.view = { k: 2, tx: 0, ty: 0 };
+  assert.ok(written(map).includes("Couch"));
+  map.view = { k: 1, tx: 0, ty: 0 };
+  map.setOptions({ calm: false });
+  out = written(map);
+  assert.deepEqual(["Sam", "Alex", "Couch"].filter((t) => out.includes(t)), ["Sam", "Alex", "Couch"]);
+  map.setOptions({ calm: true, focus: "c" });
+  assert.ok(written(map).includes("Bag"), "picked: named");
+});
+
+test("a room's name moves off a face, and stays when there is nowhere else", () => {
+  const face = { x0: 0, x1: 40, y0: 0, y1: 40 }, name = { x: 20, y: 20, w: 20, h: 10, prio: 1, order: 0, avoid: [face], soft: true };
+  assert.equal(placeLabels([{ ...name, alt: { x: 100, y: 100 } }])[0].y, 60 - 10);
+  assert.equal(placeLabels([{ ...name, within: (x, y) => y === 20 }])[0].y, 20);
+  assert.equal(placeLabels([{ ...name, soft: false, within: (x, y) => y === 20 }]).length, 0);
+});
+
+test("a calm map zoomed out seats who is in each room, counts the bags and leaves an empty room unnamed", () => {
+  const map = mapOf("live", rooms()), zone = "Great Room";   // 20 px a metre: the rooms view
+  map.setThings([{ ent: "a", label: "Sam", cords: [390, 10], zone, initial: "S" }, { ent: "c", label: "Bag", cords: [350, 150], zone, small: true }]);
+  map.setOptions({ calm: true });
+  let out = written(map);
+  assert.deepEqual(["Great Room", "+1 thing", "Dining", "Couch"].filter((t) => out.includes(t)), ["Great Room", "+1 thing"]);
+  const seat = map._seats.get("a");
+  assert.equal(map.hitTest({ x: seat[0], y: seat[1] })?.ent, "a", "picked where it is drawn");
+  assert.notEqual(map.hitTest({ x: 350, y: 150 })?.kind, "thing", "a counted bag has no place");
+  map.view = { k: 2, tx: 0, ty: 0 };   // 40 px a metre: exact places
+  out = written(map);
+  assert.deepEqual(["Dining", "+1 thing", "Couch"].filter((t) => out.includes(t)), ["Dining", "Couch"]);
+  assert.equal(map.hitTest({ x: 780, y: 20 })?.ent, "a");
+});
+
+test("a crowded room keeps its people inside it, and one small dot does not take another's clicks", () => {
+  const map = mapOf("live", rooms()), zone = "Great Room", icon = { complete: true, naturalWidth: 10 };   // 100..400 by 0..200
+  map.setOptions({ calm: true });
+  map.setThings(Array.from({ length: 30 }, (_, i) => ({ ent: `p${i}`, label: `P${i}`, cords: [200, 100], zone, icon })));
+  written(map);
+  for (const [x, y] of map._seats.values()) assert.ok(x >= 100 && x <= 400 && y >= 0 && y <= 200, `${x},${y}`);
+  map.setThings([{ ent: "a", cords: [200, 100], small: true }, { ent: "b", cords: [212, 100], small: true }]);
+  written(map);
+  assert.equal(map.hitTest({ x: 200, y: 100 })?.ent, "a");
+  assert.equal(map.hitTest({ x: 212, y: 100 })?.ent, "b");
+});
+
+test("a calm map with no scale has no zoom levels: every name and icon", () => {
+  const map = mapOf("live", { ...rooms(), scale: 0 });
+  map.setOptions({ calm: true });
+  map.setThings([{ ent: "a", label: "Sam", cords: [150, 100], icon: { complete: true, naturalWidth: 10 } }, { ent: "c", label: "Bag", cords: [350, 150], small: true }]);
+  const out = written(map);
+  assert.deepEqual(["Sam", "Bag", "Couch"].filter((t) => out.includes(t)), ["Sam", "Bag", "Couch"]);
+});
+
+test("with no scale a small thing is drawn full size and clicked that way; a wrapped name leaves room for its icon", () => {
+  const map = mapOf("live", { ...rooms(), scale: 0 });
+  map.setOptions({ calm: true });
+  map.setThings([{ ent: "a", cords: [200, 100], small: true }, { ent: "b", cords: [215, 100], small: true }]);
+  written(map);
+  assert.equal(map.hitTest({ x: 206, y: 100 })?.ent, "b", "topmost of the two it is inside");
+  const plates = [];
+  map._labels = [{ text: "Dining Room", x: 30, y: 30, px: 10, alpha: 1, prio: 1, order: 0, room: 60, glyph: new globalThis.Path2D() }];
+  map._flushLabels(new Proxy({ measureText: (t) => ({ width: t.length * 7 }), fillRect: (x, y, w) => plates.push(w) }, { get: (own, name) => own[name] ?? (() => {}) }));
+  assert.equal(plates[0], 6 * 7 + 11.5 + 3 + 8);
 });

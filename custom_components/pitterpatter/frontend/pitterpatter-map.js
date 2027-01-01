@@ -27,6 +27,11 @@ const CIRCLE_MIN_PX = 3;   // a round spot's least radius on screen; the preview
 // Closest zoom: 20 screen px per map px, enough for a bedside table to fill a phone.
 const MAX_ZOOM = 20;
 const THING_RADIUS = 12;
+const SMALL_RADIUS = 4.5;   // a bag or a wallet on a calm map (options.calm)
+// A calm map (options.calm) by how far in it is, in screen px per metre of the house: rooms and who is in them;
+// then where they stand, and spot names; then every name. A phone at fit is about 20, a large screen about 40.
+const DETAIL_PX_PER_M = 30;
+const CLOSE_PX_PER_M = 50;
 const HUES = [205, 25, 140, 95, 320, 45, 260, 180, 0, 60];
 // Who wins a crowded patch of plan when labels are laid out (see _flushLabels).
 // The thing you picked out first, then the things, then the plan they sit on.
@@ -91,17 +96,20 @@ export function placeLabels(labels, tries = LABEL_TRIES, clear = []) {
   const taken = [...clear], out = [];
   for (const L of [...labels].sort((a, b) => b.prio - a.prio || a.order - b.order)) {
     const halfW = L.w / 2, halfH = L.h / 2, step = L.h + (L.gap || 0);
-    let at = null;
-    for (const { x, y } of L.alt ? [L, L.alt] : [L]) {
-      for (let ring = 0; ring < (L.rings ?? tries) && at === null; ring++) {
-        for (const dy of ring === 0 ? [0] : [ring * step, -ring * step]) {
-          if (L.within && !L.within(x, y + dy)) continue;
-          const box = { x0: x - halfW, x1: x + halfW, y0: y + dy - halfH, y1: y + dy + halfH };
-          if (!taken.some((t) => clash(box, t)) && !L.avoid?.some((t) => clash(box, t))) { at = { x, y: y + dy, box }; break; }
+    const find = (avoid) => {
+      for (const { x, y } of L.alt ? [L, L.alt] : [L]) {
+        for (let ring = 0; ring < (L.rings ?? tries); ring++) {
+          for (const dy of ring === 0 ? [0] : [ring * step, -ring * step]) {
+            if (L.within && !L.within(x, y + dy)) continue;
+            const box = { x0: x - halfW, x1: x + halfW, y0: y + dy - halfH, y1: y + dy + halfH };
+            if (!taken.some((t) => clash(box, t)) && !avoid?.some((t) => clash(box, t))) return { x, y: y + dy, box };
+          }
         }
       }
-      if (at) break;
-    }
+      return null;
+    };
+    // `soft`: rather over what it avoids than gone (a room must keep its name).
+    const at = find(L.avoid) || (L.soft ? find() : null);
     if (at === null) continue;
     taken.push(at.box);
     out.push({ label: at.x === L.x ? L : { ...L, x: at.x }, y: at.y });
@@ -119,6 +127,16 @@ export function placeLabels(labels, tries = LABEL_TRIES, clear = []) {
  * centre is within `radius`, else starts one; `skip` names the things to
  * leave out (the one you clicked stays its own marker). Returns clusters of
  * two or more, with the centroid and the members in input order. */
+const isPictured = (t) => !!(t.icon && t.icon.complete && t.icon.naturalWidth);
+
+/** A name on one line, or on two when it is wider than `max`, split where they come out most even. */
+function nameLines(ctx, text, max) {
+  const words = text.split(" ");
+  if (words.length < 2 || ctx.measureText(text).width <= max) return [text];
+  const longest = (pair) => Math.max(...pair.map((t) => ctx.measureText(t).width));
+  return words.slice(1).map((_, i) => [words.slice(0, i + 1).join(" "), words.slice(i + 1).join(" ")]).reduce((a, b) => (longest(b) < longest(a) ? b : a));
+}
+
 export function clusterThings(things, radius, skip = new Set()) {
   const clusters = [];
   for (const t of things) {
@@ -742,7 +760,7 @@ export class PitterPatterMap {
     this.invalidate();
   }
 
-  setThings(rows) { this.things = rows || []; this.invalidate(); }
+  setThings(rows) { this.things = [...(rows || [])].sort((a, b) => !!b.small - !!a.small); this.invalidate(); }
   setTrail(ent, points) { if (points) this.trails.set(ent, points); else this.trails.delete(ent); this.invalidate(); }
   clearTrails() { this.trails.clear(); this.invalidate(); }
   setOffline(slugs) { this.offline = new Set(slugs || []); this.invalidate(); }
@@ -1279,11 +1297,16 @@ export class PitterPatterMap {
       const fi = this.things.findIndex((t) => t.ent === this.options.focus);
       const order = [...this.things.keys()].reverse();
       if (fi >= 0) order.unshift(fi);
+      // What is drawn under the pointer, topmost first; else the nearest within reach, so one small dot does not take another's clicks.
+      const near = [], dots = !this._close();
       for (const i of order) {
-        const t = this.things[i];
-        if (!t?.cords) continue;
-        if (Math.hypot(t.cords[0] - m.x, t.cords[1] - m.y) <= (THING_RADIUS + 4) / this.view.k) return { kind: "thing", index: i, ent: t.ent };
+        const t = this.things[i], seat = this._seats?.get(t?.ent);
+        if (!t?.cords || seat === null) continue;   // null: only counted in its room
+        const [x, y] = seat || t.cords, d = Math.hypot(x - m.x, y - m.y);
+        if (d <= (THING_RADIUS + 4) / this.view.k) near.push({ d, drawn: (t.small && dots ? SMALL_RADIUS : THING_RADIUS) / this.view.k, hit: { kind: "thing", index: i, ent: t.ent } });
       }
+      const found = near.find((c) => c.d <= c.drawn) || near.sort((a, b) => a.d - b.d)[0];
+      if (found) return found.hit;
     }
     const edit = this.mode === "edit";
     // Topmost first: the reverse of the order they are drawn in.
@@ -1383,7 +1406,9 @@ export class PitterPatterMap {
     this._readTheme();
     ctx.fillStyle = this._css("--pitterpatter-map-bg", "#ffffff");
     ctx.fillRect(0, 0, size.w, size.h);
-    if (this.image && this.options.image !== false) {
+    const rooms = this._roomsView() ? this._seatRooms(ctx) : null;
+    this._seats = rooms?.seats || null;
+    if (!rooms && this.image && this.options.image !== false) {
       // A floor plan is black on white. On a dark theme that is a lamp in a
       // dark room, so it is inverted to white on black; the hue rotation puts
       // any colour in the drawing back where it was, and the walls are taken
@@ -1398,8 +1423,11 @@ export class PitterPatterMap {
       }
     }
     this._drawGrid(ctx, size);
-    this._drawPolygons(ctx, f.zones || [], "zone");
-    if (this.options.subzones) this._drawPolygons(ctx, f.subzones || [], "subzone");
+    if (rooms) this._drawRooms(ctx, rooms);
+    else {
+      this._drawPolygons(ctx, f.zones || [], "zone");
+      if (this.options.subzones) this._drawPolygons(ctx, f.subzones || [], "subzone");
+    }
     if (this.biasMap) this._drawBiasMap(ctx);
     if (this.heat && this.mode !== "edit") this._drawHeat(ctx);
     if (this.mode !== "edit") for (const o of this.overlays) this._drawOverlay(ctx, o, f);
@@ -1563,6 +1591,94 @@ export class PitterPatterMap {
     ctx.restore();
   }
 
+  /** Screen px per metre of the house; 0 on a floor with no scale. */
+  _pxPerM() { return this.floor?.scale > 0 ? this.view.k * this.floor.scale : 0; }
+
+  /** Zoomed right in: every name and icon. A floor with no scale has no zoom levels. */
+  _close() { return !(this.floor?.scale > 0) || this._pxPerM() >= CLOSE_PX_PER_M; }
+
+  /** A calm map zoomed out shows rooms, not positions. Picking a thing or asking for rings or lines ends it. */
+  _roomsView() {
+    const o = this.options, px = this._pxPerM();
+    return !!o.calm && this.mode !== "edit" && !o.focus && !o.circles && !o.all_links && !o.fingerprint && px > 0 && px < DETAIL_PX_PER_M
+      && (this.floor.zones || []).some((z) => z.cords?.length >= 3);
+  }
+
+  /** Where everyone sits in the rooms view: `seats` by thing (null: only counted), `rooms` to draw. A thing in no
+   * room of this floor has no seat and stays where it is. */
+  _seatRooms(ctx) {
+    const k = this.view.k, r = THING_RADIUS / k, step = 2 * r + 3 / k, line = 14 / k;
+    const seats = new Map(), rooms = [], done = new Set();
+    ctx.font = `600 ${11 / k}px system-ui, sans-serif`;
+    for (const zone of this.floor.zones || []) {
+      const pts = zone.cords || [], name = zone.entity_id;
+      if (pts.length < 3 || done.has(name)) continue;
+      done.add(name);
+      const here = this.things.filter((t) => t.cords && t.zone === name);
+      if (!here.length) continue;   // an empty room goes without a name until zoomed in
+      const who = here.filter((t) => !t.small), things = here.length - who.length;
+      const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y), x0 = Math.min(...xs), y0 = Math.min(...ys);
+      const wide = Math.max(...xs) - x0, tall = Math.max(...ys) - y0;
+      const lines = nameLines(ctx, name, wide - 8 / k), at = this._labelPoint(pts);
+      // Someone without a picture needs their name under them, so places are wider and taller.
+      const bare = who.filter((t) => !isPictured(t) && (this.options.labels || staleness(t, this.options.staleAfter).ghost));   // who gets a name drawn
+      let cell = Math.max(step, ...bare.map((t) => ctx.measureText(t.label || t.ent).width + 8 / k));
+      let rowH = step + (bare.length ? line : 0), named = true;
+      let per = Math.max(1, Math.min(who.length, Math.floor(wide / cell)));
+      const fixed = lines.length * line + (things ? line : 0);
+      if (fixed + Math.ceil(who.length / per) * rowH > tall) {
+        // Too many for the room: overlap them, without names, rather than spill into the next one.
+        named = false; rowH = step;
+        per = Math.max(Math.min(who.length, Math.floor(wide / step)), Math.ceil(who.length / Math.max(1, Math.floor((tall - fixed) / step))), 1);
+        cell = per > 1 ? Math.max(r / 2, Math.min(step, (wide - 2 * r) / (per - 1))) : step;   // never so close they cannot be told apart
+      }
+      const rows = Math.ceil(who.length / per), height = fixed + rows * rowH;
+      // shortcut: kept inside the room's bounding box, not its exact outline; clip to the polygon if an L-shaped room spills.
+      const within = (v, lo, size, need) => (need >= size ? lo + (size - need) / 2 : Math.max(lo, Math.min(lo + size - need, v)));
+      const across = (Math.min(per, who.length || 1) - 1) * cell + 2 * r;
+      const x = within(at.x - across / 2, x0, wide, across) + across / 2;
+      const top = within(at.y - height / 2, y0, tall, height);
+      const below = top + lines.length * line;
+      for (const t of here) seats.set(t.ent, null);
+      who.forEach((t, i) => {
+        const row = Math.floor(i / per), n = Math.min(per, who.length - row * per);
+        seats.set(t.ent, [x + (i % per - (n - 1) / 2) * cell, below + row * rowH + step / 2, named]);
+      });
+      rooms.push({ zone, x, lines: lines.map((text, i) => [text, top + (i + 0.5) * line]), lit: who.length > 0,
+        count: things ? [`+${things} ${things === 1 ? "thing" : "things"}`, below + rows * rowH + line / 2] : null });
+    }
+    return { seats, rooms };
+  }
+
+  /** The rooms view's floor: flat rooms, those with someone in them lit, and their names. */
+  _drawRooms(ctx, { rooms }) {
+    const k = this.view.k, ink = this.dark ? "235,240,246" : "20,24,32";
+    const lit = new Set(rooms.filter((r) => r.lit).map((r) => r.zone.entity_id));
+    for (const zone of this.floor.zones || []) {
+      const pts = zone.cords || [];
+      if (pts.length < 3) continue;
+      const on = lit.has(zone.entity_id);
+      ctx.beginPath();
+      pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+      ctx.closePath();
+      ctx.fillStyle = on ? "rgba(66,133,244,0.28)" : `rgba(${ink},0.05)`;
+      ctx.strokeStyle = on ? "rgba(66,133,244,0.9)" : `rgba(${ink},0.22)`;
+      ctx.lineWidth = (on ? 1.5 : 1) / k;
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    for (const room of rooms) {
+      ctx.font = `600 ${11 / k}px system-ui, sans-serif`;
+      ctx.fillStyle = `rgba(${ink},${room.lit ? 0.95 : 0.6})`;
+      for (const [text, y] of room.lines) ctx.fillText(text, room.x, y);
+      if (!room.count) continue;
+      ctx.font = `500 ${10 / k}px system-ui, sans-serif`;
+      ctx.fillStyle = `rgba(${ink},0.55)`;
+      ctx.fillText(room.count[0], room.x, room.count[1]);
+    }
+  }
+
   _drawPolygons(ctx, list, kind) {
     const k = this.view.k;
     list.forEach((item, index) => {
@@ -1601,15 +1717,16 @@ export class PitterPatterMap {
       ctx.stroke();
       ctx.setLineDash([]);
       if (noGo) this._hatch(ctx, pts);
-      if (this.options.labels && item.entity_id) {
+      const farOff = this.options.calm && kind === "subzone" && this.mode !== "edit" && this.floor?.scale > 0 && this._pxPerM() < DETAIL_PX_PER_M;
+      if (this.options.labels && item.entity_id && !farOff) {
         // Read only: a room's name sits in its top-left corner, clear of who is in it.
         const corner = this.mode !== "edit" && kind === "zone";
         const c = corner ? pts.reduce((a, b) => (b.x + b.y < a.x + a.y ? b : a)) : this._labelPoint(pts);
-        const icon = kind === "zone" ? this.areaIcons[item.area_id] : null;
-        this._label(ctx, item.off ? `${item.entity_id} (off)` : item.entity_id, c.x, c.y, kind === "subzone" ? 11 : 13, kind === "subzone" ? 0.75 : 0.9,
+        const icon = kind === "zone" && !(corner && this.options.calm) ? this.areaIcons[item.area_id] : null;   // calm: the name alone
+        this._label(ctx, item.off ? `${item.entity_id} (off)` : item.entity_id, c.x, c.y, corner ? 11 : kind === "subzone" ? (this.mode === "edit" ? 11 : 10) : 13, kind === "subzone" ? 0.75 : 0.9,
           icon ? mdiPath(icon, () => this.invalidate()) : null, LABEL_PRIO.place);
         const queued = this._labels?.[this._labels.length - 1];
-        if (queued && corner) Object.assign(queued, { corner: true, pole: this._labelPoint(pts), within: (x, y) => pointInPolygon({ x, y }, pts) });
+        if (queued && corner) Object.assign(queued, { corner: true, room: Math.max(...pts.map((p) => p.x)) - Math.min(...pts.map((p) => p.x)), pole: this._labelPoint(pts), within: (x, y) => pointInPolygon({ x, y }, pts) });
         if (queued && kind === "subzone" && this.mode !== "edit") Object.assign(queued, { spot: true, rings: 3 });   // two steps: enough to clear a dot
       }
       if (this.mode === "edit" && selected && !this._locked(kind, this.selection.index)) {
@@ -1733,14 +1850,17 @@ export class PitterPatterMap {
       const size = L.px / k, pad = 4 / k;
       ctx.font = `600 ${size}px system-ui, sans-serif`;
       const gs = L.glyph ? size * 1.15 : 0, gap = L.glyph ? size * 0.3 : 0;
-      const total = ctx.measureText(L.text).width + gs + gap;
-      const w = total + pad * 2, h = size + pad;
+      // A room's name wider than its room goes on two lines.
+      const split = L.room ? nameLines(ctx, L.text, L.room - gs - gap - pad * 2 - 5 / k) : [];
+      const lines = split.length > 1 ? split : null;
+      const total = (lines ? Math.max(...lines.map((t) => ctx.measureText(t).width)) : ctx.measureText(L.text).width) + gs + gap;
+      const w = total + pad * 2, h = size * (lines ? 2 : 1) + pad;
       const at = L.corner ? { x: L.x + w / 2 + 5 / k, y: L.y + h / 2 + 5 / k } : null;
-      return { ...L, ...at, alt: L.pole, m: { size, pad, total, gs, gap }, w, h, gap: 2 / k };
+      return { ...L, ...at, alt: L.pole, m: { size, pad, total, gs, gap, lines }, w, h, gap: 2 / k };
     });
-    // Spot names also keep off the dots themselves (room names are in the corners).
+    // Names keep off the dots themselves; a room's, only while there is somewhere else in the room for it.
     const dots = (this.mode === "edit" ? [] : this._thingMarks || []).map(({ x, y, r }) => ({ x0: x - r, x1: x + r, y0: y - r, y1: y + r }));
-    for (const L of measured) if (L.spot) L.avoid = dots;
+    for (const L of measured) if (L.spot || L.corner) { L.avoid = dots; L.soft = !!L.corner; }
     const marks = this.mode === "edit" ? [] : this.modelMarks.map(({ model, cords: [x, y] }) => {
       const r = (model === "raw" ? RAW_MARK : THING_RADIUS) / k;
       return { x0: x - r, x1: x + r, y0: y - r, y1: y + r };
@@ -1754,7 +1874,8 @@ export class PitterPatterMap {
     ctx.font = `600 ${m.size}px system-ui, sans-serif`;
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillStyle = `rgba(${plate},${L.alpha * 0.85})`;
-    ctx.fillRect(L.x - m.total / 2 - m.pad, y - m.size / 2 - m.pad / 2, m.total + m.pad * 2, m.size + m.pad);
+    const lines = m.lines || [L.text], tall = m.size * lines.length;
+    ctx.fillRect(L.x - m.total / 2 - m.pad, y - tall / 2 - m.pad / 2, m.total + m.pad * 2, tall + m.pad);
     ctx.fillStyle = `rgba(${ink},${L.alpha})`;
     if (L.glyph) {
       ctx.save();
@@ -1763,7 +1884,7 @@ export class PitterPatterMap {
       ctx.fill(L.glyph);
       ctx.restore();
     }
-    ctx.fillText(L.text, L.x + (m.gs + m.gap) / 2, y);
+    lines.forEach((t, i) => ctx.fillText(t, L.x + (m.gs + m.gap) / 2, y + (i - (lines.length - 1) / 2) * m.size));
   }
 
   _drawReceivers(ctx, receivers) {
@@ -2161,12 +2282,15 @@ export class PitterPatterMap {
     const focus = this.options.focus || null;
     // Markers that would overlap at this zoom become one marker with a count
     // (see clusterThings). The thing you picked out always stays its own.
-    const picked = new Set([focus, this.selection?.kind === "thing" ? this.selection.ent : null, ...this.things.filter((t) => t.faint).map((t) => t.ent)].filter(Boolean));
-    const clusters = this.options.cluster === false ? [] : clusterThings(this.things, (THING_RADIUS * 1.8) / k, picked);
+    const seats = this._seats, close = this._close();
+    // In the rooms view each sits in its room, and what is only counted there is not drawn.
+    const things = seats ? this.things.flatMap((t) => (seats.get(t.ent) === null ? [] : [seats.has(t.ent) ? { ...t, cords: seats.get(t.ent) } : t])) : this.things;
+    const picked = new Set([focus, this.selection?.kind === "thing" ? this.selection.ent : null, ...things.filter((t) => t.faint || t.small || seats?.has(t.ent)).map((t) => t.ent)].filter(Boolean));
+    const clusters = this.options.cluster === false ? [] : clusterThings(things, (THING_RADIUS * 1.8) / k, picked);
     const clustered = new Map();
     for (const c of clusters) for (const m of c.members) clustered.set(m.ent, c);
     // The focused thing is drawn last, on top of whatever shares its spot.
-    for (const t of focus ? [...this.things].sort((a, b) => (a.ent === focus) - (b.ent === focus)) : this.things) {
+    for (const t of focus ? [...things].sort((a, b) => (a.ent === focus) - (b.ent === focus)) : things) {
       if (!t.cords) continue;
       const custom = t.color || null, hue = t.key || t.ent;   // a person keeps one colour whichever thing speaks
       const color = thingColor(hue, custom);
@@ -2180,7 +2304,7 @@ export class PitterPatterMap {
       if (focus && !focused) ctx.globalAlpha = 0.16;   // everything but the one you clicked fades back
       const faint = t.faint && !focused;   // a thing left in another room than its owner
       if (ghost || faint) ctx.globalAlpha *= 0.4;
-      const trail = this.options.trails ? this.trails.get(t.ent) : null;
+      const trail = this.options.trails && !seats && (!t.small || focused) ? this.trails.get(t.ent) : null;
       if (trail && trail.length > 1) {
         ctx.beginPath();
         trail.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
@@ -2216,6 +2340,15 @@ export class PitterPatterMap {
       // of a clustered one are drawn once for the cluster, below.
       if (clustered.has(t.ent)) { ctx.restore(); continue; }
       const selected = focused || (this.selection && this.selection.kind === "thing" && this.selection.ent === t.ent);
+      if (t.small && !selected && !close) {
+        const s = SMALL_RADIUS / k;
+        ctx.beginPath(); ctx.arc(t.cords[0], t.cords[1], s, 0, Math.PI * 2);
+        ctx.fillStyle = "#8a94a1"; ctx.fill();
+        ctx.lineWidth = 1.5 / k; ctx.strokeStyle = "#ffffff"; ctx.stroke();
+        this._thingMarks.push({ x: t.cords[0], y: t.cords[1], r: s });
+        ctx.restore();
+        continue;
+      }
       const r = (focused ? THING_RADIUS * 1.6 : faint ? THING_RADIUS * 0.6 : THING_RADIUS) / k;
       if (focused) {
         // A halo that does not scale with zoom, so the focused thing is findable at any zoom level.
@@ -2224,7 +2357,7 @@ export class PitterPatterMap {
       }
       // Confidence ring: the published conf in (0,1] as the ring's alpha.
       // A ghost has no current confidence to show.
-      if (!ghost && !faint) {
+      if (!ghost && !faint && !seats?.has(t.ent)) {
         ctx.beginPath(); ctx.arc(t.cords[0], t.cords[1], r * 1.9, 0, Math.PI * 2);
         ctx.fillStyle = paint(0.08 + 0.22 * (t.conf ?? 0.5)); ctx.fill();
       }
@@ -2234,7 +2367,8 @@ export class PitterPatterMap {
       ctx.lineWidth = (selected ? 3 : 2) / k; ctx.strokeStyle = selected ? "#ffd166" : "#ffffff"; ctx.stroke();
       ctx.setLineDash([]);
       const glyph = t.mdi ? mdiPath(t.mdi, () => this.invalidate()) : null;
-      if (t.icon && t.icon.complete && t.icon.naturalWidth) {
+      const pictured = isPictured(t);
+      if (pictured) {
         ctx.save(); ctx.beginPath(); ctx.arc(t.cords[0], t.cords[1], r * 0.85, 0, Math.PI * 2); ctx.clip();
         ctx.drawImage(t.icon, t.cords[0] - r * 0.85, t.cords[1] - r * 0.85, r * 1.7, r * 1.7); ctx.restore();
       } else if (glyph) {
@@ -2249,7 +2383,8 @@ export class PitterPatterMap {
       }
       const label = t.label || t.ent;
       // With one thing picked out, the others keep their faded dots and lose their names.
-      if (focused || (!focus && (this.options.labels || ghost))) {
+      // A calm map lets a picture say who it is, until zoomed right in.
+      if (focused || (!focus && (this.options.labels || ghost) && !(this.options.calm && pictured && !close) && seats?.get(t.ent)?.[2] !== false)) {
         this._label(ctx, label, t.cords[0], t.cords[1] + r + 9 / k, focused ? 13 : 11, 0.9, null,
                     focused ? LABEL_PRIO.focus : LABEL_PRIO.thing);
       }
