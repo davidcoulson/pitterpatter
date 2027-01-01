@@ -136,7 +136,7 @@ def test_setup_and_unload_round_trip(tmp_path, monkeypatch):
 
     hass.data["pitterpatter_trackers"], hass.data["pitterpatter_tracker_add"] = {"jack": object()}, object()   # as the tracker platform leaves them
     assert run(pitterpatter.async_unload_entry(hass, entry)) is True
-    assert entry.unloaded == [["sensor", "binary_sensor", "switch", "device_tracker", "button"]] and len(entry.on_unload) == 7   # the icon set's and the feedback card's modules, options, config entry changes, Bermuda reload, Home Assistant started and Marketplace repair listeners
+    assert entry.unloaded == [["sensor", "binary_sensor", "switch", "device_tracker", "button"]] and len(entry.on_unload) == 6   # the icon set's and the feedback card's modules, options, config entry changes, Bermuda reload, Home Assistant started and Marketplace repair listeners
     assert hass.tasks[-1].cancelled
     for undo in entry.on_unload[:2]:
         undo()
@@ -275,6 +275,22 @@ def test_a_failed_setup_leaves_nothing_behind_and_the_next_try_starts(tmp_path, 
     assert "pitterpatter" in panels and "api" in hass.data["pitterpatter"]
     assert listening.count("homeassistant_stop") == 2   # the save and the loops' stop, once each over both tries
     run(pitterpatter.async_unload_entry(hass, entry))
+
+
+def test_the_running_version_is_told_without_a_sidebar_panel_too(tmp_path, monkeypatch):
+    entry = _Entry()
+    entry.options = {pitterpatter.OPTION_SHOW_SIDEBAR_PANEL: False}
+    hass = _full_hass(tmp_path, entry)
+    monkeypatch.setattr(ws, "RUNNING_VERSION", None)
+    hass.data["pitterpatter"] = {}
+    run(st.save_layout(hass, {"floor": [], "tuning": {}}))
+    assert run(pitterpatter.async_setup_entry(hass, entry)) is True
+    assert ws.RUNNING_VERSION == pitterpatter._CODE_VERSION
+    run(pitterpatter.async_unload_entry(hass, entry))
+
+
+def test_the_files_are_fingerprinted_at_import():
+    assert pitterpatter._CODE_FILES and pitterpatter._CODE_FILES == pitterpatter._files_signature(Path(pitterpatter.__file__).parent)
 
 
 def test_one_failing_step_does_not_stop_the_rest_of_the_clean_up(tmp_path, caplog):

@@ -439,6 +439,9 @@ def test_reload_code_swaps_the_core_under_the_running_add_on(house, monkeypatch,
     house.core_entry.title = "PitterPatter"
     hass.async_add_import_executor_job = executor
     hass.bus.async_fire = lambda event, data=None, context=None: events.append((event, data))
+    create_task = hass.async_create_task   # the stub runs nothing, which is right for the core's loops but not for the reload
+    hass.async_create_task = lambda coro: (
+        asyncio.ensure_future(coro) if coro.__name__ == "_reload_code_guarded" else create_task(coro))
     hass.data[pitterpatter.DATA_INTEGRATIONS] = {"pitterpatter": "as at the start"}
     monkeypatch.setattr(pitterpatter, "async_get_custom_components", rescan)
     monkeypatch.setattr(pitterpatter, "async_invalidate_translations", lambda *_: None)

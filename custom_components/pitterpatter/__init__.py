@@ -10072,7 +10072,7 @@ def _register_calibration_services(hass) -> None:
                                  schema=vol.Schema({vol.Optional("integration"): cv.string}))
 
     async def _record_cycles(call: ServiceCall) -> None:
-        await cycle_recorder.async_request(hass, call.data, lambda: reload_code(hass, call.context))
+        await cycle_recorder.async_request(hass, call.data, lambda: reload_code(hass, call.context, full=True))
 
     async_register_admin_service(hass, DOMAIN, "record_cycles", _record_cycles, schema=vol.Schema({
         vol.Optional("hours"): vol.All(vol.Coerce(float), vol.Range(min=1, max=72)),
@@ -10238,9 +10238,16 @@ async def _set_up_entries(hass, entries) -> list:
     return down
 
 
-async def reload_code(hass, context=None, domain=FAMILY[0]) -> None:
+async def reload_code(hass, context=None, domain=FAMILY[0], full=False) -> None:
     """pitterpatter.reload_code, for PitterPatter itself or the add-on ``domain`` names. A failure also goes to Home
-    Assistant's notifications: the caller (an automation, a script, a call that did not wait) may never show its error."""
+    Assistant's notifications: the caller (an automation, a script, a call that did not wait) may never show its error.
+    ``full``: start the engine again even when only the frontend changed."""
+    # In a task of its own: a caller that is cancelled (an automation that is turned off, say) would otherwise leave
+    # the panel or the entities gone. "pitterpatter_reloading" stays set until that task ends.
+    await asyncio.shield(hass.async_create_task(_reload_code_guarded(hass, context, domain, full)))
+
+
+async def _reload_code_guarded(hass, context, domain, full) -> None:
     addon = _addon_of(domain)
     who = addon or "PitterPatter"
     # An add-on has flags and a notice of its own. PitterPatter's reload never waits for an add-on's: a cycle
@@ -10248,7 +10255,7 @@ async def reload_code(hass, context=None, domain=FAMILY[0]) -> None:
     prefix = addon or "pitterpatter"
     notice = f"{addon}_reload_code" if addon else RELOAD_NOTICE
     fire = functools.partial(_fire_hot_reload, hass, context, addon=addon,
-                             previous=_addon_version(hass, addon) if addon else None)
+                             previous=_addon_version(hass, addon) if addon else _CODE_VERSION)
     # One at a time: a second call would see the entries already unloaded
     # and purge under the first one's setup. An add-on also waits for PitterPatter, which it needs to set up.
     if (pitterpatter_busy := hass.data.get("pitterpatter_reloading")) or hass.data.get(f"{prefix}_reloading"):
@@ -10261,7 +10268,7 @@ async def reload_code(hass, context=None, domain=FAMILY[0]) -> None:
         raise blocked
     hass.data[f"{prefix}_reloading"] = True
     try:
-        await _reload_code_once(hass, addon)
+        frontend_only = await _reload_code_once(hass, addon, full)
     except Exception as err:
         if addon:
             fire = functools.partial(fire, version=getattr(err, "version", None))
@@ -10273,7 +10280,7 @@ async def reload_code(hass, context=None, domain=FAMILY[0]) -> None:
         persistent_notification.async_dismiss(hass, notice)
         if addon:
             _note_waiting(hass, addon, notice)
-        fire(True)
+        fire(True, frontend_only=frontend_only)
     finally:
         hass.data.pop(f"{prefix}_reloading", None)
         # An add-on's entry was removed meanwhile (_on_entry_change): its sensors may still need making.
@@ -10371,7 +10378,55 @@ async def _start_addon(hass, addon: str, entries, integration, platforms) -> Non
                      "button.py) loads only when Home Assistant restarts")
 
 
-async def _reload_code_once(hass, addon: str | None = None) -> None:
+async def _only_frontend_changed(hass, root: Path, entries, integration) -> bool:
+    """Whether the files on disk are another version of PitterPatter with the running one's Python and the rest."""
+    from . import ws as ws_mod  # noqa: PLC0415
+
+    return (str(getattr(integration, "version", None) or _CODE_VERSION) != _CODE_VERSION
+            and bool(entries) and all(e.state is ConfigEntryState.LOADED for e in entries)
+            and _CODE_FILES is not None and await hass.async_add_executor_job(_files_signature, root) == _CODE_FILES
+            # Differs while a changed requirement waits for a restart.
+            and await hass.async_add_executor_job(ws_mod.code_signature) == ws_mod.RUNNING_CODE)
+
+
+def _move_version(hass, version: str) -> None:
+    """Have the running code be ``version``, whose Python is the same."""
+    global _CODE_VERSION
+    from . import ws as ws_mod  # noqa: PLC0415
+
+    for module in _page_modules():
+        remove_extra_js_url(hass, module)
+    _CODE_VERSION = ws_mod.RUNNING_VERSION = version
+    for module in _page_modules():
+        add_extra_js_url(hass, module)
+    if (api := api_mod.get(hass)) is not None:
+        api.release = version
+
+
+async def _serve_new_frontend(hass, integration) -> bool:
+    """Do what an entry setup does with the version, without the unload that makes every entity unavailable.
+    False: a step failed, or a recording needs the engine to start again; the version is then put back, and the
+    whole reload does the rest again."""
+    old, done = _CODE_VERSION, False
+    try:
+        _move_version(hass, str(integration.version))
+        if (await _register_panel(hass, _entry_options((hass, None))) and await _bump_card_resources(hass)
+                and not await cycle_recorder.async_waiting(hass)):   # last: nothing may wait between it and the reload's end
+            _clear_marketplace_restart(hass, same_code=True)
+            hass.data[DATA_INTEGRATIONS][DOMAIN] = integration   # Home Assistant's own record of the version
+            done = True
+    except Exception:
+        _LOGGER.exception("Could not move to the new frontend alone")
+    finally:   # a cancellation too: Home Assistant is stopping
+        if not done:
+            _move_version(hass, old)
+    if not done:
+        _LOGGER.info("The new frontend was not served on its own: reloading PitterPatter as a whole")
+    return done
+
+
+async def _reload_code_once(hass, addon: str | None = None, full: bool = False) -> bool:
+    """Returns whether only the frontend had changed, so that nothing was unloaded."""
     package, domain, root = _package_of(addon)
     who = addon or "PitterPatter"
     blocked = f"{addon or 'pitterpatter'}_reload_blocked"
@@ -10400,7 +10455,10 @@ async def _reload_code_once(hass, addon: str | None = None) -> None:
         _refuse_unsettled(hass, addon)   # again: the rescan took a while
         if not hass.config_entries.async_loaded_entries(domain):
             await _start_addon(hass, addon, entries, integration, addon_platforms)
-            return
+            return False
+    elif (not full and await _only_frontend_changed(hass, root, entries, integration)
+            and await _serve_new_frontend(hass, integration)):
+        return True
     if not (loaded := hass.config_entries.async_loaded_entries(domain)):
         # Nothing is running, so an earlier reload failed: Home Assistant
         # imports the package to unload it, and a half-imported module
@@ -10512,10 +10570,32 @@ async def _reload_code_once(hass, addon: str | None = None) -> None:
                                  "button.py) loads only when Home Assistant restarts")
     if waiting := [entry.title for entry in entries if entry.state is not ConfigEntryState.LOADED]:
         raise HomeAssistantError(f"{who} is not set up yet for {waiting}; see the log")
+    return False
 
 
-# The version this module's code is, read at import (which runs in the import executor).
+def _files_signature(folder: Path) -> str | None:
+    """sha256 over every file of the package but its frontend, and but the version in the manifest, which each
+    release changes: what the running integration may have loaded (blocking)."""
+    try:
+        digest = hashlib.sha256()
+        for path in sorted(folder.rglob("*")):
+            name = path.relative_to(folder)
+            if name.parts[0] == "frontend" or "__pycache__" in name.parts or not path.is_file():
+                continue
+            body = path.read_bytes()
+            if str(name) == "manifest.json":
+                body = json.dumps({**json.loads(body), "version": None}, sort_keys=True).encode()
+            digest.update(f"{name}|{len(body)}|".encode() + body)
+        return digest.hexdigest()
+    except (OSError, ValueError):
+        return None
+
+
+# The version this module's code is, read at import (which runs in the import executor). A reload_code that finds only
+# the frontend changed moves it on (_serve_new_frontend).
 _CODE_VERSION = json.loads((Path(__file__).parent / "manifest.json").read_text())["version"]
+# The files it came with, read then too: while those on disk still give this, reload_code has only a frontend to serve.
+_CODE_FILES = _files_signature(Path(__file__).parent)
 # In hass.data while an add-on's entry was removed during a reload_code: _on_entry_change sets it, reload_code acts on it last.
 _RELOAD_OWED = "pitterpatter_reload_owed"
 
@@ -10528,17 +10608,18 @@ def _addon_version(hass, addon: str) -> str | None:
     return None if version is None else str(version)
 
 
-def _fire_hot_reload(hass, context, ok, error=None, addon=None, previous=None, version=None):
+def _fire_hot_reload(hass, context, ok, error=None, addon=None, previous=None, version=None, frontend_only=False):
     """The hot_reload event every integration with ha-hot-reload fires, so one automation can
     notify about all of them. The version is the code running now: this module is the new one
-    after a reload, the old one after a rollback. The previous version is this function's own
-    module: the code that was running when the action was called. An add-on's is ``previous``,
-    and ``version`` is the one on disk when a failed reload left none of its code running."""
+    after a reload, the old one after a rollback. ``previous`` is the one that was running when
+    the action was called. An add-on's ``version`` is the one on disk when a failed reload left
+    none of its code running. ``frontend_only``: nothing was unloaded, as only the frontend changed."""
     if addon:
         running = version or _addon_version(hass, addon)
     else:
-        running, previous = getattr(sys.modules.get(__name__), "_CODE_VERSION", _CODE_VERSION), _CODE_VERSION
-    data = {"domain": addon or DOMAIN, "name": ADDON_NAMES.get(addon, "PitterPatter"), "ok": ok, "version": running, "previous_version": previous, "error": error}
+        running = getattr(sys.modules.get(__name__), "_CODE_VERSION", _CODE_VERSION)
+    data = {"domain": addon or DOMAIN, "name": ADDON_NAMES.get(addon, "PitterPatter"), "ok": ok, "version": running, "previous_version": previous, "error": error,
+            "frontend_only": frontend_only}
     hass.bus.async_fire("hot_reload", data, context=context)
 
 
@@ -10631,6 +10712,44 @@ def _entry_options(asked):
         entries = hass.config_entries.async_entries(DOMAIN)
         options = entries[0].options if entries else {}
     return {key: options[key] for key in (OPTION_SHOW_SIDEBAR_PANEL, OPTION_UPDATE_INTERVAL) if key in options}
+
+
+async def _register_panel(hass, options: dict) -> bool:
+    """Put the sidebar panel at the running version's URL, in place of one that is there. False: it failed."""
+    if "pitterpatter" in hass.data.get("frontend_panels", {}):
+        async_remove_panel(hass, "pitterpatter")
+    if options.get(OPTION_SHOW_SIDEBAR_PANEL, True):
+        try:
+            _LOGGER.debug("Registering the custom panel for PitterPatter...")
+            # A native custom panel: the element receives `hass` and talks
+            # to the backend over the websocket. The module URL carries the
+            # installed version, so a page loaded before an update sees a
+            # different version in layout/get and offers a reload; no
+            # constant in the frontend has to be bumped per release. The
+            # version is a path segment rather than a query string so the
+            # panel's relative imports (./pitterpatter-map.js ...) resolve to new
+            # URLs too: a still-open tab that re-imports the new panel after
+            # a restart must not mix it with the old modules already in its
+            # module map (that raised "does not provide an export named ...").
+            await panel_custom.async_register_panel(
+                hass,
+                frontend_url_path="pitterpatter",
+                webcomponent_name="pitterpatter-panel",
+                # The manifest this import read: Home Assistant caches the integration's version until it
+                # restarts, so after reload_code that URL would not change and a service worker keeps the old panel.
+                module_url=f"/pitterpatter/v/{_CODE_VERSION}/pitterpatter-panel.js",
+                sidebar_title="PitterPatter",
+                sidebar_icon="pitterpatter:mark",
+                require_admin=False,
+                embed_iframe=False,
+            )
+            _LOGGER.info("Panel registered successfully.")
+        except Exception as e:
+            _LOGGER.error(f"Failed to register panel: {e}")
+            return False
+    else:
+        _LOGGER.info("PitterPatter sidebar panel is disabled by integration options.")
+    return True
 
 
 async def async_setup(hass, config):
@@ -10734,13 +10853,9 @@ async def async_setup(hass, config):
             return
 
         options = _entry_options((hass, config))
-        show_sidebar_panel = options.get(OPTION_SHOW_SIDEBAR_PANEL, True)
         update_interval = options.get(OPTION_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL)
         global secToUpdate
         secToUpdate = update_interval
-        panels = hass.data.get("frontend_panels", {})
-        if "pitterpatter" in panels:
-            async_remove_panel(hass, "pitterpatter")
 
         from . import ws as ws_running  # noqa: PLC0415
 
@@ -10754,39 +10869,8 @@ async def async_setup(hass, config):
                 started = hass.data.setdefault("pitterpatter_started_requirements", sig.split("|")[1])
                 ws_running.RUNNING_CODE = f"{sig.split('|')[0]}|{started}"
 
-        if show_sidebar_panel:
-            try:
-                _LOGGER.debug("Registering the custom panel for PitterPatter...")
-                # A native custom panel: the element receives `hass` and talks
-                # to the backend over the websocket. The module URL carries the
-                # installed version, so a page loaded before an update sees a
-                # different version in layout/get and offers a reload; no
-                # constant in the frontend has to be bumped per release. The
-                # version is a path segment rather than a query string so the
-                # panel's relative imports (./pitterpatter-map.js ...) resolve to new
-                # URLs too: a still-open tab that re-imports the new panel after
-                # a restart must not mix it with the old modules already in its
-                # module map (that raised "does not provide an export named ...").
-                from . import ws as ws_mod  # noqa: PLC0415
-
-                ws_mod.RUNNING_VERSION = _CODE_VERSION
-                await panel_custom.async_register_panel(
-                    hass,
-                    frontend_url_path="pitterpatter",
-                    webcomponent_name="pitterpatter-panel",
-                    # The manifest this import read: Home Assistant caches the integration's version until it
-                    # restarts, so after reload_code that URL would not change and a service worker keeps the old panel.
-                    module_url=f"/pitterpatter/v/{_CODE_VERSION}/pitterpatter-panel.js",
-                    sidebar_title="PitterPatter",
-                    sidebar_icon="pitterpatter:mark",
-                    require_admin=False,
-                    embed_iframe=False,
-                )
-                _LOGGER.info("Panel registered successfully.")
-            except Exception as e:
-                _LOGGER.error(f"Failed to register panel: {e}")
-        else:
-            _LOGGER.info("PitterPatter sidebar panel is disabled by integration options.")
+        ws_running.RUNNING_VERSION = _CODE_VERSION
+        await _register_panel(hass, options)   # a failure is in the log
 
         # Move any legacy www/pitterpatter_maps flat files into the Store (once), then
         # load the layout into the in-memory cache. Store writes are atomic, so
@@ -11014,6 +11098,10 @@ async def _check_addon(hass, addon: str, started: bool = False) -> None:
         _LOGGER.exception("Could not check whether %s is running", addon)
 
 
+def _page_modules() -> list[str]:
+    return [f"/pitterpatter/v/{_CODE_VERSION}/{name}" for name in ("pitterpatter-icons.js", "pitterpatter-feedback-card.js")]
+
+
 def _load_page_modules(hass, entry) -> None:
     """Have the frontend load the sidebar's icon set and the feedback card with every page, as the add-ons do theirs:
     a dashboard then needs no resource for the card, in YAML either. An open page has them from its next load on."""
@@ -11021,10 +11109,15 @@ def _load_page_modules(hass, entry) -> None:
     if not {"pitterpatter_views_registered", "pitterpatter_frontend_view"} & hass.data.keys():
         hass.http.register_view(PitterPatterFrontendView())
         hass.data["pitterpatter_frontend_view"] = True
-    for name in ("pitterpatter-icons.js", "pitterpatter-feedback-card.js"):
-        module = f"/pitterpatter/v/{_CODE_VERSION}/{name}"
+    for module in _page_modules():
         add_extra_js_url(hass, module)
-        entry.async_on_unload(lambda module=module: remove_extra_js_url(hass, module))
+
+    @callback
+    def remove() -> None:
+        for module in _page_modules():   # asked again: a frontend-only reload_code moves them to its version
+            remove_extra_js_url(hass, module)
+
+    entry.async_on_unload(remove)
 
 
 async def async_setup_entry(hass, entry):
@@ -11143,7 +11236,7 @@ async def _set_up_entry(hass, entry):
 _CARD_RESOURCE = re.compile(r"^/(?:pitterpatter|sextant)/(?:v/[^/?]+/)?([\w.-]+\.js)(?:\?.*)?$")
 
 
-async def _bump_card_resources(hass) -> None:
+async def _bump_card_resources(hass) -> bool:
     """Point PitterPatter's card resources (the where card, room chip ...) at this version's path, as the panel is.
 
     The path's version segment is what keeps Home Assistant's service worker from mixing old and new modules, and
@@ -11151,11 +11244,12 @@ async def _bump_card_resources(hass) -> None:
     change; YAML-mode resources are the user's file, left alone.
 
     The cat board card's resource is removed: its file went to PitterPatter: Pets Toybox, which loads the card itself.
+    False: it failed.
     """
     try:
         res = getattr(hass.data.get("lovelace"), "resources", None)
         if res is None:
-            return
+            return True
         stored = hasattr(res, "async_update_item")
         if stored:
             await res.async_get_info()   # loads the storage collection
@@ -11177,6 +11271,8 @@ async def _bump_card_resources(hass) -> None:
                 _LOGGER.info("Dashboard resource %s now %s", item["url"], url)
     except Exception:   # a resource left on the old path still loads; never fail setup over it
         _LOGGER.exception("Could not update PitterPatter's dashboard resources")
+        return False
+    return True
 
 
 _CAT_BOARD_FILE = "pitterpatter-cat-board.js"

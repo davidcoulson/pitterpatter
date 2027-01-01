@@ -396,6 +396,13 @@ async def async_open(hass, version: str) -> None:
             await _open(hass, version)
 
 
+async def async_waiting(hass) -> bool:
+    """Whether a recording is waiting for the engine's next start. Under the lock: an action past its check for a
+    reload under way has then saved its window."""
+    async with _lock(hass):
+        return hass.data.get(DATA) is None and bool(await _window(hass).async_load())
+
+
 async def _open(hass, version: str) -> None:
     stops = hass.data.get(STOPS, 0)
     try:
