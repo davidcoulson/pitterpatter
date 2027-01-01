@@ -137,6 +137,18 @@ def test_a_target_out_of_view_gives_its_thing_to_a_nearer_one_in_view_that_nobod
     assert radars.pair(targets, things, radius=3.0, held={"old": "watch", "new": "phone"}, lost={"old"})[0] == {"old": "watch", "new": "phone"}
 
 
+def test_a_body_in_view_is_named_before_the_place_where_one_was():
+    # Sam walks two metres on, watch on the wrist, and leaves the phone behind.
+    targets = [("old", (0.0, 0.0)), ("new", (2.0, 0.0))]
+    things = [("watch", (2.1, 0.0)), ("phone", (0.0, 0.0))]
+    owner = {"watch": "person.sam", "phone": "person.sam"}
+    assert radars.pair(targets, things, radius=3.0, held={"old": "watch"}, owner=owner, lost={"old"})[0] == {"new": "watch"}
+    # A reflection, not yet verified, takes nobody's thing from where they sit out of view.
+    targets = [("old", (0.0, 0.0)), ("flicker", (2.0, 0.0))]
+    things = [("watch", (1.2, 0.0)), ("phone", (0.1, 0.0))]
+    assert radars.pair(targets, things, radius=3.0, held={"old": "watch"}, lost={"old", "flicker"})[0] == {"old": "watch", "flicker": "phone"}
+
+
 def test_the_things_of_one_person_take_one_target_between_them():
     targets = [("a", (0.0, 0.0)), ("b", (10.0, 0.0))]
     things = [("watch", (1.0, 0.0)), ("phone", (9.0, 0.0)), ("guest", (12.0, 0.0))]

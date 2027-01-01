@@ -341,11 +341,13 @@ def pair(targets, things, radius, held=None, owner=None, lost=()):
     walking in takes the target of whoever is already there whenever their
     fix lands the nearer of the two.
 
-    ``lost`` are the target keys the radar no longer sees (a track in its
-    hold). Such a target keeps its thing only while no target the radar does
-    see, and nobody has kept, is nearer to that thing: someone who sat still,
+    ``lost`` are the target keys the radar is not sure of: a track in its
+    hold, which it no longer sees, or one not yet verified, which may be a
+    reflection. Such a target keeps its thing only while no target it is sure
+    of, and nobody has kept, is nearer to that thing: someone who sat still,
     dropped out of view and shows up again a step away is a new target, and
-    their phone goes with it.
+    their phone goes with it. The ones it is sure of are also paired first,
+    so a body in view is named before the place where one used to be.
 
     ``owner`` is {thing key: its person}: the things of one person take one
     target between them, since a person is one body. A phone left on the
@@ -370,13 +372,8 @@ def pair(targets, things, radius, held=None, owner=None, lost=()):
         if tk in lost and any(o not in lost and o not in by_target and apart(o, hk) < d for o in t_at):
             continue
         take(tk, hk)
-    cand = sorted(
-        (math.hypot(tp[0] - hp[0], tp[1] - hp[1]), tk, hk)
-        for tk, tp in targets for hk, hp in things
-    )
-    for d, tk, hk in cand:
-        if d > radius:
-            break
+    cand = sorted((tk in lost, d, tk, hk) for tk in t_at for hk in h_at if (d := apart(tk, hk)) <= radius)
+    for _lost, _d, tk, hk in cand:
         if tk in by_target or hk in used:
             continue
         take(tk, hk)
