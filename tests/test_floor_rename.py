@@ -225,3 +225,20 @@ def test_ids_that_cannot_be_saved_do_not_stop_the_other_saves(tmp_path, monkeypa
     run(pitterpatter.async_rename_floor(hass, "Ground", "Main"))
     assert saved and "disk full" in caplog.text
     caplog.clear()   # that error was the point
+
+
+def test_a_state_that_cannot_be_written_does_not_stop_the_rest(tmp_path, monkeypatch, caplog):
+    hass, _maps = _hass(tmp_path, monkeypatch)
+    written = []
+    first, *rest = [s for s in _sensors(hass).values() if s.key[0] == "Ground"]
+
+    def fails():
+        raise RuntimeError("no platform")
+
+    for sensor in (first, *rest):
+        sensor.hass = hass
+        sensor.async_write_ha_state = lambda s=sensor: written.append(s)
+    first.async_write_ha_state = fails
+    run(pitterpatter.async_rename_floor(hass, "Ground", "Main"))
+    assert written == rest and "no platform" in caplog.text
+    caplog.clear()   # that error was the point

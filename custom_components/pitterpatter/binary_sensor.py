@@ -89,7 +89,10 @@ def publish_floor(hass, floor):
     for name in _CACHES:
         for sensor in (hass.data.get(f"pitterpatter_{name}") or {}).values():
             if getattr(sensor, "hass", None) is not None and (getattr(sensor, "_attr_extra_state_attributes", None) or {}).get("floor") == floor:
-                sensor.async_write_ha_state()
+                try:
+                    sensor.async_write_ha_state()
+                except Exception:  # noqa: BLE001 - one sensor must not stop the rest, or the saves after
+                    _LOGGER.exception("Could not write the state of %s", sensor.entity_id)
 
 
 @callback
