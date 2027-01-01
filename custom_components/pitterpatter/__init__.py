@@ -9363,7 +9363,7 @@ SIGNAL_BPS_UPDATE = "pitterpatter_positions_updated"
 # The row fields a map-only subscriber (pitterpatter-map-card with circles off)
 # reads; ``pitterpatter/subscribe`` with ``detail: false`` sends only these.
 SLIM_ROW_KEYS = ("ent", "cords", "zone", "sub_zone", "floor", "conf", "updated", "outside", "presence", "kind", "class", "heading",
-                 "since", "spot_since")   # the time in the room or spot on each dot's label (dotLabel)
+                 "since", "spot_since")   # the time in the room or spot on each dot's label (the card and list)
 
 
 def _round_floats(value, places=2):

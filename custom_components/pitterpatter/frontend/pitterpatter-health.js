@@ -331,13 +331,17 @@ class PitterPatterHealth extends LitElement {
     };
     const shown = (keys) => keys.filter((k) => spec[k] && tuningMatches(k, ...tuningText(k, spec[k]), this._tfilter));
     return html`<section class="card wide">
-      <h3>Tuning <span class="muted small">applies live, no restart · distances here are metres, the solver's own unit</span></h3>
+      <h3>Tuning</h3>
+      <p class="small muted">How PitterPatter places things. Changes apply at once.</p>
       <div class="row"><input class="tfilter" type="search" placeholder="Filter by key, label or help" aria-label="Filter tuning keys" .value=${this._tfilter} @input=${(e) => { this._tfilter = e.target.value; }}></div>
+      <details class="more"><summary>Learn more</summary>
+      <p class="small muted">No restart is needed. Distances here are metres, the solver's own unit. The name under each setting is its key.</p>
       ${!this.data || spec.outside_faint_prox ? nothing : html`<p class="small muted">The settings for cats and dogs come with the add-on <a href="https://github.com/davidcoulson/pitterpatter-pets" target="_blank" rel="noopener">PitterPatter: Pets</a>.</p>`}
       ${absent(this.data, "pitterpatter_wifi") ? html`<p class="small muted">How much Wi-Fi counts in choosing a phone's floor comes with the add-on <a href="https://github.com/davidcoulson/pitterpatter-wifi" target="_blank" rel="noopener">PitterPatter: Wi-Fi</a>.</p>` : nothing}
       ${absent(this.data, "pitterpatter_people") || absent(this.data, "pitterpatter_people_apple") ? html`<p class="small muted">${absent(this.data, "pitterpatter_people")
         ? html`The GPS settings for people, and two more for their phones and watches, come with the add-on <a href="https://github.com/davidcoulson/pitterpatter-people" target="_blank" rel="noopener">PitterPatter: People</a>. ` : nothing}${absent(this.data, "pitterpatter_people_apple")
         ? html`The settings under People for a phone together with a watch do nothing without the add-on <a href="https://github.com/davidcoulson/pitterpatter-people-apple" target="_blank" rel="noopener">PitterPatter: Apple Devices</a>.` : nothing}</p>` : nothing}
+      </details>
       ${[...groups].map(([name, keys]) => {
         const vis = shown(keys);
         if (!vis.length) return nothing;

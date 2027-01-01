@@ -51,7 +51,7 @@ checklist instead of the map; each step opens the page that does it. Or open
 
 1. **Add a floor** under **Floor setup** in the side panel: a name and the plan
    image. The name field offers your Home Assistant floors; picking one
-   links the floor and takes its level. Otherwise switch **Expert** on and give
+   links the floor and takes its level. Otherwise give
    it *Level* 0 (under **More options** on the floor's card) if it is the
    ground floor.
 2. **Set the scale.** The **Scale** tool is picked for you after adding a
@@ -69,8 +69,7 @@ checklist instead of the map; each step opens the page that does it. Or open
 4. **Draw the rooms.** Pick **Room**, click the corners, close on the
    first corner. Name each one as you want it to appear in automations.
    Open areas that are not a room at all - the void over a double-height
-   foyer, a stairwell - are **No-go** areas (the No-go tool shows with
-   **Expert** on).
+   foyer, a stairwell - are **No-go** areas (the No-go tool).
 5. **Save** (auto-save does it for you unless you switched **Auto** off).
 
 Spots (a bed, a sofa, a desk) can wait until things are being tracked;
@@ -84,13 +83,13 @@ estimate is ([Edit](edit.md)).
 
 ## 3. Track something
 
-Press **+** on the map (or open **Settings → Household** and press **Add**).
+Open **Settings → Household** and press **Add** (while nothing is tracked yet,
+the empty list beside the map has an **Add** button too).
 Say whether it is a person, a pet or a thing, name it, hold the device near a
 proxy and pick it from the list, the closest first.
 
 - **An iBeacon or a tag with a fixed address** (pet collars, most fitness
-  tags) is in the list as it is. Its dialog has the colour and photo, and with
-  **Expert** on the height it is carried at: 0.3 m for a cat's collar, 1 m for
+  tags) is in the list as it is. Its dialog has the colour and photo, and the height it is carried at: 0.3 m for a cat's collar, 1 m for
   a phone in a pocket.
 - **A phone or a watch** changes its address every few minutes and needs
   its Identity Resolving Key: **A phone or watch, by its key**.
@@ -121,7 +120,7 @@ in the wrong room:
   and each gets a correction for how loudly it hears.
 - **Pin the truth.** Select the thing, **That's wrong** and tap
   where it really is. On a phone, tap the spot's name to zoom to it first,
-  or pinch. With **Expert** on, PitterPatter re-solves the last few minutes under every
+  or pinch. Under **Details** there, PitterPatter re-solves the last few minutes under every
   setting and offers the ones that would have put it there. The pin becomes a
   reference for placing that thing there again
   ([Location pins](live.md#location-pins)).
@@ -182,7 +181,7 @@ are in [Sensors, card, services and API](automation.md).
 
 | Symptom | Look at |
 |---|---|
-| A thing reads the floor above or below | Its floor odds under **Confidence** on Live (switch on **Expert** in Settings to see it). An open landing or double-height room is the usual cause. **Show floor bias** under **Floor setup** on Edit (also Expert mode) shows where each floor's prior leans; raising `floor_proximity_weight` (Tuning) trusts the nearest proxies more, and [bias fields](positioning.md) shape it place by place. |
+| A thing reads the floor above or below | Its floor odds under **Confidence** on Live (under **Details** on the thing's card). An open landing or double-height room is the usual cause. **Show floor bias** under **Floor setup** on Edit (administrators) shows where each floor's prior leans; raising `floor_proximity_weight` (Tuning) trusts the nearest proxies more, and [bias fields](positioning.md) shape it place by place. |
 | A thing sits a metre off the table it is on | A proxy near it may carry a calibration stretch; see [close range](positioning.md#close-range). If the proxy is on the furniture, link it to the spot. |
 | A thing flips between two rooms | It is on the boundary. The room holds against small challenges by design; if it still flips, see [Tuning](tuning.md). A spot drawn over the boundary (a sofa against a wall) often fixes it. |
 | Nothing is placed at all | Fewer than three proxies hear it, or Bermuda is not tracking it. Check the proxy list on the map and Household. |

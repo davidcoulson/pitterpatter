@@ -12,7 +12,7 @@ import { LitElement, html, css, nothing } from "./lit.js";
 import { PitterPatterMap, polygonCentroid, roundShape, snapToVertex, squareUp, thingHue } from "./pitterpatter-map.js";
 import { roomRows } from "./pitterpatter-settings.js";
 import { optionMatcher } from "./pitterpatter-find.js";
-import { sharedStyles, widgetStyles, toast, callWS, confirmAsync, fmtNum, fmtLen, uiField, uiSelect, uiSwitch, uiButton, uiIconButton, uiMenu, uiSegmented, proxyName, lenUnit, toDisplayLen, fromDisplayLen, fmtScale, isImperial, THING_CLASSES, CLASS_FAMILIES, mapOverlayStyles, renderScaleBar, uiColour, mapUrlFor } from "./pitterpatter-ui.js";
+import { pickedStyle, sharedStyles, widgetStyles, toast, callWS, confirmAsync, fmtNum, fmtLen, uiField, uiSelect, uiSwitch, uiButton, uiIconButton, uiMenu, uiSegmented, proxyName, lenUnit, toDisplayLen, fromDisplayLen, fmtScale, isImperial, THING_CLASSES, CLASS_FAMILIES, mapOverlayStyles, renderScaleBar, uiColour, mapUrlFor } from "./pitterpatter-ui.js";
 import * as ui from "./pitterpatter-ui.js";
 import { absent, slot, answered, drawn, said, toolRows, mapTool } from "./pitterpatter-addons.js";
 import "./pitterpatter-addon-box.js";
@@ -44,7 +44,7 @@ const UNDO_DEPTH = 50;
 // Auto-save waits this long after the last change before it writes the plan.
 const AUTOSAVE_DELAY_MS = 2500;
 
-const CHANGED_ELSEWHERE = "The floor plan was changed somewhere else since this page loaded it: another tab or person, or a proxy moved from the Health page.\n\nSaving writes your copy of every floor over that change. The plan as it is now is kept under History (with Expert on).\n\nSave anyway?";
+const CHANGED_ELSEWHERE = "The floor plan was changed somewhere else since this page loaded it: another tab or person, or a proxy moved from the Health page.\n\nSaving writes your copy of every floor over that change. The plan as it is now is kept under Floor setup, History.\n\nSave anyway?";
 
 function uid(prefix) { return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`; }
 
@@ -1171,7 +1171,7 @@ class PitterPatterEdit extends LitElement {
     // bedside tables that went out as one point each. (Auto-save checked
     // already and holds off rather than asking: see _autosaveTick.)
     const lost = auto ? [] : lostShapes(this.data?.layout, draft);
-    if (lost.length && !(await confirmAsync(`This save would break ${lost.length === 1 ? "a shape" : `${lost.length} shapes`}:\n\n${lost.join("\n")}\n\nSave anyway? The plan as it is now is kept under History (with Expert on).`))) return null;
+    if (lost.length && !(await confirmAsync(`This save would break ${lost.length === 1 ? "a shape" : `${lost.length} shapes`}:\n\n${lost.join("\n")}\n\nSave anyway? The plan as it is now is kept under Floor setup, History.`))) return null;
     this._busy = true;
     const sent = layoutKey(draft);
     // A save sends every floor whole, so it would undo whatever another tab,
@@ -1199,7 +1199,7 @@ class PitterPatterEdit extends LitElement {
       const n = r.confined?.length || 0;
       toast(this, n ? `Floor plan saved; ${n === 1 ? `${r.confined[0]} was` : `${n} spots were`} fitted inside ${n === 1 ? "its room" : "their rooms"}` : auto ? "Saved" : "Floor plan saved", auto && !n ? 1200 : undefined);
       // The server's own check, in case a shape went wrong on the way in.
-      if (r.lost?.length) toast(this, `Saved, but ${r.lost.length === 1 ? "a shape was" : `${r.lost.length} shapes were`} lost: ${r.lost[0]}${r.lost.length > 1 ? " …" : ""}. Switch Expert on to restore the earlier copy from History if that was not meant.`, 10000);
+      if (r.lost?.length) toast(this, `Saved, but ${r.lost.length === 1 ? "a shape was" : `${r.lost.length} shapes were`} lost: ${r.lost[0]}${r.lost.length > 1 ? " …" : ""}. If that was not meant, restore the earlier copy under Floor setup, History.`, 10000);
       this._history = null;   // stale now: a copy was just added
       // Anything changed while the save was on its way is still unsaved, and
       // the reload that follows must not replace it (updated() keeps a dirty
@@ -1302,6 +1302,8 @@ class PitterPatterEdit extends LitElement {
     const rooms = (f?.zones || []).filter((z) => !z.no_go && z.cords?.length >= 3);
     const focused = rooms.find((z) => z.zone_id === this._focus);
     this.toggleAttribute("list", listing);
+    // The phone's short plan: a proxy on the bottom wall has its name below the picture.
+    if (this._map && this._map.fitPad !== (listing ? 24 : 0)) { this._map.fitPad = listing ? 24 : 0; this._map._fitted = false; this._map.invalidate?.(); }
     const scanners = Object.entries(this.data?.scanners || {}).sort((a, b) => (a[1].name || "").localeCompare(b[1].name || ""));
     const placedAddr = new Set((this._draft?.floor || []).flatMap((fl) => (fl.receivers || []).map((r) => r.address)));
     const proxyHit = optionMatcher(this._proxyFilter);
@@ -1660,13 +1662,13 @@ class PitterPatterEdit extends LitElement {
     .next-pin .pair { display: inline-flex; }
     .next-pin .pair .chip:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
     .next-pin .pair .chip.skip { border-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; color: var(--secondary-text-color); }
-    .next-pin .chip.on { background: var(--primary-color, #03a9f4); border-color: var(--primary-color, #03a9f4); color: var(--text-primary-color, #fff); }
+    .next-pin .chip.on { ${pickedStyle} }
     .proxypick .chip { border: 1px solid var(--divider-color, #ccc); border-radius: 14px; padding: 3px 9px; background: transparent; color: var(--primary-text-color); cursor: pointer; font: inherit; font-size: 12px; }
-    .proxypick .chip.on { background: var(--primary-color, #03a9f4); border-color: var(--primary-color, #03a9f4); color: var(--text-primary-color, #fff); }
+    .proxypick .chip.on { ${pickedStyle} }
     .proxypick .chip.on .muted { color: inherit; opacity: .8; }
     .classpick .cls { padding: 3px; border: 1px solid transparent; border-radius: 7px; background: transparent; line-height: 0; cursor: pointer; color: var(--disabled-text-color, #c4c4c4); }
     .classpick .cls ha-icon { --mdc-icon-size: 20px; }
-    .classpick .cls.on { color: var(--primary-text-color); background: var(--secondary-background-color); border-color: var(--divider-color); }
+    .classpick .cls.on { ${pickedStyle} }
     /* Pulled in by a family: the same ink as a picked one, but no fill, so it
        reads as "counts, though you did not pick it yourself". */
     .classpick .cls.implied { color: var(--primary-text-color); background: transparent; }
@@ -1691,7 +1693,7 @@ class PitterPatterEdit extends LitElement {
     .zoom button:hover { background: var(--secondary-background-color, rgba(0,0,0,0.06)); }
     .zoom button:disabled { opacity: 0.35; cursor: default; background: transparent; }
     .zoom ha-icon { --mdc-icon-size: 20px; }
-    .toolbar button.active { background: var(--primary-color); color: var(--text-primary-color, #fff); border-color: var(--primary-color); }
+    .toolbar button.active { ${pickedStyle} }
     .toolbar button.lock.locked { background: var(--secondary-background-color); color: var(--secondary-text-color); }
     .card h4 { display: flex; align-items: center; gap: 6px; }
     .lockicons { position: relative; display: inline-block; }
@@ -1712,7 +1714,7 @@ class PitterPatterEdit extends LitElement {
     .toolbar details.menu .menu-items { left: 0; right: auto; }
     .toolbar details.menu > summary { width: 36px; height: 36px; color: var(--primary-text-color); }
     .chip { padding: 2px 9px; border-radius: 999px; border: 1px solid var(--divider-color); background: var(--secondary-background-color); color: var(--primary-text-color); font: inherit; font-size: 12px; cursor: pointer; }
-    .chip.on { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); }
+    .chip.on { ${pickedStyle} }
     .chip:hover { border-color: var(--primary-color); }
     .warn { color: var(--warning-color, #9a5b00); }
     .side { border-left: 1px solid var(--divider-color); overflow: auto; padding: 12px; }

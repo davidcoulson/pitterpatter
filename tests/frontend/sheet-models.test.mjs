@@ -1,4 +1,4 @@
-// The person's and pet's sheet shows where the other floor models have the tag, to administrators with Expert on. node --test
+// The person's and pet's sheet shows where the other floor models have the tag, to administrators, under Details. node --test
 import test from "node:test";
 import assert from "node:assert/strict";
 
@@ -13,12 +13,11 @@ await import("../../custom_components/pitterpatter/frontend/pitterpatter-history
 const said = { published: { floor: "G", room: "Kitchen" }, shadow: { floor: "G", room: "Hall" }, raw: { floor: "Up", room: "Bed" } };
 const at = { shadow: { floor: "G", cords: [30, 40] }, raw: { floor: "Up", cords: [1, 2] } };
 
-async function sheet(isAdmin, expert) {
+async function sheet(isAdmin) {
   const el = new (defined["pitterpatter-history"])();
   const asked = [];
   el.hass = { user: { is_admin: isAdmin }, async callWS(msg) {
     asked.push(msg.type);
-    if (msg.type === "frontend/get_user_data") return { value: expert };
     return { rows: [{ fresh: true, said, at }] };
   } };
   el.layout = { floor: [{ name: "G", zones: [{ entity_id: "Kitchen" }] }] };
@@ -27,25 +26,23 @@ async function sheet(isAdmin, expert) {
   return { el, asked };
 }
 
-test("an administrator with Expert on gets rows, and marks for the floor shown", async () => {
-  const { el } = await sheet(true, true);
+test("an administrator gets rows, and marks for the floor shown", async () => {
+  const { el } = await sheet(true);
   const v = el._mapView({ name: "Cat" }, { room: "Kitchen", floor: "G", thing: "cat_tag" });
   assert.deepEqual(v.marks.map((m) => [m.model, m.cords]), [["shadow", [30, 40]]]);
-  assert.equal(el._modelsBlock("cat_tag").length, 2);
+  assert.match(el._modelsBlock("cat_tag").strings[0], /<details>/);
   // another tag now places them: nothing of the old one's
   assert.deepEqual(el._mapView({ name: "Cat" }, { room: "Kitchen", floor: "G", thing: "other" }).marks, []);
 });
 
-test("without Expert, or without being an administrator, nothing is read", async () => {
-  for (const [admin, expert] of [[true, false], [false, true]]) {
-    const { el, asked } = await sheet(admin, expert);
-    assert.ok(!asked.includes("pitterpatter/feedback/get"));
-    assert.ok(!el._models);
-  }
+test("without being an administrator, nothing is read", async () => {
+  const { el, asked } = await sheet(false);
+  assert.ok(!asked.includes("pitterpatter/feedback/get"));
+  assert.ok(!el._models);
 });
 
 test("another tag placing them is asked about at once, and a mark that moves is framed afresh", async () => {
-  const { el } = await sheet(true, true);
+  const { el } = await sheet(true);
   let loads = 0, fits = 0;
   const load = el._loadModels.bind(el);
   el._loadModels = () => { loads++; return load(); };
@@ -62,4 +59,11 @@ test("another tag placing them is asked about at once, and a mark that moves is 
   const v = (x) => ({ floor: { name: "G" }, room: "Kitchen", radii: [], row: { cords: [0, 0] }, scale: 100, marks: [{ model: "raw", cords: [x, 0] }] });
   for (const x of [10, 20, 900]) el._drawPlan({ name: "Cat" }, v(x));
   assert.equal(fits, 2);
+});
+
+test("opening the sheet for another subject starts without the last one's filter or data", async () => {
+  const { el } = await sheet(true);
+  Object.assign(el, { _hist: { people: [] }, _who: ":pets", _allRooms: true, hass: { states: {}, callWS: async () => ({}) } });
+  el.open({ kind: "person", name: "Nobody" });
+  assert.deepEqual([el._who, el._allRooms, el._models, el._hist], [null, false, null, { untracked: true }]);
 });

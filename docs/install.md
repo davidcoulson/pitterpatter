@@ -53,7 +53,7 @@ wrong room.
    floor-plan image, set its scale by measuring a known distance, place the
    proxies (picked from the list Bermuda reports), draw the rooms. The first
    time, PitterPatter shows these steps as a checklist.
-4. Press **+** on the map (or **Settings → Household**) and **Add** your people, pets and things.
+4. Open **Settings → Household** and **Add** your people, pets and things.
    Positions appear on the map within a cycle.
 
 The integration's options (⋮ on its card) hold the sidebar toggle and the
@@ -105,12 +105,9 @@ administrators only, and Home Assistant refuses them for anyone else. The one
 exception is a room's
 [force occupied switch](occupancy.md), an ordinary Home Assistant switch
 that any user can turn on and off. On the map,
-where things have been (**Trails**, and **Where has … been?**) is for
-administrators too.
+where things have been (**Trails**, the replay and the heat map) is for administrators too. **Where has … been?** gives every other user that thing's rooms over the last day.
 
-Any user can switch on **Expert** in Settings to see more of how a
-position was worked out. For someone who is not an administrator it only
-adds read-outs and map layers, never a control that changes anything.
+Each thing's card on Live has a **Details** fold that says more about how a position was worked out; its controls are for administrators.
 
 Nothing hides the panel from some users and not others: the sidebar
 toggle above takes it away for everyone. Home Assistant shows its

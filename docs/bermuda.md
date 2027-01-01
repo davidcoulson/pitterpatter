@@ -2,7 +2,7 @@
 
 # Bermuda
 
-**Settings → Expert tools → Find My and Tiles** (administrators)
+**Settings → More tools → Find My and Tiles** (administrators)
 has what Bermuda hears, the Find My accessories, the Tiles and Bermuda's global
 options.
 

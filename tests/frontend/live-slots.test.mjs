@@ -59,7 +59,7 @@ function live({ row = {}, states = {}, layout = {}, selected = null, admin = tru
   el.data = { layout, floor: [] };
   el.floor = "Ground";
   el._selected = selected;
-  el.expert = expert;
+  el._detailsOpen = expert;
   el.positions = { positions: [{ ent: "phone", zone: "Office", floor: "Ground", updated: Date.now() / 1000, ...row }] };
   return el;
 }
@@ -71,8 +71,8 @@ test("the battery badge comes out the same", () => {
   assert.match(low, /<span class="avslot" title=>.*<ha-icon class="batterybadge crit" icon=mdi:battery-alert-variant-outline title=Battery 8% - replace it soon; a dead tag reads exactly like one that has left><\/ha-icon><\/span><span class="name">/);
   assert.match(rowOf(live({ states: battery(19) })), /<ha-icon class="batterybadge " icon=mdi:battery-low title=Battery 19%><\/ha-icon><\/span>/);
   assert.doesNotMatch(rowOf(live({ states: battery(80) })), /avslot|batterybadge/);
-  const pet = rowOf(live({ layout: { thing_classes: { phone: "cat" } } }));
-  assert.match(pet, /<ha-icon class="batterybadge pet none" icon=\S+ title=No battery reading><\/ha-icon>/);
+  for (const level of [undefined, 80]) assert.doesNotMatch(rowOf(live({ states: level ? battery(level) : {}, layout: { thing_classes: { phone: "cat" } } })), /batterybadge/, "a pet's too: only a low one");
+  assert.match(rowOf(live({ states: battery(8), layout: { thing_classes: { phone: "cat" } } })), /batterybadge crit/);
 });
 
 test("badges combine in order, after the state badge, and are handed a thing they cannot change", () => {
@@ -106,11 +106,11 @@ test("a badge that throws leaves the row and the other badges", async () => {
 test("an admin-only badge or detail is not drawn for others", () => {
   register("liveBadges", { id: "x", admin: true, render: () => "[admin]" });
   register("liveDetails", { id: "y", admin: true, rows: () => [{ label: "Secret", value: 1 }] });
-  assert.match(flat(live({ selected: "phone" }).render()), /\[admin\].*<dt>Secret<\/dt>/);
+  assert.match(flat(live({ selected: "phone" }).render()), /<dt>Secret<\/dt>.*\[admin\]/);
   assert.doesNotMatch(flat(live({ selected: "phone", admin: false }).render()), /\[admin\]|Secret/);
 });
 
-const PLACED = /<dt>Floor<\/dt><dd>Ground<\/dd><dt>Placed from<\/dt><dd>its own map <span class="muted small">\(docked; the map fits this floor to 0\.\d+ m\)<\/span><\/dd>/;
+const PLACED = /<dl><dt>Placed from<\/dt><dd>its own map <span class="muted small">\(docked; the map fits this floor to 0\.\d+ m\)<\/span><\/dd><\/dl>/;
 
 test("Placed from sits in the same place for a robot and is absent for others", () => {
   vacuums();
@@ -118,7 +118,7 @@ test("Placed from sits in the same place for a robot and is absent for others", 
   assert.match(robot, PLACED);
   assert.doesNotMatch(robot, /<dt>Proxies<\/dt>/);
   const phone = flat(live({ selected: "phone" }).render());
-  assert.match(phone, /<dt>Floor<\/dt><dd>Ground<\/dd><dt>Proxies<\/dt><dd>0 in the solve/);
+  assert.match(phone, /<dt>Proxies<\/dt><dd>0 in the solve/);
   assert.doesNotMatch(phone, /Placed from/);
 });
 
@@ -131,7 +131,7 @@ test("detail rows combine in order, and a broken registration is left out of the
     { id: "async", order: 5, rows: async () => { throw new Error("later"); } },
     { id: "one", order: 4, applies: (thing) => thing.ent === "phone", rows: () => [{ label: "One", value: "1" }] });
   const got = flat(live({ selected: "phone" }).render());
-  assert.match(got, /<dd>Ground<\/dd><dt>One<\/dt><dd>1<\/dd><dt>Two<\/dt><dd>2<\/dd><dt>Proxies<\/dt>/);
+  assert.match(got, /<dl><dt>One<\/dt><dd>1<\/dd><dt>Two<\/dt><dd>2<\/dd><\/dl>/);
   assert.doesNotMatch(got, /<dt>No<\/dt>/);
   await new Promise((r) => setTimeout(r));
   assert.ok(warnings.some((w) => w.includes("async: rows")));
@@ -293,19 +293,13 @@ test("a robot's dock is marked from the plan and from the phone's ring", async (
   const fit = { fit: { pairs: [1, 2, 3], rms_m: 0.123 } };
   const { el, seen } = marking({ row: { robot: "vacuum.r" } }, fit);
   assert.match(flat(el._renderQuick(el.positions.positions[0])), /title=Mark the dock: tap where Phone's dock is.*icon=mdi:home-import-outline><\/ha-icon><span>Dock<\/span>/);
-  el._marking = true;
-  assert.match(flat(el._renderMarkingPrompt("phone")), /Tap where Phone's dock is on the Ground plan \(the robot need not be on it\)\./);
-  assert.equal(el._placeMark({ x: 3, y: 4 }), true);
-  await settle();
   const dock = { type: "pitterpatter/robot/dock", vacuum: "vacuum.r", floor: "Ground", x: 3, y: 4 };
-  assert.deepEqual([seen.sent, seen.changed], [[dock], 1]);
-
   el._pinUnderRing = () => ({ m: { x: 3, y: 4 }, room: "Office" });
   el._endPin = () => { el._pin = null; };
   el._pin = { step: "where", ent: "phone" };
   assert.match(flat(el._renderPinWhere()), /Where is Phone's dock\?.*ring is on the dock<.*icon=mdi:home-import-outline><\/ha-icon>Mark Phone's dock here</);
   await el._pinPlace();
-  assert.deepEqual([seen.sent.at(-1), seen.changed, el._pin], [dock, 2, null]);
+  assert.deepEqual([seen.sent, seen.changed, el._pin], [[dock], 1, null]);
 });
 
 test("a dock that could not be marked leaves the wizard where it was", async () => {
@@ -323,9 +317,11 @@ test("an add-on's own place takes over the button and hides what is about proxie
   const { el, seen } = marking({}, null);
   const page = flat(el.render());
   assert.match(page, /own title/);
-  assert.doesNotMatch(page, /<dt>Proxies<\/dt>|Release Phone/);
-  el._marking = true;
-  el._placeMark({ x: 1, y: 2 });
+  assert.doesNotMatch(page, /<dt>Proxies<\/dt>|>Release</);
+  el._pinUnderRing = () => ({ m: { x: 1, y: 2 }, room: "Office" });
+  el._endPin = () => {};
+  el._pin = { step: "where", ent: "phone" };
+  await el._pinPlace();
   await settle();
   assert.deepEqual([marks[0].thing.ent, marks[0].floor, marks[0].x, marks[0].y, typeof marks[0].call], ["phone", "Ground", 1, 2, "function"]);
   assert.deepEqual([seen.sent, seen.changed], [[], 1]);
@@ -339,8 +335,9 @@ test("a broken own place leaves an ordinary thing, and a mark that throws is rep
   assert.equal(warnings.length, 3);
   register("ownPlaces", { ...good, id: "e" });
   const { el, seen } = marking({}, null);
-  el._marking = true;
-  el._placeMark({ x: 1, y: 2 });
+  el._pinUnderRing = () => ({ m: { x: 1, y: 2 }, room: "Office" });
+  el._pin = { step: "where", ent: "phone" };
+  await el._pinPlace();
   await settle();
   assert.deepEqual([seen.changed, warnings.length], [0, 4]);
 });
@@ -472,19 +469,19 @@ test("a switch whose tip or icon is no text is left out, and a layer's modes can
 const GROUND = { floor: "Ground", room: "Sewing Room" }, UP = { floor: "Second", room: "Landing" };
 const panel = (said, admin = true) => { const el = live({ selected: "phone", admin }); el._models = { ent: "phone", said }; return flat(el.render()); };
 
-test("the other models are under Floor, and the ones that differ from what is published stand out", () => {
+test("the other models are under Details, and the ones that differ from what is published stand out", () => {
   const page = panel({ published: GROUND, shadow: GROUND, raw: UP, barometer: { floor: "Second", room: null } });
-  assert.match(page, /<dt>Floor<\/dt><dd>Ground<br><span class="muted small">Standard \(published\)<\/span><\/dd><dt>3D fit<\/dt><dd class= title=>Ground · Sewing Room<\/dd><dt>Raw 3D<\/dt><dd class=warn title=[^>]+>Second · Landing<\/dd><dt>Barometer<\/dt><dd class=warn title=[^>]+>Second<\/dd><dt>Proxies/);
+  assert.match(page, /<dt>Fitted by<\/dt><dd>Standard \(published\)<\/dd><dt>3D fit<\/dt><dd class= title=>Ground · Sewing Room<\/dd><dt>Raw 3D<\/dt><dd class=warn title=[^>]+>Second · Landing<\/dd><dt>Barometer<\/dt><dd class=warn title=[^>]+>Second<\/dd><dt>Proxies/);
   assert.match(panel({ published: GROUND, raw: UP }, false), /<dt>Raw 3D<\/dt>/, "for whoever sees the page");
 });
 
 test("a thing on the 3D model has the standard one beside it, or the reason that it was published after all", () => {
   const el = live({ selected: "phone" });
   el._models = { ent: "phone", said: { published: GROUND, shadow: UP, raw: GROUND }, model: "3d", at: { shadow: { floor: "Ground", cords: [30, 40] } } };
-  assert.match(flat(el.render()), /<dt>Floor<\/dt><dd>Ground<br><span[^>]*>3D fit \(published\)<\/span><\/dd><dt>Standard<\/dt><dd class=warn/);
+  assert.match(flat(el.render()), /<dt>Fitted by<\/dt><dd>3D fit \(published\)<\/dd><dt>Standard<\/dt><dd class=warn/);
   assert.deepEqual(el._modelMarks().map((m) => m.label), ["Standard"]);
   el._models = { ent: "phone", said: { published: GROUND }, why: "building" };
-  assert.match(flat(el.render()), /<dt>Floor<\/dt><dd>Ground<br><span[^>]*>Standard \(published\): [^<]*built/);
+  assert.match(flat(el.render()), /<dt>Fitted by<\/dt><dd>Standard \(published\): [^<]*built/);
 });
 
 test("no row for a model with nothing to say, nor for another thing's answers", () => {
@@ -612,83 +609,34 @@ test("a map built again when the page is attached a second time gets the marks b
   el.disconnectedCallback();
 });
 
-// ---- Expert: any user may switch it on, and it never hands a non-admin a control
-
-/** The panel with no saved Expert setting; `saved` is what Home Assistant holds for this user. */
-function expertPanel({ admin = true, saved = null } = {}) {
-  const el = new (elements.get("pitterpatter-panel"))(), sent = [];
-  el.performUpdate = () => {};
-  el.hass = hass({ user: { is_admin: admin }, callWS: async (m) => { sent.push(m); return m.type === "frontend/get_user_data" ? { value: saved } : {}; } });
-  el._data = { layout: { floor: [{ name: "Ground", scale: 100, receivers: [{ cords: { x: 1, y: 1 } }] }] } };
-  return { el, sent };
-}
-const liveExpert = (el) => el._renderMode().values[0];
-const oldSetting = (value) => { globalThis.localStorage = { getItem: (k) => (k === "pitterpatter.expert" ? value : null), setItem() {}, removeItem() {} }; };
-
-test("a non-admin's Live is simple until they switch Expert on", async () => {
-  const { el, sent } = expertPanel({ admin: false });
-  assert.equal(liveExpert(el), false);
-  assert.match(flat(el._renderSettings()), /> Expert<\/label>/);
-  assert.doesNotMatch(flat(el.render()), /Expert ×/);
-  el._setExpert(true);
-  assert.equal(liveExpert(el), true);
-  assert.match(flat(el.render()), /Expert ×/);
-  assert.deepEqual(sent.at(-1), { type: "frontend/set_user_data", key: "pitterpatter.expert", value: true });
-});
-
-test("Expert is loaded per user; what a browser remembered from before no longer counts", async (t) => {
-  t.after(() => { delete globalThis.localStorage; });
-  for (const [admin, saved, old, want] of [[false, true, "0", true], [false, null, "1", false], [true, null, "1", false], [true, false, "1", false]]) {
-    oldSetting(old);
-    const { el } = expertPanel({ admin, saved });
-    await el._loadExpert();
-    assert.equal(el._expert, want, JSON.stringify({ admin, saved, old }));
-  }
-});
-
-test("a click made before the saved Expert setting arrives wins", async () => {
-  const { el } = expertPanel({ saved: false });
-  const loading = el._loadExpert();
-  el._setExpert(true);
-  await loading;
-  assert.equal(el._expert, true);
-});
+// ---- What an administrator gets and nobody else
 
 /** A thing's Live card and its row in the list, as text. */
-function thingCard({ admin, expert, age = 0 }) {
+function thingCard({ admin, age = 0 }) {
   const el = live({ admin, selected: "phone", row: { updated: Date.now() / 1000 - age, radii: [] }, layout: {} });
-  el.expert = expert;
   el._links = [];
   el._optionsOpen = true;
   return flat(el.render()) + flat(el._renderQuick(el.positions.positions[0]));
 }
 
-test("a non-admin gets no control the server refuses, Expert on or off", () => {
-  for (const expert of [false, true]) {
-    for (const age of [0, 600, 100_000]) {
-      const said = thingCard({ admin: false, expert, age });
-      const why = `expert ${expert}, ${age} s`;
-      assert.doesNotMatch(said, /mdi:map-marker-check|mdi:delete-outline|mdi:history|type="range"|Trails/, why);
-      // the sand timer is also the avatar's "not heard" badge: only the card's button counts
-      assert.doesNotMatch(said.match(/<span class="iconbar">.*?<\/h4>/)[0], /mdi:timer-sand/, why);
-    }
+test("a non-admin gets no control the server refuses, and can still ask where it has been", () => {
+  for (const age of [0, 600, 100_000]) {
+    const said = thingCard({ admin: false, age });
+    assert.doesNotMatch(said, /mdi:map-marker-check|mdi:delete-outline|type="range"|Trails|>Release</, `${age} s`);
+    assert.match(said, /Where has Phone been\?/);
   }
 });
 
-test("an administrator keeps them, with the estimator slider behind Expert", () => {
-  const simple = thingCard({ admin: true, expert: false }), expert = thingCard({ admin: true, expert: true });
-  assert.match(simple, /mdi:map-marker-check/);
-  assert.match(simple, /Where has Phone been\?/);
-  assert.match(simple, /Trails/);
-  assert.doesNotMatch(simple, /type="range"/);
-  assert.match(expert, /type="range"/);
+test("an administrator keeps them all", () => {
+  const said = thingCard({ admin: true });
+  for (const re of [/mdi:map-marker-check/, /Where has Phone been\?/, /Trails/, /type="range"/, />Release</]) assert.match(said, re);
 });
 
-test("the simple view leaves out what is for measuring, and Expert puts it back", () => {
+test("the household view leaves out what is for measuring; an administrator's Details and Advanced have it", () => {
   register("layers", { id: "beams", expert: true, draw() {}, toggle: { option: "access_points", label: "Beams", icon: "mdi:wifi" } }, { id: "plain", draw() {} }, { id: "odd", expert: "yes", draw() {} });
   const states = { "sensor.sam_pitterpatter_person_location": { entity_id: "sensor.sam_pitterpatter_person_location", state: "Office", attributes: { watches: { phone: true }, phones: { phone: "in use" } } } };
-  const see = (expert) => {
-    const el = live({ selected: "phone", states, expert, row: { radii: [] }, layout: { thing_owners: { phone: "person.sam" } } });
+  const see = (admin, open) => {
+    const el = live({ selected: "phone", states, admin, expert: open, row: { radii: [] }, layout: { thing_owners: { phone: "person.sam" } } });
     el._options = { ...el._options, grid: "m", links: true, circles: true, trails: false, access_points: true };
     el._marks = [{ floor: "Ground", at: 1 }];
     el._models = { ent: "phone", said: { published: { floor: "Ground" }, raw: { floor: "Ground" } }, at: { raw: { floor: "Ground", cords: [1, 2] } } };
@@ -698,21 +646,20 @@ test("the simple view leaves out what is for measuring, and Expert puts it back"
     el._pushMarks();
     return { el, pinned, said: flat(el.render()), shown: el._shown(), layers: el._slot("layers").map((l) => l.id) };
   };
-  const simple = see(false), expert = see(true);
-  const DETAIL = [/<dt>Proxies<\/dt>/, /<dt>Screen<\/dt>|<dt>Phone<\/dt>/, /mdi:lock-open-variant-outline/, /Signal lines/, /Countdown|Circles/, /Grid/];
-  for (const re of DETAIL.slice(0, 5)) assert.doesNotMatch(simple.said, re);
-  assert.match(expert.said, /<dt>Proxies<\/dt>/);
-  assert.match(expert.said, /Signal lines/);
-  assert.match(simple.said, /<dt>Watch<\/dt><dd>On wrist<\/dd>/);
-  assert.match(simple.said, /That's wrong/);
-  assert.deepEqual([simple.shown.grid, simple.shown.links, simple.shown.circles, simple.shown.trails], ["off", false, false, false]);
-  assert.deepEqual([simple.shown.access_points, expert.shown.access_points], [false, true], "the 2.5D view draws these by option");
-  assert.equal(simple.el._shown(), simple.shown, "one object, so the 2.5D view does not redraw on every render");
-  assert.equal(expert.shown, expert.el._options);
-  assert.deepEqual([simple.pinned.length, expert.pinned.length], [0, 1]);
-  assert.deepEqual([simple.layers, expert.layers], [["plain"], ["beams", "plain"]]);
-  assert.deepEqual(simple.el._modelMarks(), []);
-  assert.equal(expert.el._modelMarks().length, 1);
+  const home = see(false, true), admin = see(true, true), shut = see(true, false);
+  for (const re of [/Signal lines/, />Release</, /<summary>Advanced<\/summary>/]) assert.doesNotMatch(home.said, re);
+  for (const re of [/Signal lines/, />Release</, /<summary>Advanced<\/summary>/]) assert.match(admin.said, re);
+  assert.match(home.said, /<summary>Details .*<dt>Proxies<\/dt>/, "the fold is everyone's");
+  assert.match(home.said, /<dt>Watch<\/dt>/);
+  assert.match(home.said, /class="headline"><b>Office<\/b>/);
+  assert.deepEqual([home.shown.grid, home.shown.links, home.shown.circles, home.shown.trails], ["off", false, false, false]);
+  assert.deepEqual([home.shown.access_points, admin.shown.access_points], [false, true], "the 2.5D view draws these by option");
+  assert.equal(home.el._shown(), home.shown, "one object, so the 2.5D view does not redraw on every render");
+  assert.equal(admin.shown, admin.el._options);
+  assert.deepEqual([home.pinned.length, shut.pinned.length, admin.pinned.length], [0, 0, 1]);
+  assert.deepEqual([home.layers, admin.layers], [["plain"], ["beams", "plain"]]);
+  assert.deepEqual([home.el._modelMarks(), shut.el._modelMarks()], [[], []]);
+  assert.equal(admin.el._modelMarks().length, 1);
 });
 
 test("a replay that answers late does not undo a later choice", async () => {
@@ -728,23 +675,14 @@ test("a replay that answers late does not undo a later choice", async () => {
   assert.equal(el._heat.hours, 24);
 });
 
-test("Expert off leaves no expert page to come back to", async () => {
-  for (const act of [(el) => el._setExpert(false), (el) => el._loadExpert()]) {
-    const { el } = expertPanel();
-    el._awaited = "tuning";   // remembered from last time
-    await act(el);
-    assert.equal(el._awaited, null);
-  }
-});
-
 test("losing administrator access disarms a half-placed pin", () => {
   const el = live({ admin: false, selected: "phone", row: { updated: Date.now() / 1000, radii: [] }, layout: {} });
-  el._marking = true; el._marks = [];
+  el._pin = { step: "where", ent: "phone" }; el._marks = [];
   el.willUpdate(new Map([["hass", null]]));
-  assert.equal(el._marking, false);
+  assert.equal(el._pin, null);
 });
 
-test("Expert off in Edit takes the floor bias overlay with it", async () => {
+test("No expert view in Edit takes the floor bias overlay with it", async () => {
   await import("../../custom_components/pitterpatter/frontend/pitterpatter-edit.js");
   const el = new (elements.get("pitterpatter-edit"))(), drawn = [];
   el._map = { setBiasMap: (m) => drawn.push(m) };

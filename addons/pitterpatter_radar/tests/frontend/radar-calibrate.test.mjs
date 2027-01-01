@@ -60,7 +60,7 @@ const editorSource = readFileSync(new URL("../../../../custom_components/pitterp
 const addons = await import("../../../../custom_components/pitterpatter/frontend/pitterpatter-addons.js");
 await import("../../custom_components/pitterpatter_radar/frontend/pitterpatter-tool-radar.js");
 const Editor = runInNewContext(editorSource.replace(/^import .*;$/gm, "") + "\nPitterPatterEdit;", {
-  LitElement: class {}, css: () => "", sharedStyles: "", widgetStyles: "", mapOverlayStyles: "",
+  LitElement: class {}, css: () => "", pickedStyle: "", sharedStyles: "", widgetStyles: "", mapOverlayStyles: "",
   customElements: { get: () => true }, ...addons, lit: {}, ui: {},
 });
 const { PitterPatterMap } = await import("../../../../custom_components/pitterpatter/frontend/pitterpatter-map.js");

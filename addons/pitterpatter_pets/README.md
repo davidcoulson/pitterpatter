@@ -92,7 +92,7 @@ A PitterPatter from before this sensor moved here does not ask for it: update Pi
 
 ## Settings
 
-On PitterPatter's Tuning page, which needs **Expert mode**:
+On PitterPatter's Tuning page (administrators):
 
 | Setting | Default | What it does |
 |---|---|---|

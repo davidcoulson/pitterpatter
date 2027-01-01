@@ -28,7 +28,7 @@ card shows its main fields, and the rest are under **More options**. A new
 room offers this floor's Home Assistant areas first, and takes the name of
 the one you pick.
 
-**Expert** (the switch in Settings) adds the **No-go** and **Anchor** tools,
+Administrators also have the **No-go** and **Anchor** tools,
 a floor's level, elevation, scale in px/m, election bias and mode label, a
 room's mode and timings, and **History**. **Anchor** also shows without it
 while a house with two or more floor plans has a floor that does not line up
@@ -135,8 +135,7 @@ near-rectangles, snaps neighbours to shared walls and removes overlaps
 with a live preview. **Auto** next to Discard is on unless you turn it off
 (the choice is remembered in the browser): the plan is written a couple of seconds after each
 change, once nothing is mid-drag or mid-draw. Every write, by hand or
-automatic, keeps a copy of the plan it replaces under History (shown with
-Expert on), and a
+automatic, keeps a copy of the plan it replaces under History (shown to administrators), and a
 change that would break a shape (a spot squashed to a line, say) is never
 written quietly: auto-save says so and waits for Save, which asks.
 A save sends every floor whole, so before each one the editor checks the

@@ -212,6 +212,45 @@ def _tidy_device_name(name: str) -> str:
 # --- layout ----------------------------------------------------------------------
 
 
+def _tracked_things(hass, layout) -> tuple[set, dict]:
+    """(the slug of every thing tracked now, Bermuda's and the robots; robot slug -> name)."""
+    core = _core()
+    tracked = bermuda_source.async_get_tracked_device_prefixes(hass)
+    if tracked is None:
+        try:
+            allowed = core._bermuda_distance_sensor_ids(hass)
+            tracked = {eid[len("sensor."):].split("_distance_to_")[0] for eid in allowed}
+        except Exception:  # noqa: BLE001 - no Bermuda, no registry: nothing tracked
+            tracked = set()
+    robot_names = {}
+    for vac in ((layout or {}).get("robots") or {}) if isinstance(layout, dict) else {}:
+        st = hass.states.get(vac)
+        robot_names[robots_mod.robot_thing(vac)] = (st.attributes.get("friendly_name") if st else None) or vac
+    return set(tracked) | set(robot_names), robot_names   # every robot, lined up or not, as the sweep has it
+
+
+def _has_sensors(hass, ent) -> bool:
+    """Whether the thing still has PitterPatter sensors: Stop tracking removes them at once."""
+    from homeassistant.helpers import entity_registry as er  # noqa: PLC0415
+
+    from .sensor import EVERY_KIND  # noqa: PLC0415 - sensor imports this package
+
+    reg = er.async_get(hass)
+    return any(reg.async_get_entity_id("sensor", "pitterpatter", f"{suffix}_{ent}") for suffix, _label in EVERY_KIND)
+
+
+def _shown_on_live(hass, ent) -> bool:
+    """Whether Live lists this thing: tracked now, or configured while the tracked set may be short
+    (a FindMy accessory not heard since a restart), as the card's own rows have it."""
+    layout = get_layout(hass)
+    tracked = _tracked_things(hass, layout)[0]
+    if ent in tracked:
+        return True
+    classes = (layout.get("thing_classes") or {}) if isinstance(layout, dict) else {}
+    # a stopped phone keeps its class for an hour, so the class alone would reopen it while any accessory is unheard
+    return ent in classes and (not tracked or _core()._findmy_not_all_tracked(hass)) and _has_sensors(hass, ent)
+
+
 @websocket_api.websocket_command({vol.Required("type"): "pitterpatter/layout/get"})
 @websocket_api.async_response
 async def ws_layout_get(hass, connection, msg):
@@ -227,22 +266,11 @@ async def ws_layout_get(hass, connection, msg):
         icons = await hass.async_add_executor_job(core.list_thing_icons, icons_path)
     except Exception:  # noqa: BLE001
         icons = []
-    tracked = bermuda_source.async_get_tracked_device_prefixes(hass)
-    if tracked is None:
-        try:
-            allowed = core._bermuda_distance_sensor_ids(hass)
-            tracked = {eid[len("sensor."):].split("_distance_to_")[0] for eid in allowed}
-        except Exception:  # noqa: BLE001 - no Bermuda, no registry: nothing tracked
-            tracked = set()
+    tracked, robot_names = _tracked_things(hass, layout)
     directory = bermuda_source.async_get_scanner_directory(hass) or {}
     dom = hass.data.get(core.DOMAIN, {})
-    robot_names = {}
-    for vac in ((layout or {}).get("robots") or {}) if isinstance(layout, dict) else {}:
-        st = hass.states.get(vac)
-        robot_names[robots_mod.robot_thing(vac)] = (st.attributes.get("friendly_name") if st else None) or vac
     names = _safe(lambda: _thing_names(hass, tracked, layout), {})
     names = {**robot_names, **(names if isinstance(names, dict) else {})}
-    tracked = set(tracked) | set(robot_names)   # every robot, lined up or not, as the sweep has it
     connection.send_result(msg["id"], {
         # Without thing_ids, which Bermuda device each thing is: a phone's or a watch's is the key that
         # identifies it anywhere. No page reads it, and any signed-in user may ask for the layout. A save of
@@ -1052,6 +1080,8 @@ async def ws_truth_apply(hass, connection, msg):
 
 # --- history -----------------------------------------------------------------
 
+TIMELINE_JOBS = 2   # timelines built at once; the rest wait their turn
+
 
 def _history(hass):
     core = _core()
@@ -1107,20 +1137,32 @@ async def ws_history_get(hass, connection, msg):
     vol.Required("entity"): str,
     vol.Optional("hours"): vol.All(vol.Coerce(float), vol.Range(min=0.1, max=24 * 31)),
 })
-@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_history_timeline(hass, connection, msg):
     """Where one thing has been, as stays: floor, room, spot, from - to.
 
     What the Live page's timeline and its "here for" line are drawn from.
     Covers the last ``hours`` (default 24), capped at what history retains.
+    Open to every user, so one who is not an administrator may ask only about a
+    thing tracked now, and is told of nothing outside the window.
     """
-    hist = _history(hass)
-    now = time.time()
-    span = min(float(msg.get("hours") or 24.0) * 3600.0, hist.cfg["max_age"])
-    win = hist.window(msg["entity"], now - span, now)
-    data = await hass.async_add_executor_job(history_mod.timeline_window, msg["entity"], win, now - span, now)
-    data.update({"now": now, "retained": hist.retained(msg["entity"])})
+    admin = connection.user.is_admin
+    if not admin and not _shown_on_live(hass, msg["entity"]):
+        return _error(connection, msg, "Not a tracked thing")
+    async with hass.data.setdefault("pitterpatter_timeline_jobs", asyncio.Semaphore(TIMELINE_JOBS)):
+        # Not _history(): ageing every track is the flush's job, and the window below is bounded by time itself.
+        hist = _core().get_position_history(hass)
+        hist.configure(history_mod.history_config(get_layout(hass)))
+        now = time.time()
+        hours = float(msg.get("hours") or 24.0)
+        if not admin:
+            hours = min(24.0, hours)   # a day at most. 24 first, so that "nan" is 24
+        span = min(hours * 3600.0, hist.cfg["max_age"])
+        win = hist.window(msg["entity"], now - span, now)
+        data = await hass.async_add_executor_job(history_mod.timeline_window, msg["entity"], win, now - span, now)
+        data["now"] = now
+        if admin:
+            data["retained"] = hist.retained(msg["entity"])   # the whole record's span: not for others
     connection.send_result(msg["id"], data)
 
 
@@ -2036,10 +2078,9 @@ async def ws_wifi_heat_clear(hass, connection, msg):
 @websocket_api.websocket_command({vol.Required("type"): "pitterpatter/property"})
 @websocket_api.async_response
 async def ws_property(hass, connection, msg):
-    """The Property view's geometry (property_view.py): every floor's rooms,
-    proxies and access points in the house frame, each floor's transform for
-    live positions, the site, and Home Assistant's home location (where an
-    unplaced site starts). Open like the Live page: no history in it."""
+    """The 3D view's geometry (property_view.py): every floor's rooms,
+    proxies and access points in the house frame, and each floor's transform
+    for live positions. Open like the Live page: no history in it."""
     from . import property_view  # noqa: PLC0415
 
     layout = get_layout(hass)
@@ -2048,34 +2089,7 @@ async def ws_property(hass, connection, msg):
     if not api.addon_owns(hass, ADDON_WIFI):   # nobody can place or hide one then; the layout keeps them
         for floor in out["floors"]:
             floor["access_points"] = []
-    out["home"] = {"lat": getattr(hass.config, "latitude", None), "lon": getattr(hass.config, "longitude", None)}
-    out["map_tiles"] = "map_tiles" in hass.config.components
     connection.send_result(msg["id"], out)
-
-
-@websocket_api.websocket_command({
-    vol.Required("type"): "pitterpatter/site/set",
-    vol.Required("lat"): vol.Coerce(float),
-    vol.Required("lon"): vol.Coerce(float),
-    vol.Optional("rotation", default=0.0): vol.Coerce(float),
-})
-@websocket_api.require_admin
-@websocket_api.async_response
-async def ws_site_set(hass, connection, msg):
-    """Where the house frame's origin is on the earth, and which way the
-    house turns (degrees clockwise): what lines the plan up on the map."""
-    from . import property_view  # noqa: PLC0415
-
-    site = property_view.clean_site({"lat": msg["lat"], "lon": msg["lon"], "rotation": msg["rotation"]})
-    if site is None:
-        return _error(connection, msg, "lat must be within ±85, lon within ±180, and rotation a number")
-    async with LAYOUT_LOCK:
-        layout = get_layout_for_edit(hass)
-        if not isinstance(layout, dict):
-            return _error(connection, msg, "No layout yet")
-        layout["site"] = site
-        await save_layout(hass, layout)
-    connection.send_result(msg["id"], {"site": site})
 
 
 @websocket_api.websocket_command({vol.Required("type"): "pitterpatter/snapshots/list"})
@@ -2260,7 +2274,7 @@ async def ws_robot_remove(hass, connection, msg):
 COMMANDS = (
     ws_advice,
     ws_snapshots_list, ws_snapshots_restore, ws_thing_forget, ws_thing_release, ws_person_trackers_set, ws_person_wifi_set,
-    ws_wifi_heat, ws_wifi_heat_clear, ws_property, ws_site_set,
+    ws_wifi_heat, ws_wifi_heat_clear, ws_property,
     ws_robot_list, ws_robot_align, ws_robot_dock, ws_robot_remove, ws_election_log_clear, ws_election_log_usage, ws_receiver_report, ws_interval_set,
     ws_radar_devices, ws_radar_targets,
     ws_layout_get, ws_layout_save, ws_tuning_set, ws_thing_tune,

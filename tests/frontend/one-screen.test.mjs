@@ -19,22 +19,19 @@ function panel({ admin = true, addons = [] } = {}) {
 const rows = (page) => [...text(page).matchAll(/<span class="navtext"><span>([^<]*)<\/span>/g)].map((m) => m[1]);
 const lab = { id: "lab", label: "Lab", icon: "mdi:flask", admin: true, setup: true, floors: false, load: () => "x-lab" };
 
-test("Settings lists an administrator's pages, and a non-admin's two", () => {
-  assert.deepEqual(rows(panel()._renderSettings()), ["Is it working?", "Household", "Edit floor plan", "Map look", "Privacy and data", "Extras", "About", "Expert tools"]);
+test("Settings lists an administrator's pages, with Advanced under them, and a non-admin's three", () => {
+  const page = panel()._renderSettings();
+  assert.deepEqual(rows(page), ["Is it working?", "Household", "Edit floor plan", "Map look", "Privacy and data", "Extras", "About", "Proxies", "Tuning", "More tools"]);
+  assert.match(text(page), /<h3>Advanced<\/h3>/);
   assert.deepEqual(rows(panel({ admin: false })._renderSettings()), ["Is it working?", "Map look", "About"]);
-  for (const admin of [true, false]) assert.match(text(panel({ admin })._renderSettings()), /> Expert<\/label>/, "anyone can switch Expert on");
+  assert.doesNotMatch(text(panel({ admin: false })._renderSettings()), /Advanced|Expert/);
 });
 
-test("Expert tools has Tuning only in Expert, and an add-on's tabs either way", () => {
+test("More tools lists what Advanced does not name, an add-on's tabs among them", () => {
   const el = panel();
-  assert.deepEqual(rows(el._renderTools()), ["Proxies", "Find My and Tiles"], "the proxies table needs no Expert switch");
-  assert.ok(!rows(panel({ admin: false })._renderSettings()).includes("Expert tools"));
-  el._expert = true;
-  assert.deepEqual(rows(el._renderTools()), ["Proxies", "Find My and Tiles", "Tuning"]);
+  assert.deepEqual(rows(el._renderTools()), ["Find My and Tiles"]);
   globalThis.pitterpatterAddons = { interface: 1, pictures: [], tabs: [lab] };
-  el._expert = false;
-  assert.ok(rows(el._renderSettings()).includes("Expert tools"));
-  assert.deepEqual(rows(el._renderTools()), ["Proxies", "Find My and Tiles", "Lab"]);
+  assert.deepEqual(rows(el._renderTools()), ["Find My and Tiles", "Lab"]);
 });
 
 test("Back goes the way the page was reached, and by the page that lists it after a reload", async () => {
@@ -45,9 +42,8 @@ test("Back goes the way the page was reached, and by the page that lists it afte
   assert.equal(el._mode, "settings");
   await el._back();
   assert.deepEqual([el._mode, el._trail], ["live", []]);
-  for (const [remembered, parent] of [["proxies", "tools"], ["status", "live"], ["privacy", "settings"], ["tuning", "tools"], ["settings", "live"]]) {
+  for (const [remembered, parent] of [["proxies", "settings"], ["bermuda", "tools"], ["status", "live"], ["privacy", "settings"], ["tuning", "settings"], ["settings", "live"]]) {
     const again = panel();
-    again._expert = true;
     again._mode = remembered;
     await again._back();
     assert.equal(again._mode, parent, remembered);
@@ -55,9 +51,8 @@ test("Back goes the way the page was reached, and by the page that lists it afte
 });
 
 test("Back after a reload ends at the map, not between a page and its parent", async () => {
-  for (const [remembered, way] of [["proxies", ["tools", "settings", "live"]], ["status", ["live"]], ["tuning", ["tools", "settings", "live"]]]) {
+  for (const [remembered, way] of [["proxies", ["settings", "live"]], ["status", ["live"]], ["bermuda", ["tools", "settings", "live"]]]) {
     const el = panel(), went = [];
-    el._expert = true;
     el._mode = remembered;
     while (el._mode !== "live" && went.length < 5) { await el._back(); went.push(el._mode); }
     assert.deepEqual(went, way, remembered);
@@ -66,20 +61,49 @@ test("Back after a reload ends at the map, not between a page and its parent", a
 
 test("an add-on in a core page's place is listed once, where its setup flag says", () => {
   const el = panel();
-  el._expert = true;
   globalThis.pitterpatterAddons = { interface: 1, pictures: [], tabs: [{ ...lab, id: "tuning", label: "My tuning", setup: false }, { ...lab, id: "proxies", label: "My proxies" }] };
   const settings = rows(el._renderSettings()), tools = rows(el._renderTools());
   assert.deepEqual([settings.filter((r) => r === "My tuning").length, tools.includes("My tuning")], [1, false]);
-  assert.deepEqual([settings.includes("My proxies"), tools.filter((r) => r === "My proxies").length], [false, 1]);
+  assert.deepEqual([settings.filter((r) => r === "My proxies").length, tools.includes("My proxies")], [1, false]);
 });
 
-test("Expert off takes Tuning away from the way back too", () => {
-  const el = panel();
-  el._expert = true;
-  for (const mode of ["settings", "tools", "tuning"]) el._setMode(mode);
-  el._setExpert(false);
-  assert.equal(el._mode, "settings");
-  assert.ok(!el._trail.includes("tuning"));
+test("Back closes what is open on the map, then goes back a page; the browser keeps one entry for each", async () => {
+  const stack = [null], went = [];
+  globalThis.location = { pathname: "/pitterpatter" };
+  globalThis.history = { get state() { return stack.at(-1); }, pushState: (s) => stack.push(s), go: (n) => { went.push(n); stack.length += n; } };
+  const el = panel(), map = { _selected: "pepper", depth: 0, closeTop() { this.depth -= 1; } };
+  el.renderRoot = { querySelector: (q) => (q === "pitterpatter-live" ? map : null) };
+  Object.assign(el, { isConnected: true, _path: "/pitterpatter", _mode: "live", _popping: false, _backing: false });
+  const back = async () => { stack.pop(); await el._onPop(); };
+  map.depth = 2;   // a card, and "That's wrong" over it
+  el._syncHistory();
+  assert.equal(stack.length, 3);
+  await back();
+  assert.deepEqual([map.depth, stack.length], [1, 2]);
+  await el._setMode("settings");   // the card is kept for the way back
+  el._syncHistory();
+  assert.equal(history.state.pitterpatter, 2);
+  await back();
+  assert.deepEqual([el._mode, el._show.thing], ["live", "pepper"]);
+  map.depth = 0;   // closed with its own button: our entry is taken back
+  el._show = null;
+  el._syncHistory();
+  assert.deepEqual([went, stack], [[-1], [null]]);
+  await el._onPop();
+  delete globalThis.location; delete globalThis.history;
+});
+
+test("Escape closes the card, and leaves a field or a dialog its own", () => {
+  const el = panel(), map = { closed: 0, closeTop() { this.closed += 1; } };
+  el.renderRoot = { querySelector: () => map };
+  el._mode = "live";
+  const press = (path, over) => el._onEscape({ key: "Escape", defaultPrevented: false, composedPath: () => path, ...over });
+  press([{ localName: "div" }]);
+  press([{ localName: "input" }]);
+  press([{ localName: "ha-more-info-dialog" }]);
+  press([{ localName: "div" }], { defaultPrevented: true });
+  press([{ localName: "div" }], { key: "Enter" });
+  assert.equal(map.closed, 1);
 });
 
 test("Extras says which add-ons are installed", () => {
@@ -98,32 +122,29 @@ test("a remembered Occupancy page opens the map's list by room", (t) => {
   assert.deepEqual(moved._show, { view: "rooms" }, "a phone opens on Rooms, not the map");
   const live = new (elements.get("pitterpatter-live"))();
   live._showOnMap(moved._show);
-  assert.deepEqual([live._mapOpen, live._group], [false, "rooms"]);
+  assert.equal(live._group, "rooms");
   store["pitterpatter.live.group"] = "who";   // chosen since: a reload keeps it
   panel();
   assert.equal(store["pitterpatter.live.group"], "who");
 });
 
-test("a phone's floor picker is the map's: slotted under its view switch, unslotted on other pages", () => {
+test("a phone's floor picker is the map's: slotted into it, unslotted on other pages", () => {
   const el = panel(), floors = [{ name: "Ground" }], bar = (slotted) => text(el._renderFloorBar(el._mode, floors, slotted));
   el._data.layout.floor = [{ name: "Ground", scale: 100, receivers: [{ cords: { x: 1, y: 1 } }], zones: [] }];
   el._skipSetup = true;
   el._mode = "live";
   assert.match(bar(true), /floor-tabs/);
-  assert.equal(bar(false), "", "not above the switch too");
-  el._property = true;                     // Property takes Live's place: the switch and the picker stay
-  assert.match(bar(false), /views narrow-only[\s\S]*floor-tabs/);
-  el._property = false;
+  assert.equal(bar(false), "", "not above the map too");
   el._mode = "edit";
   assert.match(bar(false), /floor-tabs/);
 });
 
-test("a phone shows one view, and a name tapped in Rooms opens the map on them", () => {
+test("a name tapped in Rooms on a phone shows them on the map", () => {
   const live = new (elements.get("pitterpatter-live"))(), went = [], picked = [];
   Object.assign(live, { performUpdate() {}, requestUpdate() {}, floor: "Ground", _allRows: () => [{ ent: "biscuit", floor: "Loft" }] });
   live._select = (ent) => picked.push(ent);
   live.dispatchEvent = (e) => went.push(e.detail);
-  for (const view of ["who", "rooms", "map"]) { live._setView(view); assert.equal(live._mapOpen ? "map" : live._group, view); }
+  for (const [view, group] of [["who", "who"], ["rooms", "rooms"], ["map", "rooms"]]) { live._setView(view); assert.equal(live._group, group); }
   const tap = { detail: { ent: "biscuit", floor: "Ground" }, preventDefault() { this.taken = true; } };
   live._narrow = () => false;
   live._onThingPicked(tap);
@@ -137,20 +158,19 @@ test("a phone shows one view, and a name tapped in Rooms opens the map on them",
 });
 
 test("Settings and back keeps Live's view and pick, from the map or from a list", async () => {
-  for (const [mapOpen, group, view] of [[true, "who", "map"], [false, "rooms", "rooms"]]) {
-    const el = panel(), left = { _selected: "pepper", _mapOpen: mapOpen, _group: group };
+  for (const group of ["who", "rooms"]) {
+    const el = panel(), left = { _selected: "pepper", _group: group };
     el.renderRoot = { querySelector: (q) => (q === "pitterpatter-live" ? left : null) };
     el._mode = "live";
     await el._setMode("settings");
-    el._setExpert(true);
     await el._setMode("tools");
     await el._back();
     await el._back();
-    assert.deepEqual([el._mode, el._show], ["live", { thing: "pepper", view }]);
+    assert.deepEqual([el._mode, el._show], ["live", { thing: "pepper", view: group }]);
     const live = new (elements.get("pitterpatter-live"))(), picked = [];
-    Object.assign(live, { _select(ent) { picked.push(ent); this._mapOpen = true; }, _setGroup(g) { this._group = g; } });
+    Object.assign(live, { _select(ent) { picked.push(ent); }, _setGroup(g) { this._group = g; } });
     live._showOnMap(el._show);
-    assert.deepEqual([picked, live._mapOpen, mapOpen || live._group], [["pepper"], mapOpen, mapOpen || "rooms"]);
+    assert.deepEqual([picked, live._group], [["pepper"], group]);
   }
 });
 
@@ -160,4 +180,109 @@ test("an explicit thing to show beats the one kept", async () => {
   el._mode = "status";
   await el._setMode({ mode: "live", show: { proxy: "hall" } });
   assert.deepEqual(el._show, { proxy: "hall" });
+});
+
+// A browser history as a stack, and a panel that reads it. ``go`` moves at once; no popstate is sent.
+function browsing(t) {
+  const stack = [null], went = [];
+  globalThis.location = { pathname: "/pitterpatter" };
+  globalThis.history = { get state() { return stack.at(-1); }, pushState: (s) => stack.push(s), go: (n) => { went.push(n); stack.length += n; } };
+  t.after(() => { delete globalThis.location; delete globalThis.history; });
+  const el = panel(), editor = { unsaved: false, asked: 0, answer: true, async confirmLeave() { this.asked += 1; this.meanwhile?.(); return this.answer; } };
+  el.renderRoot = { querySelector: (q) => (q === "pitterpatter-edit" ? editor : null) };
+  Object.assign(el, { isConnected: true, _path: "/pitterpatter", _mode: "live", _popping: false, _backing: false });
+  return { el, editor, stack, went, back: async () => { stack.pop(); await el._onPop(); } };
+}
+
+test("Forward is left alone", async (t) => {
+  const { el, went } = browsing(t);
+  history.pushState({ pitterpatter: 1 });   // the browser's Forward, onto an entry of a page already left
+  await el._onPop();
+  assert.deepEqual([el._mode, went], ["live", []]);
+});
+
+test("further Back presses over the unsaved-plan question cannot leave the panel", async (t) => {
+  const { el, editor, stack, back } = browsing(t);
+  await el._setMode("edit");   // as from the first-run checklist: one entry of ours
+  el._syncHistory();
+  editor.unsaved = true;
+  const depths = [];
+  editor.meanwhile = () => {
+    for (let i = 0; i < 3; i++) { stack.pop(); el._onPop(); depths.push(stack.length); }
+  };
+  editor.answer = false;
+  await back();
+  assert.deepEqual([el._mode, editor.asked, stack.length, depths], ["edit", 1, 2, [2, 2, 2]]);
+  editor.answer = true;
+  await back();
+  assert.deepEqual([el._mode, editor.asked], ["live", 2]);
+});
+
+test("Back closes a proxy's card and a replay before the thing's card", () => {
+  const live = new (elements.get("pitterpatter-live"))();
+  Object.assign(live, { performUpdate() {}, requestUpdate() {}, _proxy: { slug: "p" }, _history: { ent: "a" }, _selected: "a", _optionsOpen: false, _pin: null, hass: { user: { is_admin: true }, states: {} } });
+  live._loadHistory = (e) => { live._history = e; };
+  assert.equal(live.depth, 3);
+  live.closeTop();
+  assert.deepEqual([live._proxy, !!live._history], [null, true]);
+  live.closeTop();
+  assert.deepEqual([live._history, live._selected], [null, "a"]);
+});
+
+test("picking another thing ends a replay, and a replay takes only its own marker", () => {
+  const live = new (elements.get("pitterpatter-live"))();
+  const ended = [], drawn = [];
+  Object.assign(live, { performUpdate() {}, requestUpdate() {}, _history: { ent: "bag", points: [] }, _selected: "bag", _scrub: 5, floor: "F",
+    hass: { user: { is_admin: true }, states: {}, callWS: async () => ({}) }, data: { layout: { floor: [], thing_owners: { bag: "person.alex" } } } });
+  live._map = { setThings: (v) => drawn.push(v.map((x) => x.ent)), clearTrails() {}, setTrail() {}, setOffline() {}, setOptions() {}, setLayerData() {}, setMarks() {} };
+  live._markers = () => [{ ent: "watch", key: "person.alex", floor: "F" }, { ent: "bag", key: "person.alex", floor: "F", faint: true }];
+  live._pushThings();
+  assert.deepEqual(drawn.at(-1), ["watch"]);
+  live._loadHistory = (e) => { ended.push(e); live._history = null; };
+  live._select(null);
+  assert.deepEqual(ended, [null]);
+});
+
+test("an add-on's administrators' detail is not drawn for others", () => {
+  globalThis.pitterpatterAddons = { interface: 1, pictures: [], liveDetails: [{ id: "deep", expert: true, rows: () => [{ label: "L", value: "V" }] }] };
+  const shown = (admin) => {
+    const live = new (elements.get("pitterpatter-live"))();
+    live.hass = { user: { is_admin: admin }, states: {} };
+    return live._liveDetails({ ent: "a" }, true).length;
+  };
+  assert.deepEqual([shown(true), shown(false)], [1, 0]);
+});
+
+test("a replay of the selected thing leaves its owner's marker, worn as the other", () => {
+  const live = new (elements.get("pitterpatter-live"))();
+  const row = (ent) => ({ ent, floor: "F", zone: "Hall", cords: [1, 1] });
+  Object.assign(live, { performUpdate() {}, requestUpdate() {}, hass: { user: { is_admin: true }, states: {} }, positions: { positions: [row("bag"), row("watch")] },
+    data: { layout: { floor: [], thing_owners: { bag: "person.alex", watch: "person.alex" }, thing_classes: { watch: "watch" } } }, _selected: "bag" });
+  live._label = (e) => e;
+  assert.deepEqual(live._markers().map((m) => m.ent), ["bag"]);
+  Object.assign(live, { _history: { ent: "bag", points: [] }, _scrub: 5 });
+  assert.deepEqual(live._markers().map((m) => m.ent), ["watch"]);
+});
+
+test("a watch that locks, or a charger, redraws the map with nothing selected", () => {
+  const live = new (elements.get("pitterpatter-live"))();
+  Object.assign(live, { performUpdate() {}, requestUpdate() {}, _group: "who", _selected: null,
+    data: { layout: { thing_owners: { watch: "person.alex" }, thing_charging_entity: { watch: "sensor.charge" } } } });
+  const moved = (was, cur) => { live.hass = { user: {}, states: cur }; return live.shouldUpdate(new Map([["hass", { user: {}, states: was }]])); };
+  const a = {}, b = {};
+  assert.equal(moved({ "sensor.charge": a, "sensor.other": a }, { "sensor.charge": a, "sensor.other": b }), false);
+  assert.equal(moved({ "sensor.charge": a }, { "sensor.charge": b }), true);
+  assert.equal(moved({ "sensor.alex_pitterpatter_person_location": a }, { "sensor.alex_pitterpatter_person_location": b }), true);
+});
+
+test("a proxy card put away stays away when its question then fails", async () => {
+  const live = new (elements.get("pitterpatter-live"))();
+  let fail;
+  Object.assign(live, { performUpdate() {}, requestUpdate() {}, floor: "F", data: { layout: { floor: [{ name: "F", receivers: [{ entity_id: "p" }] }] } },
+    hass: { user: { is_admin: true }, states: {}, callWS: () => new Promise((_, reject) => { fail = reject; }) } });
+  const asked = live._openProxy(0);
+  live._proxy = null;
+  fail(new Error("gone"));
+  await asked;
+  assert.equal(live._proxy, null);
 });

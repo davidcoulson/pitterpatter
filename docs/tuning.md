@@ -4,7 +4,7 @@
 
 ![The Tuning page: every setting grouped by what it affects](../img/screenshots/pitterpatter-tuning.png)
 
-The Tuning page is part of **Expert mode**: switch on **Expert** in Settings (the gear), and Tuning is under **Expert tools** there. The setting is kept for your Home Assistant user. Anyone can switch it on, but the Tuning page and every control that changes something stay with administrators. Expert mode also shows the diagnostics under Proxies, on Live the signal-link, range-circle, fingerprint and Wi-Fi layers, the grid, the scale bar and the countdown to the next update, a proxy's card, a thing's pins and its **Release** button, the Confidence and In the solve read-outs and the estimator slider, a floor's election bias, a proxy's Correction ×, a spot's Entry share, and a thing's routine pull, ref trim and positioning. With it off those stay at whatever they were set to and keep working; only the controls are hidden.
+The Tuning page is for administrators: **Settings** (the gear), then **Tuning** under **Advanced**.
 
 The knobs are folded by group, each heading saying how many you have changed; the filter opens whatever it matches. Clearing the position history is under **Settings → Privacy and data**. The stability figures and accuracy are on the Lab page of the add-on [PitterPatter: Lab](https://github.com/davidcoulson/pitterpatter-lab).
 
