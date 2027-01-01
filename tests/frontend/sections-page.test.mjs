@@ -226,4 +226,8 @@ test("Stop tracking is offered only for a thing Bermuda tracks, and takes the de
   assert.equal(page._trackedAddress({ slug: "rex", address: "11:22" }), "AA", "a Tile opened by its radio address");
   assert.equal(page._trackedAddress({ slug: "tag", address: "11:22" }), undefined, "never a guess between two");
   assert.equal(page._trackedAddress({ slug: "vacuum" }), undefined);
+  const open = { slug: "tag", address: "BB" };
+  page._trackedAddress(open);
+  page._tracked = { CC: { slug: "tag" } };
+  assert.equal(page._trackedAddress(open), "BB", "the list changed under the dialog: still the one it was opened for");
 });

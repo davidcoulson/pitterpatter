@@ -229,6 +229,16 @@ def _tracked_things(hass, layout) -> tuple[set, dict]:
     return set(tracked) | set(robot_names), robot_names   # every robot, lined up or not, as the sweep has it
 
 
+def _has_sensors(hass, ent) -> bool:
+    """Whether the thing still has PitterPatter sensors: Stop tracking removes them at once."""
+    from homeassistant.helpers import entity_registry as er  # noqa: PLC0415
+
+    from .sensor import EVERY_KIND  # noqa: PLC0415 - sensor imports this package
+
+    reg = er.async_get(hass)
+    return any(reg.async_get_entity_id("sensor", "pitterpatter", f"{suffix}_{ent}") for suffix, _label in EVERY_KIND)
+
+
 def _shown_on_live(hass, ent) -> bool:
     """Whether Live lists this thing: tracked now, or configured while the tracked set may be short
     (a FindMy accessory not heard since a restart), as the card's own rows have it."""
@@ -237,7 +247,8 @@ def _shown_on_live(hass, ent) -> bool:
     if ent in tracked:
         return True
     classes = (layout.get("thing_classes") or {}) if isinstance(layout, dict) else {}
-    return ent in classes and (not tracked or _core()._findmy_not_all_tracked(hass))
+    # a stopped phone keeps its class for an hour, so the class alone would reopen it while any accessory is unheard
+    return ent in classes and (not tracked or _core()._findmy_not_all_tracked(hass)) and _has_sensors(hass, ent)
 
 
 @websocket_api.websocket_command({vol.Required("type"): "pitterpatter/layout/get"})

@@ -780,6 +780,8 @@ def test_a_non_admin_keeps_the_timeline_of_a_findmy_thing_not_heard_since_a_rest
     monkeypatch.setattr(ws.bermuda_source, "async_get_tracked_device_prefixes", lambda _h: {"cat"})
     short = [True]
     monkeypatch.setattr(pitterpatter, "_findmy_not_all_tracked", lambda _h: short[0])
+    sensors = {"bag"}
+    monkeypatch.setattr(ws, "_has_sensors", lambda _h, ent: ent in sensors)
 
     def ask(ent):
         conn = _Conn()
@@ -788,6 +790,9 @@ def test_a_non_admin_keeps_the_timeline_of_a_findmy_thing_not_heard_since_a_rest
         return conn
 
     assert ask("bag").results and ask("nobody").errors
+    sensors.clear()   # stopped: its sensors are gone, its class not yet
+    assert ask("bag").errors
+    sensors.add("bag")
     short[0] = False   # all heard: a thing not tracked is gone
     assert ask("bag").errors
 

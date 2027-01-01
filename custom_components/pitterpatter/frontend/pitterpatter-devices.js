@@ -560,10 +560,12 @@ class PitterPatterDevices extends LitElement {
   /** The address Stop tracking removes: the one the dialog was opened for, as two devices may share a slug.
    * A Tile is opened by its radio address, which Bermuda does not track: then the slug's, if only one has it.
    * Undefined for a thing that is not Bermuda's to stop (a robot). */
-  _trackedAddress({ slug, address }) {
-    if (this._tracked?.[address]?.slug === slug) return address;
+  _trackedAddress(w) {
+    if (w.stops) return w.stops;   // settled once: a list that changes under the open dialog never swaps the device
+    const { slug, address } = w;
+    if (this._tracked?.[address]?.slug === slug) return (w.stops = address);
     const named = Object.keys(this._tracked || {}).filter((a) => this._tracked[a].slug === slug);
-    return named.length === 1 ? named[0] : undefined;
+    return named.length === 1 ? (w.stops = named[0]) : undefined;
   }
 
   async _stopTracking(w) {
