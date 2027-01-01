@@ -116,9 +116,9 @@ test("Placed from sits in the same place for a robot and is absent for others", 
   vacuums();
   const robot = flat(live({ selected: "phone", row: { robot: "vacuum.r", rms_m: 0.2 }, states: { "vacuum.r": { state: "docked" } } }).render());
   assert.match(robot, PLACED);
-  assert.doesNotMatch(robot, /<dt>Proxies<\/dt>/);
+  assert.doesNotMatch(robot, /<dt>Location from<\/dt>/);
   const phone = flat(live({ selected: "phone" }).render());
-  assert.match(phone, /<dt>Proxies<\/dt><dd>0 in the solve/);
+  assert.match(phone, /<dt>Location from<\/dt><dd>0 proxies/);
   assert.doesNotMatch(phone, /Placed from/);
 });
 
@@ -317,7 +317,7 @@ test("an add-on's own place takes over the button and hides what is about proxie
   const { el, seen } = marking({}, null);
   const page = flat(el.render());
   assert.match(page, /own title/);
-  assert.doesNotMatch(page, /<dt>Proxies<\/dt>|>Release</);
+  assert.doesNotMatch(page, /<dt>Location from<\/dt>|>Check location again</);
   el._pinUnderRing = () => ({ m: { x: 1, y: 2 }, room: "Office" });
   el._endPin = () => {};
   el._pin = { step: "where", ent: "phone" };
@@ -331,7 +331,7 @@ test("a broken own place leaves an ordinary thing, and a mark that throws is rep
   const boom = () => { throw new Error("boom"); }, good = { applies: () => true, words: () => OWN, mark: boom };
   register("ownPlaces", { ...good, id: "a", applies: boom }, { ...good, id: "b", words: boom },
     { ...good, id: "c", words: () => ({ ...OWN, ring: undefined }) }, { ...good, id: "d", words: async () => OWN });
-  assert.match(flat(live({ selected: "phone" }).render()), /<dt>Proxies<\/dt>/);
+  assert.match(flat(live({ selected: "phone" }).render()), /<dt>Location from<\/dt>/);
   assert.equal(warnings.length, 3);
   register("ownPlaces", { ...good, id: "e" });
   const { el, seen } = marking({}, null);
@@ -348,7 +348,7 @@ test("words are read once, and what mark answers must be a text", async () => {
   register("ownPlaces", { id: "once", applies: () => true, mark: () => "x", words: () => { reads = 0; return own({ get label() { return reads++ ? {} : "Own"; } }); } });
   assert.match(flat(live()._renderQuick({ ent: "phone" })), /<span>Own<\/span>/);
   register("ownPlaces", { id: "a", applies: () => true, mark: () => "x", words: () => own({ get tip() { throw new Error("boom"); } }) });
-  assert.match(flat(live({ selected: "phone" }).render()), /<dt>Proxies<\/dt>/);
+  assert.match(flat(live({ selected: "phone" }).render()), /<dt>Location from<\/dt>/);
   assert.equal(warnings.length, 1);
   for (const [n, answer] of [{}, true, { toString() { throw new Error("boom"); } }].entries()) {
     register("ownPlaces", { id: `m${n}`, applies: () => true, words: () => OWN, mark: () => answer });
@@ -469,10 +469,14 @@ test("a switch whose tip or icon is no text is left out, and a layer's modes can
 const GROUND = { floor: "Ground", room: "Sewing Room" }, UP = { floor: "Second", room: "Landing" };
 const panel = (said, admin = true) => { const el = live({ selected: "phone", admin }); el._models = { ent: "phone", said }; return flat(el.render()); };
 
-test("the other models are under Details, and the ones that differ from what is published stand out", () => {
-  const page = panel({ published: GROUND, shadow: GROUND, raw: UP, barometer: { floor: "Second", room: null } });
-  assert.match(page, /<dt>Fitted by<\/dt><dd>Standard \(published\)<\/dd><dt>3D fit<\/dt><dd class= title=>Ground · Sewing Room<\/dd><dt>Raw 3D<\/dt><dd class=warn title=[^>]+>Second · Landing<\/dd><dt>Barometer<\/dt><dd class=warn title=[^>]+>Second<\/dd><dt>Proxies/);
-  assert.match(panel({ published: GROUND, raw: UP }, false), /<dt>Raw 3D<\/dt>/, "for whoever sees the page");
+test("the other fit is under Details, raw 3D and the barometer under Troubleshooting, and the ones that differ stand out", () => {
+  const said = { published: GROUND, shadow: GROUND, raw: UP, barometer: { floor: "Second", room: null } };
+  const page = panel(said);
+  assert.match(page, /<dt>Fitted by<\/dt><dd>Standard \(published\)<\/dd><dt>3D fit<\/dt><dd class= title=>Ground · Sewing Room<\/dd><dt>Location from/);
+  assert.match(page, /<summary>Troubleshooting .*<dt>Raw 3D<\/dt><dd class=warn title=[^>]+>Second · Landing<\/dd><dt>Barometer<\/dt><dd class=warn title=[^>]+>Second<\/dd><dt>Estimator/);
+  const home = panel(said, false);
+  assert.match(home, /<dt>3D fit<\/dt>/);
+  assert.doesNotMatch(home, /<dt>Raw 3D<\/dt>|<dt>Barometer<\/dt>/);
 });
 
 test("a thing on the 3D model has the standard one beside it, or the reason that it was published after all", () => {
@@ -622,14 +626,14 @@ function thingCard({ admin, age = 0 }) {
 test("a non-admin gets no control the server refuses, and can still ask where it has been", () => {
   for (const age of [0, 600, 100_000]) {
     const said = thingCard({ admin: false, age });
-    assert.doesNotMatch(said, /mdi:map-marker-check|mdi:delete-outline|type="range"|Trails|>Release</, `${age} s`);
+    assert.doesNotMatch(said, /mdi:map-marker-check|mdi:delete-outline|type="range"|Trails|>Check location again</, `${age} s`);
     assert.match(said, /Where has Phone been\?/);
   }
 });
 
 test("an administrator keeps them all", () => {
   const said = thingCard({ admin: true });
-  for (const re of [/mdi:map-marker-check/, /Where has Phone been\?/, /Trails/, /type="range"/, />Release</]) assert.match(said, re);
+  for (const re of [/mdi:map-marker-check/, /Where has Phone been\?/, /Trails/, /type="range"/, />Check location again</]) assert.match(said, re);
 });
 
 test("the household view leaves out what is for measuring; an administrator's Details and Advanced have it", () => {
@@ -647,9 +651,9 @@ test("the household view leaves out what is for measuring; an administrator's De
     return { el, pinned, said: flat(el.render()), shown: el._shown(), layers: el._slot("layers").map((l) => l.id) };
   };
   const home = see(false, true), admin = see(true, true), shut = see(true, false);
-  for (const re of [/Signal lines/, />Release</, /<summary>Advanced<\/summary>/]) assert.doesNotMatch(home.said, re);
-  for (const re of [/Signal lines/, />Release</, /<summary>Advanced<\/summary>/]) assert.match(admin.said, re);
-  assert.match(home.said, /<summary>Details .*<dt>Proxies<\/dt>/, "the fold is everyone's");
+  for (const re of [/Signal lines/, />Check location again</, /<summary>Advanced<\/summary>/]) assert.doesNotMatch(home.said, re);
+  for (const re of [/Signal lines/, />Check location again</, /<summary>Advanced<\/summary>/]) assert.match(admin.said, re);
+  assert.match(home.said, /<summary>Details .*<dt>Location from<\/dt>/, "the fold is everyone's");
   assert.match(home.said, /<dt>Watch<\/dt>/);
   assert.match(home.said, /class="headline"><b>Office<\/b>/);
   assert.deepEqual([home.shown.grid, home.shown.links, home.shown.circles, home.shown.trails], ["off", false, false, false]);
@@ -690,4 +694,15 @@ test("No expert view in Edit takes the floor bias overlay with it", async () => 
   el.updated(new Map([["expert", true]]));
   assert.equal(el._biasView, null);
   assert.deepEqual(drawn, [null]);
+});
+
+test("Details says in plain words whose location a phone shows; tuning is an administrator's Troubleshooting", () => {
+  const states = { "sensor.sam_pitterpatter_person_location": { entity_id: "sensor.sam_pitterpatter_person_location", state: "Office", attributes: { with: "watch", via: "phone", source: "ble", phones: { phone: false } } },
+    "person.sam": { entity_id: "person.sam", state: "home", attributes: { friendly_name: "Sam" } } };
+  const card = (admin) => flat(live({ selected: "phone", states, admin, row: { radii: [], radar: "Hall radar" }, layout: { thing_owners: { phone: "person.sam", watch: "person.sam" } } }).render());
+  assert.match(card(true), /<dt>Tracking<\/dt><dd>This phone is showing where Sam is\. Their watch is with it\.<\/dd>/);
+  assert.match(card(true), /<dt>Phone screen<\/dt><dd[^>]*>Locked/);
+  assert.match(card(true), /exact spot from a radar<\/span><\/summary><span class="muted small">Hall radar/);
+  assert.match(card(true), /<summary>Troubleshooting .*<dt>Estimator<\/dt>/);
+  assert.doesNotMatch(card(false), /Troubleshooting|<dt>Estimator<\/dt>/);
 });

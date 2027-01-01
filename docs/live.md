@@ -23,13 +23,13 @@ without hunting for it in the list, and two buttons answer the usual
 questions: **Where has it been?** and **That's wrong** (see
 [below](#where-it-has-been-and-thats-wrong)).
 
-Under **Details**, the card also has the proxy it is anchored to if any, every
-proxy that hears it with the distance, the other floor models, its location
-pins, **Release**, a **Confidence** disclosure with the floor odds, spot
-shares, estimator telemetry, trust and speed, and (administrators) a **blend
-slider** from geometric to fingerprint that sets how this thing's position is
-estimated (the two ends are drawn on the map when the fingerprint switch is
-on). Click a **proxy** and a card says what it is and
+Under **Details**, the card also has how many proxies its place comes from, the
+standard or 3D fit beside the published one, its location pins, **Check location
+again**, a **How sure is this?** disclosure with the floor and spot odds and
+speed, and (administrators) a **Troubleshooting** disclosure with the raw 3D and
+barometer readings, estimator telemetry, trust and a **blend slider** from
+distance to signal pattern that sets how this thing's position is estimated (the
+two ends are drawn on the map when the fingerprint switch is on). Click a **proxy** and a card says what it is and
 what it is doing: its ESPHome release and project version, uptime, how many
 things it is hearing, how many adverts it forwarded and ignored (and the IRKs
 behind that, where the BLE filter publishes them), its Wi-Fi - with the band,
@@ -85,13 +85,14 @@ restarts it has been quiet through: a thing's last sighting stays in the
 saved state until it is heard again.
 
 **What the other floor models say.** Under **Details**, the focused thing's card
-names the published model, *Standard (published)*, and has a row for each other model that has something to say
-about it while it is heard: *3D fit* and *Raw 3D* (floor and room, with `shadow_model` on and
-the thing's class in `shadow_classes`) and *Barometer* (a floor, for a thing
+names the published model, *Standard (published)*, and has a *3D fit* row (floor
+and room, with `shadow_model` on and the thing's class in `shadow_classes`),
+shown to everyone who can see the page. Under **Troubleshooting** inside
+**Details** (administrators) are *Raw 3D* and *Barometer* (a floor, for a thing
 with a pressure sensor). A row that differs from the published floor or room is
 amber. The names are those of the
 [feedback card](recipes.md#which-model-is-right), where you say which is right;
-here they are only shown, to everyone who can see the page.
+here they are only shown.
 
 The history sheet of a person or pet has the same rows under its map, and the
 marks on it, for the tag that places them, to administrators.
@@ -197,7 +198,7 @@ its owner's location is being read from.
 In a thing's details, a lock beside the room means it is held there because it
 has been still, and a locked door means the door shut with it inside. A door
 opened and shut again between two updates is never seen open, so a pet that
-slipped out can stay "in" that room. An administrator's **Release** button under **Details** lets go of both, and the next update places the thing afresh. The same
+slipped out can stay "in" that room. An administrator's **Check location again** button under **Details** lets go of both, and the next update places the thing afresh. The same
 is the `pitterpatter.release` action and each thing's Release button in Home
 Assistant ([automation](automation.md#services)).
 
@@ -336,7 +337,7 @@ a phone or watch also gets a dashed line to its access point. The thing's
 [location pins](live.md#location-pins) carry their numbers while the lines are on.
 
 A key in the bottom-left corner says what the colours mean while the lines
-show. The thing's details list the same proxies under **In the solve**: each one's
+show. The thing's details list the same proxies under **Which proxies**: each one's
 name, how far it reads the thing, and its share of the weight, the ones that
 count most first, with the line's colour beside it.
 

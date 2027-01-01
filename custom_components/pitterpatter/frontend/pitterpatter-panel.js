@@ -2079,7 +2079,7 @@ class PitterPatterLive extends LitElement {
     const attrs = slug && this.hass?.states?.[`sensor.${slug}_pitterpatter_person_location`]?.attributes;
     const worn = attrs?.watches?.[ent], use = attrs?.phones?.[ent];
     if (typeof attrs?.screens?.[ent] === "boolean") return html`<dt>Screen</dt><dd title="By the device's own advert">${attrs.screens[ent] ? "In use" : "Locked"}</dd>`;
-    if (typeof use === "boolean") return html`<dt>Phone</dt><dd title="By the iPhone's own advert">${use ? "In use" : "Locked"}</dd>`;
+    if (typeof use === "boolean") return html`<dt>Phone screen</dt><dd title="By the iPhone's own advert">${use ? "In use" : "Locked"}</dd>`;
     if (typeof worn !== "boolean") return nothing;
     const [since, partial] = attrs?.watches_since?.[ent] || [];
     const d = typeof since === "number" ? new Date(since * 1000) : null;
@@ -2160,7 +2160,7 @@ class PitterPatterLive extends LitElement {
                colour: distanceColour(metres) };
     }).sort((a, b) => (b.share ?? 0) - (a.share ?? 0) || a.metres - b.metres);
     return html`<details class="telemetry heardby">
-      <summary>In the solve <span class="muted small">${rows.length} ${rows.length === 1 ? "proxy" : "proxies"} the position comes from, the ones that count most first</span></summary>
+      <summary>Which proxies <span class="muted small">${rows.length} used, strongest influence first</span></summary>
       <ul class="plain heard">${rows.map((r) => html`<li><i class="dot" style=${`background:${r.colour}`}></i><span class="grow">${r.name}</span>
         <span class="muted small">${fmtLen(r.metres, this.hass)}${r.share != null ? html` · ${Math.round(r.share * 100)}%` : nothing}</span></li>`)}</ul>
     </details>`;
@@ -2457,13 +2457,12 @@ class PitterPatterLive extends LitElement {
 
   /** What the owner's location takes from this thing, in words; null for nothing worth saying. */
   _role(ent) {
-    if (this._watchLocked(ent)) return "Locked: not on a wrist, so it places nobody";
-    const who = this._speaksFor(ent), pair = this._pair(ent), use = this._phoneInUse(ent);
-    const inUse = use ? ": in use" : use === false ? ": locked" : "";
-    if (pair === "proves") return "Worn, and beside the phone its owner is read from";
-    if (pair) return `Where ${who || "its owner"} is read from right now, with the worn watch beside it${inUse}`;
-    if (who) return `Where ${who} is read from right now${inUse}`;
-    return use === false && !this._isVia(ent) ? "Locked: not in use, and not what its owner is read from" : null;
+    if (this._watchLocked(ent)) return "Not being worn, so it isn't used to find anyone";
+    const who = this._speaksFor(ent), pair = this._pair(ent), use = this._phoneInUse(ent);   // in use or locked has its own row
+    if (pair === "proves") return "Worn, and next to the phone that is showing where its owner is";
+    if (pair) return `This phone is showing where ${who || "its owner"} is. Their watch is with it.`;
+    if (who) return `This is showing where ${who} is`;
+    return use === false && !this._isVia(ent) ? "Not in use, and not what is showing where its owner is" : null;
   }
 
   /** The card's Details fold: how sure PitterPatter is and why, and the tools for putting it right. */
@@ -2471,32 +2470,41 @@ class PitterPatterLive extends LitElement {
     const admin = this._isAdmin(), pn = this._pn(sel.ent), name = this._label(sel.ent);
     const models = this._models?.ent === sel.ent && !this._state(sel).ghost ? this._models : null;
     const role = this._role(sel.ent);
+    // The other fit stays beside "Fitted by"; raw 3D and the barometer are for troubleshooting.
+    const others = models ? otherModels(models.said, models.model) : [], spare = (m) => m.model === "raw" || m.model === "barometer";
+    const modelRow = (m) => html`<dt>${m.label}</dt><dd class=${m.differs ? "warn" : ""} title=${m.differs ? "Not where PitterPatter shows it" : ""}>${m.text}${models.at?.[m.model] && models.at[m.model].floor !== this.floor ? html`<br><span class="muted small">its mark is on that floor's map</span>` : nothing}</dd>`;
     return html`<details class="telemetry more" ?open=${this._detailsOpen} @toggle=${(e) => { this._detailsOpen = e.target.open; }}>
-      <summary>Details <span class="muted small">${own ? "heard, battery" : "proxies used, confidence, signal"}</span></summary>
+      <summary>Details <span class="muted small">${own ? "heard, battery" : "how it was found, battery"}</span></summary>
       <dl>
-        <dt>Updated</dt><dd>${typeof sel.updated === "number" && sel.updated > 0 ? `${fmtAge(Date.now() / 1000 - sel.updated)} ago` : html`<span class="muted">not heard since the last restart</span>`}</dd>
+        <dt>Last heard</dt><dd>${typeof sel.updated === "number" && sel.updated > 0 ? `${fmtAge(Date.now() / 1000 - sel.updated)} ago` : html`<span class="muted">not since the last restart</span>`}</dd>
         ${!models ? nothing : html`${fittedBy(models) ? html`<dt>Fitted by</dt><dd>${fittedBy(models)}</dd>` : nothing}
-          ${otherModels(models.said, models.model).map((m) => html`<dt>${m.label}</dt><dd class=${m.differs ? "warn" : ""} title=${m.differs ? "Not where PitterPatter shows it" : ""}>${m.text}${models.at?.[m.model] && models.at[m.model].floor !== this.floor ? html`<br><span class="muted small">its mark is on that floor's map</span>` : nothing}</dd>`)}`}
+          ${others.filter((m) => !spare(m)).map(modelRow)}`}
         ${this._liveDetails(sel, true)}
-        ${own ? nothing : html`<dt>Proxies</dt><dd>${sel.radii?.length ?? 0} in the solve${sel.anchor ? html`<br><span class="pill ok" title=${`one proxy reads ${name} within arm's reach and no other comes close: placed on that proxy`}>anchored to ${proxyName(this.data, sel.anchor)}</span>` : nothing}${sel.radar ? html`<br><span class="pill ok" title=${`an mmWave sensor sees someone where Bluetooth puts ${name}: placed on the radar's target, to a few tens of centimetres`}>placed by ${sel.radar}</span>` : nothing}</dd>`}
+        ${own ? nothing : html`<dt>Location from</dt><dd>${sel.radii?.length ?? 0} ${sel.radii?.length === 1 ? "proxy" : "proxies"}${sel.anchor ? html`<br><span class="pill ok" title=${`Only one proxy hears ${name} within arm's reach, so ${pn.subj} ${pn.is} shown at that proxy`}>right next to ${proxyName(this.data, sel.anchor)}</span>` : nothing}${sel.radar ? html`<details class="radar" title=${`A radar sees someone where Bluetooth puts ${name}, so its exact spot is used`}><summary><span class="pill ok">exact spot from a radar</span></summary><span class="muted small">${sel.radar}</span></details>` : nothing}</dd>`}
         ${this._renderWorn(sel.ent)}
-        ${role ? html`<dt>Owner</dt><dd>${role}</dd>` : nothing}
+        ${role ? html`<dt>Tracking</dt><dd>${role}</dd>` : nothing}
         ${this._battery(sel.ent) === null ? nothing : html`<dt>Battery</dt><dd class="battery ${this._batteryTone(sel.ent)}">${this._batteryIcon(sel.ent)}${Math.round(this._battery(sel.ent))}%</dd>`}
       </dl>
-      ${!admin || own ? nothing : uiButton({ label: "Release", icon: "mdi:lock-open-variant-outline", kind: "outline", title: `Let go of the room and floor ${pn.subj} ${pn.is} held in (a room lock, or a door PitterPatter never saw open), so the next update places ${pn.obj} afresh`, onClick: () => this._release(sel.ent) })}
+      ${!admin || own ? nothing : uiButton({ label: "Check location again", icon: "mdi:lock-open-variant-outline", kind: "outline", title: `Stop holding ${pn.obj} in this room or floor (a room lock, or a door PitterPatter never saw open) and find ${pn.obj} afresh`, onClick: () => this._release(sel.ent) })}
       ${own ? nothing : html`${this._renderHeardBy(sel)}
       <details class="telemetry">
-        <summary>Confidence <span class="muted small">how sure PitterPatter is, and why</span></summary>
+        <summary>How sure is this? <span class="muted small">floor and spot odds</span></summary>
         <dl>
-          <dt>Floor odds</dt><dd>${sel.floors ? Object.entries(sel.floors).sort((a, b) => b[1] - a[1]).map(([f, p]) => `${f} ${(p * 100).toFixed(0)}%`).join(" · ") : "—"}</dd>
-          <dt>Spot shares</dt><dd>${sel.sub_zones ? Object.entries(sel.sub_zones).sort((a, b) => b[1] - a[1]).map(([s, p]) => `${s === "unknown" ? "none" : s} ${(p * 100).toFixed(0)}%`).join(" · ") : "—"}</dd>
-          <dt>Confidence</dt><dd>${sel.conf ?? "—"}${sel.rms_m != null ? html` <span class="muted small">rms ${fmtLen(sel.rms_m, this.hass)}</span>` : nothing}</dd>
-          <dt>Estimator</dt><dd>${sel.estimator || "geometric"}${sel.fp ? html` <span class="muted small">fp ${sel.fp.conf}${sel.fp.gain != null ? ` · gain ×${sel.fp.gain}` : ""} · ${(sel.fp.refs || []).map((r) => proxyName(this.data, r[0])).slice(0, 2).join(", ")}</span>` : nothing}</dd>
-          <dt>Trust</dt><dd>${sel.fp?.trust != null ? `${Math.round(sel.fp.trust * 100)}%` : "—"} <span class="muted small">${sel.fp?.ratio != null ? `ratio ${fmtNum(sel.fp.ratio, 2)}` : ""}</span></dd>
+          <dt>Floor</dt><dd>${sel.floors ? Object.entries(sel.floors).sort((a, b) => b[1] - a[1]).map(([f, p]) => `${f} ${(p * 100).toFixed(0)}%`).join(" · ") : "—"}</dd>
+          <dt>Spot</dt><dd>${sel.sub_zones ? Object.entries(sel.sub_zones).sort((a, b) => b[1] - a[1]).map(([s, p]) => `${s === "unknown" ? "none" : s} ${(p * 100).toFixed(0)}%`).join(" · ") : "—"}</dd>
+          <dt>Confidence</dt><dd>${sel.conf ?? "—"}${sel.rms_m != null ? html` <span class="muted small">proxies differ by ${fmtLen(sel.rms_m, this.hass)}</span>` : nothing}</dd>
           <dt>Speed</dt><dd>${fmtSpeed(sel.speed, this.hass)}</dd>
         </dl>
       </details>
-      ${admin ? this._renderBlend(sel) : nothing}
+      ${!admin ? nothing : html`<details class="telemetry">
+        <summary>Troubleshooting <span class="muted small">other readings and signal tuning</span></summary>
+        <dl>
+          ${others.filter(spare).map(modelRow)}
+          <dt>Estimator</dt><dd>${sel.estimator || "geometric"}${sel.fp ? html` <span class="muted small">fp ${sel.fp.conf}${sel.fp.gain != null ? ` · gain ×${sel.fp.gain}` : ""} · ${(sel.fp.refs || []).map((r) => proxyName(this.data, r[0])).slice(0, 2).join(", ")}</span>` : nothing}</dd>
+          <dt>Trust</dt><dd>${sel.fp?.trust != null ? `${Math.round(sel.fp.trust * 100)}%` : "—"} <span class="muted small">${sel.fp?.ratio != null ? `ratio ${fmtNum(sel.fp.ratio, 2)}` : ""}</span></dd>
+        </dl>
+        ${this._renderBlend(sel)}
+      </details>`}
       ${this._renderTruth(sel)}
       ${this._renderLinks(sel.ent)}`}
     </details>`;
@@ -2538,13 +2546,13 @@ class PitterPatterLive extends LitElement {
     const ent = sel.ent;
     const own = this.data?.layout?.thing_fp_weights?.[ent];
     const value = this._blend != null ? this._blend : Math.round(this._blendOf(ent) * 100);
-    const what = value <= 0 ? "geometric only" : value >= 100 ? "fingerprint only" : `fused, ${value}% fingerprint`;
-    return html`<div class="blend" title="How this thing's position is estimated: the geometric fit from proxy distances, the fingerprint match against the proxies' references, or a blend. Applies on the next cycle.">
-      <span class="muted small">Geometric</span>
+    const what = value <= 0 ? "distance only" : value >= 100 ? "signal pattern only" : `${value}% signal pattern`;
+    return html`<div class="blend" title="How this thing is found: from how far away each proxy reads it, by matching the pattern of signals against known places, or a blend. Applies on the next cycle.">
+      <span class="muted small">Distance</span>
       <input type="range" min="0" max="100" step="5" .value=${String(value)}
              @input=${(e) => { this._blend = Number(e.target.value); }}
              @change=${(e) => this._setBlend(ent, Number(e.target.value) / 100)}>
-      <span class="muted small">Fingerprint</span>
+      <span class="muted small">Signal pattern</span>
       <span class="small">${what}${typeof own === "number" ? nothing : html` <span class="muted">(default)</span>`}</span>
       ${typeof own === "number" ? uiButton({ label: "Default", kind: "text", onClick: () => this._setBlend(ent, null), title: "Follow the tuning again" }) : nothing}
     </div>`;
@@ -2740,6 +2748,8 @@ class PitterPatterLive extends LitElement {
     dd { margin: 0; }
     .telemetry summary { cursor: pointer; font-size: 13px; }
     .telemetry dl { margin-top: 6px; }
+    .radar summary { list-style: none; cursor: pointer; }
+    .radar summary::-webkit-details-marker { display: none; }
     .blend { display: flex; align-items: center; gap: 6px; margin: 10px 0 4px; flex-wrap: wrap; }
     .blend input { flex: 1; min-width: 90px; }
     .truth { margin-top: 6px; }
