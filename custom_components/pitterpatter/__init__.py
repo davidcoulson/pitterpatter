@@ -8275,7 +8275,7 @@ def _room_let_in(c):
         for zid, p, _b, no_go in c.zone_polys:
             if zid in c.barred and zid != c.incumbent and not no_go and p.contains(here):
                 shutting = (c.floor_name, zid, _at_of(c.doors_shut.get(zid)) if isinstance(c.doors_shut, dict) else None)
-                if (out == shutting if pet else c.incumbent is None or out != shutting) and (c.anchor_point is None or p.contains(c.anchor_point)):
+                if (shutting[2] is not None and out == shutting if pet else c.incumbent is None or out != shutting) and (c.anchor_point is None or p.contains(c.anchor_point)):
                     inside = shutting
                 break
     was = c.st.get("let_in")

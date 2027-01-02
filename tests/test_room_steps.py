@@ -135,6 +135,14 @@ def test_a_shutting_nobody_saw_holds_a_pet_that_came_back(state):
     assert state.shut_in["x"] == ("F", "Hall", None)
 
 
+def test_a_pet_is_not_let_back_in_by_a_shutting_nobody_saw(state):
+    """The walking-pet rule may let one out of such a shutting; a later one reads the same, and it may have left in between."""
+    unseen = {"closed": {"Hall"}, "doors_shut": {"Hall": False}, "tuning": {"door_let_in_secs": 100.0}}
+    _elect(state, 0, OFFICE, kind="cat")
+    state.let_out["x"] = ("F", "Hall", None)
+    assert {_elect(state, t, HALL, kind="cat", **unseen) for t in range(10, 290, 10)} == {"Office"}   # before door_leave_secs, which lets anything in
+
+
 def test_a_phone_placed_outside_a_shut_room_still_comes_back(state):
     t0 = _cat_put_outside(state, kind="phone")
     assert _elect(state, t0, HALL, kind="phone", **SHUT) == "Office" and "x" not in state.let_out
