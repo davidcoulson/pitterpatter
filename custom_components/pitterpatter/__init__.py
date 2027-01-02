@@ -1320,7 +1320,8 @@ TUNING_SPEC = {
     # it went in as the door shut and was placed a little too late for the entry grace. Jack's phone,
     # 2026-12-13 04:45: his own proxy and a Master Bedroom one through the wall split the vote at his
     # door, the door shut, and the fix sat in his room 2 h while he was published on the Catwalk. Over
-    # that day's log no other phone or watch read inside a shut room 10 min. Not pets. 0 is off.
+    # that day's log no other phone or watch read inside a shut room 10 min. A pet only back into the room that
+    # shutting let it out of (_room_let_in). 0 is off.
     "door_let_in_secs": (600.0, float, 0.0, 7200.0),
     # A thing in a room when its door shut is only placed outside it once other rooms have led
     # clearly and without a break this long; until then a blip through the wall changes nothing.
@@ -8174,7 +8175,10 @@ def _room_shut_in_ends(c):
         c.state.away_since.pop(c.entity, None)
     # From when it was placed outside (st["since"]), not from this cycle: readings may pause.
     elif c.now - c.state.away_since.setdefault(c.entity, (c.st.get("since") if c.shut[0] == c.floor_name else None) or c.now) >= DOOR_BACK_S:
-        c.state.shut_in.pop(c.entity, None)
+        if shut_at is not None and thing_class(c.layout, c.entity) in rooms_mod.PET_CLASSES:
+            _release_shut_in(c.state, c.entity)   # remembered: _room_let_in may find it never left. A later unseen one would match it
+        else:
+            c.state.shut_in.pop(c.entity, None)
         c.state.away_since.pop(c.entity, None)
         c.shut = None
 
@@ -8259,15 +8263,19 @@ def _room_let_in(c):
     # throughout, and not a room this shutting already let it out of - unless it has no other room: then
     # it never went out. A phone the floor below led by a hair as the door shut was let out, and back from a
     # floor blip it was "unknown" for 9 h with its fix in the room (2026-12-29).
+    # A pet only into the room this same shutting let it out of: it is read through walls, so it may sit outside
+    # any other, but that door has not opened since, so most likely it never left. Meg, 2027-01-02: shut in a
+    # bedroom all night, put on the landing at 01:36 on weak readings, his dot back inside from 02:19, published outside until morning.
     let_in_secs = _tuning(c.layout, "door_let_in_secs")
-    inside = None
+    inside, kind, out = None, thing_class(c.layout, c.entity), c.state.let_out.get(c.entity)
+    pet = kind in rooms_mod.PET_CLASSES
     if (let_in_secs > 0 and not c.hold   # no incumbent too: just up from another floor, it waits at "unknown"
-            and (c.layout.get("thing_classes") or {}).get(c.entity) in ("phone", "watch")):
+            and (kind in ("phone", "watch") or pet)):
         here = Point(c.center[0], c.center[1])
         for zid, p, _b, no_go in c.zone_polys:
             if zid in c.barred and zid != c.incumbent and not no_go and p.contains(here):
                 shutting = (c.floor_name, zid, _at_of(c.doors_shut.get(zid)) if isinstance(c.doors_shut, dict) else None)
-                if (c.incumbent is None or c.state.let_out.get(c.entity) != shutting) and (c.anchor_point is None or p.contains(c.anchor_point)):
+                if (out == shutting if pet else c.incumbent is None or out != shutting) and (c.anchor_point is None or p.contains(c.anchor_point)):
                     inside = shutting
                 break
     was = c.st.get("let_in")
