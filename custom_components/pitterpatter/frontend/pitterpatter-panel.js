@@ -1156,11 +1156,14 @@ class PitterPatterLive extends LitElement {
   /** Where the person or pet shown as this thing has been, from the record their history sheet reads, so the two agree. */
   async _loadWhoRows(ent) {
     const who = this._historyOf(ent), p = who && trackedPeople(this.hass.states).find((o) => o.id === who.id);
-    if (!p) return;
-    try {
-      const r = await this.hass.callWS(historyRequest([p.room, p.floor]));
-      if (this._selected === ent) this._whoRows = { id: p.id, room: r?.[p.room] || [], floor: r?.[p.floor] || [] };
-    } catch (_e) { /* no recorder: no timeline, and the button's sheet says why */ }
+    if (this._whoAsk?.ent === ent) return;   // still out
+    const ask = this._whoAsk = { ent };      // another selection's read, if one is out, no longer counts
+    if (!p) return void (this._whoAsk = null);
+    // No recorder: no timeline, as the last one would grow to now. The button's sheet says why.
+    const r = await this.hass.callWS(historyRequest([p.room, p.floor])).catch(() => null);
+    if (this._whoAsk !== ask) return;
+    this._whoAsk = null;
+    if (this._selected === ent) this._whoRows = r && { id: p.id, room: r[p.room] || [], floor: r[p.floor] || [] };
   }
 
   /** Their stays from those rows and what the two sensors read now, so a move shows before the next read. Null when
@@ -1169,7 +1172,11 @@ class PitterPatterLive extends LitElement {
     const r = this._whoRows, states = this.hass?.states || {};
     if (r?.id !== who.id || !r.room.length) return null;
     const p = trackedPeople(states).find((o) => o.id === who.id);
-    const withNow = (rows, s) => { const lu = Date.parse(s?.last_changed) / 1000; return lu ? [...rows, { s: s.state, lu }] : rows; };
+    // A state older than the rows is in them already, or began before the day they cover.
+    const withNow = (rows, s) => {
+      const lu = Math.max(Date.parse(s?.last_changed) / 1000, r.room[0].lu);
+      return lu > (rows.at(-1)?.lu ?? 0) ? [...rows, { s: s.state, lu }] : rows;
+    };
     return staysFromHistory(withNow(r.room, states[p?.room]), withNow(r.floor, states[p?.floor]), Date.now() / 1000);
   }
 
