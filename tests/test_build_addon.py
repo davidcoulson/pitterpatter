@@ -217,6 +217,8 @@ def mark():   # left alone when the caller does not say
     for value in ("true", "false"):
         if f"--prerelease={value}" in args:
             release["prerelease"] = value == "true"
+    if "--latest" in args:   # GitHub leaves it on the older full one when a pre-release is made full without this
+        release["latest"] = True
 
 def publish(release, target):
     release["draft"] = False
@@ -688,6 +690,7 @@ def test_a_full_release_makes_the_pre_release_with_the_same_add_on_full(publishe
     done = publisher.publish(version)
     assert done.returncode == 0, done.stderr
     assert publisher.released() == ["2026.12.1.1", "2026.12.2.1"] and publisher.pre() == []
+    assert [r["tag_name"] for r in publisher.releases() if r.get("latest")] == ["2026.12.2.1"]
     assert publisher.state() == before
 
 
