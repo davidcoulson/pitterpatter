@@ -125,7 +125,8 @@ in the wrong room:
   setting and offers the ones that would have put it there. The pin becomes a
   reference for placing that thing there again
   ([Location pins](live.md#location-pins)).
-- **See where it has been.** **Where has … been?** colours the plan by where
+- **See where it has been.** **Where has … been?** lists the rooms of the last
+  24 hours, and **Heat map and replay** colours the plan by where
   the selected thing spent the last hours - a quick check that the
   couch it sat on all evening is where the colour is. History keeps 6 hours
   unless **History kept (hours)** on Tuning says otherwise.

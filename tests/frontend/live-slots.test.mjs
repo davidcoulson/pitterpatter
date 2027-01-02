@@ -633,7 +633,56 @@ test("a non-admin gets no control the server refuses, and can still ask where it
 
 test("an administrator keeps them all", () => {
   const said = thingCard({ admin: true });
-  for (const re of [/mdi:map-marker-check/, /Where has Phone been\?/, /Trails/, /type="range"/, />Check location again</]) assert.match(said, re);
+  for (const re of [/mdi:map-marker-check/, /Where has Phone been\?/, /Heat map and replay/, /Trails/, /type="range"/, />Check location again</]) assert.match(said, re);
+});
+
+const SAM = { "person.sam": { state: "home", attributes: { friendly_name: "Sam Hill", device_trackers: [] } }, "sensor.sam_pitterpatter_person_room": { state: "Office", attributes: {} } };
+/** Sam, tracked by a phone and a watch, with the phone in front; what the button asks the history for. */
+function samsCard({ admin = false, selected = "phone", states = SAM } = {}) {
+  const el = live({ admin, selected, states, row: { radii: [] }, layout: { thing_owners: { phone: "person.sam", watch: "person.sam" } } });
+  el.positions.positions.push({ ent: "watch", zone: "Office", floor: "Ground", updated: Date.now() / 1000, radii: [] });
+  const lead = el.positions.positions[0];
+  el._beings = (rows) => [{ person: states["person.sam"] ? "person.sam" : null, of: null, list: rows, lead, name: "Sam Hill" }];
+  el._timeline = { ent: selected, stays: [{ start: Date.now() / 1000 - 7200, end: Date.now() / 1000, room: "Office", floor: "Ground" }] };
+  const opened = [];
+  Object.defineProperty(el, "renderRoot", { value: { querySelector: (q) => (q === "pitterpatter-history" ? { open: (...a) => opened.push(a) } : null) } });
+  return { el, opened, said: flat(el.render()) };
+}
+/** The click of the button that reads ``label``. */
+function clickOf(t, label) {
+  if (Array.isArray(t)) return t.map((x) => clickOf(x, label)).find(Boolean);
+  if (!t?.strings) return undefined;
+  if (t.strings[0].startsWith("<button class=\"qa") && flat(t).includes(`<span>${label}</span>`)) return t.values.find((v) => typeof v === "function");
+  return t.values.map((x) => clickOf(x, label)).find(Boolean);
+}
+
+test("a person's card asks where the person has been, and opens the history Rooms opens", () => {
+  for (const admin of [false, true]) {
+    const { el, opened, said } = samsCard({ admin });
+    assert.match(said, /Where has Sam been\?/);
+    assert.doesNotMatch(said, /<details class="timeline"/, "one history, not two that can disagree");
+    const button = {};
+    clickOf(el._renderQuick(el.positions.positions[0]), "Where has Sam been?")({ currentTarget: button });
+    assert.deepEqual(opened, [[{ kind: "person", name: "Sam Hill", label: "Sam", pet: false }, button]]);
+  }
+});
+
+test("one of their things, and a person without room sensors, keep the card's own timeline", () => {
+  for (const { el, opened, said } of [samsCard({ selected: "watch" }), samsCard({ states: { "person.sam": SAM["person.sam"] } })]) {
+    assert.match(said, /Where has (Watch|Phone) been\?/);
+    assert.match(said, /<details class="timeline"/);
+    const row = el.positions.positions.find((p) => p.ent === el._selected), label = said.match(/Where has (Watch|Phone) been\?/)[0];
+    clickOf(el._renderQuick(row), label)({ currentTarget: {} });
+    assert.deepEqual([opened, el._timelineAll], [[], true]);
+  }
+});
+
+test("the heat map is its own button, and an administrator's only", () => {
+  const { el } = samsCard({ admin: true }), asked = [];
+  el._loadHeat = (ent, hours) => asked.push([ent, hours]);
+  clickOf(el._renderQuick(el.positions.positions[0]), "Heat map and replay")({ currentTarget: {} });
+  assert.deepEqual(asked, [["phone", 6]]);
+  assert.doesNotMatch(samsCard().said, /Heat map/);
 });
 
 test("the household view leaves out what is for measuring; an administrator's Details and Advanced have it", () => {

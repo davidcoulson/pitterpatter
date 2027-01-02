@@ -582,3 +582,16 @@ test("how long in the room: a blip does not reset it, and changing spot is not l
   assert.equal(roomSince([s("Hall", 0, 600)], "Hall", "up"), null, "a room of the same name on another floor");
   assert.deepEqual(roomSince([s("Hall", 0, 600)], "Hall", "g"), { since: 0, over: false });
 });
+
+import { whyOn } from "../../custom_components/pitterpatter/frontend/pitterpatter-occupancy-data.js";
+
+test("a room on with no name in it says why in words", () => {
+  const room = (sources, over = {}) => whyOn({ on: true, people: [], pets: [], sources, ...over });
+  assert.equal(room(["radar", "media_player"]), "Someone (radar)");
+  for (const held of ["hold", "door", "restored", "keep"]) assert.equal(room([held]), "Held, nobody seen");
+  assert.equal(room(["media_player"]), "Media playing");
+  assert.equal(room(["radar"], { people: ["Sam"] }), "", "the name says it");
+  assert.equal(room(["radar"], { pets: ["Pepper"] }), "");
+  assert.equal(room(["radar"], { on: false }), "");
+  assert.equal(room(["something_new"]), "");
+});

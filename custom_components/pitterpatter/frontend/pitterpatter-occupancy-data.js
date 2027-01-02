@@ -1,8 +1,10 @@
 /** Room occupancy grouped by floor, from the room sensors' states. No DOM: the tab and the tests share it. */
 import { sortFloors } from "./pitterpatter-floors.js";
 
-export const SOURCE_LABEL = { bluetooth: "Bluetooth", radar: "Radar", media_player: "Media playing", sensor: "Sensor", forced: "Forced on", door: "Door held", restored: "Carried over restart", keep: "Kept on by a sensor", hold: "Holding" };
-export const SOURCE_ICON = { bluetooth: "mdi:bluetooth", radar: "mdi:radar", media_player: "mdi:television-play", sensor: "mdi:motion-sensor", forced: "mdi:toggle-switch", door: "mdi:door", restored: "mdi:restart", keep: "mdi:pin", hold: "mdi:timer-sand" };
+const HELD = "Held, nobody seen";
+const WHY_ON = { bluetooth: "Someone (Bluetooth)", radar: "Someone (radar)", media_player: "Media playing", sensor: "A sensor is on", forced: "Forced on", door: HELD, restored: HELD, keep: HELD, hold: HELD };
+/** Why a room with no name in its row is on. With a name there, the name says it. */
+export const whyOn = (r) => (r.on && !r.people.length && !r.pets.length && WHY_ON[r.sources[0]]) || "";
 
 // A room's mode (Movie, Gaming, ...) picks its icon by its first word that starts like one; anything else gets a tag.
 const MODE_ICONS = [[/^(movie|film|cinema|theat)/, "mdi:movie-open"], [/^(tv|watch)/, "mdi:television-play"], [/^gam/, "mdi:controller"], [/^nerd/, "mdi:microsoft-windows"],

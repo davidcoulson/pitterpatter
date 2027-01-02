@@ -28,7 +28,8 @@ import { markShapes, MARK_VIEWBOX } from "./pitterpatter-icons.js";
 import { shownConf } from "./pitterpatter-where.js";
 import { beings, face, locationOf, petBattery, PET_CLASSES } from "./pitterpatter-groups.js";
 import { batteryLevel, BATTERY_LOW, BATTERY_CRITICAL } from "./pitterpatter-live-battery.js";
-import { spotInRoom, askStrimmer, firstName, longStays, roomSince, SHORT_VISIT_SECS } from "./pitterpatter-occupancy-data.js";
+import "./pitterpatter-history.js";
+import { spotInRoom, askStrimmer, firstName, trackedPeople, longStays, roomSince, SHORT_VISIT_SECS } from "./pitterpatter-occupancy-data.js";
 import { panelTabs, allowed, shown, tabTag, said, slot, guarded, answered, drawn } from "./pitterpatter-addons.js";
 import { otherModels, fittedBy } from "./pitterpatter-feedback.js";
 import "./pitterpatter-addon-box.js";
@@ -978,7 +979,8 @@ class PitterPatterLive extends LitElement {
     this._scrub = null;   // seconds, absolute
     this._icons = new Map();
     this._optionsOpen = false; // the map-options sheet, phone-width only
-    try { this._group = localStorage.getItem("pitterpatter.live.group") || "who"; } catch { this._group = "who"; }
+    this._group = this._narrow() ? "rooms" : "who";   // a phone opens on the list, until a floor is picked
+    try { this._group = localStorage.getItem("pitterpatter.live.group") || this._group; } catch { /* private mode */ }
   }
 
   /** Whether this hass user may reach an admin-only page - mirrors the
@@ -1156,16 +1158,17 @@ class PitterPatterLive extends LitElement {
   /** The selected thing's questions: where it has been (everyone) and that it is not where PitterPatter says (administrators). */
   _renderQuick(sel) {
     const ent = sel.ent, name = this._label(ent), pn = this._pn(ent), st = this._state(sel), admin = this._isAdmin();
-    const been = admin ? this._history?.ent === ent || this._heatHours > 0 : this._timelineAll;
+    const heat = this._history?.ent === ent || this._heatHours > 0, who = this._historyOf(ent);
     const own = this._ownPlace(ent);
-    const btn = (icon, label, title, on, onClick) => html`<button class="qa ${on ? "on" : ""}" title=${title} aria-pressed=${on} @click=${onClick}>
+    const btn = (icon, label, title, on, onClick) => html`<button class="qa ${on ? "on" : ""}" title=${title} aria-pressed=${on ?? nothing} @click=${onClick}>
       <ha-icon icon=${icon}></ha-icon><span>${label}</span></button>`;
     return html`<div class="quick">
-      ${btn("mdi:history", `Where has ${name} been?`, admin ? `Where ${name} has spent ${pn.poss} time, and a replay of it` : `The rooms ${name} has been in over the last day`, been,
+      ${btn("mdi:history", `Where has ${who?.label || name} been?`, `The rooms ${who?.label || name} has been in over the last day`, who ? null : this._timelineAll,
+        (e) => (who ? this.renderRoot.querySelector("pitterpatter-history")?.open(who, e.currentTarget) : this._showTimeline()))}
+      ${!admin ? nothing : btn("mdi:map-clock-outline", "Heat map and replay", `Where ${name} has spent ${pn.poss} time, on the plan, and a replay of it`, heat,
         () => {
-          if (!admin) return this._showTimeline();
           if (this._history) this._loadHistory(null);
-          this._loadHeat(ent, been ? 0 : (this._lastHeatHours || 6));
+          this._loadHeat(ent, heat ? 0 : (this._lastHeatHours || 6));
         })}
       ${!admin ? nothing : own
         ? btn(own.words.icon, own.words.label, own.words.title, false, () => this._startPin(ent))
@@ -1173,7 +1176,15 @@ class PitterPatterLive extends LitElement {
       ${!admin || own ? nothing : btn("mdi:refresh", "Check location again", `Stop holding ${pn.obj} in this room or floor (a room lock, or a door PitterPatter never saw open) and find ${pn.obj} afresh`, false, () => this._release(ent))}
       ${admin && st.away && !own ? btn("mdi:delete-outline", "Forget", `Forget ${name}: remove ${pn.poss} last sighting, history and - if nothing tracks ${pn.obj} any more - settings`, false, () => this._forget(ent)) : nothing}
     </div>
-    ${admin && (this._history?.ent === ent || this._heatHours > 0) ? this._renderHeat(sel) : nothing}`;
+    ${admin && heat ? this._renderHeat(sel) : nothing}`;
+  }
+
+  /** The person or pet shown as this thing, as the history Rooms opens takes them. Null for one of their other things
+   * and for whoever has no room sensors: those have the card's own timeline. */
+  _historyOf(ent) {
+    const b = this._beings(this._allRows()).find((o) => o.person && o.lead.ent === ent);
+    const p = b && trackedPeople(this.hass?.states).find((o) => o.id === b.person);
+    return p ? { kind: "person", name: p.name, label: p.pet ? p.name : firstName(p.name), pet: p.pet } : null;
   }
 
   /** Open the card's timeline in full, and bring it into view. */
@@ -2370,7 +2381,7 @@ class PitterPatterLive extends LitElement {
             ${this._renderQuick(sel)}
             ${this._renderDevices(selBeing)}
             ${this._liveDetails(sel).every((r) => r === nothing) ? nothing : html`<dl>${this._liveDetails(sel)}</dl>`}
-            ${this._renderTimeline(sel)}
+            ${this._historyOf(sel.ent) ? nothing : this._renderTimeline(sel)}
             ${this._renderMore(sel, own)}
           </div>` : nothing}
         ${rooms ? html`<pitterpatter-occupancy compact .hass=${this.hass} .data=${this.data} @thing-picked=${(e) => this._onThingPicked(e)}></pitterpatter-occupancy>` : html`<ul class="list">
@@ -2379,6 +2390,7 @@ class PitterPatterLive extends LitElement {
         </ul>`}
       </aside>
         ${this._pin?.step === "done" ? this._renderPinDone() : nothing}
+        <pitterpatter-history .hass=${this.hass} .layout=${this.data?.layout}></pitterpatter-history>
     `;
   }
 
@@ -2398,6 +2410,7 @@ class PitterPatterLive extends LitElement {
   }
 
   _setGroup(group) {
+    if (group === this._group) return;   // back from another page: nothing was chosen, nothing to keep
     this._group = group;
     try { localStorage.setItem("pitterpatter.live.group", group); } catch { /* private mode */ }
   }
