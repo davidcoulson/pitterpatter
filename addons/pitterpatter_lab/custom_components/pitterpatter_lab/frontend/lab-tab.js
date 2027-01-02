@@ -7,7 +7,7 @@ import { recall, remember, stale } from "./lab-model.js";
 const TAG = "pitterpatter-lab-tab";
 // The room settings the core's replay takes.
 const REPLAY_KEYS = ["zone_switch_secs", "zone_switch_margin", "zone_prob_smoothing", "stationary_speed", "stationary_secs", "zone_lock_warmup_secs",
-  "zone_unlock_margin", "zone_unlock_secs", "far_move_margin", "far_move_secs", "zone_anchor_inset_m", "zone_clear_secs", "zone_clear_inset_m", "zone_agree_secs", "habit_margin_gain", "motion_settle_secs", "motion_hold_release_m", "motion_hold_release_secs"];
+  "zone_unlock_margin", "zone_unlock_secs", "far_move_margin", "far_move_secs", "zone_anchor_inset_m", "zone_clear_secs", "zone_clear_inset_m", "zone_agree_secs", "habit_margin_gain", "motion_settle_secs", "motion_hold_secs", "motion_settled_move_secs", "motion_hold_release_m", "motion_hold_release_secs"];
 const FAR_MOVES_HELP = "Moves per day to a room on the same floor that is not a neighbour (outlines more than 2.5 m apart). Walked moves pass through a room in between; these did not, so they are the ones to watch.";
 
 export function define({ lit, ui }) {

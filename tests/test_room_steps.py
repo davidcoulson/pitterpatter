@@ -34,7 +34,7 @@ def test_the_room_steps_and_their_order():
     assert [step.__name__ for step in pitterpatter.ROOM_STEPS] == [
         "_room_evidence", "_room_shut_in_ends", "_room_pet_out", "_room_phone_out", "_room_shut_in",
         "_room_barred", "_room_let_in", "_room_best", "_room_first_pick", "_room_put_down",
-        "_room_anchor", "_room_clear", "_room_agree", "_room_left", "_room_habits", "_room_still", "_room_lock", "_room_parked",
+        "_room_anchor", "_room_clear", "_room_agree", "_room_left", "_room_habits", "_room_settled", "_room_still", "_room_lock", "_room_parked",
         "_room_unlock", "_room_challenge"]
 
 
@@ -427,3 +427,65 @@ def test_a_clock_set_back_starts_the_time_inside_a_shut_room_again(state):
 def test_a_clock_set_back_starts_the_time_outside_a_shut_room_again(state, cat_in_the_hall):
     assert _elect(state, 5000, OFFICE, kind="cat", closed={"Hall"}, tuning={"door_leave_secs": 3600.0}) == "Hall"
     assert _let_out(state, 20, 10) == 600
+
+
+KITCHEN = 50
+SETTLED = {"motion_settled_move_secs": 120.0}
+
+
+def _after_a_walk(state, every=5, moved=0.0, until=300, skip=(), **given):
+    """A pet whose collar last said moving at ``moved`` and still since, published in the Kitchen at 0 and read in the Hall
+    every 4 s but for one cycle in ``every``: when it was first published in the Hall, or None."""
+    state.last_moving["x"] = moved
+    given = {"kind": "cat", "tuning": SETTLED, "still": True, "cycle": 4.0, **given}
+    for i in range(until // 4 + 1):
+        if 4 * i in skip:
+            continue
+        if _elect(state, 4 * i, HALL if i % every else KITCHEN, **given) == "Hall":
+            return 4 * i
+    return None
+
+
+def test_a_pet_just_settled_follows_the_room_it_is_mostly_read_in(state):
+    """A pet lay down in the next room: single reads of the old one kept breaking the unbroken lead motion_hold_secs asks for."""
+    assert _after_a_walk(state) == 116   # the first cycle with four reads in five, once the two minutes are (nearly) watched
+    # It counts from here: what was read before it was put in this room does not take it back.
+    got = [_elect(state, t, KITCHEN, kind="cat", tuning=SETTLED, still=True, cycle=4.0) for t in range(120, 232, 4)]
+    assert got == ["Hall"] * 26 + ["Kitchen"] * 2
+
+
+@pytest.mark.parametrize("case", [
+    {"every": 4},                                       # three reads in four
+    {"moved": -301.0},                                  # its collar went still longer ago than five minutes
+    {"still": False},                                   # its collar does not say still
+    {"kind": "phone"}, {"kind": "bag"},                 # no pet
+    {"tuning": {"motion_settled_move_secs": 0.0}},      # off
+    {"closed": {"Hall"}, "doors_shut": {"Hall": -60.0}},   # that room's door is shut
+    {"hold": True},                                     # a floor change is running
+    {"skip": range(60, 120, 4), "until": 160},          # unheard for a minute: the two minutes start again
+])
+def test_a_pet_stays_put_without_four_reads_in_five_just_after_settling(state, case):
+    assert _after_a_walk(state, **case) is None
+
+
+def test_a_settled_pet_is_not_taken_out_of_the_room_it_is_shut_in(state):
+    shut = {"closed": {"Kitchen"}, "doors_shut": {"Kitchen": 1.0}}
+    assert _after_a_walk(state, **shut) is None
+    assert state.shut_in["x"] == ("F", "Kitchen", 1.0)
+
+
+@pytest.mark.parametrize("cycle", [1.0, 15.1, 30.1, 60.5])
+def test_a_settled_pet_moves_whatever_the_update_interval(state, cycle):
+    state.last_moving["x"] = -60.0
+    _elect(state, 0, KITCHEN, kind="cat", tuning=SETTLED, still=True, cycle=cycle)
+    got = [_elect(state, i * cycle, HALL, kind="cat", tuning={**SETTLED, "motion_hold_secs": 3600.0}, still=True, cycle=cycle)
+           for i in range(1, int(250 / cycle))]
+    assert got[-1] == "Hall"
+
+
+def test_reads_from_before_the_clock_was_set_back_do_not_count(state):
+    state.last_moving["x"] = 0.0
+    for t in range(200, 260, 4):
+        _elect(state, t, KITCHEN, kind="cat", tuning=SETTLED, still=True, cycle=4.0)
+    _elect(state, 100, KITCHEN, kind="cat", tuning=SETTLED, still=True, cycle=4.0)
+    assert [t for t, _room in state.zone_state["x"]["recent"]] == [100.0]
