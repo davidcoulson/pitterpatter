@@ -5059,6 +5059,10 @@ async def carry_renamed_thing_settings(hass, tracked, ids):
                 for runtime in (_fingerprint_db.thing_gain, _range_scale, _engine.minor_counts, _cat_activity):
                     if donor in runtime and receiver not in runtime:
                         runtime[receiver] = runtime.pop(donor)
+                if receiver not in _engine.last_moving:   # when and where its collar stopped belong together
+                    for runtime in (_engine.last_moving, _engine.still_spot):
+                        if donor in runtime:
+                            runtime[receiver] = runtime.pop(donor)
                 _forget_thing_state(donor)
             _LOGGER.info("%s is a device Bermuda renamed (%s); its settings followed it across",
                          receiver, ", ".join(donors))
@@ -5973,6 +5977,8 @@ async def _restore_runtime(hass):
     _engine.arrivals.update(back["arrivals"])
     # Near-field anchors: without them every anchored thing drops from 0.9 confidence until it has dwelt again.
     _engine.anchor_state.update(back.get("anchors") or {})
+    _engine.last_moving.update(back["moved"])
+    _engine.still_spot.update(back["still"])
     _person_visits.update(back.get("visits") or {})
     for person, v in (back.get("visits") or {}).items():
         if "wifi_lost" in v:
@@ -6143,7 +6149,7 @@ async def _save_runtime(hass, final=False):
             if v.get("via") == "wifi":
                 marks.setdefault(person, _wifi_held.get(person, (None, time.time()))[1])
         data = runtime_mod.snapshot(time.time(), kf=_engine.kf_position_state, zones=_engine.zone_state,
-                                    spots=_engine.subzone_state, arrivals=_engine.arrivals, rows=rows, visits={p: {**v, "wifi_lost": marks[p]} if p in marks else v for p, v in visits.items()}, sleep=kept.get("sleep"), asked=kept.get("asked"), wifi=_wifi_state(hass, _engine), charging=_last_charging, anchors=_engine.anchor_state, collars=_engine.minor_counts, activity=_cat_activity,
+                                    spots=_engine.subzone_state, arrivals=_engine.arrivals, rows=rows, visits={p: {**v, "wifi_lost": marks[p]} if p in marks else v for p, v in visits.items()}, sleep=kept.get("sleep"), asked=kept.get("asked"), wifi=_wifi_state(hass, _engine), charging=_last_charging, anchors=_engine.anchor_state, collars=_engine.minor_counts, activity=_cat_activity, moved=_engine.last_moving, still=_engine.still_spot,
                                     doors={"seen": {d: v for d, v in _engine.door_seen.items() if rooms_mod.door_closed(v[0])
                                                     and (_engine.door_kept.get(d) or (0, 0, 0, 1))[3] is not None},   # not one still waiting to be heard: a reload must not renew the wait
                                            "in": _engine.shut_in, "out": _engine.let_out, "away": _engine.away_since},

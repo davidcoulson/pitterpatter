@@ -51,7 +51,7 @@ def _seeds(n):
         "arrivals": {"floor": floor, "x": 1.0, "y": 2.0, "since": at - 800, "provisional": False, "first_seen": at - 801, "away_since": None},
         "minor_counts": Counter({1: 40 + n, 2: 3}),
         "last_moving": at - 60,
-        "still_spot": {"at": (1.0, 2.0), "floor": floor, "far": None, "seen": at - 9, "released": False},
+        "still_spot": {"at": (1.0, 2.0), "floor": floor, "far": None, "seen": at - 9, "released": None},
         "shown_activity": f"still {n}",
         "activity_at": at - 10,
         "still_since": at - 61,
@@ -211,7 +211,7 @@ def _restored(n, gap):
 
 SAVED = {"last_floor", "floor_since", "floor_probability", "floor_challenge", "kf_position_state", "subzone_state", "anchor_state", "arrivals",
          "minor_counts", "zone_state", "shut_in", "let_out", "door_seen", "door_kept", "habits",   # not away_since, though it is handed to the save
-         "last_seen", "cat_activity", "last_charging"}
+         "last_seen", "cat_activity", "last_charging", "last_moving", "still_spot"}
 GAINS = {"thing_gain", "range_scale"}
 
 
@@ -283,6 +283,7 @@ def test_a_store_on_disk_is_read_into_these_tables_and_written_back_the_same(has
 
 @pytest.mark.parametrize("section, tables", [
     ("kf", {"kf_position_state"}), ("zone", {"zone_state"}), ("spot", {"subzone_state"}), ("arrived", {"arrivals"}), ("anchor", {"anchor_state"}),
+    ("moved", {"last_moving"}), ("still", {"last_moving", "still_spot"}),
     ("floor", {"last_floor", "floor_since", "floor_probability", "floor_challenge"}), ("last", {"last_seen"}), ("collars", {"minor_counts"}),
     ("activity", {"cat_activity"}), ("charging", {"last_charging"}), ("doors.seen", {"door_seen", "door_kept"}), ("doors.in", {"shut_in"}),
     ("doors.out", {"let_out"}),
@@ -306,6 +307,24 @@ def test_what_the_store_lacks_of_a_thing_it_holds_stays_as_it_is_in_memory(hass,
     assert _entries("x", set(TABLES) - read) == _expected(4, set(TABLES) - read)
 
 
+@pytest.mark.parametrize("x, held", [(1.5, True), (9.0, False)])
+def test_a_pet_asleep_over_a_restart_is_held_at_once_and_let_go_if_it_walked_off_meanwhile(hass, clock, x, held):
+    layout = {"tuning": {}}
+    hold = lambda activity, x: pitterpatter._still_hold(pitterpatter._engine, "cat", activity, clock[0], layout, Point(x * 100, 0), 100.0, floor="F", cycle=15.0)
+    assert not hold("shake", 1.0)
+    clock[0] += 3600
+    assert hold("still", 1.0)
+    asyncio.run(pitterpatter._save_runtime(hass, final=True))
+    _empty()
+    clock[0] += GAP
+    asyncio.run(pitterpatter._restore_runtime(hass))
+    assert hold("still", x), "asleep since an hour before it"
+    clock[0] += 15
+    hold("still", x)
+    clock[0] += 15
+    assert hold("still", x) is held, "8 m from where it lay down is a walk nobody saw"
+
+
 # --- forgetting a thing ------------------------------------------------------ #
 
 NEVER = {"released", "tag_beacons", "tag_activity", "door_seen", "door_kept", "habits_last", "habits_step", "habits",
@@ -313,9 +332,10 @@ NEVER = {"released", "tag_beacons", "tag_activity", "door_seen", "door_kept", "h
 COLLAR = {"minor_counts", "last_moving", "still_spot", "shown_activity", "activity_at", "still_since", "collar_run", "slot_runs", "cat_activity"}
 SIGHTING = {"last_seen", "presence_published", "auto_pin_declined", "thing_error_counts"}
 # On disk, and what a restart reads back from it, when nothing is written at the time, and of what no way of forgetting clears.
-DISK = {"kf", "zone", "spot", "arrived", "floor", "anchor", "last", "collars", "activity", "charging", "doors.seen", "doors.in", "doors.out"} | GAINS
+DISK = {"kf", "zone", "spot", "arrived", "floor", "anchor", "moved", "still", "last", "collars", "activity", "charging", "doors.seen", "doors.in", "doors.out"} | GAINS
 DISK_NEVER, SAVED_NEVER = {"charging", "doors.seen"}, {"last_charging", "door_seen", "door_kept", "habits"}
 COLLAR_AND_GAINS = {"minor_counts", "cat_activity"} | GAINS
+CARRIED = COLLAR_AND_GAINS | {"last_moving", "still_spot"}   # what a rename takes along
 
 
 def _on_disk(hass, thing):
@@ -381,10 +401,11 @@ GONE_QUIET = {"presence_published": "away", "last_seen": {"zone": "Kitchen", "sp
     (_release, NEVER | COLLAR | SIGHTING | GAINS, DISK, SAVED | GAINS),
     (_stale, NEVER | COLLAR | SIGHTING | GAINS | {"shut_in"}, DISK, SAVED | GAINS),   # gone quiet in the room it is shut in: still inside
     (_stale_outside_its_shut_room, NEVER | COLLAR | SIGHTING | GAINS, DISK, SAVED | GAINS),
-    (_forget_button, NEVER | COLLAR | GAINS, DISK_NEVER | {"collars", "activity"} | GAINS, SAVED_NEVER | COLLAR_AND_GAINS),
+    (_forget_button, NEVER | COLLAR | GAINS, DISK_NEVER | {"moved", "still", "collars", "activity"} | GAINS,
+     SAVED_NEVER | {"last_moving", "still_spot"} | COLLAR_AND_GAINS),
     (_forget_button_untracked, NEVER, DISK_NEVER, SAVED_NEVER),
     (_identity_gone, NEVER, DISK_NEVER, SAVED_NEVER),
-    (_rename, (NEVER | COLLAR) - {"minor_counts", "cat_activity"}, DISK, SAVED | GAINS),
+    (_rename, (NEVER | COLLAR) - CARRIED, DISK, SAVED | GAINS),
 ])
 def test_each_way_of_forgetting_clears_exactly_these_tables(hass, clock, monkeypatch, path, still_there, on_disk, back):
     _put(0), _put(1)
@@ -396,7 +417,7 @@ def test_each_way_of_forgetting_clears_exactly_these_tables(hass, clock, monkeyp
     assert _holding("x") == still_there
     assert _entries("x", still_there) == _expected(0, still_there, **(GONE_QUIET if path in (_stale, _stale_outside_its_shut_room) else {}))
     assert _holding("other") == set(TABLES) and _entries("other", TABLES) == _expected(1, TABLES)
-    carried = COLLAR_AND_GAINS | {"last_seen"} if path is _rename else set()
+    carried = CARRIED | {"last_seen"} if path is _rename else set()
     assert _holding("new") == carried and _entries("new", carried) == _expected(0, carried)
     assert _on_disk(hass, "x") == on_disk and _on_disk(hass, "other") == DISK and not _on_disk(hass, "new")
 
@@ -409,13 +430,21 @@ def test_each_way_of_forgetting_clears_exactly_these_tables(hass, clock, monkeyp
 
 
 def test_a_rename_leaves_what_the_new_name_has_learned_itself(hass, monkeypatch):
-    _put(0), _put(1), _put(2, *COLLAR_AND_GAINS, "last_seen", thing="new")
+    _put(0), _put(1), _put(2, *CARRIED, "last_seen", thing="new")
     asyncio.run(_rename(hass, monkeypatch))
-    assert _holding("new") == COLLAR_AND_GAINS | {"last_seen"}
-    assert _entries("new", COLLAR_AND_GAINS) == _expected(2, COLLAR_AND_GAINS)
+    assert _holding("new") == CARRIED | {"last_seen"}
+    assert _entries("new", CARRIED) == _expected(2, CARRIED)
     assert _entries("new", {"last_seen"}) == _expected(0, {"last_seen"}), "but not where it was last seen"
     left = NEVER | COLLAR | GAINS
     assert _holding("x") == left and _entries("x", left) == _expected(0, left), "the old name keeps what was not carried"
+
+
+def test_a_renamed_pet_asleep_since_keeps_its_time_and_spot_together(hass, monkeypatch):
+    """Under the new name its collar has only said still: a spot, and no time."""
+    _put(0), _put(1), _put(2, "still_spot", thing="new")
+    asyncio.run(_rename(hass, monkeypatch))
+    both = {"last_moving", "still_spot"}
+    assert _entries("new", both) == _expected(0, both) and not both & _holding("x")
 
 
 @pytest.mark.parametrize("sign", ["kf_position_state", "zone_state", "subzone_state", "last_floor", "a row", "known to have left"])
