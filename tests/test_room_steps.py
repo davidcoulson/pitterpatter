@@ -472,3 +472,20 @@ def test_a_settled_pet_is_not_taken_out_of_the_room_it_is_shut_in(state):
     shut = {"closed": {"Kitchen"}, "doors_shut": {"Kitchen": 1.0}}
     assert _after_a_walk(state, **shut) is None
     assert state.shut_in["x"] == ("F", "Kitchen", 1.0)
+
+
+@pytest.mark.parametrize("cycle", [1.0, 15.1, 30.1, 60.5])
+def test_a_settled_pet_moves_whatever_the_update_interval(state, cycle):
+    state.last_moving["x"] = -60.0
+    _elect(state, 0, KITCHEN, kind="cat", tuning=SETTLED, still=True, cycle=cycle)
+    got = [_elect(state, i * cycle, HALL, kind="cat", tuning={**SETTLED, "motion_hold_secs": 3600.0}, still=True, cycle=cycle)
+           for i in range(1, int(250 / cycle))]
+    assert got[-1] == "Hall"
+
+
+def test_reads_from_before_the_clock_was_set_back_do_not_count(state):
+    state.last_moving["x"] = 0.0
+    for t in range(200, 260, 4):
+        _elect(state, t, KITCHEN, kind="cat", tuning=SETTLED, still=True, cycle=4.0)
+    _elect(state, 100, KITCHEN, kind="cat", tuning=SETTLED, still=True, cycle=4.0)
+    assert [t for t, _room in state.zone_state["x"]["recent"]] == [100.0]

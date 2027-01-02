@@ -8162,9 +8162,11 @@ def _room_evidence(c):
     # The fix's own room over the last motion_settled_move_secs, for _room_settled: only in a collar's first minutes of still.
     secs, moved, recent = _tuning(c.layout, "motion_settled_move_secs"), c.state.last_moving.get(c.entity), c.st.pop("recent", [])
     if secs > 0 and moved is not None and c.now - moved <= SETTLED_S:
-        if recent and c.now - recent[-1][0] > c.gap:
-            recent = []   # not watched throughout: from the start again
-        c.st["recent"] = [r for r in recent if c.now - r[0] <= secs] + [[c.now, c.instant_zone]]
+        if recent and not 0 <= c.now - recent[-1][0] <= c.gap:
+            recent = []   # not watched throughout, or the clock was set back: from the start again
+        while len(recent) > 1 and c.now - recent[1][0] >= secs:   # the oldest kept reaches back the whole time, at any interval
+            recent = recent[1:]
+        c.st["recent"] = [*recent, [c.now, c.instant_zone]]
 
 
 def _room_shut_in_ends(c):
