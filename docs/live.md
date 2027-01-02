@@ -101,6 +101,10 @@ amber. The names are those of the
 [feedback card](recipes.md#which-model-is-right), where you say which is right;
 here they are only shown.
 
+The room rules can keep a thing in a room for a while after its position has left
+it, a resting pet above all. The *3D fit* row (or *Standard*, below) then says both:
+*Kitchen (held), position in Hall*.
+
 The history sheet of a person or pet has the same rows under its map, and the
 marks on it, for the tag that places them, to administrators.
 

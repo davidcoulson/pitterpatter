@@ -253,7 +253,7 @@ class PitterPatterHistory extends LitElement {
 
   _modelsBlock(thing) {
     const m = this._models;
-    const others = m && m.ent === thing ? otherModels(m.said, m.model) : [];
+    const others = m && m.ent === thing ? otherModels(m.said, m.model, m.at, this._data?.layout || this.layout) : [];
     return others.length ? html`<details><summary class="hint">Details</summary>
       ${others.map((o) => html`<div class=${o.differs ? "hint warn" : "hint"}>${o.label}: ${o.text}</div>`)}</details>` : nothing;
   }
