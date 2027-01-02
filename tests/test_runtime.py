@@ -349,6 +349,19 @@ def test_a_damaged_last_movement_is_left_out(thing):
     assert back["moved"] == back["still"] == {}
 
 
+def test_a_pet_let_go_in_the_future_is_not_kept_from_being_held():
+    still = {"at": [1.0, 2.0], "floor": "Up", "seen": 999.0, "released": 9e9}
+    back = runtime.restore({"saved_at": 1000.0, "things": {"cat": {"moved": 5.0, "still": still}}}, 1030.0)
+    assert back["moved"] == {"cat": 5.0} and back["still"]["cat"]["released"] is None
+
+
+@pytest.mark.parametrize("still", [None, {"at": "here", "floor": "Up", "seen": 999.0}])
+def test_when_a_collar_moved_does_not_come_back_without_where(still):
+    """It would be held at once, wherever it went while nobody watched."""
+    back = runtime.restore({"saved_at": 1000.0, "things": {"cat": {"moved": 5.0, "still": still}}}, 1030.0)
+    assert back["moved"] == back["still"] == {}
+
+
 def test_doors_come_back_after_a_short_gap_only():
     doors = {"seen": {"binary_sensor.a": ("off", 900.0, True)}, "in": {"willow": ("Second", "Master", 900.0), "meg": ("Second", "Hall", None)},
              "out": {"socks": ("Second", "Master", 900.0)}}

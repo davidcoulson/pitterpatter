@@ -231,17 +231,17 @@ has been in for 80 % of the last `motion_settled_move_secs` (two minutes) takes
 it. Only then: later in a long rest the same share is mostly its position
 drifting, and following that moved sleeping pets about.
 
-**Across a restart.** A cycle's state - each thing's filter, its room and
-spot elections with their smoothed probabilities and timers, the proxy it
-is anchored to, when and where a pet's collar last said it was moving, and
-when it arrived where it is - is written to `.storage/pitterpatter_runtime` every two
-minutes and again on a clean stop. A restart reads it back and carries on,
-as a starting point the next readings can disagree with, so a thing keeps
-its room and its spot instead of re-earning them, a sleeping pet is still held
-where it lies, and a person does not follow whichever of their things settles
-first. Past `restore_state_secs`
-(five minutes) the elections are stale and only each thing's last sighting
-is kept, which is what the Live page shows as *away since*.
+**Across a restart.** A cycle's state - each thing's filter, its room and spot
+elections with their smoothed probabilities and timers, the proxy it is
+anchored to, when and where a pet's collar last said it was moving, and when it
+arrived where it is - is written to `.storage/pitterpatter_runtime` every
+minute and again on a clean stop. A restart reads it back and carries on, as a
+starting point the next readings can disagree with, so a thing keeps its room
+and its spot instead of re-earning them, a sleeping pet is still held where it
+lies, and a person does not follow whichever of their things settles first.
+Past `restore_state_secs` (five minutes) the elections are stale and only each
+thing's last sighting is kept, which is what the Live page shows as *away
+since*.
 
 **Spots.** The same election scaled down: the share of the ellipse inside
 each spot of the elected room, entered at `subzone_enter_prob`, left at

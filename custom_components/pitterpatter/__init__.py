@@ -5056,7 +5056,7 @@ async def carry_renamed_thing_settings(hass, tracked, ids):
             if seen is not None:
                 _last_seen[receiver] = dict(seen)
             for donor in donors:
-                for runtime in (_fingerprint_db.thing_gain, _range_scale, _engine.minor_counts, _cat_activity):
+                for runtime in (_fingerprint_db.thing_gain, _range_scale, _engine.minor_counts, _cat_activity, _engine.last_moving, _engine.still_spot):
                     if donor in runtime and receiver not in runtime:
                         runtime[receiver] = runtime.pop(donor)
                 _forget_thing_state(donor)

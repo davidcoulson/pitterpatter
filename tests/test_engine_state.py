@@ -283,7 +283,7 @@ def test_a_store_on_disk_is_read_into_these_tables_and_written_back_the_same(has
 
 @pytest.mark.parametrize("section, tables", [
     ("kf", {"kf_position_state"}), ("zone", {"zone_state"}), ("spot", {"subzone_state"}), ("arrived", {"arrivals"}), ("anchor", {"anchor_state"}),
-    ("moved", {"last_moving"}), ("still", {"still_spot"}),
+    ("moved", {"last_moving", "still_spot"}), ("still", {"last_moving", "still_spot"}),
     ("floor", {"last_floor", "floor_since", "floor_probability", "floor_challenge"}), ("last", {"last_seen"}), ("collars", {"minor_counts"}),
     ("activity", {"cat_activity"}), ("charging", {"last_charging"}), ("doors.seen", {"door_seen", "door_kept"}), ("doors.in", {"shut_in"}),
     ("doors.out", {"let_out"}),
@@ -335,6 +335,7 @@ SIGHTING = {"last_seen", "presence_published", "auto_pin_declined", "thing_error
 DISK = {"kf", "zone", "spot", "arrived", "floor", "anchor", "moved", "still", "last", "collars", "activity", "charging", "doors.seen", "doors.in", "doors.out"} | GAINS
 DISK_NEVER, SAVED_NEVER = {"charging", "doors.seen"}, {"last_charging", "door_seen", "door_kept", "habits"}
 COLLAR_AND_GAINS = {"minor_counts", "cat_activity"} | GAINS
+CARRIED = COLLAR_AND_GAINS | {"last_moving", "still_spot"}   # what a rename takes along
 
 
 def _on_disk(hass, thing):
@@ -404,7 +405,7 @@ GONE_QUIET = {"presence_published": "away", "last_seen": {"zone": "Kitchen", "sp
      SAVED_NEVER | {"last_moving", "still_spot"} | COLLAR_AND_GAINS),
     (_forget_button_untracked, NEVER, DISK_NEVER, SAVED_NEVER),
     (_identity_gone, NEVER, DISK_NEVER, SAVED_NEVER),
-    (_rename, (NEVER | COLLAR) - {"minor_counts", "cat_activity"}, DISK, SAVED | GAINS),
+    (_rename, (NEVER | COLLAR) - CARRIED, DISK, SAVED | GAINS),
 ])
 def test_each_way_of_forgetting_clears_exactly_these_tables(hass, clock, monkeypatch, path, still_there, on_disk, back):
     _put(0), _put(1)
@@ -416,7 +417,7 @@ def test_each_way_of_forgetting_clears_exactly_these_tables(hass, clock, monkeyp
     assert _holding("x") == still_there
     assert _entries("x", still_there) == _expected(0, still_there, **(GONE_QUIET if path in (_stale, _stale_outside_its_shut_room) else {}))
     assert _holding("other") == set(TABLES) and _entries("other", TABLES) == _expected(1, TABLES)
-    carried = COLLAR_AND_GAINS | {"last_seen"} if path is _rename else set()
+    carried = CARRIED | {"last_seen"} if path is _rename else set()
     assert _holding("new") == carried and _entries("new", carried) == _expected(0, carried)
     assert _on_disk(hass, "x") == on_disk and _on_disk(hass, "other") == DISK and not _on_disk(hass, "new")
 
@@ -429,10 +430,10 @@ def test_each_way_of_forgetting_clears_exactly_these_tables(hass, clock, monkeyp
 
 
 def test_a_rename_leaves_what_the_new_name_has_learned_itself(hass, monkeypatch):
-    _put(0), _put(1), _put(2, *COLLAR_AND_GAINS, "last_seen", thing="new")
+    _put(0), _put(1), _put(2, *CARRIED, "last_seen", thing="new")
     asyncio.run(_rename(hass, monkeypatch))
-    assert _holding("new") == COLLAR_AND_GAINS | {"last_seen"}
-    assert _entries("new", COLLAR_AND_GAINS) == _expected(2, COLLAR_AND_GAINS)
+    assert _holding("new") == CARRIED | {"last_seen"}
+    assert _entries("new", CARRIED) == _expected(2, CARRIED)
     assert _entries("new", {"last_seen"}) == _expected(0, {"last_seen"}), "but not where it was last seen"
     left = NEVER | COLLAR | GAINS
     assert _holding("x") == left and _entries("x", left) == _expected(0, left), "the old name keeps what was not carried"
