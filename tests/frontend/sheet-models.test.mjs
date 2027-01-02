@@ -37,7 +37,7 @@ test("an administrator gets rows, and marks for the floor shown", async () => {
 
 test("a model that holds a room its position has left says so", async () => {
   const { el } = await sheet(true);
-  el._data = { layout: { floor: [{ name: "G", zones: [{ entity_id: "Kitchen", cords: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 0, y: 100 }] }] }] } };
+  el._data = { layout: { floor: [{ name: "G", zones: [{ entity_id: "Hall", cords: [] }, { entity_id: "Kitchen", cords: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 0, y: 100 }] }] }] } };
   const rows = el._modelsBlock("cat_tag").values[0];
   assert.ok(rows[0].values.includes("G \u00b7 Hall (held), position in Kitchen"));
 });

@@ -148,6 +148,10 @@ test("a room its position is not in is held, and the row says which room that is
   assert.equal(text(50), "Ground \u00b7 Foyer");
   assert.equal(text(80), "Ground \u00b7 Foyer", "in two rooms that overlap, and one is its own");
   for (const x of [250, 900]) assert.equal(text(x), "Ground \u00b7 Foyer", "in no room: a no-go zone, and off the plan");
+  const closet = { floor: [{ name: "Ground", zones: [...layout.floor[0].zones, room("Closet", 140, { no_go: true })] }] };
+  assert.equal(text(150, { plan: closet }), "Ground \u00b7 Foyer", "in a no-go zone drawn over a room");
+  const renamed = { floor: [{ name: "Ground", zones: [room("Hall", 0), room("Morning Room", 100)] }] };
+  assert.equal(text(50, { plan: renamed }), "Ground \u00b7 Foyer", "its room was renamed since it answered");
   assert.equal(text(150, { said: GROUND }), "Ground");
   assert.equal(text(50, { floor: "Second" }), "Ground \u00b7 Foyer", "a mark on another floor says nothing of this room");
   for (const plan of [null, {}, { floor: [{ name: "Ground" }] }]) assert.equal(text(150, { plan }), "Ground \u00b7 Foyer");

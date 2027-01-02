@@ -53,12 +53,13 @@ export function answers(said, by) {
   return out.map(({ place, names }) => ({ place, models: names.join(", "), label: floors && place.room ? `${place.room}, ${place.floor}` : place.room || place.floor }));
 }
 
-/** " (held), position in X" for a room whose rules keep the thing there though its position is in X; "" when it is in that room or in none. */
+/** " (held), position in X" for a room whose rules keep the thing there though its position is in X; "" when it is in that room, in none or in a
+ *  no-go zone, and for a room the layout no longer has (renamed since the answer). */
 function held({ floor, room }, at, layout) {
   if (at?.floor !== floor) return "";
-  const pt = { x: at.cords[0], y: at.cords[1] };
-  const under = (layout?.floor?.find((f) => f.name === floor)?.zones || []).filter((z) => !z.no_go && pointInPolygon(pt, z.cords || []));
-  return under.length && !under.some((z) => z.entity_id === room) ? ` (held), position in ${under[0].entity_id}` : "";
+  const pt = { x: at.cords[0], y: at.cords[1] }, zones = layout?.floor?.find((f) => f.name === floor)?.zones || [];
+  const under = zones.filter((z) => pointInPolygon(pt, z.cords || []));
+  return under.length && !under.some((z) => z.no_go || z.entity_id === room) && zones.some((z) => z.entity_id === room) ? ` (held), position in ${under[0].entity_id}` : "";
 }
 
 /** What the other models (`by`: the published one, as above) say beside the published answer, for the Live page: [{model, label, text, differs}], none for a model with nothing to
