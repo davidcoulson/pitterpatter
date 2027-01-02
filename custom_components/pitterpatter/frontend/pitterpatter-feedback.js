@@ -1,4 +1,5 @@
 /** What the feedback card and the Live page make of the models' answers. No Lit, so it loads in node tests. */
+import { pointInPolygon } from "./pitterpatter-geo.js";
 
 // In the order of the buttons: the name of each, and what it is in the counts. A barometer knows a floor and never a room.
 const NAMES = [["standard", "standard"], ["3D fit", "tie_breaker"], ["raw 3D", "raw"], ["barometer", "barometer"]];
@@ -52,12 +53,20 @@ export function answers(said, by) {
   return out.map(({ place, names }) => ({ place, models: names.join(", "), label: floors && place.room ? `${place.room}, ${place.floor}` : place.room || place.floor }));
 }
 
+/** " (held), position in X" for a room whose rules keep the thing there though its position is in X; "" when it is in that room or in none. */
+function held({ floor, room }, at, layout) {
+  if (at?.floor !== floor) return "";
+  const pt = { x: at.cords[0], y: at.cords[1] };
+  const under = (layout?.floor?.find((f) => f.name === floor)?.zones || []).filter((z) => !z.no_go && pointInPolygon(pt, z.cords || []));
+  return under.length && !under.some((z) => z.entity_id === room) ? ` (held), position in ${under[0].entity_id}` : "";
+}
+
 /** What the other models (`by`: the published one, as above) say beside the published answer, for the Live page: [{model, label, text, differs}], none for a model with nothing to
- *  say. One that knows the floor and no room differs by the floor alone. */
-export function otherModels(said, by) {
+ *  say. One that knows the floor and no room differs by the floor alone. With where each has it (`at`) and the layout, a room that its position has left says so. */
+export function otherModels(said, by, at, layout) {
   return models(by).filter(([model]) => model !== "published" && said?.[model]).map(([model, name]) => {
     const { floor, room } = said[model], published = said.published;
-    return { model, label: capital(name), text: room ? `${floor} \u00b7 ${room}` : floor,
+    return { model, label: capital(name), text: room ? `${floor} \u00b7 ${room}${held(said[model], at?.[model], layout)}` : floor,
              differs: !!published && (floor !== published.floor || (!!room && room !== published.room)) };
   });
 }

@@ -14,6 +14,8 @@
 
 import { slot, answered, guarded } from "./pitterpatter-addons.js";
 import { confLevel, ringFill } from "./pitterpatter-where.js";
+import { pointInPolygon } from "./pitterpatter-geo.js";
+export { pointInPolygon };
 
 export const PX_PER_M_FALLBACK = 40; // an unscaled floor: 2000 px frame at ~50 m
 
@@ -338,15 +340,6 @@ export function polygonPole(pts, precision) {
                cell(q.x - half, q.y + half, half), cell(q.x + half, q.y + half, half));
   }
   return { x: best.x, y: best.y };
-}
-
-export function pointInPolygon(pt, points) {
-  let inside = false;
-  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
-    const a = points[i], b = points[j];
-    if ((a.y > pt.y) !== (b.y > pt.y) && pt.x < ((b.x - a.x) * (pt.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
-  }
-  return inside;
 }
 
 /** Where faces sit so that none covers another: overlapping ones join a row, side by side in the order given, and
