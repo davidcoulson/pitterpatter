@@ -661,10 +661,116 @@ test("a person's card asks where the person has been, and opens the history Room
     const { el, opened, said } = samsCard({ admin });
     assert.match(said, /Where has Sam been\?/);
     assert.match(said, /<pitterpatter-history/);
-    assert.doesNotMatch(said, /<details class="timeline"/, "one history, not two that can disagree");
+    assert.doesNotMatch(said, /<details class="timeline"/, "nothing until their own rooms are read, rather than the phone's, which can disagree");
     const button = {};
     clickOf(el._renderQuick(el.positions.positions[0]), "Where has Sam been?")({ currentTarget: button });
     assert.deepEqual(opened, [[{ kind: "person", id: "person.sam", name: "Sam Hill", label: "Sam", pet: false }, button]]);
+  }
+});
+
+/** Sam's card after the recorder answered with these rooms, [room, seconds ago] oldest first. */
+async function samsRooms(rooms, { answer, states = {} } = {}) {
+  const { el } = samsCard(), asked = [];
+  const row = ([s, ago]) => ({ s, lu: agoS(ago) });
+  el.hass = hass({ states: { ...SAM, ...states }, callWS: async (m) => {
+    asked.push(m);
+    if (m.type === "pitterpatter/history/timeline") return { stays: el._timeline.stays };   // the phone's own: two hours in the Office
+    if (m.type !== "history/history_during_period") throw new Error("not this one");
+    return answer ? answer() : { "sensor.sam_pitterpatter_person_room": rooms.map(row), "sensor.sam_pitterpatter_person_floor": [row(["Ground", rooms[0]?.[1]])] };
+  } });
+  el._selected = "phone";
+  await el._loadTimeline("phone");
+  await new Promise((done) => setTimeout(done));
+  return { el, asked, said: flat(el.render()) };
+}
+const timelineOf = (said) => said.match(/<details class="timeline".*?<\/details>/)?.[0] || "";
+const placesOf = (said) => [...timelineOf(said).matchAll(/<span class="to">([^<]*)</g)].map((m) => m[1]);
+
+test("a person's card lists their last few rooms from the history its button opens", async () => {
+  const { asked, said } = await samsRooms([["Attic", 80000], ["Hall", 20000], ["Den", 15000], ["Hall", 12000], ["Kitchen", 9000], ["Hall", 4000], ["Bath", 3960], ["Office", 3900]]);
+  const msg = asked.find((m) => m.type === "history/history_during_period");
+  assert.deepEqual(msg.entity_ids, ["sensor.sam_pitterpatter_person_room", "sensor.sam_pitterpatter_person_floor"]);
+  assert.deepEqual(placesOf(said), ["Office", "Kitchen", "Hall", "Den", "Hall"], "five, without the ones passed through");
+  assert.match(timelineOf(said), /now · 1h/);
+  assert.match(timelineOf(said), /under 3 min are left out/);
+  assert.doesNotMatch(timelineOf(said), /linkbtn/, "the rest is behind the button above");
+  assert.match(said, /Where has Sam been\?/);
+});
+
+test("a move shows on a person's timeline before the recorder is read again", async () => {
+  const { el } = await samsRooms([["Kitchen", 9000], ["Office", 3900]]);
+  const id = "sensor.sam_pitterpatter_person_room";
+  el.hass = { ...el.hass, states: { ...el.hass.states, [id]: { ...SAM[id], state: "Hall", last_changed: new Date(Date.now() - 20_000).toISOString() } } };
+  const said = flat(el.render());
+  assert.deepEqual(placesOf(said), ["Hall", "Office", "Kitchen"]);
+  assert.match(timelineOf(said), /now · 20s/);
+});
+
+test("a person's headline and list row say how long by the timeline under them, not by the phone's own", async () => {
+  const { el, said } = await samsRooms([["Kitchen", 9000], ["Office", 3900]]);   // the phone's own says 2 h
+  assert.match(said, /<b>Office<\/b> · for 1 h 5 min/);
+  assert.match(rowOf(el), /Ground · for 1 h 5 min/);
+  const all = await samsRooms([["Office", 86400]]);
+  assert.match(all.said, /<b>Office<\/b> · for over 24 h|<b>Office<\/b> · for over 1 d/, "since before the record starts");
+  const other = await samsRooms([["Office", 9000], ["Kitchen", 3900]]);
+  assert.match(other.said, /<b>Office<\/b> · for 2 h/, "their room is another: the phone's own record knows");
+});
+
+test("with no history to read, a person's card has no timeline", async () => {
+  for (const answer of [() => ({}), () => { throw new Error("no recorder"); }]) {
+    const { said } = await samsRooms([], { answer });
+    assert.equal(timelineOf(said), "");
+    assert.match(said, /Where has Sam been\?/);
+  }
+});
+
+test("a late answer for a person no longer selected is dropped", async () => {
+  let release;
+  const { el } = samsCard();
+  el.hass = hass({ states: SAM, callWS: (m) => (m.type === "history/history_during_period" ? new Promise((done) => { release = done; }) : Promise.reject(new Error("no"))) });
+  el._loadTimeline("phone");
+  el._selected = "watch";
+  release({ "sensor.sam_pitterpatter_person_room": [{ s: "Office", lu: agoS(100) }] });
+  await new Promise((done) => setTimeout(done));
+  assert.equal(el._whoRows, null);
+});
+
+test("a read that fails takes the person's timeline away rather than stretching the old one to now", async () => {
+  let down = false;
+  const { el } = await samsRooms([], { answer: () => {
+    if (down) throw new Error("no recorder");
+    return { "sensor.sam_pitterpatter_person_room": [{ s: "Office", lu: agoS(3900) }], "sensor.sam_pitterpatter_person_floor": [{ s: "Ground", lu: agoS(3900) }] };
+  } });
+  assert.deepEqual(placesOf(flat(el.render())), ["Office"]);
+  down = true;
+  await el._loadWhoRows("phone");
+  assert.equal(timelineOf(flat(el.render())), "");
+});
+
+test("one read of a person's rooms at a time, and a slow one from before they were picked again is dropped", async () => {
+  const { el } = samsCard(), waiting = [];
+  const answer = (room) => ({ "sensor.sam_pitterpatter_person_room": [{ s: room, lu: agoS(100) }] });
+  el.hass = hass({ states: SAM, callWS: (m) => (m.type === "history/history_during_period" ? new Promise((done) => { waiting.push(done); }) : Promise.reject(new Error("no"))) });
+  const settle = () => new Promise((done) => setTimeout(done));
+  el._loadWhoRows("phone"); el._loadWhoRows("phone");
+  assert.equal(waiting.length, 1, "the first is still out");
+  el._selected = "watch"; el._loadWhoRows("watch");
+  el._selected = "phone"; el._loadWhoRows("phone");
+  assert.equal(waiting.length, 2);
+  waiting[1](answer("Kitchen")); await settle();
+  waiting[0](answer("Office")); await settle();
+  assert.equal(el._whoRows.room[0].s, "Kitchen");
+  el._loadWhoRows("phone");
+  assert.equal(waiting.length, 3, "the next read may go out");
+});
+
+test("a floor unchanged for a week does not stretch a person's day", async () => {
+  const states = { "sensor.sam_pitterpatter_person_floor": { ...SAM["sensor.sam_pitterpatter_person_floor"], state: "Ground", last_changed: new Date((agoS(7 * 86400)) * 1000).toISOString() } };
+  const room = [{ s: "Office", lu: agoS(9000) }];
+  for (const floor of [[{ s: "Ground", lu: agoS(9000) }], []]) {
+    const { el, said } = await samsRooms([], { states, answer: () => ({ "sensor.sam_pitterpatter_person_room": room, "sensor.sam_pitterpatter_person_floor": floor }) });
+    assert.deepEqual(placesOf(said), ["Office"]);
+    assert.ok(Date.now() / 1000 - el._whoStays({ id: el._whoRows.id })[0].start < 9100);
   }
 });
 

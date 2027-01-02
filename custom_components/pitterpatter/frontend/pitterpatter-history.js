@@ -3,12 +3,11 @@
 import { said, connectionLost } from "./pitterpatter-addons.js";
 import { LitElement, html, css, nothing } from "./lit.js";
 import { pickedStyle, sharedStyles, timelineStyles, fmtAge, fmtLen, fmtDistance, classIcon, THING_CLASSES, thingName, mapUrlFor, subscribePositions } from "./pitterpatter-ui.js";
-import { chipDetail, WHERE_SOURCE, WHERE_ICON, trackedPeople, staysFromHistory, subjectHistory, joinRepeats, modeStays, modeEntityOf,
+import { chipDetail, WHERE_SOURCE, WHERE_ICON, trackedPeople, HISTORY_HOURS, historyRequest, staysFromHistory, subjectHistory, joinRepeats, modeStays, modeEntityOf,
   awayPlace, isSubject, clockAt, confidenceLevel, firstName, SHORT_VISIT_SECS, roomTime, hourModes, modeIcon, MODE_COLOR, personTime, awaySpans, emptySpells, partOfDay, thingGroups, ownName, occupancySensorOf, spotInRoom, heardNow } from "./pitterpatter-occupancy-data.js";
 import { thingColor, PitterPatterMap } from "./pitterpatter-map.js";
 import { fitSays, otherModels } from "./pitterpatter-feedback.js";
 
-export const HISTORY_HOURS = 24;
 const RECONNECT_MS = 3000;   // before the one more try, after a connection dropped under a read
 
 /* The summary: a round icon (amber for a pet), the name, the place large and its floor, then the facts as tinted
@@ -168,10 +167,7 @@ class PitterPatterHistory extends LitElement {
       // Home Assistant's recorder keeps every state of the room and floor sensors, and any user may read it.
       // A person's sheet reads everyone's, for who they were with; everyone's person entity, for their time away.
       const ids = [...all.flatMap((p) => [p.room, p.floor, p.id]), ...modes.map((m) => m.ent)];
-      const r = ids.length ? await ask({
-        type: "history/history_during_period", start_time: new Date((now - HISTORY_HOURS * 3600) * 1000).toISOString(),
-        entity_ids: [...new Set(ids)], minimal_response: true, no_attributes: true, significant_changes_only: false,
-      }) : {};
+      const r = ids.length ? await ask(historyRequest(ids)) : {};
       // The room's occupancy sensor carries its mode as an attribute (rooms.py's mode_of), recorded whatever the
       // recorder does with the mode entity itself (media players are often left out): read with attributes, the
       // mode's history comes from there.
