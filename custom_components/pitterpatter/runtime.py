@@ -360,13 +360,13 @@ def restore(data, now, max_age=DEFAULT_MAX_AGE_SECS):
                 and _vector([a.get("x"), a.get("y")], 2) is not None):
             out["anchors"][entity] = {"floor": a["floor"], "slug": a["slug"], "since": _epoch(a.get("since")),
                                       "pending": None, "away_since": None, "x": float(a["x"]), "y": float(a["y"])}
-        # Both or neither: held by the time alone, a pet that walked off while HA was down would be held where it is found.
         moved, s = _epoch(state.get("moved")), state.get("still")
-        if moved is not None and moved <= now and isinstance(s, dict) and _epoch(s.get("seen")) is not None and isinstance(s.get("floor"), (str, type(None))):
+        if isinstance(s, dict) and _epoch(s.get("seen")) is not None and isinstance(s.get("floor"), (str, type(None))):
             at = _vector(s.get("at"), 2)
             released = _epoch(s.get("released"))
             if at or s.get("at") is None:   # far: nobody watched it walk off while HA was down
-                out["moved"][entity] = moved
+                if moved is not None and moved <= now:   # never without the spot: a pet that walked off would be held where it is found
+                    out["moved"][entity] = moved
                 out["still"][entity] = {"at": tuple(at) if at else None, "floor": s.get("floor"), "far": None,
                                         "seen": float(s["seen"]), "released": released if released is not None and released <= now else None}
     return out

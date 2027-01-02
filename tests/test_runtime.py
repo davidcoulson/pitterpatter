@@ -340,13 +340,14 @@ def test_when_and_where_a_collar_last_moved_comes_back_after_a_short_gap_only():
     assert late["moved"] == late["still"] == {}
 
 
-@pytest.mark.parametrize("thing", [
-    {"moved": "soon", "still": [1, 2]}, {"moved": True, "still": {"at": [1.0], "floor": "Up", "seen": 999.0}},
-    {"moved": 5000.0, "still": {"at": [1.0, 2.0], "floor": 3, "seen": 999.0}}, {"moved": float("nan"), "still": {"at": [1.0, 2.0], "floor": "Up", "seen": None}},
-])
-def test_a_damaged_last_movement_is_left_out(thing):
-    back = runtime.restore({"saved_at": 1000.0, "things": {"cat": thing}}, 1030.0)
-    assert back["moved"] == back["still"] == {}
+SPOT = {"at": [1.0, 2.0], "floor": "Up", "far": None, "seen": 999.0, "released": None}
+
+
+@pytest.mark.parametrize("moved", [None, "soon", True, 5000.0, float("nan")])
+def test_where_a_collar_stopped_comes_back_without_a_usable_time(moved):
+    """As for a pet asleep since an earlier restart: its walking off is still seen."""
+    back = runtime.restore({"saved_at": 1000.0, "things": {"cat": {"moved": moved, "still": SPOT}}}, 1030.0)
+    assert back["moved"] == {} and back["still"] == {"cat": {**SPOT, "at": (1.0, 2.0)}}
 
 
 def test_a_pet_let_go_in_the_future_is_not_kept_from_being_held():
@@ -355,7 +356,7 @@ def test_a_pet_let_go_in_the_future_is_not_kept_from_being_held():
     assert back["moved"] == {"cat": 5.0} and back["still"]["cat"]["released"] is None
 
 
-@pytest.mark.parametrize("still", [None, {"at": "here", "floor": "Up", "seen": 999.0}])
+@pytest.mark.parametrize("still", [None, [1, 2], {**SPOT, "at": [1.0]}, {**SPOT, "at": "here"}, {**SPOT, "floor": 3}, {**SPOT, "seen": None}])
 def test_when_a_collar_moved_does_not_come_back_without_where(still):
     """It would be held at once, wherever it went while nobody watched."""
     back = runtime.restore({"saved_at": 1000.0, "things": {"cat": {"moved": 5.0, "still": still}}}, 1030.0)

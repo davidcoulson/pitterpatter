@@ -5056,9 +5056,13 @@ async def carry_renamed_thing_settings(hass, tracked, ids):
             if seen is not None:
                 _last_seen[receiver] = dict(seen)
             for donor in donors:
-                for runtime in (_fingerprint_db.thing_gain, _range_scale, _engine.minor_counts, _cat_activity, _engine.last_moving, _engine.still_spot):
+                for runtime in (_fingerprint_db.thing_gain, _range_scale, _engine.minor_counts, _cat_activity):
                     if donor in runtime and receiver not in runtime:
                         runtime[receiver] = runtime.pop(donor)
+                if receiver not in _engine.last_moving:   # when and where its collar stopped belong together
+                    for runtime in (_engine.last_moving, _engine.still_spot):
+                        if donor in runtime:
+                            runtime[receiver] = runtime.pop(donor)
                 _forget_thing_state(donor)
             _LOGGER.info("%s is a device Bermuda renamed (%s); its settings followed it across",
                          receiver, ", ".join(donors))

@@ -283,7 +283,7 @@ def test_a_store_on_disk_is_read_into_these_tables_and_written_back_the_same(has
 
 @pytest.mark.parametrize("section, tables", [
     ("kf", {"kf_position_state"}), ("zone", {"zone_state"}), ("spot", {"subzone_state"}), ("arrived", {"arrivals"}), ("anchor", {"anchor_state"}),
-    ("moved", {"last_moving", "still_spot"}), ("still", {"last_moving", "still_spot"}),
+    ("moved", {"last_moving"}), ("still", {"last_moving", "still_spot"}),
     ("floor", {"last_floor", "floor_since", "floor_probability", "floor_challenge"}), ("last", {"last_seen"}), ("collars", {"minor_counts"}),
     ("activity", {"cat_activity"}), ("charging", {"last_charging"}), ("doors.seen", {"door_seen", "door_kept"}), ("doors.in", {"shut_in"}),
     ("doors.out", {"let_out"}),
@@ -437,6 +437,14 @@ def test_a_rename_leaves_what_the_new_name_has_learned_itself(hass, monkeypatch)
     assert _entries("new", {"last_seen"}) == _expected(0, {"last_seen"}), "but not where it was last seen"
     left = NEVER | COLLAR | GAINS
     assert _holding("x") == left and _entries("x", left) == _expected(0, left), "the old name keeps what was not carried"
+
+
+def test_a_renamed_pet_asleep_since_keeps_its_time_and_spot_together(hass, monkeypatch):
+    """Under the new name its collar has only said still: a spot, and no time."""
+    _put(0), _put(1), _put(2, "still_spot", thing="new")
+    asyncio.run(_rename(hass, monkeypatch))
+    both = {"last_moving", "still_spot"}
+    assert _entries("new", both) == _expected(0, both) and not both & _holding("x")
 
 
 @pytest.mark.parametrize("sign", ["kf_position_state", "zone_state", "subzone_state", "last_floor", "a row", "known to have left"])
