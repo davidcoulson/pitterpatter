@@ -222,6 +222,15 @@ to the kitchen, lost its floor three times in an hour to leads of 0.02 that
 lasted 5 to 7 minutes. A lead over the margin (it was carried) still wins
 after the usual dwell.
 
+**Just settled.** While a pet's motion collar says still, another room has to
+lead for `motion_hold_secs` (three minutes) without a break. A pet that lay
+down in the next room before the election followed it there can wait much
+longer than that, because single reads of the old room keep breaking the lead.
+So in the first five minutes after the collar goes still, a room its position
+has been in for 80 % of the last `motion_settled_move_secs` (two minutes) takes
+it. Only then: later in a long rest the same share is mostly its position
+drifting, and following that moved sleeping pets about.
+
 **Across a restart.** A cycle's state - each thing's filter, its room and
 spot elections with their smoothed probabilities and timers, the proxy it
 is anchored to, and when it arrived where it is - is written to `.storage/pitterpatter_runtime` every two

@@ -1055,6 +1055,7 @@ TUNING_SPEC = {
     "motion_hold": (True, bool),   # a motion collar that says it is still keeps its room...
     "motion_settle_secs": (60.0, float, 0.0, 600.0),   # ...once it has been still this long
     "motion_hold_secs": (180.0, float, 0.0, 3600.0),   # ...unless another room leads for this long
+    "motion_settled_move_secs": (120.0, float, 0.0, 300.0),   # ...or, just after it went still, a pet's fix was mostly in another room this long (0 = off)
     "motion_hold_release_m": (4.0, float, 0.0, 30.0),   # ...or its fix sits this far (m) from where it stopped (0 = off)
     "motion_hold_release_secs": (20.0, float, 0.0, 600.0),   # ...for this long
     "zone_prob_smoothing": (0.6, float, 0.0, 0.95),     # EMA weight on the previous probability
@@ -8013,6 +8014,8 @@ def _doors_shut(state, hass, zone_polys, now=None):
             if (read := _door_read(state, hass, door, now)) is not None and rooms_mod.door_closed(read[0])}
 
 
+SETTLED_S = 300.0        # how long after its collar went still a pet may follow the room it is mostly read in (_room_settled)
+SETTLED_SHARE = 0.8      # ...and the share of its reads that room needs
 CROSS_GAP_S = 15.0       # a gap in the readings this long ends a running challenge
 
 
@@ -8155,6 +8158,13 @@ def _room_evidence(c):
         c.st["still_since"] = c.st["moving_since"] = None
 
     c.incumbent = c.st["zone"]
+
+    # The fix's own room over the last motion_settled_move_secs, for _room_settled: only in a collar's first minutes of still.
+    secs, moved, recent = _tuning(c.layout, "motion_settled_move_secs"), c.state.last_moving.get(c.entity), c.st.pop("recent", [])
+    if secs > 0 and moved is not None and c.now - moved <= SETTLED_S:
+        if recent and c.now - recent[-1][0] > c.gap:
+            recent = []   # not watched throughout: from the start again
+        c.st["recent"] = [r for r in recent if c.now - r[0] <= secs] + [[c.now, c.instant_zone]]
 
 
 def _room_shut_in_ends(c):
@@ -8456,6 +8466,21 @@ def _room_habits(c):
     c.state.habits_last[c.entity] = c.now
 
 
+def _room_settled(c):
+    """A pet whose collar has just gone still is taken to the room its fix has mostly been in since. May decide."""
+    # It lay down in the next room before the election followed it there, and then single reads of the old room keep breaking
+    # the lead motion_hold_secs asks for. Later in a long rest the same share is the fix drifting, so only in the first minutes.
+    if (not c.still or c.hold or c.incumbent is None or c.incumbent == c.home
+            or (c.layout.get("thing_classes") or {}).get(c.entity) not in rooms_mod.PET_CLASSES):
+        return
+    recent = [r for r in c.st.get("recent", ()) if r[0] >= c.st["since"]]   # what it did before it was put in this room is settled
+    if not recent or c.now - recent[0][0] < 0.9 * _tuning(c.layout, "motion_settled_move_secs"):
+        return
+    room, n = collections.Counter(zone for _t, zone in recent).most_common(1)[0]
+    if room != c.incumbent and room in c.valid and room not in c.barred and n >= SETTLED_SHARE * len(recent):
+        return _take_room(c, room)
+
+
 def _room_still(c):
     """Its own sensor says still: the unlock clocks are dropped."""
     # The tag's own accelerometer says it has not moved (_still_hold): it keeps
@@ -8622,8 +8647,8 @@ def _room_challenge(c):
 
 ROOM_STEPS = (_room_evidence, _room_shut_in_ends, _room_pet_out, _room_phone_out, _room_shut_in,
               _room_barred, _room_let_in, _room_best, _room_first_pick, _room_put_down,
-              _room_anchor, _room_clear, _room_agree, _room_left, _room_habits, _room_still, _room_lock,
-              _room_parked, _room_unlock, _room_challenge)
+              _room_anchor, _room_clear, _room_agree, _room_left, _room_habits, _room_settled, _room_still,
+              _room_lock, _room_parked, _room_unlock, _room_challenge)
 
 
 def _inset_m(zone_polys, zone, point, scale):

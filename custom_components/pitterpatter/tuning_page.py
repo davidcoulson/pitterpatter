@@ -35,6 +35,7 @@ PAGE = {
         "motion_hold": ("Hold a still collar's room", "a collar with motion slots that says still keeps its room"),
         "motion_settle_secs": ("Still before holding (s)", "how long the collar must say still first, so a walk is followed"),
         "motion_hold_secs": ("Still hold gives way after (s)", "while a collar says still, another room must lead this long before the thing moves anyway"),
+        "motion_settled_move_secs": ("Just settled, mostly elsewhere (s)", "in the first 5 minutes after a pet's collar goes still, its position in another room for 80 % of this long moves it there; 0 = off"),
         "motion_hold_release_m": ("Walked off a still hold (m)", "a fix this far from where the collar last said moving ends the hold; 0 = off"),
         "motion_hold_release_secs": ("Walked off after (s)", "how long the fix must stay that far first"),
         "far_move_margin": ("Far move margin", "the lead a room that is not next door needs (the larger of this and the switch margin)"),
