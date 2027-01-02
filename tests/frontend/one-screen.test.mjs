@@ -136,6 +136,8 @@ test("a phone opens on Rooms until a floor is picked, and a wide screen on the m
   assert.deepEqual([open(false)._group, open(true)._group], ["who", "rooms"]);
   open(true)._showOnMap({ view: "rooms" });   // back from Settings: no choice was made
   assert.equal(store["pitterpatter.live.group"], undefined);
+  open(false)._showOnMap({ view: "rooms" });   // the same, and the screen turned in between
+  assert.equal(store["pitterpatter.live.group"], undefined);
   open(true)._setGroup("who");
   assert.equal(open(true)._group, "who", "the choice wins");
   globalThis.localStorage = { getItem() { throw new Error("private"); }, setItem() { throw new Error("private"); } };

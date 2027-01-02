@@ -273,6 +273,8 @@ test("subjectHistory lists a person's stays, or everyone's in a room or on a flo
   assert.equal(subjectHistory(halls, { kind: "person", name: "Jack" })[0].from, "Hall (Ground)");
   assert.deepEqual(subjectHistory(people, { kind: "floor", floor: "Second" }).map((r) => r.room), ["Catwalk", "Master Bedroom", "Master Bedroom"]);
   assert.equal(subjectHistory(people, { kind: "floor", floor: "Second" }, 1).length, 1);
+  const sams = ["person.sam", "person.sam_2"].map((id, i) => ({ id, name: "Sam", stays: [{ start: i, end: 9, room: `R${i}`, floor: "G" }] }));
+  assert.deepEqual(subjectHistory(sams, { kind: "person", id: "person.sam_2", name: "Sam" }).map((r) => r.room), ["R1"], "one of two Sams");
   // Outside keeps the floor it left from, but is not on that floor.
   const out = [{ name: "Primrose", pet: true, stays: [{ start: 0, end: 10, room: "Outside", floor: "Ground" }, { start: 10, end: 20, room: "Kitchen", floor: "Ground" }] }];
   assert.deepEqual(subjectHistory(out, { kind: "floor", floor: "Ground" }).map((r) => r.room), ["Kitchen"]);
@@ -594,4 +596,8 @@ test("a room on with no name in it says why in words", () => {
   assert.equal(room(["radar"], { pets: ["Pepper"] }), "");
   assert.equal(room(["radar"], { on: false }), "");
   assert.equal(room(["something_new"]), "");
+  assert.equal(room(["radar"], { held: true }), "Held, nobody seen", "the radar sees nobody any more");
+  assert.equal(room(["radar", "media_player"], { held: true }), "Media playing");
+  const [floor] = occupancyByFloor({ "binary_sensor.office": { state: "on", attributes: { room: "Office", floor: "Ground", sources: ["radar"], held: true } } }, [{ name: "Ground" }]);
+  assert.equal(whyOn(floor.rooms[0]), "Held, nobody seen");
 });

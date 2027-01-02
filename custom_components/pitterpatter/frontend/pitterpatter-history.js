@@ -4,7 +4,7 @@ import { said, connectionLost } from "./pitterpatter-addons.js";
 import { LitElement, html, css, nothing } from "./lit.js";
 import { pickedStyle, sharedStyles, timelineStyles, fmtAge, fmtLen, fmtDistance, classIcon, THING_CLASSES, thingName, mapUrlFor, subscribePositions } from "./pitterpatter-ui.js";
 import { chipDetail, WHERE_SOURCE, WHERE_ICON, trackedPeople, staysFromHistory, subjectHistory, joinRepeats, modeStays, modeEntityOf,
-  awayPlace, clockAt, confidenceLevel, firstName, SHORT_VISIT_SECS, roomTime, hourModes, modeIcon, MODE_COLOR, personTime, awaySpans, emptySpells, partOfDay, thingGroups, ownName, occupancySensorOf, spotInRoom, heardNow } from "./pitterpatter-occupancy-data.js";
+  awayPlace, isSubject, clockAt, confidenceLevel, firstName, SHORT_VISIT_SECS, roomTime, hourModes, modeIcon, MODE_COLOR, personTime, awaySpans, emptySpells, partOfDay, thingGroups, ownName, occupancySensorOf, spotInRoom, heardNow } from "./pitterpatter-occupancy-data.js";
 import { thingColor, PitterPatterMap } from "./pitterpatter-map.js";
 import { fitSays, otherModels } from "./pitterpatter-feedback.js";
 
@@ -133,11 +133,12 @@ class PitterPatterHistory extends LitElement {
   async open(subject, opener = null) {
     this._opener = opener;
     this._subject = subject;
+    this._tell(true);
     this._hist = null; this._page = 0; this._who = null; this._positions = null; this._models = null; this._modelsAsked = (this._modelsAsked || 0) + 1; this._thing = this._asked = null; this._mapBig = false; this._allRooms = false;
     if (subject.kind === "person") this._subscribe(); else this._unsubscribe();
     const token = (this._token = {});
     const all = trackedPeople(this.hass?.states);
-    const people = subject.kind === "person" ? all.filter((p) => p.name === subject.name) : all;
+    const people = subject.kind === "person" ? all.filter((p) => isSubject(p, subject)) : all;
     // A pet known only by its tag has no room sensors of its own, so no history to read.
     if (subject.kind === "person" && !people.length) { this._hist = { untracked: true }; return; }
     // The Where card and the room chip have no layout: read it (any user may) for the rooms' modes, and for a
@@ -204,13 +205,17 @@ class PitterPatterHistory extends LitElement {
 
   /** From a room's sheet to a person's or pet's, the same way. */
   async _toPerson(p) {
-    const done = this.open({ kind: "person", name: p.name, label: p.pet ? p.name : firstName(p.name), pet: p.pet }, this._opener);
+    const done = this.open({ kind: "person", id: p.id, name: p.name, label: p.pet ? p.name : firstName(p.name), pet: p.pet }, this._opener);
     await this.updateComplete;
     this.shadowRoot?.querySelector("dialog.sheet .close")?.focus();
     await done;
   }
 
+  /** To the page it is on, which closes it at Back before anything under it. */
+  _tell(open) { this.dispatchEvent(new CustomEvent("sheet-changed", { detail: open, bubbles: true, composed: true })); }
+
   close() {
+    this._tell(false);
     this.shadowRoot?.querySelector("dialog.sheet")?.close();   // while modal, the page behind it takes no focus
     this._subject = null; this._hist = null; this._token = null; this._data = null; this._dropAwayMap();
     this._unsubscribe();

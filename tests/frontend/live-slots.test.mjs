@@ -660,10 +660,11 @@ test("a person's card asks where the person has been, and opens the history Room
   for (const admin of [false, true]) {
     const { el, opened, said } = samsCard({ admin });
     assert.match(said, /Where has Sam been\?/);
+    assert.match(said, /<pitterpatter-history/);
     assert.doesNotMatch(said, /<details class="timeline"/, "one history, not two that can disagree");
     const button = {};
     clickOf(el._renderQuick(el.positions.positions[0]), "Where has Sam been?")({ currentTarget: button });
-    assert.deepEqual(opened, [[{ kind: "person", name: "Sam Hill", label: "Sam", pet: false }, button]]);
+    assert.deepEqual(opened, [[{ kind: "person", id: "person.sam", name: "Sam Hill", label: "Sam", pet: false }, button]]);
   }
 });
 
@@ -824,4 +825,27 @@ test("Find lists the thing that matched, not its owner", () => {
   assert.equal(found("hall").length, 8);
   assert.deepEqual(found("phone"), ["Phone · Robin @ Office"], "the thing they are read from too");
   assert.deepEqual(found("tag_a"), ["Tag A @ Hall"], "a thing nobody owns is its own row");
+});
+
+test("Back closes the open history before the card under it", () => {
+  const { el } = samsCard();
+  const sheet = { isConnected: true, close() { el._onSheet({ detail: false, composedPath: () => [sheet] }); } };
+  el._select = () => { el._selected = null; };
+  const before = el.depth;
+  el._onSheet({ detail: true, composedPath: () => [sheet] });
+  assert.equal(el.depth, before + 1);
+  assert.equal(el.closeTop(), true);
+  assert.deepEqual([el._selected, el.depth], ["phone", before]);
+  el._onSheet({ detail: true, composedPath: () => [{ isConnected: false }] });
+  assert.equal(el.depth, before, "a history that went with its page");
+});
+
+test("another thing's timeline starts short", () => {
+  const { el } = samsCard();
+  el._timelineAll = true;
+  el._loadTimeline = el._refreshLinks = el._loadModels = el._loadMarks = el._pushLayers = () => {};
+  el._select("phone");
+  assert.equal(el._timelineAll, true);
+  el._select("watch");
+  assert.equal(el._timelineAll, false);
 });

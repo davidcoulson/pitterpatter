@@ -3,8 +3,8 @@ import { sortFloors } from "./pitterpatter-floors.js";
 
 const HELD = "Held, nobody seen";
 const WHY_ON = { bluetooth: "Someone (Bluetooth)", radar: "Someone (radar)", media_player: "Media playing", sensor: "A sensor is on", forced: "Forced on", door: HELD, restored: HELD, keep: HELD, hold: HELD };
-/** Why a room with no name in its row is on. With a name there, the name says it. */
-export const whyOn = (r) => (r.on && !r.people.length && !r.pets.length && WHY_ON[r.sources[0]]) || "";
+/** Why a room with no name in its row is on. With a name there, the name says it. A held radar sees nobody any more. */
+export const whyOn = (r) => (r.on && !r.people.length && !r.pets.length && WHY_ON[r.sources.find((s) => s !== "radar" || !r.held) || (r.held ? "hold" : "")]) || "";
 
 // A room's mode (Movie, Gaming, ...) picks its icon by its first word that starts like one; anything else gets a tag.
 const MODE_ICONS = [[/^(movie|film|cinema|theat)/, "mdi:movie-open"], [/^(tv|watch)/, "mdi:television-play"], [/^gam/, "mdi:controller"], [/^nerd/, "mdi:microsoft-windows"],
@@ -29,7 +29,7 @@ export function occupancyByFloor(states, planFloors) {
     if (!id.startsWith("binary_sensor.") || a.room == null || a.floor == null || a.spot != null || a.class != null) continue;   // spot and class (phone, watch...) sensors name their room too
     const key = `${a.floor}\u0000${a.room}`;
     if (a.people_only) people.set(key, s.state === "on");
-    else rooms.set(key, { room: a.room, floor: a.floor, on: s.state === "on", people: a.people || [], pets: a.pets || [], things: a.things || [], ids: a.ids || {}, sources: a.sources || [], mode: a.mode || null, since: Date.parse(a.since) / 1000 || null });   // ISO; null when missing or unreadable
+    else rooms.set(key, { room: a.room, floor: a.floor, on: s.state === "on", people: a.people || [], pets: a.pets || [], things: a.things || [], ids: a.ids || {}, sources: a.sources || [], held: a.held === true, mode: a.mode || null, since: Date.parse(a.since) / 1000 || null });   // ISO; null when missing or unreadable
   }
   const byFloor = new Map();
   for (const [key, r] of rooms) {
@@ -223,14 +223,17 @@ export function staysFromHistory(roomRows, floorRows, now) {
 }
 const BLIP_SECS = 120;
 
+/** Whether ``p`` is the one a person's history is for: by their person entity, or by name where only that is known. */
+export const isSubject = (p, subject) => (subject.id ? p.id === subject.id : p.name === subject.name);
+
 /** The history rows for one subject, newest first: a person's or pet's own stays
- *  ({kind: "person", name}), everyone's stays in a room ({kind: "room", room, floor}),
+ *  ({kind: "person", name, id?}), everyone's stays in a room ({kind: "room", room, floor}),
  *  or on a floor ({kind: "floor", floor}). ``people`` is [{name, pet, stays}]. A room or
  *  floor lists only placed stays; a person's list keeps "not placed" ones. */
 export function subjectHistory(people, subject, limit = 100) {
   const rows = [];
   for (const p of people || []) {
-    if (subject.kind === "person" && p.name !== subject.name) continue;
+    if (subject.kind === "person" && !isSubject(p, subject)) continue;
     (p.stays || []).forEach((s, i) => {
       if (subject.kind === "room" && !(s.room === subject.room && s.floor === subject.floor)) return;
       // Outside keeps the floor it left from, but is on no floor.
