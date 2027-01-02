@@ -94,6 +94,61 @@ def test_a_phone_let_out_into_another_room_is_not_let_back_in(state):
     assert state.let_out["x"] == ("F", "Hall", 5.0)
 
 
+SHUT = {"closed": {"Hall"}, "doors_shut": {"Hall": 5.0}}
+
+
+def _cat_put_outside(state, kind="cat", entity="x", **given):
+    """Shut in the Hall, then placed in the Office on a long lead and read there past DOOR_BACK_S: the next cycle's time."""
+    _elect(state, 0, HALL, entity, kind)
+    for t in range(10, 1010, 10):
+        got = _elect(state, t, OFFICE, entity, kind, **{**SHUT, **given})
+    assert got == "Office" and entity not in state.shut_in
+    return 1010
+
+
+def test_a_pet_wrongly_put_outside_a_shut_door_is_let_back_in(state):
+    """Meg, 2027-01-02: shut in a bedroom all night, his collar read weakly for some minutes and he was placed
+    on the landing; his dot was back in the room an hour later, and he was published outside until morning."""
+    t0 = _cat_put_outside(state)
+    got = [_elect(state, t, HALL, kind="cat", **SHUT) for t in range(t0, t0 + 620, 10)]
+    assert got == ["Office"] * 60 + ["Hall"] * 2   # door_let_in_secs (600 s) after the first
+    assert state.shut_in["x"] == ("F", "Hall", 5.0) and "x" not in state.let_out   # and that shutting holds it again
+
+
+def test_a_pet_a_shut_door_never_held_is_not_let_in(state):
+    """One outside it, read through the wall."""
+    _elect(state, 0, OFFICE, kind="cat")
+    assert {_elect(state, t, HALL, kind="cat", **SHUT) for t in range(10, 1510, 10)} == {"Office"}
+
+
+def test_a_pet_put_outside_is_not_let_in_by_another_shutting(state):
+    t0 = _cat_put_outside(state)
+    later = {"closed": {"Hall"}, "doors_shut": {"Hall": 1005.0}}   # opened and shut again meanwhile: it may have walked out
+    assert {_elect(state, t, HALL, kind="cat", **later) for t in range(t0, t0 + 1500, 10)} == {"Office"}
+
+
+def test_a_shutting_nobody_saw_holds_a_pet_that_came_back(state):
+    """Any later one reads the same, so "that one let it out" is never kept of it."""
+    unseen = {"closed": {"Hall"}, "doors_shut": {"Hall": False}}
+    t0 = _cat_put_outside(state, **unseen)
+    assert [_elect(state, t, HALL, kind="cat", **unseen) for t in range(t0, t0 + 400, 10)][-1] == "Hall"
+    assert state.shut_in["x"] == ("F", "Hall", None)
+
+
+def test_a_pet_is_not_let_back_in_by_a_shutting_nobody_saw(state):
+    """The walking-pet rule may let one out of such a shutting; a later one reads the same, and it may have left in between."""
+    unseen = {"closed": {"Hall"}, "doors_shut": {"Hall": False}, "tuning": {"door_let_in_secs": 100.0}}
+    _elect(state, 0, OFFICE, kind="cat")
+    state.let_out["x"] = ("F", "Hall", None)
+    assert {_elect(state, t, HALL, kind="cat", **unseen) for t in range(10, 290, 10)} == {"Office"}   # before door_leave_secs, which lets anything in
+
+
+def test_a_phone_placed_outside_a_shut_room_still_comes_back(state):
+    t0 = _cat_put_outside(state, kind="phone")
+    assert _elect(state, t0, HALL, kind="phone", **SHUT) == "Office" and "x" not in state.let_out
+    assert [_elect(state, t, HALL, kind="phone", **SHUT) for t in range(t0 + 10, t0 + 610, 10)][-1] == "Hall"
+
+
 def test_the_room_it_is_shut_in_is_never_barred_to_it(state):
     shut = {"closed": {"Hall"}, "doors_shut": {"Hall": 5.0}}
     _elect(state, 0, HALL)

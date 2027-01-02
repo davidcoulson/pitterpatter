@@ -108,7 +108,7 @@ PAGE = {
         "door_settle_secs": ("Shut in after (s)", "how long someone must keep reading in a room after its door closes to count as shut in"),
         "door_entry_grace_secs": ("Shut room closes to others after (s)", "once a door has been closed this long, nothing outside the room is moved into it"),
         "door_arrival_secs": ("Late arrival through a door (s)", "a door shut up to this long before a person's thing reached its floor does not keep it out, for this long after it arrived; pets excluded; 0 = off"),
-        "door_let_in_secs": ("Let into a shut room after (s)", "a phone or watch whose position stays inside a shut room this long, though kept out, is let in; 0 = off"),
+        "door_let_in_secs": ("Let into a shut room after (s)", "a phone or watch whose position stays inside a shut room this long, though kept out, is let in; a pet only back into the room that door had shut it in; 0 = off"),
         "door_leave_secs": ("Leave a shut room after (s)", "a thing shut in a room is placed elsewhere only after other rooms have led clearly this long without a break"),
         "door_floor_margin": ("Floor lead to leave a shut room", "a thing shut in a room moves to another floor only on a lead this large, held for the time above"),
         "sensor_gone_secs": ("Repair for a missing sensor after (s)", "raise a repair when a room's sensor or door contact has been unavailable this long"),
