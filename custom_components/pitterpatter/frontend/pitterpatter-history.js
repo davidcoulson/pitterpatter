@@ -539,7 +539,7 @@ class PitterPatterHistory extends LitElement {
   /** A person's last hours: a lane for each room they were in, ending in their time there, and a line of totals. */
   _person(s, h, now) {
     const end = h.end, from = end - HISTORY_HOURS * 3600, span = end - from;
-    const t = personTime(h.people, s.name, from, end);
+    const t = personTime(h.people, s, from, end);
     if (!t.rooms.length) return nothing;
     const c = thingColor(s.name), dup = (r) => t.rooms.some((x) => x !== r && x.room === r.room);
     const label = (r) => (dup(r) ? `${r.room} (${r.floor})` : r.room);
@@ -579,11 +579,9 @@ class PitterPatterHistory extends LitElement {
     for (const m of modes) { const [a, b] = clip(m.start, m.end); if (b > a) modeSecs[m.mode] = (modeSecs[m.mode] || 0) + b - a; }
     const amber = "var(--amber-color, #ffc107)";
     const lanes = [...t.each.map((e) => ({ label: who(e), c: thingColor(e.name),
-        spans: (shown.find((p) => p.name === e.name)?.stays || []).filter(inRoom).map((x) => clip(x.start, x.end)),
-        away: shown.find((p) => p.name === e.name)?.away || [] })),
+        spans: e.of.stays.filter(inRoom).map((x) => clip(x.start, x.end)), away: e.of.away || [] })),
       ...Object.keys(modeSecs).map((m) => ({ label: m, c: amber, spans: modes.filter((x) => x.mode === m).map((x) => clip(x.start, x.end)) }))];
-    const toPerson = (name) => { const p = h.people.find((x) => x.name === name); return p ? () => this._toPerson(p) : null; };
-    const bars = [...t.each.map((e) => ({ label: who(e), c: thingColor(e.name), secs: e.secs, open: toPerson(e.name) })),
+    const bars = [...t.each.map((e) => ({ label: who(e), c: thingColor(e.name), secs: e.secs, open: () => this._toPerson(e.of) })),
       ...Object.entries(modeSecs).map(([m, secs]) => ({ label: m, c: amber, secs }))];
     const mins = (v) => (v > 0 && v < 0.5 ? "<1" : Math.round(v));   // a visible sliver is not "0 min"
     // The room's mode each hour, whatever the filter: it is the room's, against people's time in it (all of them, whatever the filter).
@@ -696,7 +694,7 @@ class PitterPatterHistory extends LitElement {
         ${rows.length ? nothing : html`<div class="hint">Nothing to show.</div>`}
         ${hidden ? html`<div class="hint">${hidden} short ${who === ":modes" ? (hidden === 1 ? "mode" : "modes") : hidden === 1 ? "visit" : "visits"} under ${SHORT_VISIT_SECS / 60} minutes not shown.</div>` : nothing}`;
     }
-    const d = s.kind === "person" ? chipDetail(this.hass?.states, s.name, s.ids, this.layout?.thing_classes) : null;
+    const d = s.kind === "person" ? chipDetail(this.hass?.states, s.name, s.ids, this.layout?.thing_classes, s.id) : null;
     this._thing = d?.thing || null;
     this._view = s.kind === "person" ? this._mapView(s, d) : null;
     return html`<dialog class="sheet" aria-label=${`${title}: history`}

@@ -86,9 +86,9 @@ function boardPlace(states, slug) {
   return { points, rank: ahead + 1, of: day.length, tied: level > 1 };
 }
 
-export function chipDetail(states, name, ids, classes) {
+export function chipDetail(states, name, ids, classes, id) {   // id: the person entity, where it is known
   states = states || {};
-  const person = Object.keys(states).find((id) => id.startsWith("person.") && (states[id]?.attributes?.friendly_name || id.slice(7)) === name);
+  const person = id || Object.keys(states).find((id) => id.startsWith("person.") && (states[id]?.attributes?.friendly_name || id.slice(7)) === name);
   const slug = person?.slice(7);
   const loc = slug ? states[`sensor.${slug}_pitterpatter_person_location`] || states[`sensor.${slug}_pitterpatter_pet_location`] : null;
   const via = loc ? loc.attributes?.via : ids?.[name];
@@ -356,7 +356,7 @@ export function roomTime(people, room, floor, from, to) {   // room null: anywhe
       secs += b - a; spans.push([a, b]); mine.push([a, b]);
       (p.pet ? animal : human).push([a, b]);
     }
-    if (secs) each.push({ name: p.name, pet: p.pet, secs });
+    if (secs) each.push({ of: p, name: p.name, pet: p.pet, secs });
     visits += mergeSpans(mine).length;   // room to room on a floor is one visit
   }
   const spells = mergeSpans(spans), peopled = mergeSpans(human), petted = mergeSpans(animal);   // a hand-over between people is people's time, not pets'
@@ -386,9 +386,9 @@ export function hourModes(hours, modes, peopled) {
  *  (``rooms``, [{room, floor, secs, spans}] most first), how often they changed room (``moves``), their longest stay
  *  (``longest``, {room, secs}) and who they were with (``withs``, [{name, pet, secs}] most first): the same room on
  *  the same floor at the same time, a minute or more. Not placed is no room; Outside is one, but nobody's company. */
-export function personTime(people, name, from, to) {
+export function personTime(people, subject, from, to) {
   const clip = (s) => [Math.max(s.start, from), Math.min(s.end, to)];
-  const me = (people || []).find((p) => p.name === name);
+  const me = (people || []).find((p) => isSubject(p, subject));
   const mine = (me?.stays || []).filter((s) => s.room && clip(s)[1] > clip(s)[0]);
   const rooms = new Map();
   let longest = null, moves = 0;

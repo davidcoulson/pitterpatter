@@ -275,6 +275,14 @@ test("subjectHistory lists a person's stays, or everyone's in a room or on a flo
   assert.equal(subjectHistory(people, { kind: "floor", floor: "Second" }, 1).length, 1);
   const sams = ["person.sam", "person.sam_2"].map((id, i) => ({ id, name: "Sam", stays: [{ start: i, end: 9, room: `R${i}`, floor: "G" }] }));
   assert.deepEqual(subjectHistory(sams, { kind: "person", id: "person.sam_2", name: "Sam" }).map((r) => r.room), ["R1"], "one of two Sams");
+  const { personTime, roomTime, chipDetail } = await import("../../custom_components/pitterpatter/frontend/pitterpatter-occupancy-data.js");
+  const second = { id: "person.sam_2", name: "Sam" };
+  assert.deepEqual(personTime(sams, second, 0, 9).rooms.map((r) => r.room), ["R1"]);
+  assert.deepEqual(roomTime(sams, "R1", "G", 0, 9).each.map((e) => e.of), [sams[1]]);
+  const at = (slug, room) => ({ [`person.${slug}`]: { attributes: { friendly_name: "Sam" } }, [`sensor.${slug}_pitterpatter_person_location`]: { attributes: { room } } });
+  const states = { ...at("sam", "R0"), ...at("sam_2", "R1") };
+  assert.equal(chipDetail(states, "Sam", null, null, "person.sam_2").room, "R1");
+  assert.equal(chipDetail(states, "Sam").room, "R0", "by name where only that is known");
   // Outside keeps the floor it left from, but is not on that floor.
   const out = [{ name: "Primrose", pet: true, stays: [{ start: 0, end: 10, room: "Outside", floor: "Ground" }, { start: 10, end: 20, room: "Kitchen", floor: "Ground" }] }];
   assert.deepEqual(subjectHistory(out, { kind: "floor", floor: "Ground" }).map((r) => r.room), ["Kitchen"]);
@@ -428,13 +436,13 @@ test("personTime sums each room, counts moves and the time with each other one i
     { name: "David", stays: [{ start: 0, end: 900, room: "Den", floor: "G" }, { start: 900, end: 2000, room: "Outside", floor: "G" }] },
     { name: "Fry", pet: true, stays: [{ start: 1500, end: 2000, room: "Den", floor: "G" }, { start: 0, end: 30, room: "Den", floor: "G" }] },
   ];
-  const t = personTime(people, "Leela", 0, 2000);
+  const t = personTime(people, { name: "Leela" }, 0, 2000);
   assert.deepEqual(t.rooms.map((r) => [r.room, r.floor, r.secs]), [["Den", "G", 900], ["Outside", "G", 500], ["Den", "Up", 500]]);
   assert.equal(t.moves, 2);   // not placed is no move: Den, Den, then Outside, then Den upstairs
   assert.deepEqual(t.longest, { room: "Den", secs: 600 });
   // David: 600 + 200 in the Den (Outside is nobody's company); Fry's 30 s is under a minute, and upstairs is not his Den.
   assert.deepEqual(t.withs.map((w) => [w.name, w.secs]), [["David", 800]]);
-  assert.deepEqual(personTime(people, "Nobody", 0, 2000), { rooms: [], moves: 0, longest: null, withs: [] });
+  assert.deepEqual(personTime(people, { name: "Nobody" }, 0, 2000), { rooms: [], moves: 0, longest: null, withs: [] });
 });
 
 test("emptySpells lists the gaps of 3 minutes or more, the current one marked ongoing", async () => {

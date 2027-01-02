@@ -1119,7 +1119,11 @@ class PitterPatterLive extends LitElement {
   get depth() { return [this._selected, this._pin, this._optionsOpen, this._proxy, this._history, this._sheet?.isConnected].filter(Boolean).length; }
 
   /** A history opened over the map or the rooms, or closed. */
-  _onSheet(e) { this._sheet = e.detail ? e.composedPath()[0] : null; }
+  _onSheet(e) {
+    const sheet = e.composedPath()[0];
+    if (e.detail) this._sheet = sheet;
+    else if (this._sheet === sheet) this._sheet = null;
+  }
 
   /** Close what is on top of the map: false when nothing is. */
   closeTop() {

@@ -838,6 +838,9 @@ test("Back closes the open history before the card under it", () => {
   assert.deepEqual([el._selected, el.depth], ["phone", before]);
   el._onSheet({ detail: true, composedPath: () => [{ isConnected: false }] });
   assert.equal(el.depth, before, "a history that went with its page");
+  el._onSheet({ detail: true, composedPath: () => [sheet] });
+  el._onSheet({ detail: false, composedPath: () => [{}] });
+  assert.equal(el.depth, before + 1, "another history, closed already, says so again");
 });
 
 test("another thing's timeline starts short", () => {
