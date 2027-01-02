@@ -185,12 +185,16 @@ both senses. The dashboard card draws ghosts the same way.
 **How long it has been there, and where it has been.** The focused thing's
 card says how long it has been where it is - *Pepper's Cafe for 1h 12m, since
 2:41 pm*, and when that is a spot, how long it has been in the room around
-it too. For a thing that is not the one its person or pet is shown by, such as a bag
-or someone's second device, the **timeline** is below: the last day as a band, one colour per
-room (a spot is the darker shade of its room, a stretch nobody heard it is
-hatched), then where it was, newest first: when each stay began, the room and
-how long it lasted, a dot on a line for each in the room's colour. Stays come from the position history, which records a
-point on every room and spot change.
+it too. The **timeline** is below: the last day as a band, one colour per
+room, then where it was, newest first: when each stay began, the room and
+how long it lasted, a dot on a line for each in the room's colour. Stays under
+3 minutes are left out of the list, but for the one it is in now.
+
+A person's or pet's card lists their last five rooms, from the same record
+**Where has … been?** opens in full. For a thing that is not the one its person
+or pet is shown by, such as a bag or someone's second device, the stays come
+from the position history, which records a point on every room and spot change:
+a spot is the darker shade of its room, and a stretch nobody heard it is hatched.
 
 Each row carries the name, with the floor, spot and how long it has been
 there under it (the exact time on hover), and the room with its Home Assistant

@@ -2,8 +2,8 @@
  *  the empty rooms on one line. Tapping a person, pet, room or floor opens its last 24 hours. Read only. */
 import { LitElement, html, css, unsafeCSS, nothing, repeat } from "./lit.js";
 import { sharedStyles, classIcon } from "./pitterpatter-ui.js";
-import { occupancyByFloor, isActive, outsideNow, chipDetail, firstName, spotInRoom, whyOn, modeIcon, MODE_COLOR, clockAt } from "./pitterpatter-occupancy-data.js";
-import { HISTORY_HOURS, detailStyles, details } from "./pitterpatter-history.js";
+import { HISTORY_HOURS, occupancyByFloor, isActive, outsideNow, chipDetail, firstName, spotInRoom, whyOn, modeIcon, MODE_COLOR, clockAt } from "./pitterpatter-occupancy-data.js";
+import { detailStyles, details } from "./pitterpatter-history.js";
 
 class PitterPatterOccupancy extends LitElement {
   static properties = { hass: {}, data: {}, _hover: { state: true } };

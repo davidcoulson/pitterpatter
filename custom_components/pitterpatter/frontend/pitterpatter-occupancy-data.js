@@ -159,6 +159,14 @@ export function trackedPeople(states) {
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+export const HISTORY_HOURS = 24;
+
+/** The request for every state ``ids`` had in the last HISTORY_HOURS, from Home Assistant's recorder: any user may make it. */
+export const historyRequest = (ids) => ({
+  type: "history/history_during_period", start_time: new Date(Date.now() - HISTORY_HOURS * 3600 * 1000).toISOString(),
+  entity_ids: [...new Set(ids)], minimal_response: true, no_attributes: true, significant_changes_only: false,
+});
+
 // What a room or floor sensor reads while nobody knows where its person is.
 const NOWHERE = new Set(["unknown", "unavailable", "", "none"]);
 const changes = (rows) => (rows || []).map((r) => ({ t: r.lc ?? r.lu, v: NOWHERE.has(String(r.s ?? "").toLowerCase()) ? null : r.s })).filter((r) => typeof r.t === "number");

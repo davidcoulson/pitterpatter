@@ -29,7 +29,7 @@ import { shownConf } from "./pitterpatter-where.js";
 import { beings, face, locationOf, petBattery, PET_CLASSES } from "./pitterpatter-groups.js";
 import { batteryLevel, BATTERY_LOW, BATTERY_CRITICAL } from "./pitterpatter-live-battery.js";
 import "./pitterpatter-history.js";
-import { spotInRoom, askStrimmer, firstName, trackedPeople, longStays, roomSince, SHORT_VISIT_SECS } from "./pitterpatter-occupancy-data.js";
+import { spotInRoom, askStrimmer, firstName, trackedPeople, HISTORY_HOURS, historyRequest, staysFromHistory, longStays, roomSince, SHORT_VISIT_SECS } from "./pitterpatter-occupancy-data.js";
 import { panelTabs, allowed, shown, tabTag, said, slot, guarded, answered, drawn } from "./pitterpatter-addons.js";
 import { otherModels, fittedBy } from "./pitterpatter-feedback.js";
 import "./pitterpatter-addon-box.js";
@@ -946,6 +946,7 @@ class PitterPatterLive extends LitElement {
     _spotlight: { state: true },   // the proxy shown: {slug, floor}, until something else is picked
     _timeline: { state: true },
     _timelineAll: { state: true },
+    _whoRows: { state: true },
     _sheet: { state: true },   // the history that is open, over the map or the rooms
     _models: { state: true },
     _pin: { state: true },
@@ -976,6 +977,7 @@ class PitterPatterLive extends LitElement {
     this._history = null; // {ent, from, to, points:[{t,x,y,f}] }
     this._timeline = null; // {ent, at, stays:[{start,end,floor,room,spot,unheard?,partial?}], last_heard}
     this._timelineAll = false;
+    this._whoRows = null;  // {id, room, floor}: the recorder's rows of the room and floor sensors of the person or pet the card is for
     this._models = null;   // {ent, said, at}: what each floor model says of the selected thing, and where the 3D fit has it
     this._scrub = null;   // seconds, absolute
     this._icons = new Map();
@@ -1139,6 +1141,7 @@ class PitterPatterLive extends LitElement {
 
   /** The one piece of the record every signed-in user may read: this thing's rooms over the last day. */
   async _loadTimeline(ent) {
+    this._loadWhoRows(ent);
     try {
       const r = await this.hass.callWS({ type: "pitterpatter/history/timeline", entity: ent, hours: 24 });
       if (this._selected !== ent) return;   // selection changed while in flight
@@ -1148,6 +1151,26 @@ class PitterPatterLive extends LitElement {
       // rather than cleared so the once-a-minute throttle holds off retries.
       if (this._selected === ent) this._timeline = { ent, at: Date.now(), failed: true };
     }
+  }
+
+  /** Where the person or pet shown as this thing has been, from the record their history sheet reads, so the two agree. */
+  async _loadWhoRows(ent) {
+    const who = this._historyOf(ent), p = who && trackedPeople(this.hass.states).find((o) => o.id === who.id);
+    if (!p) return;
+    try {
+      const r = await this.hass.callWS(historyRequest([p.room, p.floor]));
+      if (this._selected === ent) this._whoRows = { id: p.id, room: r?.[p.room] || [], floor: r?.[p.floor] || [] };
+    } catch (_e) { /* no recorder: no timeline, and the button's sheet says why */ }
+  }
+
+  /** Their stays from those rows and what the two sensors read now, so a move shows before the next read. Null when
+   * nothing was recorded. */
+  _whoStays(who) {
+    const r = this._whoRows, states = this.hass?.states || {};
+    if (r?.id !== who.id || !r.room.length) return null;
+    const p = trackedPeople(states).find((o) => o.id === who.id);
+    const withNow = (rows, s) => { const lu = Date.parse(s?.last_changed) / 1000; return lu ? [...rows, { s: s.state, lu }] : rows; };
+    return staysFromHistory(withNow(r.room, states[p?.room]), withNow(r.floor, states[p?.floor]), Date.now() / 1000);
   }
 
   /** What the other floor models say of the thing, as the feedback card reads them. */
@@ -1189,7 +1212,7 @@ class PitterPatterLive extends LitElement {
   }
 
   /** The person or pet shown as this thing, as the history Rooms opens takes them. Null for one of their other things
-   * and for whoever has no room sensors: those have the card's own timeline. */
+   * and for whoever has no room sensors: their card's timeline is the thing's own. */
   _historyOf(ent, beings = this._beings(this._allRows())) {
     const b = beings.find((o) => o.person && o.lead.ent === ent);
     const p = b && trackedPeople(this.hass?.states).find((o) => o.id === b.person);
@@ -1897,7 +1920,7 @@ class PitterPatterLive extends LitElement {
    * (which changes when its room or spot does), as (short, exact) or null.
    * In the room, the picked one's timeline is asked first: its card says the same. */
   _hereFor(p) {
-    const stay = p.sub_zone && p.sub_zone !== "unknown" ? null : roomSince(this._stays(p) || [], p.zone, p.floor);
+    const stay = p.sub_zone && p.sub_zone !== "unknown" ? null : this._roomSince(p);
     if (stay) return [longAge(Math.max(0, Date.now() / 1000 - stay.since)), this._since(stay.since)];
     // PitterPatter's own answer first: it survives a restart, where the sensor's
     // last_changed is the restart itself. The spot when it is in one.
@@ -2390,7 +2413,7 @@ class PitterPatterLive extends LitElement {
             ${this._renderQuick(sel, who)}
             ${this._renderDevices(selBeing)}
             ${this._liveDetails(sel).every((r) => r === nothing) ? nothing : html`<dl>${this._liveDetails(sel)}</dl>`}
-            ${who ? nothing : this._renderTimeline(sel)}
+            ${this._renderTimeline(sel, who)}
             ${this._renderMore(sel, own)}
           </div>` : nothing}
         ${rooms ? html`<pitterpatter-occupancy compact @sheet-changed=${this._onSheet} .hass=${this.hass} .data=${this.data} @thing-picked=${(e) => this._onThingPicked(e)}></pitterpatter-occupancy>` : html`<ul class="list">
@@ -2433,6 +2456,14 @@ class PitterPatterLive extends LitElement {
     const heard = !staleness(sel, this._staleAfter()).ghost;
     if (last && !last.unheard && heard) last.end = Math.max(last.end, Date.now() / 1000);
     return stays;
+  }
+
+  /** Since when the selected thing has been in its room: by the record of the person or pet it is shown for, as their
+   * timeline has it, else by its own. */
+  _roomSince(p) {
+    const who = this._selected === p.ent && this._historyOf(p.ent), now = Date.now() / 1000;
+    const theirs = who && roomSince(this._whoStays(who) || [], p.zone, p.floor);
+    return theirs ? { ...theirs, over: now - theirs.since >= HISTORY_HOURS * 3600 - 5 } : roomSince(this._stays(p) || [], p.zone, p.floor);
   }
 
   _battery(ent) { return batteryLevel(this.data, this.hass, ent); }
@@ -2494,8 +2525,8 @@ class PitterPatterLive extends LitElement {
     const room = sel.zone && sel.zone !== "unknown" ? sel.zone : null;
     const stays = st.away ? null : this._stays(sel);
     // The recorder can trail the published room by a few seconds; until it catches up it is "just arrived".
-    const stay = stays && roomSince(stays, sel.zone, sel.floor), ago = stay && Date.now() / 1000 - stay.since;
-    const how = !stays ? "" : !stay ? "just arrived" : `for ${stay.over && ago >= 60 ? "over " : ""}${longAge(ago)}`;
+    const stay = st.away ? null : this._roomSince(sel), ago = stay && Date.now() / 1000 - stay.since;
+    const how = stay ? `for ${stay.over && ago >= 60 ? "over " : ""}${longAge(ago)}` : stays ? "just arrived" : "";
     const heardAt = typeof sel.updated === "number" && sel.updated > 0 ? `last heard ${longAge(Math.max(0, Date.now() / 1000 - sel.updated))} ago` : "not heard since the last restart";
     const where = st.away ? [heardAt, spot || room, sel.floor] : [spot, sel.floor];
     const low = this._battery(sel.ent);
@@ -2567,23 +2598,24 @@ class PitterPatterLive extends LitElement {
     </details>`;
   }
 
-  /** The last day as a band of stays, then the stays newest first. */
-  _renderTimeline(sel) {
-    const stays = this._stays(sel);
+  /** The last day as a band of stays, then the stays newest first. ``who`` is the person or pet shown as the thing
+   * (_historyOf): their own last few, the rest being behind "Where has … been?". */
+  _renderTimeline(sel, who = null) {
+    const stays = who ? this._whoStays(who) : this._stays(sel);
     if (!stays || !stays.length) return nothing;
     const from = stays[0].start, to = stays[stays.length - 1].end;
     const span = Math.max(1, to - from);
     const at = (s) => new Date(s * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-    const place = (s) => s.unheard ? "not heard" : `${s.room || "unknown"}${s.spot ? ` · ${spotInRoom(s.spot, s.room)}` : ""}`;
+    const place = (s) => s.unheard ? "not heard" : `${s.room || (who ? "Not placed" : "unknown")}${s.spot ? ` · ${spotInRoom(s.spot, s.room)}` : ""}`;
     const colour = (s) => s.unheard ? "transparent" : `hsl(${thingHue(s.room || "?")}, 55%, ${s.spot ? 42 : 58}%)`;
     const newest = longStays(stays).reverse();   // the band above keeps every stay
     const floors = new Set(newest.map((s) => s.floor).filter(Boolean));
-    const shown = this._timelineAll ? newest : newest.slice(0, 8);
+    const shown = who ? newest.slice(0, 5) : this._timelineAll ? newest : newest.slice(0, 8);
     const now = Date.now() / 1000;
     return html`
       <details class="timeline" open>
         <summary>Timeline <span class="muted small">last ${longAge(span)}${stays[0].partial ? " (all that is kept)" : ""}</span></summary>
-        <div class="band" role="img" aria-label=${`Where ${this._label(sel.ent)} has been, oldest on the left`}>
+        <div class="band" role="img" aria-label=${`Where ${who?.label || this._label(sel.ent)} has been, oldest on the left`}>
           ${stays.map((s) => html`<span class="seg ${s.unheard ? "unheard" : ""}" style="left: min(${(100 * (s.start - from)) / span}%, calc(100% - 1px)); width: ${(100 * (s.end - s.start)) / span}%; background: ${colour(s)}" title="${at(s.start)}–${at(s.end)} · ${place(s)} · ${longAge(s.end - s.start)}"></span>`)}
         </div>
         <div class="band-ends muted small"><span>${at(from)}</span><span>${to >= now - 5 ? "now" : at(to)}</span></div>
@@ -2597,7 +2629,7 @@ class PitterPatterLive extends LitElement {
               <span class="d">${cur ? "now · " : ""}${fmtAge(s.end - s.start)}</span></li>`;
           })}
         </ol>
-        ${newest.length > 8 ? html`<button class="linkbtn" @click=${() => { this._timelineAll = !this._timelineAll; }}>${this._timelineAll ? "Show fewer" : `Show all ${newest.length}`}</button>` : nothing}
+        ${!who && newest.length > 8 ? html`<button class="linkbtn" @click=${() => { this._timelineAll = !this._timelineAll; }}>${this._timelineAll ? "Show fewer" : `Show all ${newest.length}`}</button>` : nothing}
       </details>`;
   }
 
