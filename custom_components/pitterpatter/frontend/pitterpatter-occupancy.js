@@ -2,7 +2,7 @@
  *  the empty rooms on one line. Tapping a person, pet, room or floor opens its last 24 hours. Read only. */
 import { LitElement, html, css, unsafeCSS, nothing, repeat } from "./lit.js";
 import { sharedStyles, classIcon } from "./pitterpatter-ui.js";
-import { occupancyByFloor, isActive, outsideNow, chipDetail, firstName, spotInRoom, SOURCE_ICON, SOURCE_LABEL, modeIcon, MODE_COLOR, clockAt } from "./pitterpatter-occupancy-data.js";
+import { occupancyByFloor, isActive, outsideNow, chipDetail, firstName, spotInRoom, whyOn, modeIcon, MODE_COLOR, clockAt } from "./pitterpatter-occupancy-data.js";
 import { HISTORY_HOURS, detailStyles, details } from "./pitterpatter-history.js";
 
 class PitterPatterOccupancy extends LitElement {
@@ -56,9 +56,9 @@ class PitterPatterOccupancy extends LitElement {
     .rn { grid-area: n; font-size: 13px; font-weight: 500; min-width: 0; overflow-wrap: anywhere; }
     .rn .ml { color: ${unsafeCSS(MODE_COLOR)}; font-weight: 400; font-size: 12px; margin-left: 6px; }
     .src { grid-area: i; display: flex; align-items: center; gap: 4px; color: var(--secondary-text-color); }
-    .src ha-icon { --mdc-icon-size: 16px; }
     .src .mi { --mdc-icon-size: 18px; color: ${unsafeCSS(MODE_COLOR)}; }
     .w { grid-area: w; display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+    .why { font-size: 12px; color: var(--secondary-text-color); }
     .since { display: none; }
     /* Wide: one line per room, with when it last turned on or off. */
     @media (min-width: 601px) {
@@ -74,11 +74,15 @@ class PitterPatterOccupancy extends LitElement {
     .who { position: relative; display: inline-block; max-width: 100%; }
     button.chip { font: inherit; font-size: 12px; color: var(--primary-text-color); cursor: pointer; text-align: start; max-width: 100%; white-space: nowrap; }
     @media (pointer: coarse) { button.chip { padding: 4px 10px; } }
-    /* A list of rooms: 44px for every name and chip left it mostly air. The whole row opens the room, so its name needs no size of its own. */
+    /* The line with the room's name is the finger-sized target; 44px for every chip too left the list mostly air. */
     @media (pointer: coarse), (max-width: 720px) {
       :host button.chip { min-height: 32px; }
       :host button.link { min-height: 28px; }
-      :host .rn button.link { min-height: 0; }
+      .row { row-gap: 0; padding-block: 0 8px; }
+      .rn { display: flex; align-items: center; min-height: 44px; }
+      :host .rn button.link { flex: 1; min-height: 44px; }
+      .fh button.fname { min-height: 44px; }
+      .quiet button.link { min-height: 44px; }
     }
     button.chip.locked ha-icon { color: var(--secondary-text-color); }
     /* One line: a long spot ends in an ellipsis (the details have it whole). */
@@ -116,7 +120,7 @@ class PitterPatterOccupancy extends LitElement {
   _openHistory(e, subject) { this.renderRoot.querySelector("pitterpatter-history")?.open(subject, e.currentTarget); }
 
   _room(f, r) {
-    const icons = r.on ? r.sources : [];
+    const why = whyOn(r);
     // A click anywhere on the row opens the room's sheet, as its name does; the chips open their own.
     const tap = f.outside ? null : (e) => {
       if (!e.target.closest("button")) this._openHistory({ currentTarget: e.currentTarget.querySelector(".rn button") }, { kind: "room", room: r.room, floor: r.floor });
@@ -126,9 +130,10 @@ class PitterPatterOccupancy extends LitElement {
       <div class="w">
         ${r.people.map((p) => this._chip(r, p, "mdi:account", firstName(p)))}
         ${r.pets.map((p) => this._chip(r, p, "mdi:paw"))}
+        ${why ? html`<span class="why">${why}</span>` : nothing}
       </div>
       <span class="since" title="When the room last turned on or off">${r.since ? clockAt(r.since) : ""}</span>
-      <div class="src">${icons.map((x) => html`<ha-icon icon=${SOURCE_ICON[x] || "mdi:help-circle-outline"} title=${SOURCE_LABEL[x] || x}></ha-icon>`)}${r.mode ? html`<ha-icon class="mi" icon=${modeIcon(r.mode)} title=${r.mode}></ha-icon>` : nothing}</div>
+      <div class="src">${r.mode ? html`<ha-icon class="mi" icon=${modeIcon(r.mode)} title=${r.mode}></ha-icon>` : nothing}</div>
     </div>`;
   }
 

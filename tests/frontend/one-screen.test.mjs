@@ -128,6 +128,22 @@ test("a remembered Occupancy page opens the map's list by room", (t) => {
   assert.equal(store["pitterpatter.live.group"], "who");
 });
 
+test("a phone opens on Rooms until a floor is picked, and a wide screen on the map", (t) => {
+  const kept = globalThis.localStorage, asked = globalThis.window.matchMedia, store = {};
+  t.after(() => { globalThis.localStorage = kept; globalThis.window.matchMedia = asked; });
+  globalThis.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem() {} };
+  const open = (narrow) => { globalThis.window.matchMedia = () => ({ matches: narrow }); return new (elements.get("pitterpatter-live"))(); };
+  assert.deepEqual([open(false)._group, open(true)._group], ["who", "rooms"]);
+  open(true)._showOnMap({ view: "rooms" });   // back from Settings: no choice was made
+  assert.equal(store["pitterpatter.live.group"], undefined);
+  open(false)._showOnMap({ view: "rooms" });   // the same, and the screen turned in between
+  assert.equal(store["pitterpatter.live.group"], undefined);
+  open(true)._setGroup("who");
+  assert.equal(open(true)._group, "who", "the choice wins");
+  globalThis.localStorage = { getItem() { throw new Error("private"); }, setItem() { throw new Error("private"); } };
+  assert.equal(open(true)._group, "rooms");
+});
+
 test("a phone's floor picker is the map's: slotted into it, unslotted on other pages", () => {
   const el = panel(), floors = [{ name: "Ground" }], bar = (slotted) => text(el._renderFloorBar(el._mode, floors, slotted));
   el._data.layout.floor = [{ name: "Ground", scale: 100, receivers: [{ cords: { x: 1, y: 1 } }], zones: [] }];

@@ -16,11 +16,12 @@ focus it: the map zooms to its room, the other things fade and lose their names,
 it is drawn on top inside a confidence ring (the where card's green, amber and
 red bands, filled over the same range), the panel switches to its
 floor, and the side panel shows its room, spot, floor, how long it has been
-there, its battery and its timeline. A thing with no fix shows *seen 40s
+there and its battery. A thing with no fix shows *seen 40s
 ago* rather than a blank. **Edit** (administrators) opens the
 thing's dialog on the Household page - name, class, colour, photo -
-without hunting for it in the list, and two buttons answer the usual
-questions: **Where has it been?** and **That's wrong** (see
+without hunting for it in the list, and its buttons answer the usual
+questions: **Where has … been?** and, for administrators, **Heat map and
+replay** and **That's wrong** (see
 [below](#where-it-has-been-and-thats-wrong)).
 
 Under **Details**, the card also has how many proxies its place comes from, the
@@ -184,7 +185,8 @@ both senses. The dashboard card draws ghosts the same way.
 **How long it has been there, and where it has been.** The focused thing's
 card says how long it has been where it is - *Pepper's Cafe for 1h 12m, since
 2:41 pm*, and when that is a spot, how long it has been in the room around
-it too. Below is the **timeline**: the last day as a band, one colour per
+it too. For a thing that is not the one its person or pet is shown by, such as a bag
+or someone's second device, the **timeline** is below: the last day as a band, one colour per
 room (a spot is the darker shade of its room, a stretch nobody heard it is
 hatched), then where it was, newest first: when each stay began, the room and
 how long it lasted, a dot on a line for each in the room's colour. Stays come from the position history, which records a
@@ -229,9 +231,14 @@ it by name or room.
 
 ## Where it has been, and "That's wrong"
 
-For an administrator, the card of a selected thing has two buttons at its top:
+The card of a selected thing has these buttons at its top, the first for
+everyone and the others for administrators:
 
-- **Where has … been?** colours the plan by where it spent its time
+- **Where has … been?** opens the last 24 hours of the person or pet shown, the
+  same [history](#rooms) their name in Rooms opens. For one of their other
+  things, for a bag or a loose tag, and for a person without room sensors, it
+  opens that thing's own timeline in the card instead.
+- **Heat map and replay** colours the plan by where it spent its time
   ([below](#where-it-has-been)), with a choice of the last 6 hours, 24 hours,
   7 days, or **Replay**: a scrubber under the map that moves it along the
   floor over the retention window, with a room band, playback and a
@@ -321,7 +328,7 @@ probe nearby get a reference too (`fingerprint_marks` turns that off).
 
 ## Where it has been
 
-An administrator's **Where has … been?** button colours the plan by how long
+An administrator's **Heat map and replay** button colours the plan by how long
 the thing spent in each half-metre square over the last hour, 6 hours, day or
 week, blended into a smooth wash: blue for passing through, red for the
 longest stay. The note beside
@@ -368,12 +375,13 @@ across the floor.
 ## Rooms
 
 **Rooms** is a tab beside the floors: it shows who is where, room by room, in
-the map's place, and the browser remembers it. A floor's tab brings the map
-back. It is read-only: floors stacked top to bottom, and on each floor a row per room with something going on (alphabetical), then one line naming the empty ones ("Empty: Pepper's Room"; "Nobody:" when the whole floor is empty). A row shows the room's name, its mode if it has one ("Sleep"), the people and pets in it as chips, and icons for why the room is on (Bluetooth, media playing, radar, door held; hover for the name; see [How occupancy works](occupancy.md)). The row's left edge says what kind of on it is: solid for people, faint for pets only, orange (with a tinted row) for a room in a mode. The chips sit under the room's name. It reads the room sensors, so it follows them live.
+the map's place. A phone opens on it, and a wider screen on the map, until you
+pick the other; the browser then remembers which. A floor's tab brings the map
+back. It is read-only: floors stacked top to bottom, and on each floor a row per room with something going on (alphabetical), then one line naming the empty ones ("Empty: Pepper's Room"; "Nobody:" when the whole floor is empty). A row shows the room's name, its mode if it has one ("Sleep"), and the people and pets in it as chips. A room that is on with no name in it says why in words: "Someone (radar)", "Media playing", or "Held, nobody seen" while it is kept on after the last sign of anyone (see [How occupancy works](occupancy.md)). The row's left edge says what kind of on it is: solid for people, faint for pets only, orange (with a tinted row) for a room in a mode. The chips sit under the room's name. It reads the room sensors, so it follows them live.
 
-A person's chip shows their first name (the full name is in the details), and a chip names the spot when the person or pet is in one ("Pepper · Cafe"). A chip's icon is grey while a locked iPhone is what tracks the person: a locked phone is heard less and is less sure than one in use (needs the add-on [PitterPatter: Apple Devices](https://github.com/davidcoulson/pitterpatter-people-apple)). With a mouse, hover a chip for a short summary: the room and spot, the floor, and icons for how long they have been in the room (a spot's own time is in brackets after it, "Robin's Room · Bedside Table (8m)"), when they were last heard (and by Bluetooth, Wi-Fi or GPS), how sure PitterPatter is of the room (crosshairs: Confident in green from 70%, Likely in amber from 40%, else Unsure in red; hover it for the percentages) and what tracks them. On a phone, tap the chip: the same summary heads its history, with the percentages written out.
+A person's chip shows their first name (the full name is in the details), and a chip names the spot when the person or pet is in one ("Pepper · Cafe"). A chip's icon is grey while a locked iPhone is what tracks the person: a locked phone is heard less and is less sure than one in use (needs the add-on [PitterPatter: Apple Devices](https://github.com/davidcoulson/pitterpatter-people-apple)). With a mouse, hover a chip for a short summary: the room and spot, the floor, and icons for how long they have been in the room (a spot's own time is in brackets after it, "Robin's Room · Bedside Table (8m)"), when they were last heard (and by Bluetooth, Wi-Fi or GPS), how sure PitterPatter is of the room (crosshairs: Confident in green from 70%, Likely in amber from 40%, else Unsure in red; hover it for the percentages) and what tracks them. On a phone, tap the chip: the plan opens on them, and **Where has … been?** on their card opens the history, which starts with the same summary and the percentages written out.
 
-**History.** Tap or click a person's or pet's chip, a room's name (empty ones too) or a floor's name to see the last 24 hours of it as a timeline, newest first. Each move reads like "Sam Great Room → Master Bedroom": the room they came from, then the room they went to, with how long they stayed on the right.
+**History.** Click a person's or pet's chip, or tap or click a room's name (empty ones too) or a floor's name to see the last 24 hours of it as a timeline, newest first. Each move reads like "Sam Great Room → Master Bedroom": the room they came from, then the room they went to, with how long they stayed on the right.
 
 - a person or pet: their details as above; the floor plan about 4 m each way round their photo, which stays in the middle (tap it for a line to each proxy that heard them, greener and thicker the nearer and surer, and how many heard them and how near the nearest is, the plan widening to take in those proxies; tap again to close); a lane for each of their 6 longest rooms over the 24 hours, ending in their time there in all, the rest (and any under 20 minutes) sharing an **Other** lane - tap it for every room, and **Fewer** under them to fold them again - with a line of totals under it (rooms, moves and the longest stay); then each room they were in, when they arrived and how long they stayed ("Not placed" while PitterPatter had no room for them; a gap under two minutes, such as PitterPatter reloading, is left out and the stays either side are joined). The plan shows only while they are placed in a room on a floor that has one; placed by Wi-Fi or GPS, it shows the room with no position. Away, the place reads their GPS zone (or **Away** outside any zone) with how far from home they are under it, and Home Assistant's own map card shows them at their GPS position instead of the plan;
 - a room: who was in it, when and for how long, and when its mode began and how long it lasted ("Robin's Room → Sleep", from the mode its occupancy sensor recorded);

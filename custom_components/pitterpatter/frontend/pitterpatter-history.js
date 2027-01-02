@@ -4,7 +4,7 @@ import { said, connectionLost } from "./pitterpatter-addons.js";
 import { LitElement, html, css, nothing } from "./lit.js";
 import { pickedStyle, sharedStyles, timelineStyles, fmtAge, fmtLen, fmtDistance, classIcon, THING_CLASSES, thingName, mapUrlFor, subscribePositions } from "./pitterpatter-ui.js";
 import { chipDetail, WHERE_SOURCE, WHERE_ICON, trackedPeople, staysFromHistory, subjectHistory, joinRepeats, modeStays, modeEntityOf,
-  awayPlace, clockAt, confidenceLevel, firstName, SHORT_VISIT_SECS, roomTime, hourModes, modeIcon, MODE_COLOR, personTime, awaySpans, emptySpells, partOfDay, thingGroups, ownName, occupancySensorOf, spotInRoom, heardNow } from "./pitterpatter-occupancy-data.js";
+  awayPlace, isSubject, clockAt, confidenceLevel, firstName, SHORT_VISIT_SECS, roomTime, hourModes, modeIcon, MODE_COLOR, personTime, awaySpans, emptySpells, partOfDay, thingGroups, ownName, occupancySensorOf, spotInRoom, heardNow } from "./pitterpatter-occupancy-data.js";
 import { thingColor, PitterPatterMap } from "./pitterpatter-map.js";
 import { fitSays, otherModels } from "./pitterpatter-feedback.js";
 
@@ -133,11 +133,12 @@ class PitterPatterHistory extends LitElement {
   async open(subject, opener = null) {
     this._opener = opener;
     this._subject = subject;
+    this._tell(true);
     this._hist = null; this._page = 0; this._who = null; this._positions = null; this._models = null; this._modelsAsked = (this._modelsAsked || 0) + 1; this._thing = this._asked = null; this._mapBig = false; this._allRooms = false;
     if (subject.kind === "person") this._subscribe(); else this._unsubscribe();
     const token = (this._token = {});
     const all = trackedPeople(this.hass?.states);
-    const people = subject.kind === "person" ? all.filter((p) => p.name === subject.name) : all;
+    const people = subject.kind === "person" ? all.filter((p) => isSubject(p, subject)) : all;
     // A pet known only by its tag has no room sensors of its own, so no history to read.
     if (subject.kind === "person" && !people.length) { this._hist = { untracked: true }; return; }
     // The Where card and the room chip have no layout: read it (any user may) for the rooms' modes, and for a
@@ -204,13 +205,17 @@ class PitterPatterHistory extends LitElement {
 
   /** From a room's sheet to a person's or pet's, the same way. */
   async _toPerson(p) {
-    const done = this.open({ kind: "person", name: p.name, label: p.pet ? p.name : firstName(p.name), pet: p.pet }, this._opener);
+    const done = this.open({ kind: "person", id: p.id, name: p.name, label: p.pet ? p.name : firstName(p.name), pet: p.pet }, this._opener);
     await this.updateComplete;
     this.shadowRoot?.querySelector("dialog.sheet .close")?.focus();
     await done;
   }
 
+  /** To the page it is on, which closes it at Back before anything under it. */
+  _tell(open) { this.dispatchEvent(new CustomEvent("sheet-changed", { detail: open, bubbles: true, composed: true })); }
+
   close() {
+    this._tell(false);
     this.shadowRoot?.querySelector("dialog.sheet")?.close();   // while modal, the page behind it takes no focus
     this._subject = null; this._hist = null; this._token = null; this._data = null; this._dropAwayMap();
     this._unsubscribe();
@@ -534,7 +539,7 @@ class PitterPatterHistory extends LitElement {
   /** A person's last hours: a lane for each room they were in, ending in their time there, and a line of totals. */
   _person(s, h, now) {
     const end = h.end, from = end - HISTORY_HOURS * 3600, span = end - from;
-    const t = personTime(h.people, s.name, from, end);
+    const t = personTime(h.people, s, from, end);
     if (!t.rooms.length) return nothing;
     const c = thingColor(s.name), dup = (r) => t.rooms.some((x) => x !== r && x.room === r.room);
     const label = (r) => (dup(r) ? `${r.room} (${r.floor})` : r.room);
@@ -574,11 +579,9 @@ class PitterPatterHistory extends LitElement {
     for (const m of modes) { const [a, b] = clip(m.start, m.end); if (b > a) modeSecs[m.mode] = (modeSecs[m.mode] || 0) + b - a; }
     const amber = "var(--amber-color, #ffc107)";
     const lanes = [...t.each.map((e) => ({ label: who(e), c: thingColor(e.name),
-        spans: (shown.find((p) => p.name === e.name)?.stays || []).filter(inRoom).map((x) => clip(x.start, x.end)),
-        away: shown.find((p) => p.name === e.name)?.away || [] })),
+        spans: e.of.stays.filter(inRoom).map((x) => clip(x.start, x.end)), away: e.of.away || [] })),
       ...Object.keys(modeSecs).map((m) => ({ label: m, c: amber, spans: modes.filter((x) => x.mode === m).map((x) => clip(x.start, x.end)) }))];
-    const toPerson = (name) => { const p = h.people.find((x) => x.name === name); return p ? () => this._toPerson(p) : null; };
-    const bars = [...t.each.map((e) => ({ label: who(e), c: thingColor(e.name), secs: e.secs, open: toPerson(e.name) })),
+    const bars = [...t.each.map((e) => ({ label: who(e), c: thingColor(e.name), secs: e.secs, open: () => this._toPerson(e.of) })),
       ...Object.entries(modeSecs).map(([m, secs]) => ({ label: m, c: amber, secs }))];
     const mins = (v) => (v > 0 && v < 0.5 ? "<1" : Math.round(v));   // a visible sliver is not "0 min"
     // The room's mode each hour, whatever the filter: it is the room's, against people's time in it (all of them, whatever the filter).
@@ -691,7 +694,7 @@ class PitterPatterHistory extends LitElement {
         ${rows.length ? nothing : html`<div class="hint">Nothing to show.</div>`}
         ${hidden ? html`<div class="hint">${hidden} short ${who === ":modes" ? (hidden === 1 ? "mode" : "modes") : hidden === 1 ? "visit" : "visits"} under ${SHORT_VISIT_SECS / 60} minutes not shown.</div>` : nothing}`;
     }
-    const d = s.kind === "person" ? chipDetail(this.hass?.states, s.name, s.ids, this.layout?.thing_classes) : null;
+    const d = s.kind === "person" ? chipDetail(this.hass?.states, s.name, s.ids, this.layout?.thing_classes, s.id) : null;
     this._thing = d?.thing || null;
     this._view = s.kind === "person" ? this._mapView(s, d) : null;
     return html`<dialog class="sheet" aria-label=${`${title}: history`}

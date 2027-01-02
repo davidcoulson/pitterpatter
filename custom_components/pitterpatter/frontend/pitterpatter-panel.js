@@ -28,7 +28,8 @@ import { markShapes, MARK_VIEWBOX } from "./pitterpatter-icons.js";
 import { shownConf } from "./pitterpatter-where.js";
 import { beings, face, locationOf, petBattery, PET_CLASSES } from "./pitterpatter-groups.js";
 import { batteryLevel, BATTERY_LOW, BATTERY_CRITICAL } from "./pitterpatter-live-battery.js";
-import { spotInRoom, askStrimmer, firstName, longStays, roomSince, SHORT_VISIT_SECS } from "./pitterpatter-occupancy-data.js";
+import "./pitterpatter-history.js";
+import { spotInRoom, askStrimmer, firstName, trackedPeople, longStays, roomSince, SHORT_VISIT_SECS } from "./pitterpatter-occupancy-data.js";
 import { panelTabs, allowed, shown, tabTag, said, slot, guarded, answered, drawn } from "./pitterpatter-addons.js";
 import { otherModels, fittedBy } from "./pitterpatter-feedback.js";
 import "./pitterpatter-addon-box.js";
@@ -945,6 +946,7 @@ class PitterPatterLive extends LitElement {
     _spotlight: { state: true },   // the proxy shown: {slug, floor}, until something else is picked
     _timeline: { state: true },
     _timelineAll: { state: true },
+    _sheet: { state: true },   // the history that is open, over the map or the rooms
     _models: { state: true },
     _pin: { state: true },
   };
@@ -978,7 +980,8 @@ class PitterPatterLive extends LitElement {
     this._scrub = null;   // seconds, absolute
     this._icons = new Map();
     this._optionsOpen = false; // the map-options sheet, phone-width only
-    try { this._group = localStorage.getItem("pitterpatter.live.group") || "who"; } catch { this._group = "who"; }
+    this._group = this._narrow() ? "rooms" : "who";   // a phone opens on the list, until a floor is picked
+    try { this._group = localStorage.getItem("pitterpatter.live.group") || this._group; } catch { /* private mode */ }
   }
 
   /** Whether this hass user may reach an admin-only page - mirrors the
@@ -1054,7 +1057,7 @@ class PitterPatterLive extends LitElement {
 
   /** Which list is under (or beside) the map; "map" names none. */
   _setView(view) {
-    if (view !== "map") this._setGroup(view);
+    if (view !== "map") this._group = view;   // not kept: a way back or a link, not a choice made here
   }
 
   /** A name tapped in the rooms list: on a phone it opens the map on them, elsewhere their history (the default). */
@@ -1096,7 +1099,7 @@ class PitterPatterLive extends LitElement {
   _select(ent) {
     this._spotlight = null;
     if (ent !== this._selected) {
-      this._truth = null; this._blend = null; this._heat = null; this._models = null;
+      this._truth = null; this._blend = null; this._heat = null; this._models = null; this._timelineAll = false;
       if (this._history || this._scrub != null) this._loadHistory(null);   // a replay is of one thing
     }
     this._selected = ent;
@@ -1113,11 +1116,19 @@ class PitterPatterLive extends LitElement {
   }
 
   /** Levels Back and Escape close, one at a time. */
-  get depth() { return [this._selected, this._pin, this._optionsOpen, this._proxy, this._history].filter(Boolean).length; }
+  get depth() { return [this._selected, this._pin, this._optionsOpen, this._proxy, this._history, this._sheet?.isConnected].filter(Boolean).length; }
+
+  /** A history opened over the map or the rooms, or closed. */
+  _onSheet(e) {
+    const sheet = e.composedPath()[0];
+    if (e.detail) this._sheet = sheet;
+    else if (this._sheet === sheet) this._sheet = null;
+  }
 
   /** Close what is on top of the map: false when nothing is. */
   closeTop() {
-    if (this._optionsOpen) this._optionsOpen = false;
+    if (this._sheet?.isConnected) this._sheet.close();
+    else if (this._optionsOpen) this._optionsOpen = false;
     else if (this._pin) this._endPin();
     else if (this._proxy) this._proxy = null;
     else if (this._history) this._loadHistory(null);
@@ -1154,18 +1165,19 @@ class PitterPatterLive extends LitElement {
   }
 
   /** The selected thing's questions: where it has been (everyone) and that it is not where PitterPatter says (administrators). */
-  _renderQuick(sel) {
+  _renderQuick(sel, who = this._historyOf(sel.ent)) {
     const ent = sel.ent, name = this._label(ent), pn = this._pn(ent), st = this._state(sel), admin = this._isAdmin();
-    const been = admin ? this._history?.ent === ent || this._heatHours > 0 : this._timelineAll;
+    const heat = this._history?.ent === ent || this._heatHours > 0;
     const own = this._ownPlace(ent);
-    const btn = (icon, label, title, on, onClick) => html`<button class="qa ${on ? "on" : ""}" title=${title} aria-pressed=${on} @click=${onClick}>
+    const btn = (icon, label, title, on, onClick) => html`<button class="qa ${on ? "on" : ""}" title=${title} aria-pressed=${on ?? nothing} @click=${onClick}>
       <ha-icon icon=${icon}></ha-icon><span>${label}</span></button>`;
     return html`<div class="quick">
-      ${btn("mdi:history", `Where has ${name} been?`, admin ? `Where ${name} has spent ${pn.poss} time, and a replay of it` : `The rooms ${name} has been in over the last day`, been,
+      ${btn("mdi:history", `Where has ${who?.label || name} been?`, `The rooms ${who?.label || name} has been in over the last day`, who ? null : this._timelineAll,
+        (e) => (who ? this.renderRoot.querySelector("pitterpatter-history")?.open(who, e.currentTarget) : this._showTimeline()))}
+      ${!admin ? nothing : btn("mdi:map-clock-outline", "Heat map and replay", `Where ${name} has spent ${pn.poss} time, on the plan, and a replay of it`, heat,
         () => {
-          if (!admin) return this._showTimeline();
           if (this._history) this._loadHistory(null);
-          this._loadHeat(ent, been ? 0 : (this._lastHeatHours || 6));
+          this._loadHeat(ent, heat ? 0 : (this._lastHeatHours || 6));
         })}
       ${!admin ? nothing : own
         ? btn(own.words.icon, own.words.label, own.words.title, false, () => this._startPin(ent))
@@ -1173,7 +1185,15 @@ class PitterPatterLive extends LitElement {
       ${!admin || own ? nothing : btn("mdi:refresh", "Check location again", `Stop holding ${pn.obj} in this room or floor (a room lock, or a door PitterPatter never saw open) and find ${pn.obj} afresh`, false, () => this._release(ent))}
       ${admin && st.away && !own ? btn("mdi:delete-outline", "Forget", `Forget ${name}: remove ${pn.poss} last sighting, history and - if nothing tracks ${pn.obj} any more - settings`, false, () => this._forget(ent)) : nothing}
     </div>
-    ${admin && (this._history?.ent === ent || this._heatHours > 0) ? this._renderHeat(sel) : nothing}`;
+    ${admin && heat ? this._renderHeat(sel) : nothing}`;
+  }
+
+  /** The person or pet shown as this thing, as the history Rooms opens takes them. Null for one of their other things
+   * and for whoever has no room sensors: those have the card's own timeline. */
+  _historyOf(ent, beings = this._beings(this._allRows())) {
+    const b = beings.find((o) => o.person && o.lead.ent === ent);
+    const p = b && trackedPeople(this.hass?.states).find((o) => o.id === b.person);
+    return p ? { kind: "person", id: p.id, name: p.name, label: p.pet ? p.name : firstName(p.name), pet: p.pet } : null;
   }
 
   /** Open the card's timeline in full, and bring it into view. */
@@ -1598,7 +1618,7 @@ class PitterPatterLive extends LitElement {
       if (this._optionsOpen) { this._sheetOpener = this.renderRoot?.activeElement; this.renderRoot?.querySelector(".opts-sheet")?.focus?.(); }
       else if (changed.get("_optionsOpen")) this._sheetOpener?.focus?.();
     }
-    if (["_selected", "_pin", "_optionsOpen", "_proxy", "_history", "_options", "_lit", "_spotlight", "_heat"].some((k) => changed.has(k))) this.dispatchEvent(new CustomEvent("depth-changed"));
+    if (["_selected", "_pin", "_optionsOpen", "_proxy", "_history", "_sheet", "_options", "_lit", "_spotlight", "_heat"].some((k) => changed.has(k))) this.dispatchEvent(new CustomEvent("depth-changed"));
     if (!this._map) return;
     if (changed.has("_selected")) this._restoreDetailHeight();
     if (changed.has("data") || changed.has("floor")) this._pushFloor();
@@ -2259,7 +2279,7 @@ class PitterPatterLive extends LitElement {
     const sel = rows.find((p) => p.ent === this._selected);
     const selBeing = sel && everyone.find((b) => b.list.includes(sel));
     const title = sel && (selBeing.person && selBeing.lead === sel ? selBeing.name : this._label(sel.ent));
-    const own = sel && this._ownPlace(sel.ent);
+    const own = sel && this._ownPlace(sel.ent), who = sel && this._historyOf(sel.ent, [selBeing]);
     const shownOptions = this._shown();
     const h = this._history;
     const pinning = this._pin?.step === "where";
@@ -2367,18 +2387,19 @@ class PitterPatterLive extends LitElement {
                 <button class="iconbtn" title="Close" aria-label="Close" @click=${() => this._select(null)}><ha-icon icon="mdi:close"></ha-icon></button>
               </span></h4>
             ${this._renderHere(sel)}
-            ${this._renderQuick(sel)}
+            ${this._renderQuick(sel, who)}
             ${this._renderDevices(selBeing)}
             ${this._liveDetails(sel).every((r) => r === nothing) ? nothing : html`<dl>${this._liveDetails(sel)}</dl>`}
-            ${this._renderTimeline(sel)}
+            ${who ? nothing : this._renderTimeline(sel)}
             ${this._renderMore(sel, own)}
           </div>` : nothing}
-        ${rooms ? html`<pitterpatter-occupancy compact .hass=${this.hass} .data=${this.data} @thing-picked=${(e) => this._onThingPicked(e)}></pitterpatter-occupancy>` : html`<ul class="list">
+        ${rooms ? html`<pitterpatter-occupancy compact @sheet-changed=${this._onSheet} .hass=${this.hass} .data=${this.data} @thing-picked=${(e) => this._onThingPicked(e)}></pitterpatter-occupancy>` : html`<ul class="list">
           ${this._groupedRows(shown, nobody).map(([title, items], i, all) => html`${all.length > 1 ? html`<li class="grouphead"><h3>${title}</h3></li>` : nothing}${items}`)}
           ${rows.length ? (shown.length || nobody.length ? nothing : html`<li class="muted">Nothing matches "${this._find}".</li>`) : html`<li class="muted">No positions yet.${this._isAdmin() ? uiButton({ label: "Add", icon: "mdi:plus", onClick: () => this._goto({ mode: "things", add: true }) }) : nothing}</li>`}
         </ul>`}
       </aside>
         ${this._pin?.step === "done" ? this._renderPinDone() : nothing}
+        <pitterpatter-history @sheet-changed=${this._onSheet} .hass=${this.hass} .layout=${this.data?.layout}></pitterpatter-history>
     `;
   }
 
@@ -2398,6 +2419,7 @@ class PitterPatterLive extends LitElement {
   }
 
   _setGroup(group) {
+    if (group === this._group) return;   // back from another page: nothing was chosen, nothing to keep
     this._group = group;
     try { localStorage.setItem("pitterpatter.live.group", group); } catch { /* private mode */ }
   }

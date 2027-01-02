@@ -1,8 +1,10 @@
 /** Room occupancy grouped by floor, from the room sensors' states. No DOM: the tab and the tests share it. */
 import { sortFloors } from "./pitterpatter-floors.js";
 
-export const SOURCE_LABEL = { bluetooth: "Bluetooth", radar: "Radar", media_player: "Media playing", sensor: "Sensor", forced: "Forced on", door: "Door held", restored: "Carried over restart", keep: "Kept on by a sensor", hold: "Holding" };
-export const SOURCE_ICON = { bluetooth: "mdi:bluetooth", radar: "mdi:radar", media_player: "mdi:television-play", sensor: "mdi:motion-sensor", forced: "mdi:toggle-switch", door: "mdi:door", restored: "mdi:restart", keep: "mdi:pin", hold: "mdi:timer-sand" };
+const HELD = "Held, nobody seen";
+const WHY_ON = { bluetooth: "Someone (Bluetooth)", radar: "Someone (radar)", media_player: "Media playing", sensor: "A sensor is on", forced: "Forced on", door: HELD, restored: HELD, keep: HELD, hold: HELD };
+/** Why a room with no name in its row is on. With a name there, the name says it. A held radar sees nobody any more. */
+export const whyOn = (r) => (r.on && !r.people.length && !r.pets.length && WHY_ON[r.sources.find((s) => s !== "radar" || !r.held) || (r.held ? "hold" : "")]) || "";
 
 // A room's mode (Movie, Gaming, ...) picks its icon by its first word that starts like one; anything else gets a tag.
 const MODE_ICONS = [[/^(movie|film|cinema|theat)/, "mdi:movie-open"], [/^(tv|watch)/, "mdi:television-play"], [/^gam/, "mdi:controller"], [/^nerd/, "mdi:microsoft-windows"],
@@ -27,7 +29,7 @@ export function occupancyByFloor(states, planFloors) {
     if (!id.startsWith("binary_sensor.") || a.room == null || a.floor == null || a.spot != null || a.class != null) continue;   // spot and class (phone, watch...) sensors name their room too
     const key = `${a.floor}\u0000${a.room}`;
     if (a.people_only) people.set(key, s.state === "on");
-    else rooms.set(key, { room: a.room, floor: a.floor, on: s.state === "on", people: a.people || [], pets: a.pets || [], things: a.things || [], ids: a.ids || {}, sources: a.sources || [], mode: a.mode || null, since: Date.parse(a.since) / 1000 || null });   // ISO; null when missing or unreadable
+    else rooms.set(key, { room: a.room, floor: a.floor, on: s.state === "on", people: a.people || [], pets: a.pets || [], things: a.things || [], ids: a.ids || {}, sources: a.sources || [], held: a.held === true, mode: a.mode || null, since: Date.parse(a.since) / 1000 || null });   // ISO; null when missing or unreadable
   }
   const byFloor = new Map();
   for (const [key, r] of rooms) {
@@ -84,9 +86,9 @@ function boardPlace(states, slug) {
   return { points, rank: ahead + 1, of: day.length, tied: level > 1 };
 }
 
-export function chipDetail(states, name, ids, classes) {
+export function chipDetail(states, name, ids, classes, id) {   // id: the person entity, where it is known
   states = states || {};
-  const person = Object.keys(states).find((id) => id.startsWith("person.") && (states[id]?.attributes?.friendly_name || id.slice(7)) === name);
+  const person = id || Object.keys(states).find((id) => id.startsWith("person.") && (states[id]?.attributes?.friendly_name || id.slice(7)) === name);
   const slug = person?.slice(7);
   const loc = slug ? states[`sensor.${slug}_pitterpatter_person_location`] || states[`sensor.${slug}_pitterpatter_pet_location`] : null;
   const via = loc ? loc.attributes?.via : ids?.[name];
@@ -221,14 +223,17 @@ export function staysFromHistory(roomRows, floorRows, now) {
 }
 const BLIP_SECS = 120;
 
+/** Whether ``p`` is the one a person's history is for: by their person entity, or by name where only that is known. */
+export const isSubject = (p, subject) => (subject.id ? p.id === subject.id : p.name === subject.name);
+
 /** The history rows for one subject, newest first: a person's or pet's own stays
- *  ({kind: "person", name}), everyone's stays in a room ({kind: "room", room, floor}),
+ *  ({kind: "person", name, id?}), everyone's stays in a room ({kind: "room", room, floor}),
  *  or on a floor ({kind: "floor", floor}). ``people`` is [{name, pet, stays}]. A room or
  *  floor lists only placed stays; a person's list keeps "not placed" ones. */
 export function subjectHistory(people, subject, limit = 100) {
   const rows = [];
   for (const p of people || []) {
-    if (subject.kind === "person" && p.name !== subject.name) continue;
+    if (subject.kind === "person" && !isSubject(p, subject)) continue;
     (p.stays || []).forEach((s, i) => {
       if (subject.kind === "room" && !(s.room === subject.room && s.floor === subject.floor)) return;
       // Outside keeps the floor it left from, but is on no floor.
@@ -351,7 +356,7 @@ export function roomTime(people, room, floor, from, to) {   // room null: anywhe
       secs += b - a; spans.push([a, b]); mine.push([a, b]);
       (p.pet ? animal : human).push([a, b]);
     }
-    if (secs) each.push({ name: p.name, pet: p.pet, secs });
+    if (secs) each.push({ of: p, name: p.name, pet: p.pet, secs });
     visits += mergeSpans(mine).length;   // room to room on a floor is one visit
   }
   const spells = mergeSpans(spans), peopled = mergeSpans(human), petted = mergeSpans(animal);   // a hand-over between people is people's time, not pets'
@@ -381,9 +386,9 @@ export function hourModes(hours, modes, peopled) {
  *  (``rooms``, [{room, floor, secs, spans}] most first), how often they changed room (``moves``), their longest stay
  *  (``longest``, {room, secs}) and who they were with (``withs``, [{name, pet, secs}] most first): the same room on
  *  the same floor at the same time, a minute or more. Not placed is no room; Outside is one, but nobody's company. */
-export function personTime(people, name, from, to) {
+export function personTime(people, subject, from, to) {
   const clip = (s) => [Math.max(s.start, from), Math.min(s.end, to)];
-  const me = (people || []).find((p) => p.name === name);
+  const me = (people || []).find((p) => isSubject(p, subject));
   const mine = (me?.stays || []).filter((s) => s.room && clip(s)[1] > clip(s)[0]);
   const rooms = new Map();
   let longest = null, moves = 0;

@@ -134,7 +134,7 @@ case "$release" in   # "<draft> <pre-release> <has its zip>"
 esac
 # This full PitterPatter release has the add-on that was published as a pre-release. Never the other way round.
 if [ "$pre" = false ] && [[ "$release" == "false true "* ]]; then
-  gh release edit "$version" -R "$repo" --prerelease=false
+  gh release edit "$version" -R "$repo" --prerelease=false --latest
 fi
 echo "commit=$made" >> "${GITHUB_OUTPUT:-/dev/null}"   # for the workflow, which validates it
 echo "$repo has $addon $version"

@@ -179,7 +179,7 @@ class PitterPatterWhereCard extends LitElement {
   _more(r, e) {
     const id = r.id, m = /^sensor\.(.+)_pitterpatter_(person|pet)_location$/.exec(id);
     const p = m && trackedPeople(this.hass.states).find((t) => t.room === `sensor.${m[1]}_pitterpatter_${m[2]}_room`);
-    if (p) this.renderRoot.querySelector("pitterpatter-history")?.open({ kind: "person", name: p.name, label: p.pet ? p.name : firstName(p.name), pet: p.pet, picture: r.picture }, e?.currentTarget);
+    if (p) this.renderRoot.querySelector("pitterpatter-history")?.open({ kind: "person", id: p.id, name: p.name, label: p.pet ? p.name : firstName(p.name), pet: p.pet, picture: r.picture }, e?.currentTarget);
     else this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: id }, bubbles: true, composed: true }));
   }
 

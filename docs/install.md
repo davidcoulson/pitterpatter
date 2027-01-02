@@ -106,7 +106,7 @@ administrators only, and Home Assistant refuses them for anyone else. The one
 exception is a room's
 [force occupied switch](occupancy.md), an ordinary Home Assistant switch
 that any user can turn on and off. On the map,
-where things have been (**Trails**, the replay and the heat map) is for administrators too. **Where has … been?** gives every other user that thing's rooms over the last day.
+where things have been (**Trails**, the replay and the heat map) is for administrators too. **Where has … been?** gives everyone that person's, pet's or thing's rooms over the last day.
 
 Each thing's card on Live has a **Details** fold that says more about how a position was worked out; its controls are for administrators.
 

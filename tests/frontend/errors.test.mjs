@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 
 const stub = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => "" : stub), apply: () => stub });
 const defined = {};
-globalThis.HTMLElement = class { attachShadow() { return { appendChild() {} }; } };
+globalThis.HTMLElement = class { attachShadow() { return { appendChild() {} }; } dispatchEvent() {} };
 globalThis.customElements = { get: (n) => defined[n], define: (n, c) => { defined[n] = c; }, whenDefined: () => new Promise(() => {}) };
 globalThis.window = Object.assign(globalThis.window ?? {}, { customCards: [], addEventListener() {}, removeEventListener() {} });
 globalThis.document = { createTreeWalker: () => ({}), createComment: () => ({}), createElement: () => stub, addEventListener() {}, removeEventListener() {}, head: stub, body: stub };
