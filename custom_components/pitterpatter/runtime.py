@@ -97,7 +97,7 @@ def _vector(value, size):
     return out if len(out) == size else None
 
 
-def snapshot(now, kf=None, zones=None, spots=None, arrivals=None, rows=None, floors=None, visits=None, wifi=None, asked=None, sensors=None, sleep=None, charging=None, anchors=None, collars=None, doors=None, activity=None):
+def snapshot(now, kf=None, zones=None, spots=None, arrivals=None, rows=None, floors=None, visits=None, wifi=None, asked=None, sensors=None, sleep=None, charging=None, anchors=None, collars=None, doors=None, activity=None, moved=None, still=None):
     """The state worth keeping, as JSON.
 
     ``rows`` are the published positions (ent, zone, sub_zone, floor, updated,
@@ -130,6 +130,11 @@ def snapshot(now, kf=None, zones=None, spots=None, arrivals=None, rows=None, flo
         # Only an adopted near-field anchor: a pending one just dwells again.
         if isinstance(state, dict) and state.get("slug"):
             slot(entity)["anchor"] = {k: state.get(k) for k in ("floor", "slug", "since", "x", "y")}
+    # When each collar last said moving, and where: without them a sleeping pet is not held (_still_hold) until it next moves.
+    for entity, at in (moved or {}).items():
+        slot(entity)["moved"] = at
+    for entity, state in (still or {}).items():
+        slot(entity)["still"] = _json(state)
     for row in rows or []:
         if not isinstance(row, dict) or not row.get("ent"):
             continue
@@ -271,7 +276,7 @@ def restore(data, now, max_age=DEFAULT_MAX_AGE_SECS):
     so the Live page can still say where a thing was and when. A snapshot
     from the future (the clock moved) is treated as a long gap.
     """
-    out = {"kf": {}, "zone": {}, "spot": {}, "arrivals": {}, "floors": {}, "anchors": {}, "last": {}, "visits": {}, "asked": {}, "charging": {}, "wifi": None, "sensors": {"bad": {}, "on": {}}, "sleep": {}, "collars": {}, "activity": {}, "doors": {"seen": {}, "in": {}, "out": {}}, "age": None}
+    out = {"kf": {}, "zone": {}, "spot": {}, "arrivals": {}, "floors": {}, "anchors": {}, "moved": {}, "still": {}, "last": {}, "visits": {}, "asked": {}, "charging": {}, "wifi": None, "sensors": {"bad": {}, "on": {}}, "sleep": {}, "collars": {}, "activity": {}, "doors": {"seen": {}, "in": {}, "out": {}}, "age": None}
     if not isinstance(data, dict):
         return out
     # Kept whatever the gap, like the Wi-Fi learning: a collar's slots do not change while HA is down.
@@ -355,4 +360,12 @@ def restore(data, now, max_age=DEFAULT_MAX_AGE_SECS):
                 and _vector([a.get("x"), a.get("y")], 2) is not None):
             out["anchors"][entity] = {"floor": a["floor"], "slug": a["slug"], "since": _epoch(a.get("since")),
                                       "pending": None, "away_since": None, "x": float(a["x"]), "y": float(a["y"])}
+        if _epoch(state.get("moved")) is not None and state["moved"] <= now:
+            out["moved"][entity] = float(state["moved"])
+        s = state.get("still")
+        if isinstance(s, dict) and _epoch(s.get("seen")) is not None and isinstance(s.get("floor"), (str, type(None))):
+            at = _vector(s.get("at"), 2)
+            if at or s.get("at") is None:   # far: nobody watched it walk off while HA was down
+                out["still"][entity] = {"at": tuple(at) if at else None, "floor": s.get("floor"), "far": None,
+                                        "seen": float(s["seen"]), "released": _epoch(s.get("released"))}
     return out

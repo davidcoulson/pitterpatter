@@ -329,6 +329,26 @@ def test_a_collars_minor_counts_come_back_whatever_the_gap():
     assert "collars" not in runtime.snapshot(1000.0)
 
 
+def test_when_and_where_a_collar_last_moved_comes_back_after_a_short_gap_only():
+    spot = {"at": (540.0, 632.0), "floor": "Up", "far": 995.0, "seen": 999.0, "released": 700.0}
+    nowhere = {"at": None, "floor": None, "far": None, "seen": 999.0, "released": None}
+    snap = json.loads(json.dumps(runtime.snapshot(1000.0, moved={"cat": 690.0, "dog": 999.0}, still={"cat": spot, "dog": nowhere})))
+    back = runtime.restore(snap, 1030.0)
+    assert back["moved"] == {"cat": 690.0, "dog": 999.0}
+    assert back["still"] == {"cat": {**spot, "far": None}, "dog": nowhere}, "the downtime was not watched: a walk-off is seen anew"
+    late = runtime.restore(snap, 1000.0 + runtime.DEFAULT_MAX_AGE_SECS + 1)
+    assert late["moved"] == late["still"] == {}
+
+
+@pytest.mark.parametrize("thing", [
+    {"moved": "soon", "still": [1, 2]}, {"moved": True, "still": {"at": [1.0], "floor": "Up", "seen": 999.0}},
+    {"moved": 5000.0, "still": {"at": [1.0, 2.0], "floor": 3, "seen": 999.0}}, {"moved": float("nan"), "still": {"at": [1.0, 2.0], "floor": "Up", "seen": None}},
+])
+def test_a_damaged_last_movement_is_left_out(thing):
+    back = runtime.restore({"saved_at": 1000.0, "things": {"cat": thing}}, 1030.0)
+    assert back["moved"] == back["still"] == {}
+
+
 def test_doors_come_back_after_a_short_gap_only():
     doors = {"seen": {"binary_sensor.a": ("off", 900.0, True)}, "in": {"willow": ("Second", "Master", 900.0), "meg": ("Second", "Hall", None)},
              "out": {"socks": ("Second", "Master", 900.0)}}
