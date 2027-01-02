@@ -2567,7 +2567,7 @@ class PitterPatterLive extends LitElement {
     const models = this._models?.ent === sel.ent && !this._state(sel).ghost ? this._models : null;
     const role = this._role(sel.ent);
     // The other fit stays beside "Fitted by"; raw 3D and the barometer are for troubleshooting.
-    const others = models ? otherModels(models.said, models.model) : [], spare = (m) => m.model === "raw" || m.model === "barometer";
+    const others = models ? otherModels(models.said, models.model, models.at, this.data?.layout) : [], spare = (m) => m.model === "raw" || m.model === "barometer";
     const modelRow = (m) => html`<dt>${m.label}</dt><dd class=${m.differs ? "warn" : ""} title=${m.differs ? "Not where PitterPatter shows it" : ""}>${m.text}${models.at?.[m.model] && models.at[m.model].floor !== this.floor ? html`<br><span class="muted small">its mark is on that floor's map</span>` : nothing}</dd>`;
     return html`<details class="telemetry more" ?open=${this._detailsOpen} @toggle=${(e) => this._detailsToggled(e.target.open)}>
       <summary>Details <span class="muted small">${own ? "heard, battery" : "how it was found, battery"}</span></summary>

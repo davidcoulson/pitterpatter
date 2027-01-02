@@ -488,6 +488,13 @@ test("a thing on the 3D model has the standard one beside it, or the reason that
   assert.match(flat(el.render()), /<dt>Fitted by<\/dt><dd>Standard \(published\): [^<]*built/);
 });
 
+test("a model that holds a room its position has left says so", () => {
+  const square = (entity_id, x) => ({ entity_id, cords: [[x, 0], [x + 100, 0], [x + 100, 100], [x, 100]].map(([px, y]) => ({ x: px, y })) });
+  const el = live({ selected: "phone", layout: { floor: [{ name: "Ground", zones: [square("Sewing Room", 0), square("Office", 100)] }] } });
+  el._models = { ent: "phone", said: { published: GROUND, shadow: GROUND }, at: { shadow: { floor: "Ground", cords: [150, 50] } } };
+  assert.match(flat(el.render()), /<dt>3D fit<\/dt><dd class= title=>Ground · Sewing Room \(held\), position in Office<\/dd>/);
+});
+
 test("no row for a model with nothing to say, nor for another thing's answers", () => {
   const bare = flat(live({ selected: "phone" }).render());
   for (const said of [{}, { published: GROUND }]) assert.equal(panel(said), bare);

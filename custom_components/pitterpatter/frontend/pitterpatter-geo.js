@@ -13,3 +13,12 @@ export function scaleBar(pxPerMetre, imperial = false, maxPx = 120) {
   const unit = imperial ? "ft" : "m";
   return { length: shown, unit, label: `${shown} ${unit}`, width: Math.max(1, Math.round(shown * pxPerUnit)) };
 }
+
+export function pointInPolygon(pt, points) {
+  let inside = false;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const a = points[i], b = points[j];
+    if ((a.y > pt.y) !== (b.y > pt.y) && pt.x < ((b.x - a.x) * (pt.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}

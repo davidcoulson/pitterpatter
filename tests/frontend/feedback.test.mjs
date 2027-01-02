@@ -140,6 +140,24 @@ test("a model differs by its floor, or by a room when it has one", () => {
   assert.deepEqual([otherModels(undefined), otherModels({})], [[], []]);
 });
 
+test("a room its position is not in is held, and the row says which room that is", () => {
+  const room = (entity_id, x, more = {}) => ({ entity_id, cords: [[x, 0], [x + 100, 0], [x + 100, 100], [x, 100]].map(([px, y]) => ({ x: px, y })), ...more });
+  const layout = { floor: [{ name: "Ground", zones: [room("Foyer", 0), room("Stairs", 200, { no_go: true }), room("Morning Room", 100), room("Nook", 60)] }, { name: "Second", zones: [room("Office", 0)] }] };
+  const text = (x, { floor = "Ground", said = FOYER, plan = layout } = {}) => otherModels({ published: MORNING, shadow: said }, null, { shadow: { floor, cords: [x, 50] } }, plan)[0].text;
+  assert.equal(text(150), "Ground \u00b7 Foyer (held), position in Morning Room");
+  assert.equal(text(50), "Ground \u00b7 Foyer");
+  assert.equal(text(80), "Ground \u00b7 Foyer", "in two rooms that overlap, and one is its own");
+  for (const x of [250, 900]) assert.equal(text(x), "Ground \u00b7 Foyer", "in no room: a no-go zone, and off the plan");
+  const closet = { floor: [{ name: "Ground", zones: [...layout.floor[0].zones, room("Closet", 140, { no_go: true })] }] };
+  assert.equal(text(150, { plan: closet }), "Ground \u00b7 Foyer", "in a no-go zone drawn over a room");
+  const renamed = { floor: [{ name: "Ground", zones: [room("Hall", 0), room("Morning Room", 100)] }] };
+  assert.equal(text(50, { plan: renamed }), "Ground \u00b7 Foyer", "its room was renamed since it answered");
+  assert.equal(text(150, { said: GROUND }), "Ground");
+  assert.equal(text(50, { floor: "Second" }), "Ground \u00b7 Foyer", "a mark on another floor says nothing of this room");
+  for (const plan of [null, {}, { floor: [{ name: "Ground" }] }]) assert.equal(text(150, { plan }), "Ground \u00b7 Foyer");
+  assert.equal(otherModels({ published: MORNING, shadow: FOYER }, null, null, layout)[0].text, "Ground \u00b7 Foyer");
+});
+
 test("for a thing on the 3D model the two change places, and each keeps its name", () => {
   const said = { published: MORNING, shadow: FOYER, raw: MORNING };
   assert.deepEqual(answers(said, "3d").map((a) => [a.label, a.models]), [["Foyer", "standard"], ["Morning Room", "3D fit (published), raw 3D"]]);
